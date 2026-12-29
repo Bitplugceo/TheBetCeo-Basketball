@@ -154,7 +154,11 @@
     /* all open picks; one that is NO PLAY when its game starts goes out */
     function follow() {
       if (!c.move || c.quiet && c.quiet()) return false; var did = false, out = [];
-      (c.picks() || []).slice().forEach(function (p) { if (!p || !c.open(p)) return; if (isOff(p) && num(c.start(p)) > 0 && c.start(p) <= Date.now()) out.push(p); else if (step(p)) did = true; });
+      /* hold: the page weighs its lists of predictions once for all picks */
+      if (c.hold) c.hold(true);
+      try {
+        (c.picks() || []).slice().forEach(function (p) { if (!p || !c.open(p)) return; if (isOff(p) && num(c.start(p)) > 0 && c.start(p) <= Date.now()) out.push(p); else if (step(p)) did = true; });
+      } finally { if (c.hold) c.hold(false); }
       if (out.length && c.drop(out) !== false) did = true; return did;
     }
     /* a line as the picked side reads it */

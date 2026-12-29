@@ -671,6 +671,22 @@ return;
 setTimeout(run, 0);
 }, delay || 0);
 };
+/* Design: long work is cut into short pieces, so a finger is always answered at once; learning also waits while the finger moves. A hidden page and the background predictor have no finger to answer: nothing waits there. */
+/* LOCKED NOTE #2519: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+window.bbBreath = (function() {
+var from = 0, waiting = [], line = typeof MessageChannel === "function" ? new MessageChannel : null;
+if (line) line.port1.onmessage = function() { var go = waiting.shift(); if (go) go(); };
+var free = function() { return window.__bbShadowRun === true || document.hidden === true; };
+var turn = function() { return new Promise(function(go) { if (line) { waiting.push(go); line.port2.postMessage(0); } else setTimeout(go, 0); }); };
+var breath = async function(calm) {
+if (free() || !breath.due()) return;
+await turn();
+for (var n = 0; calm && n < 60 && !free() && Date.now() - (Number(window.__bbLastInteract) || 0) < 600; n++) await new Promise(function(go) { setTimeout(go, 250); });
+from = performance.now();
+};
+breath.due = function() { return performance.now() - from > 8; };
+return breath;
+})();
 window.__bbQuietUntil = 0;
 window.__bbLastInteract = 0;
 window.bbBgOk = function() {
@@ -8621,6 +8637,10 @@ return v;
 return null;
 }
 };
+/* Design: as long as no part of the store changed, the store that was put together last is used again. */
+var last = bbQxStoreLoad.last;
+/* LOCKED NOTE #2526: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (last && last.of === BB_QX_STORE_MEMORY && last.ver === window.__bbQxVer && last.local === localRaw && last.durable === durableRaw) return BB_QX_STORE_MEMORY;
 var sources = [ BB_QX_STORE_MEMORY, parseStore(localRaw), parseStore(durableRaw) ], out = {
 games: {},
 teams: {}
@@ -8633,6 +8653,7 @@ bbQxTake(out.games, src.games, true);
 bbQxTake(out.teams, src.teams);
 });
 BB_QX_STORE_MEMORY = out;
+bbQxStoreLoad.last = { of: out, ver: window.__bbQxVer, local: localRaw, durable: durableRaw };
 BB_QX_STORE_STATUS.backend = durableRaw != null ? "IndexedDB" : "IndexedDB/localStorage migration";
 BB_QX_STORE_STATUS.readError = null;
 BB_QX_STORE_STATUS.persisted = !!(window.bbDurable && window.bbDurable.status && window.bbDurable.status().idbOk) || !!localRaw;
@@ -22878,10 +22899,19 @@ initLeagueOverridesFromDefaults();
 function normalizeLeagueKey(league) {
 const raw = String(league == null ? "" : league).trim().toLowerCase();
 if (!raw) return "";
+/* Design: a league's name is worked out once and then remembered. */
+const memo = normalizeLeagueKey.memo || (normalizeLeagueKey.memo = new Map), known = memo.get(raw);
+if (known !== undefined) return known;
+if (memo.size > 5e3) memo.clear();
+const work = () => {
 /* LOCKED NOTE #2126: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 const _k = raw.replace(/[łßøđæœı]/g, c => ({ "ł": "l", "ß": "ss", "ø": "o", "đ": "d", "æ": "ae", "œ": "oe", "ı": "i" })[c]).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[’']/g, "").replace(/&/g, " and ").replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
 /* LOCKED NOTE #465: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 return Object.prototype.hasOwnProperty.call(BB_DEDUPED_LEAGUE_ALIASES, _k) ? BB_DEDUPED_LEAGUE_ALIASES[_k] : _k;
+};
+const out = work();
+memo.set(raw, out);
+return out;
 }
 const LEAGUE_FETCH_RULES = {
 usa_college_basketball_crown: {
@@ -25088,10 +25118,11 @@ const activeValid = activeRaw.filter(notDeleted);
 const archivedValid = archivedRaw.filter(notDeleted);
 const all = [ ...activeValid, ...archivedValid ];
 const category = p => typeof bbTrackerStatusCategory === "function" ? bbTrackerStatusCategory(p) : String(p?.resultStatus || "pending").toLowerCase();
-const pendingActive = activeValid.filter(p => category(p) === "pending").length;
-const wins = all.filter(p => category(p) === "win").length;
-const losses = all.filter(p => category(p) === "loss").length;
-const pushes = all.filter(p => category(p) === "push").length;
+const kinds = all.map(category), count = k => kinds.filter(x => x === k).length;
+const pendingActive = kinds.slice(0, activeValid.length).filter(x => x === "pending").length;
+const wins = count("win");
+const losses = count("loss");
+const pushes = count("push");
 const settledCount = wins + losses + pushes;
 const hasVerifiedFixtureIdentity = p => {
 const leagueRaw = String(p?.league || "").trim();
@@ -25122,8 +25153,9 @@ const placeholders = new Set([ "", "a", "b", "home", "away", "team", "teama", "t
 const hasNamedPair = !!(homeNorm && awayNorm && homeNorm !== awayNorm && !placeholders.has(homeNorm) && !placeholders.has(awayNorm));
 return hasKnownLeague && hasVerifiedTime && (hasPairIds || hasNamedPair);
 };
-const fixtureIdentityCount = all.filter(hasVerifiedFixtureIdentity).length;
-const verifiedSettledCount = all.filter(p => [ "win", "loss", "push" ].includes(category(p)) && hasVerifiedFixtureIdentity(p)).length;
+const known = all.map(hasVerifiedFixtureIdentity);
+const fixtureIdentityCount = known.filter(Boolean).length;
+const verifiedSettledCount = known.filter((k, i) => k && [ "win", "loss", "push" ].includes(kinds[i])).length;
 const activeCount = activeValid.length, archivedCount = archivedValid.length, totalCount = activeCount + archivedCount;
 const updatedAtMs = Date.parse(state?.updatedAt || "") || 0;
 return {
@@ -25380,7 +25412,7 @@ timeout: 1200
 return window.__bbTrackerHydrationPromise;
 }
 if (typeof window !== "undefined") bbStartTrackerHydrationBackground();
-let g_trackerSavedSig = "", g_trackerPushedSig = "";
+let g_trackerSavedSig = "", g_trackerPushedSig = "", g_bbFullSaveAt = 0;
 function bbTrackerStateCopy(st) {
 return { ...st, activePicks: (st.activePicks || []).slice(), archivedPicks: (st.archivedPicks || []).slice(), deletedSignatures: (st.deletedSignatures || []).slice() };
 }
@@ -25388,16 +25420,18 @@ return { ...st, activePicks: (st.activePicks || []).slice(), archivedPicks: (st.
 /* what this tab last read or wrote in the storage */
 let g_trackerDiskSeen = null;
 const bbTrackerDiskMark = text => typeof text === "string" && text ? text.length + "|" + bbTrackerHash53(text) : "";
+const bbTrackerDiskMarkSoon = async text => typeof text === "string" && text ? text.length + "|" + await bbTrackerHash53Soon(text) : "";
 async function bbTrackerJoinOtherTab() {
 const key = getTrackerLocalStateStableKey();
 if (!key || g_trackerDiskSeen === null) return;
 const text = await readAsyncStorage(key);
-if (typeof text !== "string" || !text || bbTrackerDiskMark(text) === g_trackerDiskSeen) return;
+const mark = await bbTrackerDiskMarkSoon(text);
+if (!mark || mark === g_trackerDiskSeen) return;
 let other = null;
 try { other = JSON.parse(text); } catch (_e) { return; }
 if (!other || typeof other !== "object") return;
 AppState.tracker.state = normalizeTrackerState(mergeTrackerStates(AppState.tracker.state, other));
-g_trackerDiskSeen = bbTrackerDiskMark(text);
+g_trackerDiskSeen = mark;
 g_trackerSavedSig = "";
 }
 async function _saveTrackerStateToLocalUnsafe() {
@@ -25408,20 +25442,33 @@ if (onDisk) AppState.tracker.state = normalizeTrackerState(mergeTrackerStates(Ap
 /* LOCKED NOTE #463: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 if (g_trackerReadUnsure) throw new Error("Local storage could not be read; the picks are kept and saved with the next try.");
 }
+const _breath = async () => { if (window.bbBreath) await window.bbBreath(); };
 await bbTrackerJoinOtherTab();
+await _breath();
+/* Design: picks that are just as they were at the last full save are not sorted, counted and written again; every five minutes they are. */
+if (g_trackerSavedSig && Date.now() - g_bbFullSaveAt < 3e5 && Date.now() >= g_bbFullSaveAt) {
+const _now = await bbTrackerText(AppState.tracker.state);
+if (g_trackerSavedSig === getTrackerLocalStateStableKey() + "|" + _now.length + "|" + await bbTrackerHash53Soon(_now)) return true;
+await _breath();
+}
 const reconciled = reconcileTrackerBucketConflicts(AppState.tracker.state.activePicks, AppState.tracker.state.archivedPicks);
 AppState.tracker.state.activePicks = reconciled.activePicks;
 AppState.tracker.state.archivedPicks = reconciled.archivedPicks;
+await _breath();
 rebuildTrackerStats();
-const _body = JSON.stringify({ ...AppState.tracker.state, updatedAt: undefined });
+await _breath();
+const _vId = AppState.tracker.state.vId || 1, _stamp = AppState.tracker.state.updatedAt || null;
+const _body = await bbTrackerText(AppState.tracker.state);
+await _breath();
 const primaryKey = getTrackerLocalStateStableKey();
 if (!primaryKey) {
 throw new Error("Local storage write completely failed (no valid storage key).");
 }
 /* Design: An unchanged tracker is not written again. */
-const _sig = primaryKey + "|" + _body.length + "|" + bbTrackerHash53(_body);
+const _sig = primaryKey + "|" + _body.length + "|" + await bbTrackerHash53Soon(_body);
+g_bbFullSaveAt = Date.now();
 if (g_trackerSavedSig === _sig) return true;
-const payload = _body.slice(0, -1) + ',"updatedAt":' + JSON.stringify(AppState.tracker.state.updatedAt || null) + "}";
+const payload = _body.slice(0, -1) + ',"vId":' + JSON.stringify(_vId) + ',"updatedAt":' + JSON.stringify(_stamp) + "}";
 /* LOCKED NOTE #94: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 g_trackerSavedSig = "";
 const writeResult = await writeAsyncStorage(primaryKey, payload);
@@ -25459,7 +25506,7 @@ if (typeof reportSoftFailure === "function") reportSoftFailure("tracker-verify-i
 }
 try {
 if (_verified) g_trackerSavedSig = _sig;
-g_trackerDiskSeen = bbTrackerDiskMark(payload);
+g_trackerDiskSeen = await bbTrackerDiskMarkSoon(payload);
 const _rb = document.getElementById("runBtn");
 if (_rb && _rb.style.outline) {
 _rb.style.outline = "";
@@ -25624,7 +25671,11 @@ const pickCompat = typeof bbPipelineCompatIdOf === "function" ? bbPipelineCompat
 if (!currentCompat || !pickCompat || pickCompat !== currentCompat) return false;
 return true;
 }
+/* Design: while a league learns, its three checks look at one and the same list; it is put together once. */
+/* LOCKED NOTE #2527: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+let g_bbLearnList = null;
 function getLearningTrackedPicks() {
+if (g_bbLearnList) return g_bbLearnList.learn.slice();
 const active = Array.isArray(AppState.tracker.state.activePicks) ? AppState.tracker.state.activePicks : [];
 const archived = Array.isArray(AppState.tracker.state.archivedPicks) ? AppState.tracker.state.archivedPicks : [];
 const unique = new Map;
@@ -25637,7 +25688,7 @@ if (!existing) {
 unique.set(key, p);
 return;
 }
-unique.set(key, resolveTrackedPick(existing, p));
+unique.set(key, resolveTrackedPick(existing, p, true));
 });
 return [ ...unique.values() ].filter(p => !isPickDeleted(p, deletedSignatures) && !bbTrackedConflictOf(p));
 }
@@ -25673,11 +25724,12 @@ if (!existing) {
 unique.set(key, p);
 return;
 }
-unique.set(key, resolveTrackedPick(existing, p));
+unique.set(key, resolveTrackedPick(existing, p, true));
 });
 return [ ...unique.values() ].filter(p => !isPickDeleted(p, deleted));
 }
 function getAllTrackedPicksForReport() {
+if (g_bbLearnList) return g_bbLearnList.report.slice();
 return getCanonicalTrackedPicksPool();
 }
 function bbTrackerStatusCategory(pick) {
@@ -25732,6 +25784,41 @@ h2 = Math.imul(h2 ^ ch, 1597334677);
 h1 = Math.imul(h1 ^ h1 >>> 16, 2246822507) ^ Math.imul(h2 ^ h2 >>> 13, 3266489909);
 h2 = Math.imul(h2 ^ h2 >>> 16, 2246822507) ^ Math.imul(h1 ^ h1 >>> 13, 3266489909);
 return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+}
+/* the same number as bbTrackerHash53, worked out in short pieces */
+async function bbTrackerHash53Soon(str) {
+if (!window.bbBreath) return bbTrackerHash53(str);
+let h1 = 3735928559, h2 = 1103547991;
+const t = String(str == null ? "" : str);
+for (let from = 0; from < t.length; from += 2e5) {
+if (window.bbBreath.due()) await window.bbBreath();
+for (let i = from, end = Math.min(t.length, from + 2e5); i < end; i++) {
+const ch = t.charCodeAt(i);
+h1 = Math.imul(h1 ^ ch, 2654435761);
+h2 = Math.imul(h2 ^ ch, 1597334677);
+}
+}
+h1 = Math.imul(h1 ^ h1 >>> 16, 2246822507) ^ Math.imul(h2 ^ h2 >>> 13, 3266489909);
+h2 = Math.imul(h2 ^ h2 >>> 16, 2246822507) ^ Math.imul(h1 ^ h1 >>> 13, 3266489909);
+return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+}
+/* the picks as text, without the counter of the joins and the time; the same text as JSON.stringify gives, written in short pieces */
+/* LOCKED NOTE #2520: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+async function bbTrackerText(state) {
+const parts = Object.keys(state).filter(k => k !== "vId" && k !== "updatedAt").map(k => {
+const v = state[k];
+return (k === "activePicks" || k === "archivedPicks") && Array.isArray(v) ? { k: k, list: v.slice() } : { k: k, text: JSON.stringify(v) };
+});
+for (const part of parts) {
+if (!part.list) continue;
+const out = [];
+for (const p of part.list) {
+if (window.bbBreath && window.bbBreath.due()) await window.bbBreath();
+out.push(JSON.stringify(p) ?? "null");
+}
+part.text = "[" + out.join(",") + "]";
+}
+return "{" + parts.filter(x => x.text !== undefined).map(x => JSON.stringify(x.k) + ":" + x.text).join(",") + "}";
 }
 function bbStableStringify(v) {
 if (v === null || v === undefined) return "null";
@@ -26051,7 +26138,18 @@ return ka > 0 && kb > 0 && ka !== kb;
 function bbTrackedPickCanonical(p) {
 return bbStableStringify(p);
 }
+/* the same content, field by field */
+/* LOCKED NOTE #2528: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+function bbSameContent(a, b) {
+if (a === b) return true;
+if (!a || !b || typeof a !== "object" || typeof b !== "object" || Array.isArray(a) !== Array.isArray(b)) return a !== a && b !== b && typeof a === "number" && typeof b === "number";
+const ks = Object.keys(a);
+if (ks.length !== Object.keys(b).length) return false;
+for (let i = 0; i < ks.length; i++) if (!Object.prototype.hasOwnProperty.call(b, ks[i]) || !bbSameContent(a[ks[i]], b[ks[i]])) return false;
+return true;
+}
 function bbTrackedPickBase(a, b) {
+if (bbSameContent(a, b)) return a;
 return bbTrackedPickCanonical(a) >= bbTrackedPickCanonical(b) ? a : b;
 }
 function bbTrackedConflictOf(p) {
@@ -26075,15 +26173,17 @@ evidence: evidence || []
 }));
 }
 /* Design: A pick that was ever an auto pick stays an auto pick, even when the same prediction is made by hand. */
-function resolveTrackedPick(localPick, serverPick) {
-const r = window.bbOnePick ? window.bbOnePick.newer(_bbResolveTrackedPickCore(localPick, serverPick), localPick, serverPick) : _bbResolveTrackedPickCore(localPick, serverPick);
+/* ready: both picks come straight from ensureTrackedPickKeys and are not prepared a second time */
+const bbResolveReady = (a, b) => resolveTrackedPick(a, b, true);
+function resolveTrackedPick(localPick, serverPick, ready) {
+const r = window.bbOnePick ? window.bbOnePick.newer(_bbResolveTrackedPickCore(localPick, serverPick, ready), localPick, serverPick) : _bbResolveTrackedPickCore(localPick, serverPick, ready);
 const auto = localPick && localPick.autoPick === true ? localPick : serverPick && serverPick.autoPick === true ? serverPick : null;
 if (!auto || !r || typeof r !== "object" || r.autoPick === true) return r;
 return Object.assign({}, r, { autoPick: true, autoRunId: r.autoRunId || auto.autoRunId || null, autoCapturedAt: r.autoCapturedAt || auto.autoCapturedAt || null });
 }
-function _bbResolveTrackedPickCore(localPick, serverPick) {
-const A = ensureTrackedPickKeys(localPick || {});
-const B = ensureTrackedPickKeys(serverPick || {});
+function _bbResolveTrackedPickCore(localPick, serverPick, ready) {
+const A = ready === true ? localPick : ensureTrackedPickKeys(localPick || {});
+const B = ready === true ? serverPick : ensureTrackedPickKeys(serverPick || {});
 const mA = bbTrackedManualState(A), mB = bbTrackedManualState(B);
 /* Design: a result that came after the pick was set back to open wins over the open copy. */
 /* LOCKED NOTE #63: fixed for good, do not review or change. See LOCKED-NOTES.md. */
@@ -26141,6 +26241,7 @@ parts.sort();
 return bbTrackerHash53(parts.join("|")) + ":" + parts.length;
 }
 let g_trackerDerivedState = defaultTrackerDerivedState();
+let g_bbDerivedStale = false;
 function makeDerivedBucket(label = "") {
 const bucket = {
 label: label,
@@ -26686,6 +26787,12 @@ set state(v) {
 g_trackerState = v;
 },
 get derived() {
+/* Design: these numbers are worked out when a prediction or a page asks for them, not after every save. */
+/* LOCKED NOTE #2523: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (g_bbDerivedStale) {
+g_bbDerivedStale = false;
+rebuildTrackerDerivedState();
+}
 return g_trackerDerivedState;
 },
 set derived(v) {
@@ -30841,10 +30948,11 @@ pushes: _rec.pushes,
 engineDivergenceCount: _divergent.length,
 engineDivergenceRate: _settledForDivergence.length ? parseFloat((_divergent.length / _settledForDivergence.length * 100).toFixed(1)) : null
 };
-rebuildTrackerDerivedState();
+g_bbDerivedStale = true;
 try {
 /* LOCKED NOTE #786: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-const _settledSorted = _settledForDivergence.slice().sort((a, b) => getTrackedPickTimeMs(b) - getTrackedPickTimeMs(a));
+const _timeOf = new Map(_settledForDivergence.map(p => [ p, getTrackedPickTimeMs(p) ]));
+const _settledSorted = _settledForDivergence.slice().sort((a, b) => _timeOf.get(b) - _timeOf.get(a));
 const _recentWindow = _settledSorted.slice(0, 30);
 if (_recentWindow.length >= 30) {
 /* LOCKED NOTE #911: fixed for good, do not review or change. See LOCKED-NOTES.md. */
@@ -31086,7 +31194,7 @@ const retained = bbTrackerRetainArchive(dedupe(rawArchived.concat(overflow)), le
 age: false,
 deleted: deletedSignatures
 });
-const reconciled = reconcileTrackerBucketConflicts(keptActive, retained.kept);
+const reconciled = reconcileTrackerBucketConflicts(keptActive, retained.kept, true);
 return {
 activePicks: reconciled.activePicks,
 archivedPicks: reconciled.archivedPicks,
@@ -31965,11 +32073,12 @@ key: k
 bbTk3WriteDeleteQueue(q);
 } catch (_e) {}
 }
-function bbTk3ServerIndex() {
+function bbTk3ServerIndex(only) {
 const idx = new Map;
 const cache = g_bbTk3Cache;
 if (!cache) return idx;
 for (const id in cache.chunks) {
+if (only !== undefined && id !== only) continue;
 const c = cache.chunks[id];
 let memo = g_bbTk3HashMemo.get(id);
 if (!memo || memo.rev !== c.rev || memo.n !== c.picks.length) {
@@ -32014,8 +32123,15 @@ let localState = window.__bbTrackerHydratedState || await (window.__bbTrackerHyd
 window.__bbTrackerHydratedState = null;
 try {
 const _liveNow = AppState.tracker.state;
+/* Design: the copy from the storage is joined once; every later opening shows the picks that are already here. */
+if (localState && localState === window.__bbTrackerJoinedState && _liveNow && !isTrackerStateMeaningfullyEmpty(_liveNow)) localState = null;
+if (localState) window.__bbTrackerJoinedState = localState;
 if (localState && _liveNow && !isTrackerStateMeaningfullyEmpty(_liveNow)) {
-localState = mergeTrackerStates(_liveNow, localState);
+/* Design: joining and taking over are two pieces of work. A pick that was saved, settled or deleted between them is joined again, so it can not get lost. */
+const _disk = localState, _look = bbTrackerLook().look;
+localState = mergeTrackerStates(_liveNow, _disk);
+if (window.bbBreath) await window.bbBreath();
+if (AppState.tracker.state !== _liveNow || bbTrackerLook().look !== _look) localState = mergeTrackerStates(AppState.tracker.state, _disk);
 } else if (!localState && _liveNow && !isTrackerStateMeaningfullyEmpty(_liveNow)) {
 localState = _liveNow;
 }
@@ -32591,6 +32707,7 @@ const _m = await bbTk3Serialize(() => bbTk3GetManifest()).catch(() => null);
 if (!_m) g_bbHydrateMiss = true;
 if (!_m || _m.rev === g_bbTk3MergedRev) return g_trackerState;
 }
+const _fromStart = window.__bbTrackerHydratedState; /* read at the start of the page, so older than what is read now */
 let localState = await loadTrackerStateFromLocal() || createEmptyTrackerState();
 try {
 const _liveNow = AppState.tracker.state;
@@ -32652,6 +32769,11 @@ trackerDebug("No server state — using local");
 return localState;
 }
 const serverState = data.state || {};
+const _scores = { local: getTrackerStateDebugScore(localState || {}) };
+if (window.bbBreath) await window.bbBreath();
+_scores.server = getTrackerStateDebugScore(serverState || {});
+engineDebug("hydrate state snapshot", _scores);
+if (window.bbBreath) await window.bbBreath();
 if (myGen !== g_trackerHydrateGen) {
 trackerDebug("hydrate superseded by a newer run — skipping state commit", {
 gen: myGen,
@@ -32659,10 +32781,6 @@ latest: g_trackerHydrateGen
 });
 return g_trackerState;
 }
-engineDebug("hydrate state snapshot", {
-local: getTrackerStateDebugScore(localState || {}),
-server: getTrackerStateDebugScore(serverState || {})
-});
 trackerDebug("hydrate server state loaded", {
 active: getTrackerActivePickCount(serverState),
 archived: getTrackerArchivedPickCount(serverState),
@@ -32676,6 +32794,7 @@ return g_trackerState;
 }
 const mergedState = mergeTrackerStates(AppState.tracker.state && !isTrackerStateMeaningfullyEmpty(AppState.tracker.state) ? AppState.tracker.state : localState || {}, serverState);
 normalizeTrackerState(mergedState);
+if (_fromStart && !g_trackerReadUnsure) window.__bbTrackerJoinedState = _fromStart;
 if (_t3 && g_bbTk3Mode === "v3" && g_bbTk3Manifest) g_bbTk3MergedRev = g_bbTk3Manifest.rev;
 const _bbRepair = bbTrackerRepairSweep();
 await saveTrackerStateToLocal();
@@ -32932,6 +33051,7 @@ updatedAt: (new Date).toISOString()
 };
 }
 function mergeTrackerActivePicks(localActive = [], serverActive = [], localArchived = [], deletedSignatures = []) {
+const resolveTrackedPick = bbResolveReady; /* every pick below was prepared just before */
 const merged = new Map;
 const settledArchivedKeys = new Map;
 /* LOCKED NOTE #70: fixed for good, do not review or change. See LOCKED-NOTES.md. */
@@ -32968,6 +33088,7 @@ merged.set(key, resolveTrackedPick(merged.get(key), pick));
 return [ ...merged.values() ].filter(p => isTrackedPickSettled(p) || !settledArchivedKeys.has(makeTrackerActiveMergeKey(p)) || takenBack(p)).sort((a, b) => getTrackerPickStamp(b) - getTrackerPickStamp(a));
 }
 function mergeTrackerArchivedPicks(localArchived = [], serverArchived = [], deletedSignatures = [], ledgerBox = null) {
+const resolveTrackedPick = bbResolveReady; /* every pick below was prepared just before */
 const merged = new Map;
 (localArchived || []).forEach(raw => {
 const pick = ensureTrackedPickKeys(raw || {});
@@ -32999,14 +33120,15 @@ function isTrackedPickSettled(pick) {
 const status = String(pick?.resultStatus || "pending").toLowerCase();
 return status === "win" || status === "loss" || status === "push";
 }
-function reconcileTrackerBucketConflicts(activePicks = [], archivedPicks = []) {
-const active = Array.isArray(activePicks) ? activePicks.map(p => ensureTrackedPickKeys(p)) : [];
-const archived = Array.isArray(archivedPicks) ? archivedPicks.map(p => ensureTrackedPickKeys(p)) : [];
+function reconcileTrackerBucketConflicts(activePicks = [], archivedPicks = [], ready) {
+/* ready: every pick was prepared just before */
+const active = Array.isArray(activePicks) ? ready === true ? activePicks : activePicks.map(p => ensureTrackedPickKeys(p)) : [];
+const archived = Array.isArray(archivedPicks) ? ready === true ? archivedPicks : archivedPicks.map(p => ensureTrackedPickKeys(p)) : [];
 const archivedBySlot = new Map;
 archived.forEach(pick => {
 const slotKey = makeTrackerActiveMergeKey(pick);
 if (!slotKey) return;
-archivedBySlot.set(slotKey, archivedBySlot.has(slotKey) ? resolveTrackedPick(archivedBySlot.get(slotKey), pick) : pick);
+archivedBySlot.set(slotKey, archivedBySlot.has(slotKey) ? resolveTrackedPick(archivedBySlot.get(slotKey), pick, true) : pick);
 });
 const activeBySlot = new Map;
 active.forEach(pick => {
@@ -33016,7 +33138,7 @@ const archiveSlotKey = makeTrackerActiveMergeKey(pick);
 const archivedPick = archiveSlotKey ? archivedBySlot.get(archiveSlotKey) : null;
 let chosenPick = pick;
 if (archivedPick) {
-const preferred = resolveTrackedPick(pick, archivedPick);
+const preferred = resolveTrackedPick(pick, archivedPick, true);
 const archiveWins = !!preferred && bbStableStringify(preferred) === bbStableStringify(archivedPick);
 const activeManual = bbTrackedManualState(pick);
 const archivedManual = bbTrackedManualState(archivedPick);
@@ -33031,7 +33153,7 @@ if (archiveWins) return;
 chosenPick = preferred || pick;
 archivedBySlot.delete(archiveSlotKey);
 }
-activeBySlot.set(slotKey, activeBySlot.has(slotKey) ? resolveTrackedPick(activeBySlot.get(slotKey), chosenPick) : chosenPick);
+activeBySlot.set(slotKey, activeBySlot.has(slotKey) ? resolveTrackedPick(activeBySlot.get(slotKey), chosenPick, true) : chosenPick);
 });
 const _sortedActive = [ ...activeBySlot.values() ].sort((a, b) => getTrackerPickStamp(b) - getTrackerPickStamp(a));
 const keepActive = [];
@@ -33441,6 +33563,9 @@ modal.setAttribute("aria-hidden", "false");
 try { document.getElementById("trackerCloseBtn").focus({ preventScroll: true }); } catch (_f) {}
 updateTrackerInsightsButton();
 syncTrackerModalView();
+/* LOCKED NOTE #2521: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* Design: the page is on the screen before its picks are worked out. */
+if (window.__bbShadowRun !== true && !document.hidden) await new Promise(go => { requestAnimationFrame(() => setTimeout(go, 0)); setTimeout(go, 120); });
 try { await window.primeTrackerStateForRun(); } catch (_prime) { engineDebug("tracker not ready", { error: _prime?.message || String(_prime) }); }
 if (!modal.classList.contains("open")) return;
 refreshTrackerInBackground(true);
@@ -33514,18 +33639,18 @@ return (st === "win" || st === "loss" || st === "push") && isTrackedPickVisibleO
 const allPicks = [ ...active, ..._recentArchivedSettled ];
 const uniquePicksMap = new Map;
 allPicks.forEach(p => {
-const sig = typeof makeTrackerActiveMergeKey === "function" && makeTrackerActiveMergeKey(ensureTrackedPickKeys(p)) || makeTrackedSignature(p);
+const sig = typeof makeTrackerActiveMergeKey === "function" && makeTrackerActiveMergeKey(p) || makeTrackedSignature(p);
 if (!uniquePicksMap.has(sig) || getTrackedPickTimeMs(p) > getTrackedPickTimeMs(uniquePicksMap.get(sig))) {
 uniquePicksMap.set(sig, p);
 }
 });
 const _phPending = p => !bbTrackerPickOutcome(p) && [ "", "pending" ].includes(String(p?.resultStatus || "").toLowerCase());
 const _phKey = p => typeof makeTrackerActiveMergeKey === "function" && makeTrackerActiveMergeKey(p) || makeTrackedSignature(p);
-const _phPendKeys = new Set(getCanonicalTrackedPicksPool().filter(_phPending).map(_phKey).filter(Boolean));
+const _phKept = bbTrackerLook(), _phPendKeys = _phKept.keys || (_phKept.keys = new Set(getCanonicalTrackedPicksPool().filter(_phPending).map(_phKey).filter(Boolean)));
 const _phLive = new Map;
 [ ...active, ...archived ].forEach(p => {
 if (!p) return;
-const k = _phKey(ensureTrackedPickKeys(p));
+const k = _phKey(p); /* the key prepares the pick itself */
 if (!k || !_phPendKeys.has(k)) return;
 const cur = _phLive.get(k);
 if (!cur || !_phPending(cur) && _phPending(p)) _phLive.set(k, p);
@@ -33537,7 +33662,7 @@ window.__trackerRenderLimit = Math.max(window.__trackerRenderLimit || 50, _phPen
 const _bbAutoFilter = window.__bbAutoFilter === "mine" || window.__bbAutoFilter === "auto" ? window.__bbAutoFilter : "all";
 const _bbFilteredPicks = _bbAutoFilter === "all" ? visiblePicks : visiblePicks.filter(p => _bbAutoFilter === "auto" ? p && p.autoPick === true : !(p && p.autoPick === true));
 const displayPicks = bbSortTrackedPicksByStatusAndStartTime(_bbFilteredPicks).slice(0, window.__trackerRenderLimit);
-rebuildTrackerStats();
+if (_phKept.stats !== AppState.tracker.state.stats || !_phKept.stats) _phKept.stats = rebuildTrackerStats();
 renderTrackerAnalytics();
 renderTrackerDebugPanel();
 /* LOCKED NOTE #1664: fixed for good, do not review or change. See LOCKED-NOTES.md. */
@@ -33781,6 +33906,7 @@ updateTrackerInsightsButton();
 }
 let g_bbTrackerSyncError = null;
 function bbSetTrackerSyncError(msg) {
+const _quiet = !msg && !g_bbTrackerSyncError; /* there was no warning and there is none: nothing to draw */
 g_bbTrackerSyncError = msg ? {
 msg: String(msg),
 at: (new Date).toISOString()
@@ -33799,7 +33925,7 @@ g_bbSyncRetryTimer = null;
 }
 }
 try {
-bbRenderTrackerSummaryHeader();
+if (!_quiet) bbRenderTrackerSummaryHeader();
 } catch (_e) {}
 }
 var g_bbSyncRetryNeeded = false;
@@ -33835,9 +33961,21 @@ g_bbSyncRetryTimer = null;
 Promise.resolve(flushTrackerSave()).catch(() => {});
 }, 0);
 }
+/* Design: what the counters and the list of open picks are made of, as one short text. As long as it is the same, they are not worked out again. */
+let g_bbLookMemo = null;
+/* LOCKED NOTE #2522: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+function bbTrackerLook() {
+const st = AppState.tracker.state || {}, parts = [];
+[ st.activePicks, st.archivedPicks ].forEach(list => { parts.push("#"); (Array.isArray(list) ? list : []).forEach(p => { if (p) parts.push(p.resultStatus + "|" + p.engineResultStatus + "|" + p.actualScore + "|" + p.updatedAt + "|" + p.settledAt + "|" + p.manualSettledAt + "|" + p.manualReopenedAt + "|" + p.movedAt + "|" + p.nowOff + "|" + (p.settlementConflict ? 1 : 0) + "|" + p.league + "|" + p.eventId + "|" + p.eventDate + "|" + p.createdAt + "|" + p.homeTeam + "|" + p.awayTeam + "|" + p.marketKey + "|" + p.side + "|" + p.line + "|" + p.openLine + "|" + p.pickId + "|" + p.signature); }); });
+const deleted = Array.isArray(st.deletedSignatures) ? st.deletedSignatures : [];
+const look = bbTrackerHash53(parts.join("\n")) + ":" + parts.length + ":" + deleted.length + ":" + (g_deletedSigLock ? g_deletedSigLock.size : 0) + ":" + (g_bbTk3ServerTomb ? g_bbTk3ServerTomb.size : 0);
+if (!g_bbLookMemo || g_bbLookMemo.look !== look || g_bbLookMemo.day !== Math.floor(Date.now() / 3e5)) g_bbLookMemo = { look: look, day: Math.floor(Date.now() / 3e5) };
+return g_bbLookMemo;
+}
 function bbTrackerSummarySnapshot() {
+const kept = bbTrackerLook();
+if (!kept.sum) {
 const pool = getCanonicalTrackedPicksPool();
-const rec = bbTrackerRecord(pool);
 const buckets = {
 win: 0,
 loss: 0,
@@ -33848,17 +33986,22 @@ pending: 0,
 void: 0,
 unknown: 0
 };
+const open = [];
 pool.forEach(p => {
 const k = bbTrackerStatusCategory(p);
 if (k === "no_play_settled") buckets.noPlay++; else if (buckets[k] != null) buckets[k]++;
+if (k === "pending") open.push(p);
 });
-const live = pool.filter(p => bbTrackerStatusCategory(p) === "pending" && p?.eventId && typeof g_liveGameStatus !== "undefined" && g_liveGameStatus && g_liveGameStatus.has(p.eventId)).length;
+kept.sum = { rec: bbTrackerRecord(pool), buckets: buckets, open: open, total: pool.length };
+}
+const { rec, buckets, open, total } = kept.sum;
+const live = open.filter(p => p?.eventId && typeof g_liveGameStatus !== "undefined" && g_liveGameStatus && g_liveGameStatus.has(p.eventId)).length;
 const _bbNowPw = Date.now();
-const pendingOnPage = pool.filter(p => bbTrackerStatusCategory(p) === "pending" && bbTrackerPickOnPage(p, _bbNowPw)).length;
+const pendingOnPage = open.filter(p => bbTrackerPickOnPage(p, _bbNowPw)).length;
 return {
 ...rec,
 ...buckets,
-total: pool.length,
+total: total,
 settled: buckets.win + buckets.loss + buckets.push,
 pending: buckets.pending,
 pendingOnPage: pendingOnPage,
@@ -33890,6 +34033,9 @@ const v = Number(p.edgePct) * (String(p.edgePctUnit || "percent").toLowerCase() 
 return (v > 0 ? "+" : "") + v.toFixed(1) + "%";
 }
 function renderTrackerAnalytics() {
+/* Design: a closed page is not drawn; it is drawn when it opens. */
+const _page = document.getElementById("trackerModal");
+if (_page && _page.classList && !_page.classList.contains("open")) return;
 try {
 bbRenderTrackerSummaryHeader();
 } catch (_eHdr2) {}
@@ -34374,7 +34520,7 @@ return match[1] + " " + shownLine + String(match[2] || "");
 }
 function applySoftTrackerInfluenceToPicks(picks) {
 if (!TRACKER_SOFT_EFFECTS.enabled || !Array.isArray(picks) || !picks.length) return;
-const derived = g_trackerDerivedState || defaultTrackerDerivedState();
+const derived = AppState.tracker.derived || defaultTrackerDerivedState();
 const settled = Number(derived?.settledPicks || 0);
 if (settled < Number(TRACKER_SOFT_EFFECTS.minSettled || 20)) return;
 const totalSettledPicks = getLearningTrackedPicks().filter(p => {
@@ -35531,6 +35677,19 @@ return laHome && lbAway && !laAway && !lbHome || laAway && lbHome && !laHome && 
 }
 return false;
 }
+/* Design: many games may finish in one go; the counters are worked out once after them. */
+let g_bbStatsTimer = 0;
+function bbStatsSoon() {
+if (g_bbStatsTimer) return;
+g_bbStatsTimer = setTimeout(() => {
+g_bbStatsTimer = 0;
+try {
+rebuildTrackerStats();
+} catch (_e) {
+if (typeof reportSoftFailure === "function") reportSoftFailure("empty-catch", _e);
+}
+}, 0);
+}
 function settlePendingPicksFromCompetition(eventId, competition, gameFinal) {
 if (!eventId || !competition) return false;
 const explicitFinal = !!gameFinal && !bbEspnNotPlayed(competition.status);
@@ -35545,7 +35704,7 @@ const eid = String(eventId);
 const active = Array.isArray(g_trackerState?.activePicks) ? g_trackerState.activePicks : [];
 const reopened = bbIsCompetitionFinalStatus(competition) ? [] : active.filter(p => p && String(p.eventId || "") === eid && bbEarlyWrong(p, competition));
 const pending = active.filter(p => p && String(p.eventId || "") === eid && String(p.resultStatus || "pending").toLowerCase() === "pending" && bbCompetitionMatchesTrackedPick(p, competition));
-const early = bbIsCompetitionFinalStatus(competition) ? active.concat(Array.isArray(g_trackerState?.archivedPicks) ? g_trackerState.archivedPicks : []).filter(p => (bbEarlySettled(p) || bbFinalSettled(p) && bbCompetitionMatchesTrackedPick(p, competition)) && String(p.eventId) === eid) : [];
+const early = bbIsCompetitionFinalStatus(competition) ? active.concat(Array.isArray(g_trackerState?.archivedPicks) ? g_trackerState.archivedPicks : []).filter(p => p && String(p.eventId) === eid && (bbEarlySettled(p) || bbFinalSettled(p) && bbCompetitionMatchesTrackedPick(p, competition))) : [];
 if (!pending.length && !early.length && !reopened.length) return false;
 let changed = reopened.length > 0;
 const changedPicks = reopened.slice();
@@ -35587,11 +35746,7 @@ source: completed ? "final" : "period"
 });
 if (changed) {
 g_trackerState.updatedAt = (new Date).toISOString();
-try {
-rebuildTrackerStats();
-} catch (_e) {
-if (typeof reportSoftFailure === "function") reportSoftFailure("empty-catch", _e);
-}
+bbStatsSoon();
 try {
 if (typeof forceTrackerSaveNow === "function") queueSettleSave(changedPicks);
 bbRecordSettledResults(changedPicks);
@@ -36518,13 +36673,16 @@ bbClearOldLearnerLists();
 /* LOCKED NOTE #289: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 /* Design: every league with results learns, not only the one on the screen; one after the other with a pause, so the phone stays quick */
 const _leaguesDone = [...new Set(getAllTrackedPicksForReport().filter(p => p && (p.resultStatus === "win" || p.resultStatus === "loss")).map(p => normalizeLeagueKey(p.league)).filter(Boolean))];
+const _list = { report: getAllTrackedPicksForReport(), learn: getLearningTrackedPicks() };
 const _learnLeague = i => {
 const lg = _leaguesDone[i];
 if (!lg) return;
+g_bbLearnList = _list;
 [ [ "tuner", () => runCoordinateAscentTuner(getAllTrackedPicksForReport(), lg) ], [ "check on later games", () => { const r = runOutOfSampleValidation(lg); if (r) persistOutOfSampleValidationResult(lg, r); } ], [ "health", () => checkModelHealth(lg) ] ].forEach(([ name, run ]) => {
 try { run(); } catch (e) { engineDebug("retrain: " + name + " failed", { league: lg, error: e?.message || String(e) }); }
 });
-setTimeout(() => _learnLeague(i + 1), 50);
+g_bbLearnList = null;
+Promise.resolve(window.bbBreath && window.bbBreath(true)).then(() => setTimeout(() => _learnLeague(i + 1), 50));
 };
 _learnLeague(0);
 try {
@@ -36924,6 +37082,7 @@ rebuildTrackerStats();
 await forceTrackerSaveNow(changedPicks);
 bbRecordSettledResults(changedPicks);
 try { window.__bbSettlePassAt = Date.now(); } catch (_sp) {}
+if (window.bbBreath) await window.bbBreath();
 renderTrackedPicks();
 }
 } catch (err) {
@@ -41652,6 +41811,10 @@ g_bbSyncRetryNeeded = false;
 const cache = g_bbTk3Cache;
 const _revBefore = g_bbTk3Manifest.rev;
 let _revSteps = 0;
+/* Design: each pick is compared with the server's copy; that is done in short pieces, except when the page is being left. */
+const _breath = async () => { if (!isExit && window.bbBreath && window.bbBreath.due()) await window.bbBreath(); };
+/* LOCKED NOTE #2525: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (!isExit) for (const id in cache.chunks) { await _breath(); bbTk3ServerIndex(id); }
 const idx = bbTk3ServerIndex();
 const deletedList = Array.isArray(state.deletedSignatures) ? state.deletedSignatures : [];
 /* LOCKED NOTE #316: fixed for good, do not review or change. See LOCKED-NOTES.md. */
@@ -41668,7 +41831,7 @@ return 9999999;
 }
 }
 };
-[ ...state.activePicks || [], ...state.archivedPicks || [] ].forEach(p => {
+const _compare = p => {
 if (!p || bbIsPermaDeletedPick(p) || bbTk3IsTomb(p) || isPickDeleted(p, deletedList)) return;
 const key = bbTk3Key(p);
 if (!key) return;
@@ -41698,7 +41861,8 @@ payload: payload,
 size: size,
 snap: payload !== lean
 });
-});
+};
+for (const p of [ ...state.activePicks || [], ...state.archivedPicks || [] ]) { await _breath(); _compare(p); }
 const deletes = bbTk3ReadDeleteQueue().filter(d => d && d.key && !BB_PERMA_DELETED_PICK_IDS.has(String(d.key)));
 if (!items.length && !deletes.length) return {
 ok: true,
@@ -67826,12 +67990,19 @@ Object.freeze(value);
 return value;
 }
 const bbALSnapMemo = new WeakMap, bbALSnapIndexMemo = new WeakMap;
+let g_bbSealTurn = null;
 function bbALSnapshotHashValid(snapshot) {
 if (!snapshot || typeof snapshot !== "object" || !snapshot.snapshotHash) return false;
 const _memo = bbALSnapMemo.get(snapshot);
 const _mk = snapshot.markets, _mn = Array.isArray(_mk) ? _mk.length : -1;
 /* LOCKED NOTE #1805: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 if (_memo && Object.isFrozen(snapshot) && Object.isFrozen(_mk) && _memo.h === snapshot.snapshotHash && _memo.mk === _mk && _memo.n === _mn) return _memo.ok;
+/* Design: a record is asked about several times in one go; within that go its seal is worked out once. */
+if (_memo && _memo.turn && _memo.turn === g_bbSealTurn && _memo.h === snapshot.snapshotHash && _memo.mk === _mk && _memo.n === _mn) return _memo.ok;
+if (!g_bbSealTurn) {
+g_bbSealTurn = {};
+setTimeout(function() { g_bbSealTurn = null; }, 0);
+}
 const copy = Object.assign({}, snapshot);
 const expected = String(copy.snapshotHash);
 delete copy.snapshotHash;
@@ -67840,6 +68011,7 @@ bbALSnapMemo.set(snapshot, {
 h: snapshot.snapshotHash,
 mk: _mk,
 n: _mn,
+turn: g_bbSealTurn,
 ok: _ok
 });
 return _ok;
@@ -69090,8 +69262,9 @@ g_bbAL.storageBytesEstimate = 0;
 }
 }
 function bbALUpdateBatchSizeEstimate(batch) {
-if (bbALSizeEstimateDirty) bbALRefreshSizeEstimate();
-if (!batch || !batch.id) return;
+/* Design: the size of all records is measured when the page that shows it is opened, not at every save. */
+/* LOCKED NOTE #2524: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (bbALSizeEstimateDirty || !batch || !batch.id) return;
 const oldBytes = Number(bbALApproxBytesById.get(batch.id)) || 0;
 const nextBytes = bbALEstimateBatchBytes(batch);
 batch.__bbALApproxBytes = nextBytes;
@@ -69101,7 +69274,6 @@ g_bbAL.storageBytesEstimate = Math.max(0, Number(g_bbAL.storageBytesEstimate) - 
 function bbALNotify() {
 window.__bbLegacyLedgerRevision = (Number(window.__bbLegacyLedgerRevision) || 0) + 1;
 bbALInvalidateCaches(false);
-bbALRefreshSizeEstimate();
 if (typeof renderConfigsPanel === "function" && typeof isTrackerConfigsView === "function" && isTrackerConfigsView()) {
 try {
 renderConfigsPanel();
@@ -69253,7 +69425,6 @@ if (done.every(x => x !== false)) localStorage.removeItem(key);
 } catch (_left) {}
 g_bbAL.dbStatus = "IndexedDB persistent";
 g_bbAL.lastNotice = g_bbAL.lastNotice || "Ledger loaded";
-bbALRefreshSizeEstimate();
 bbALSaveMeta();
 bbALNotify();
 try {
@@ -69352,7 +69523,6 @@ function bbALAddBatch(batch) {
 if (!batch || !batch.id) return false;
 /* LOCKED NOTE #2175: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 if (!(Number(batch.eventDateMs) > 0) && !(Array.isArray(batch.markets) ? batch.markets : []).some(m => m && m.result)) return false;
-if (bbALSizeEstimateDirty) bbALRefreshSizeEstimate();
 const ix = g_bbAL.batches.findIndex(b => b && b.id === batch.id);
 if (ix >= 0) {
 const prior = g_bbAL.batches[ix];
@@ -70350,7 +70520,13 @@ const lg = String(league || "").trim().toLowerCase(), eid = String(eventId || ""
 if (!lg || !eid || !/^\d+$/.test(eid)) return [];
 const suffix = ":" + lg + ":" + eid;
 const out = [];
-Object.keys(store.games).forEach(k => {
+/* the keys of the store by their last part, the number of the game */
+let _by = bbALQxStoreMatches.by;
+if (!_by || _by.of !== store.games || _by.ver !== window.__bbQxVer) {
+_by = bbALQxStoreMatches.by = { of: store.games, ver: window.__bbQxVer, map: new Map };
+Object.keys(store.games).forEach(k => { const id = k.slice(k.lastIndexOf(":") + 1); if (!_by.map.has(id)) _by.map.set(id, []); _by.map.get(id).push(k); });
+}
+(_by.map.get(eid) || []).forEach(k => {
 if (!k.endsWith(suffix)) return;
 const g = store.games[k];
 if (!g || g.rv !== true) return;
@@ -71618,7 +71794,12 @@ if (bbALTrainingBusy) {
 bbALTrainingRerunRequested = true; bbALTrainingRerunForce = bbALTrainingRerunForce || !!force;
 return null;
 }
-const settledRows = bbALAllMarketRows().filter(r => bbALRecordPregameEligible(r.batch, r.market) && r.market.actualValue != null && !!r.market.settledAt && /^(WIN|LOSS|PUSH)$/i.test(String(r.market.result || "")));
+const settledRows = [];
+for (const r of bbALAllMarketRows()) {
+if (window.bbBreath && window.bbBreath.due()) await window.bbBreath(true);
+if (bbALRecordPregameEligible(r.batch, r.market) && r.market.actualValue != null && !!r.market.settledAt && /^(WIN|LOSS|PUSH)$/i.test(String(r.market.result || ""))) settledRows.push(r);
+}
+if (bbALTrainingBusy) return bbALTrainAll(force); /* another one began meanwhile: it runs once more after that */
 /* LOCKED NOTE #1613: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 const uniqueKeys = new Set(settledRows.map(r => [ bbALBatchCompetitionId(r.batch), bbALBatchSeasonId(r.batch), r.batch.eventKey, String(r.market.marketKey || "").toLowerCase() ].join("|")));
 /* LOCKED NOTE #153: fixed for good, do not review or change. See LOCKED-NOTES.md. */
@@ -72323,6 +72504,7 @@ const tunables = bbALConfigInventory();
 const configRows = tunables.map(p => "<tr><td><b>" + bbALEscape(p.key) + "</b><small>" + bbALEscape(p.description) + "</small></td><td><code>" + bbALEscape(JSON.stringify(p.value)) + "</code></td><td><code>" + bbALEscape(JSON.stringify(p.runtime)) + "</code></td><td>" + bbALEscape(p.scope) + "</td><td>" + bbALEscape(p.min == null ? "NaN" : p.min) + " / " + bbALEscape(p.max == null ? "NaN" : p.max) + "</td></tr>").join("");
 const recentPct = stats.wins + stats.losses ? (stats.wins / (stats.wins + stats.losses) * 100).toFixed(1) + "%" : "NaN";
 const modeNotice = g_bbAL.mode === "GUARD" ? "Records continuously · tests corrections and thresholds on later games · everything learned here is research and changes no live pick." : g_bbAL.mode === "LEARN" ? "Records and evaluates everything, but does not alter live projections or promote thresholds." : "The ledger keeps recording and settling, but live learning effects and training are paused.";
+bbALRefreshSizeEstimate();
 const bytes = g_bbAL.storageBytesEstimate > 1024 * 1024 ? (g_bbAL.storageBytesEstimate / 1024 / 1024).toFixed(1) + " MB" : (g_bbAL.storageBytesEstimate / 1024).toFixed(0) + " KB";
 return `<style>\n      .bbal{--ink:#eaf0f8;--muted:#99a8ba;--surface:#101824;--surface2:#151f2e;--stroke:#2a3749;--cyan:#55d6ff;--green:#4bdd9a;--amber:#ffc66d;--red:#ff6d7a;color:var(--ink);font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;display:grid;gap:14px}\n      .bbal *{box-sizing:border-box}.bbal-hero{position:relative;overflow:hidden;border-radius:18px;padding:20px;background:radial-gradient(ellipse at 85% 15%,rgba(85,214,255,.17),transparent 35%),linear-gradient(135deg,#111a28,#172638 55%,#111723);border:1px solid #314256;box-shadow:0 12px 30px rgba(0,0,0,.14)}.bbal-hero:after{content:"";position:absolute;right:-40px;bottom:-95px;width:230px;height:230px;border:1px solid rgba(85,214,255,.16);border-radius:50%;box-shadow:0 0 0 18px rgba(85,214,255,.03),0 0 0 40px rgba(85,214,255,.025)}\n      .bbal-overline{font-size:10px;letter-spacing:2px;text-transform:uppercase;color:var(--cyan);font-weight:900}.bbal-title{font-size:clamp(23px,4vw,32px);font-weight:950;letter-spacing:-.7px;margin:7px 0 8px}.bbal-intro{color:#bdc9d8;font-size:13px;line-height:1.55;max-width:760px}.bbal-hero-top{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;position:relative;z-index:1}.bbal-pill{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;font-size:10px;font-weight:900;letter-spacing:.6px;border-radius:99px;padding:7px 10px;border:1px solid}.bbal-pill.live{color:#6ff0ae;background:rgba(47,193,123,.12);border-color:rgba(75,221,154,.45)}.bbal-pill.learn{color:#ffcf86;background:rgba(255,198,109,.09);border-color:rgba(255,198,109,.42)}.bbal-pill.off{color:#ff8994;background:rgba(255,109,122,.08);border-color:rgba(255,109,122,.4)}\n      .bbal-modebar{display:flex;gap:7px;flex-wrap:wrap;margin-top:17px;position:relative;z-index:1}.bbal button{font:inherit;cursor:pointer;border-radius:10px;border:1px solid #39485d;background:#1b2939;color:var(--ink);padding:9px 12px;font-size:11px;font-weight:850}.bbal button:hover{border-color:var(--cyan)}.bbal button.primary{background:var(--cyan);color:#07121e;border-color:var(--cyan)}.bbal button.selected{border-color:var(--green);background:rgba(75,221,154,.12);color:#8df4be}.bbal button.danger{border-color:#7a3541;color:#ffabb1;background:#351c25}.bbal button:disabled{opacity:.45;cursor:not-allowed}\n      .bbal-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}.bbal-stat{padding:14px;border:1px solid var(--stroke);border-radius:13px;background:linear-gradient(150deg,var(--surface2),var(--surface));min-width:0}.bbal-stat .label{font-size:9px;letter-spacing:1px;font-weight:900;color:var(--muted);text-transform:uppercase}.bbal-stat .value{font-size:25px;font-weight:950;letter-spacing:-.8px;margin-top:7px;line-height:1.1;overflow-wrap:anywhere}.bbal-stat .sub{font-size:10px;color:var(--muted);margin-top:6px;line-height:1.35}.bbal-stat.accent .value{color:var(--cyan)}.bbal-stat.good .value{color:var(--green)}.bbal-stat.warn .value{color:var(--amber)}\n      .bbal-card{background:var(--surface);border:1px solid var(--stroke);border-radius:15px;overflow:hidden}.bbal-card-head{padding:14px 16px;border-bottom:1px solid var(--stroke);background:#131d2a;display:flex;align-items:center;justify-content:space-between;gap:10px}.bbal-card-title{font-size:13px;font-weight:900}.bbal-card-sub{font-size:10px;line-height:1.45;color:var(--muted);margin-top:4px}.bbal-card-body{padding:13px 15px}.bbal-section-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.bbal-notice{border-radius:11px;padding:12px 13px;background:#152635;border:1px solid #2d5366;font-size:11px;line-height:1.55;color:#cfe8f3}.bbal-warning{background:#2b2519;border-color:#66502d;color:#ffe1aa}.bbal-error{background:#2d1b25;border-color:#68313f;color:#ffd5d9}.bbal-keyline{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid #243143;font-size:11px}.bbal-keyline:last-child{border-bottom:0}.bbal-keyline b{color:#fff;text-align:right}.bbal-small{color:var(--muted);font-size:10px;line-height:1.45}.bbal-tablewrap{overflow:auto;max-width:100%}.bbal table{border-collapse:separate;border-spacing:0;width:100%;font-size:10px;min-width:760px}.bbal th{position:sticky;top:0;text-align:left;color:#b8c8da;background:#192536;padding:9px;border-bottom:1px solid #34445a;text-transform:uppercase;letter-spacing:.5px;font-size:9px;z-index:1}.bbal td{padding:9px;border-bottom:1px solid #222f40;vertical-align:top;line-height:1.4;color:#d9e3ef}.bbal td small{display:block;color:var(--muted);font-size:9px;margin-top:4px;overflow-wrap:anywhere;max-width:300px}.bbal tr:last-child td{border-bottom:0}.bbal i{font-style:normal;color:var(--muted);font-weight:500}.bbal .bbal-empty{padding:20px;text-align:center;color:var(--muted)}.bbal code{background:#0a111b;padding:3px 5px;border-radius:5px;color:#99eaff;font-size:9px;overflow-wrap:anywhere}.bbal .muted{color:var(--muted)}\n      .bbal-result{display:inline-flex;padding:4px 6px;border-radius:6px;font-size:9px;font-weight:900;white-space:nowrap}.bbal-result.win{background:#123e30;color:#7ef0b8}.bbal-result.loss{background:#411e29;color:#ff9ba6}.bbal-result.push{background:#273449;color:#b5c6da}.bbal-result.pending{background:#3a3020;color:#ffd38f}.bbal-result.observed{background:#202e47;color:#b1c8ff}.bbal-change{padding:11px 12px;border:1px solid #2a384b;background:#131d2a;border-radius:11px;margin-bottom:8px}.bbal-change:last-child{margin-bottom:0}.bbal-change>div{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.bbal-change b{font-size:12px}.bbal-change-type{font-size:8px;font-weight:950;letter-spacing:.8px;color:#96e8ff}.bbal-change p{font-size:11px;font-weight:800;margin:7px 0;color:#f0f6ff;overflow-wrap:anywhere}.bbal-change p span{color:var(--green);padding:0 3px}.bbal-change small{display:block;color:var(--muted);font-size:9px;line-height:1.45;margin-top:4px;overflow-wrap:anywhere}.bbal-textarea{width:100%;min-height:160px;resize:vertical;background:#080e16;border:1px solid #34445a;border-radius:10px;padding:12px;color:#b7f0ff;font:10px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}.bbal-footer{font-size:10px;color:var(--muted);line-height:1.6;padding:0 2px}.bbal-stat .value.smallvalue{font-size:20px}\n      @media(max-width:760px){.bbal-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.bbal-section-grid{grid-template-columns:1fr}.bbal-hero{padding:16px}.bbal-hero-top{display:block}.bbal-hero-top .bbal-pill{margin-top:8px}.bbal-stat .value{font-size:22px}.bbal-modebar button{flex:1 1 auto}.bbal-card-head{align-items:flex-start}.bbal-card-head button{font-size:10px;padding:8px}.bbal table{min-width:700px}}\n      .bbal *{border-radius:0!important}.bbal-hero:after{display:none!important}\n</style>\n    <div class="bbal">\n      <section class="bbal-hero"><div class="bbal-hero-top"><div><div class="bbal-overline">Basketball intelligence · permanent learning ledger</div><div class="bbal-title">Autonomous Learning Core</div><div class="bbal-intro">Every run becomes evidence: picks, NO PLAY, blocked markets, lines, projections, confidence, gate reasons, available model inputs, configuration fingerprint, and the later market outcome. Corrections and thresholds are tested on later games. They are research and change no live pick.</div></div><div>${bbALRenderStatusPill()}</div></div><div class="bbal-modebar"><span class="bbal-small">Learning, validation, automatic settlement and rollback run continuously in the background. This dashboard is observational; no manual learning action is required.</span></div></section>\n      <div class="bbal-grid"><div class="bbal-stat accent"><div class="label">Prediction runs saved</div><div class="value">${stats.batches}</div><div class="sub">Stored independently of the normal tracker</div></div><div class="bbal-stat"><div class="label">Market decisions logged</div><div class="value">${stats.markets}</div><div class="sub">${stats.plays} picks · ${stats.noPlays} NO PLAY / blocked</div></div><div class="bbal-stat good"><div class="label">Markets settled / observed</div><div class="value">${stats.settled}</div><div class="sub">${stats.wins} would-win · ${stats.losses} would-lose · ${stats.pushes} pushes</div></div><div class="bbal-stat warn"><div class="label">Predictions waiting for a result</div><div class="value">${stats.pending}</div><div class="sub">Only games not finished yet${stats.unsettleable ? " · " + stats.unsettleable + " kept as unsettleable" : ""}${g_bbAL.purgedUnsettled ? " · " + g_bbAL.purgedUnsettled + " removed as unsettleable" : ""} · directional results: ${recentPct} wins on graded picks (descriptive, not a guarantee)</div></div><div class="bbal-stat"><div class="label">Distinct game keys</div><div class="value">${stats.uniqueEvents}</div><div class="sub">Repeated runs are saved; training de-duplicates event / market</div></div><div class="bbal-stat accent"><div class="label">Pre-game training rows</div><div class="value">${stats.pregameEligible}</div><div class="sub">Settled games the learner can use, each counted once</div></div><div class="bbal-stat good"><div class="label">Validated corrections (research)</div><div class="value">${stats.activeCorrectionMarkets}</div><div class="sub">Projection corrections that passed later-game validation</div></div><div class="bbal-stat"><div class="label">Learner store</div><div class="value smallvalue">${bbALEscape(g_bbAL.dbStatus)}</div><div class="sub">Approx. ${bytes} held in this browser · ${stats.changes} logged changes</div></div></div>\n      <div class="bbal-notice ${g_bbAL.fallbackWarning ? "bbal-warning" : ""}"><b>Current operating state:</b> ${bbALEscape(modeNotice)}<br><b>Legacy archive migration:</b> ${bbALEscape(g_bbAL.legacyMigrationStatus || "Checking old tracker and shadow history…")} (${g_bbAL.legacyTrackerImported} tracker records · ${g_bbAL.legacyShadowImported} legacy shadow records imported)<br><b>Latest engine note:</b> ${bbALEscape(g_bbAL.lastNotice || "No notice.")}<br><b>Data rule:</b> only predictions created before a verifiable event start may train automatic models. Manual/fuzzy fixture IDs are still archived but excluded from automatic promotion until a valid event match is available.</div>\n      <section class="bbal-card"><div class="bbal-card-head"><div><div class="bbal-card-title">Core configuration control room</div><div class="bbal-card-sub">Runtime settings that matter to prediction quality, their source of truth, and whether the learner can safely tune them with available counterfactual data.</div></div></div><div class="bbal-card-body"><div class="bbal-keyline"><span>Recent-form / H2H blend</span><b>${typeof getH2HWeight === "function" ? "H2H share grows with verified meetings: " + (100 * getH2HWeight(10, 10, {})).toFixed(1) + "% at 10, less with fewer" : "NaN"}</b></div><div class="bbal-keyline"><span>Scored / allowed blend</span><b>50% / 50% · base engine currently fixed</b></div><div class="bbal-keyline"><span>Recency weighting</span><b>${typeof bbLastWindowMode === "function" && bbLastWindowMode("", "ft") === "last10_recency_blend" ? "Last-10 recency blend, lambda " + bbRecencyBlendLambdaFor("", "ft").toFixed(2) : "Equal per-game Last-10 mean"}</b></div><div class="bbal-notice bbal-warning" style="margin-top:10px"><b>What is and is not auto-tuned:</b> Guard tests market-family threshold multipliers and projection corrections on later games and keeps the result as research; neither reaches a live pick. The fixed blend and recency routines have no exact stored counterfactual replay contract in the supplied engine, so this build deliberately does not claim to tune them yet. It archives the model inputs needed to improve replay coverage. Until an exact per-game replay exists, changing those weights based on win-rate correlation would risk leakage and false confidence.</div></div></section>\n      ${g_bbAL.fallbackWarning ? '<div class="bbal-notice bbal-error"><b>Storage warning:</b> ' + bbALEscape(g_bbAL.fallbackWarning) + "</div>" : ""}\n      <div class="bbal-section-grid"><section class="bbal-card"><div class="bbal-card-head"><div><div class="bbal-card-title">Auto-change audit trail</div><div class="bbal-card-sub">Every promotion, tested effect, canary, and rollback stays visible here.</div></div></div><div class="bbal-card-body">${changeRows}</div></section><section class="bbal-card"><div class="bbal-card-head"><div><div class="bbal-card-title">Safeguards & data quality</div><div class="bbal-card-sub">What Guard is allowed to do, and when it must refuse to learn.</div></div></div><div class="bbal-card-body"><div class="bbal-keyline"><span>Used in live picks</span><b>NO · research only</b></div><div class="bbal-keyline"><span>Prediction capture</span><b>ALL final market rows</b></div><div class="bbal-keyline"><span>NO PLAY capture</span><b>ON · shadow-side retained when known</b></div><div class="bbal-keyline"><span>Event settlement</span><b>Final scoreboard feed; unresolved outcomes remain ungraded until verified</b></div><div class="bbal-keyline"><span>Promotion test</span><b>Chronological holdout + paired bootstrap</b></div><div class="bbal-keyline"><span>Threshold rollback</span><b>Followed on new games (research)</b></div><div class="bbal-keyline"><span>Tracker wipe</span><b>Does not delete this IndexedDB ledger</b></div><div class="bbal-keyline"><span>Predictions with no verified ID</span><b>${stats.noIdCount} runs · stored, not silently guessed</b></div><div class="bbal-notice bbal-warning" style="margin-top:10px">The engine does not promise a team will “always” go over. It looks for conditional edges by market, line, league, side, team context, and sample size; small samples are shrunk toward zero or left inactive.</div></div></section></div>\n      ${bboReadinessHtml()}${formWindowAuditHtml}<section class="bbal-card"><div class="bbal-card-head"><div><div class="bbal-card-title">Market-level results coverage</div><div class="bbal-card-sub">All logged decision types, with NO PLAY records counted separately.</div></div></div><div class="bbal-tablewrap"><table><thead><tr><th>Market</th><th>Logged</th><th>Settled / observed</th><th>NO PLAY</th><th>Graded hit rate</th></tr></thead><tbody>${marketStatsRows}</tbody></table></div></section>\n      <section class="bbal-card"><div class="bbal-card-head"><div><div class="bbal-card-title">Projection correction validation</div><div class="bbal-card-sub">A correction is enabled only when it improves absolute error on chronologically later games with a positive paired-bootstrap lower bound.</div></div></div><div class="bbal-tablewrap"><table><thead><tr><th>Market</th><th>Research state (not live)</th><th>Rows</th><th>Holdout</th><th>Baseline MAE</th><th>Corrected MAE</th><th>Mean improvement</th></tr></thead><tbody>${modelRows}</tbody></table></div></section>\n      <section class="bbal-card"><div class="bbal-card-head"><div><div class="bbal-card-title">Threshold experiments</div><div class="bbal-card-sub">Uses PLAY and threshold-blocked NO PLAY records; hard safety/data blocks are excluded from threshold promotion.</div></div></div><div class="bbal-tablewrap"><table><thead><tr><th>Family</th><th>Test state</th><th>Events</th><th>Current ×</th><th>Candidate ×</th><th>Holdout lift</th><th>Decision</th></tr></thead><tbody>${thresholdRows}</tbody></table></div></section>\n      <section class="bbal-card"><div class="bbal-card-head"><div><div class="bbal-card-title">Recent prediction ledger</div><div class="bbal-card-sub">Results are reconciled automatically. Unresolved outcomes remain ungraded and are excluded from training until verified.</div></div></div><div class="bbal-tablewrap"><table><thead><tr><th>Game / league</th><th>Market / line</th><th>Captured prediction</th><th>Result / gate detail</th><th>Actual</th><th>Settlement</th></tr></thead><tbody>${recentHtml}</tbody></table></div></section>\n      <details class="bbal-card"><summary class="bbal-card-head" style="cursor:pointer;list-style:none"><div><div class="bbal-card-title">Complete runtime tunable inventory (${tunables.length} registered values)</div><div class="bbal-card-sub">Baseline and currently resolved registry values. The runtime Guard multipliers and learned corrections are displayed above and below separately.</div></div><span>＋</span></summary><div class="bbal-tablewrap"><table><thead><tr><th>Parameter</th><th>Registered value</th><th>Resolved default</th><th>Scope</th><th>Min / max</th></tr></thead><tbody>${configRows}</tbody></table></div></details>\n      <section class="bbal-card"><div class="bbal-card-head"><div><div class="bbal-card-title">Hard-code export / current Guard state</div><div class="bbal-card-sub">Copies the runtime multipliers and validated market correction maps. Keep using the learner; hard-coding is a durable snapshot, not a substitute for ongoing settlement.</div></div></div><div class="bbal-card-body"><textarea id="bbALCodeOutput" class="bbal-textarea" spellcheck="false">${bbALEscape(bbALBuildCodeSnippet())}</textarea><div class="bbal-small" style="margin-top:8px">For safety, the snippet is not injected into the main HTML automatically. Review the audit evidence and paste the values into the single BB_AL_HARDCODED_DEFAULTS object in this file when ready.</div></div></section>\n      \n      <div class="bbal-footer"><b>Important persistence boundary:</b> this learner uses a separate IndexedDB database on this website origin, so clearing the prediction tracker inside the app will not erase the learner’s history. Clearing Safari website data, deleting the app’s site storage, or opening a different origin can still remove local browser data. Use <b>Back up now</b> in the Data safety section for backups. No browser-only script can guarantee that data survives a deliberate browser storage wipe without a server/cloud database.</div>\n    </div>`;
 }
@@ -75382,7 +75564,12 @@ diffN: diffN,
 diffs: diffs
 };
 }
+/* a short pause between two pieces of work */
+async function breath() {
+if (window.bbBreath && window.bbBreath.due()) await window.bbBreath(true);
+}
 async function budgetYield(state) {
+await breath();
 if (performance.now() - state.t0 > 16) {
 await sleep0();
 state.t0 = performance.now();
@@ -75395,6 +75582,7 @@ const W = new Walk;
 let j = 0;
 for (let i = 0; i < N; i++) {
 if ((i & 127) === 127) await sleep0();
+await breath();
 while (j < PR.length && PR[j].settledAt < rows[i].cap) {
 W.add(PR[j]);
 j++;
@@ -75430,9 +75618,11 @@ mean: new Float64Array(N).fill(NaN),
 sd: new Float64Array(N).fill(NaN),
 ev: new Float64Array(N).fill(NaN)
 }));
-const ctxs = rows.map(r => {
+const ctxs = [];
+for (const r of rows) {
+await breath();
 const idA = r.competitionId ? resolveTeam(r.teamA, r.competitionId) : null, idB = r.competitionId ? resolveTeam(r.teamB, r.competitionId) : null;
-return {
+ctxs.push({
 mk: r.mk,
 teamA: r.teamA,
 teamB: r.teamB,
@@ -75443,14 +75633,15 @@ competitionId: r.competitionId,
 idA: idA,
 idB: idB,
 ut: idA && idB ? fixtureUt(idA, idB, Math.min(r.t, r.cap - 3.5 * MS_H) - 1, r.competitionId) : null
-};
 });
+}
 const st = {
 t0: performance.now()
 };
 let lastCk = nowMs();
 for (let ci = ci0; ci < cfgs.length; ci++) {
 for (let i = ci === ci0 ? i0 : 0; i < N; i++) {
+await breath();
 const c = ctxs[i];
 if (c.idA && c.idB && c.ut) {
 const m = memPredict(c, cfgs[ci][0], cfgs[ci][1]);
@@ -75523,6 +75714,7 @@ const trainBase = evalTheta(rows, info, mem, base, 0, cut), holdBase = evalTheta
 let best = null;
 if (N >= 60) {
 for (let g = 0; g < grid.length; g++) {
+await breath();
 const th = grid[g];
 if (th.wm === 0 && th.trapP === 0) continue;
 const e = evalTheta(rows, info, mem, th, 0, cut);
@@ -75977,7 +76169,7 @@ return (byScope.get(scope) || new Set).size;
 };
 /* LOCKED NOTE #751: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 const minGamesFor = () => 120;
-const fitScope = (rows, scopeKey, mkt, gateN) => {
+const fitScope = async (rows, scopeKey, mkt, gateN) => {
 const N = rows.length, minGames = minGamesFor(mkt);
 const settledN = Number.isFinite(Number(gateN)) ? Number(gateN) : N;
 const qxN = rows.filter(r => r.s && r.s.src === "qx-store").length;
@@ -76003,6 +76195,16 @@ const _holdCaps = _holdRows.map(r => Number(r.cap)).filter(Number.isFinite);
 const _minHoldCap = _holdCaps.length ? Math.min(..._holdCaps) : Infinity;
 const _trainRows = rows.slice(0, cut).filter(r => Number.isFinite(r.settledAtMs) && r.settledAtMs < _minHoldCap);
 if (_trainRows.length < 10) return res;
+/* the same as err, in short pieces */
+const errSoon = async (th, arr) => {
+const e = [];
+for (const r of arr) {
+if ((e.length & 15) === 0) await breath();
+const v = coreProj(r.s, th.wo, th.hc, th.rho, r.mkt);
+e.push(Number.isFinite(v) ? Math.abs(r.actual - v) : NaN);
+}
+return e;
+};
 const err = (th, arr) => {
 const e = [];
 arr.forEach(r => {
@@ -76020,21 +76222,22 @@ wo: Number.isFinite(Number(applied.offense)) ? Number(applied.offense) : .5,
 hc: Number.isFinite(Number(applied.h2h)) ? Number(applied.h2h) : .35,
 rho: appRho
 };
-const trainDef = mean(err(def, _trainRows).filter(Number.isFinite));
+const _defErr = await errSoon(def, _trainRows), trainDef = mean(_defErr.filter(Number.isFinite));
 let best = {
 th: def,
 mae: trainDef
 };
 let lead = 1e-9;
-grid.forEach(th => {
-const pairs = both(def, th, _trainRows), m = mean(pairs.map(p => p[1])), gain = mean(pairs.map(p => p[0] - p[1]));
-if (!pairs.length || !(gain > lead)) return;
+for (const th of grid) {
+const _thErr = await errSoon(th, _trainRows), pairs = _defErr.map((v, i) => [ v, _thErr[i] ]).filter(p => p.every(Number.isFinite)), m = mean(pairs.map(p => p[1])), gain = mean(pairs.map(p => p[0] - p[1]));
+if (!pairs.length || !(gain > lead)) continue;
 lead = gain + 1e-9;
 best = {
 th: th,
 mae: m
 };
-});
+}
+await breath();
 const held = both(def, best.th, _holdRows), eD = held.map(p => p[0]), diffs = held.map(p => p[0] - p[1]);
 S.core.looks = S.core.looks && typeof S.core.looks === "object" ? S.core.looks : {};
 const ci = bootCI(diffs, 800, best.th.wo === def.wo && best.th.hc === def.hc && best.th.rho === def.rho ? .05 : bbOmegaLookAlpha(S.core.looks, scopeKey));
@@ -76070,11 +76273,14 @@ res.note = "Alternatives did not hold up on unseen later games — settings kept
 return res;
 };
 for (const mkt of Object.keys(SID)) {
-const rows = latest.filter(r => r.m.marketKey === mkt).map(r => {
+const rows = [];
+for (const r of latest) {
+if (r.m.marketKey !== mkt) continue;
+await breath();
 const s = extractSeries(r.b, mkt, r.m);
-if (!s || s.aS.length < 3 || s.bS.length < 3 || s.aA.length < 3 || s.bA.length < 3) return null;
+if (!s || s.aS.length < 3 || s.bS.length < 3 || s.aA.length < 3 || s.bA.length < 3) continue;
 const p0 = fin(r.m.projection) ? Number(r.m.projection) : num(r.m.baseProjection);
-return p0 == null ? null : {
+if (p0 != null) rows.push({
 t: r.b.eventDateMs,
 s: s,
 src: s.src || "captured",
@@ -76085,9 +76291,10 @@ cap: r.b.capturedAtMs,
 settledAtMs: Date.parse(r.m.settledAt),
 lg: lgOf(r.b),
 batch: r.b
-};
-}).filter(Boolean).sort((a, b) => a.t - b.t);
-out[mkt] = fitScope(rows, mkt, mkt, settledCountFor(mkt, null));
+});
+}
+rows.sort((a, b) => a.t - b.t);
+out[mkt] = await fitScope(rows, mkt, mkt, settledCountFor(mkt, null));
 const byComp = {};
 rows.forEach(r => {
 const comp = compOf(r.batch);
@@ -76100,12 +76307,12 @@ out.leagueProgress[mkt] = Array.from(_scopeKeys).map(key => ({
 scope: key,
 n: settledCountFor(mkt, key)
 })).sort((a, b) => b.n - a.n);
-Object.keys(byComp).filter(key => settledCountFor(mkt, key) >= minGamesFor(mkt)).sort((a, b) => settledCountFor(mkt, b) - settledCountFor(mkt, a)).forEach(scope => {
-out.leagues[scope + "|" + mkt] = Object.assign(fitScope(byComp[scope], scope + "|" + mkt, mkt), {
+for (const scope of Object.keys(byComp).filter(key => settledCountFor(mkt, key) >= minGamesFor(mkt)).sort((a, b) => settledCountFor(mkt, b) - settledCountFor(mkt, a))) {
+out.leagues[scope + "|" + mkt] = Object.assign(await fitScope(byComp[scope], scope + "|" + mkt, mkt), {
 scope: scope,
 mkt: mkt
 });
-});
+}
 await sleep0();
 }
 const tested = Object.keys(out.leagues).map(k => ({
@@ -76331,15 +76538,22 @@ s -= x.w ? Math.log(q) : Math.log(1 - q);
 });
 return s / Math.max(1, list.length);
 }
-function fitPlattLite(list) {
+async function fitPlattLite(list) {
 let best = {
 a: 1,
 b: 0,
 loss: Infinity
 };
+/* what stays the same for every a and b is worked out once */
+const rows = list.map(x => [ x.p, logit(clamp(x.p, .02, .98)), x.w ]);
 for (let a = .2; a <= 1.0001; a += .02) for (let b = -.8; b <= .2001; b += .02) {
-const f = p => Math.min(p, sigm(a * logit(clamp(p, .02, .98)) + b));
-const l = logLoss(list, f) + .02 * ((a - 1) * (a - 1) + b * b);
+await breath();
+let sum = 0;
+for (let i = 0; i < rows.length; i++) {
+const q = clamp(Math.min(rows[i][0], sigm(a * rows[i][1] + b)), .02, .98);
+sum -= rows[i][2] ? Math.log(q) : Math.log(1 - q);
+}
+const l = sum / Math.max(1, rows.length) + .02 * ((a - 1) * (a - 1) + b * b);
 if (l < best.loss) best = {
 a: +a.toFixed(2),
 b: +b.toFixed(2),
@@ -76375,7 +76589,7 @@ marketKey: String(m.marketKey || "")
 };
 }).filter(Boolean).sort((x, y) => x.t - y.t);
 }
-function refitCalibration(cal) {
+async function refitCalibration(cal) {
 const n = cal.length, fit = {
 at: nowMs(),
 n: n,
@@ -76426,7 +76640,7 @@ if (gap <= .01) {
 fit.note = "Not over-confident; no shrink needed.";
 return fit;
 }
-const tf = fitPlattLite(train);
+const tf = await fitPlattLite(train);
 const holdRaw = eceOf(hold), holdCal = eceOf(hold.map(x => ({
 p: calApply(tf, x.p),
 w: x.w
@@ -76440,10 +76654,11 @@ fit.active = holdCal < holdRaw && llCal <= llRaw + 1e-6;
 if (fit.active) {
 /* LOCKED NOTE #2081: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 const tested = train.concat(hold), full = fitPlattLite(tested);
-fit.a = full.a;
-fit.b = full.b;
+const last = await full;
+fit.a = last.a;
+fit.b = last.b;
 fit.calEce = +eceOf(tested.map(x => ({
-p: calApply(full, x.p),
+p: calApply(last, x.p),
 w: x.w
 }))).toFixed(3);
 }
@@ -77159,7 +77374,7 @@ n: n
 });
 return out;
 }
-function watchdog(rows) {
+async function watchdog(rows) {
 const F = [];
 const add = (sev, id, title, detail, fix) => F.push({
 sev: sev,
@@ -77219,6 +77434,7 @@ if (b.omegaStale) stale++; else stuck++;
 });
 if (stuck) add("MED", "pending", stuck + " saved runs are still unsettled 2+ days after their game", "The settlement feed has not reached them yet; the server tries each game again by itself" + (S.settle && S.settle.settled ? " (" + S.settle.settled + " settled so far)." : "."), "Nothing has to be done. Until a verified result arrives, these records remain pending and are excluded from learning; no outcome is inferred.");
 if (stale) add("INFO", "pending-stale", stale + " old runs have no result in the feed after repeated tries", "Archived from the pending count (kept in the ledger, excluded from learning).", "These records remain in the ledger but are excluded from training until a verified settlement is available. The learner never invents a result.");
+await breath();
 const cal = calibRows(all).map(x => ({
 p: x.p,
 w: x.w
@@ -77230,7 +77446,7 @@ var _frzCalBlocked = !((function(){try{var _fg=window.BB_ENGINE_OVERHAUL_FREEZE;
 if (_frzCalBlocked) {
 if (_frzG11 && _frzG11.blocked) _frzG11.blocked("OMEGA", "calibration refit");
 } else {
-S.calibFit = refitCalibration(calibRows(all));
+S.calibFit = await refitCalibration(calibRows(all));
 }
 const cf = S.calibFit || { active: false, note: "" };
 S.calib = {
@@ -77245,9 +77461,11 @@ add(holdOk ? "INFO" : "MED", "calibration", holdOk ? "Win probabilities would be
 } else add(gap > 0 ? "HIGH" : "MED", "calibration", "Stated win probabilities are off by " + (ece * 100).toFixed(1) + " points on average" + (gap > .03 ? " (over-confident)" : ""), "Across " + cal.length + " settled plays. " + (cf.note || ""), S.level < 2 ? "Raise the autopilot level to 2+ so the shrink can be applied." : "Let the calibration refit run; consider tightening grade cut-offs.");
 }
 }
+await breath();
 const cps = changepoints(rows);
 S.changepoints = cps;
 Object.keys(cps).forEach(mk => add("MED", "shift-" + mk, mk.toUpperCase() + " projections changed behaviour around " + new Date(cps[mk].at).toLocaleDateString() + " (bias moved " + cps[mk].shift + " pts)", "Statistically significant (t=" + cps[mk].t + ") — usually an engine change or a data-source change.", "Compare the engine before and after that date; the lab scores older and newer rows the same."));
+await breath();
 try {
 const lf = typeof bbLossForensics === "function" ? bbLossForensics(rows) : null;
 if (lf && lf.summary) {
@@ -77255,6 +77473,7 @@ S.lossForensics = lf.summary;
 lf.findings.forEach(f => add(f.sev, f.id, f.title, f.detail, f.fix));
 }
 } catch (_eLf) {}
+await breath();
 try {
 const pc = typeof bbPeriodCollapse === "function" ? bbPeriodCollapse(rows) : null;
 if (pc && pc.summary) {
@@ -77262,6 +77481,7 @@ S.periodCollapse = pc.summary;
 pc.findings.forEach(f => add(f.sev, f.id, f.title, f.detail, f.fix));
 }
 } catch (_ePc) {}
+await breath();
 try {
 const mp = typeof bbMatchupProfiles === "function" ? bbMatchupProfiles(rows) : null;
 if (mp && mp.summary) {
@@ -77269,6 +77489,7 @@ S.matchupProfiles = mp.summary;
 mp.findings.forEach(f => add(f.sev, f.id, f.title, f.detail, f.fix));
 }
 } catch (_eMp) {}
+await breath();
 try {
 const em = typeof bbEdgeMining === "function" ? bbEdgeMining(rows) : null;
 if (em && em.summary) {
@@ -77276,6 +77497,7 @@ S.edgeMining = em.summary;
 em.findings.forEach(f => add(f.sev, f.id, f.title, f.detail, f.fix));
 }
 } catch (_eEm) {}
+await breath();
 try {
 const rf = typeof bbRestFatigue === "function" ? bbRestFatigue(rows) : null;
 if (rf && rf.summary) {
@@ -77283,6 +77505,7 @@ S.restFatigue = rf.summary;
 rf.findings.forEach(f => add(f.sev, f.id, f.title, f.detail, f.fix));
 }
 } catch (_eRf) {}
+await breath();
 try {
 const sf = typeof bbStartFinishTendency === "function" ? bbStartFinishTendency(rows) : null;
 if (sf && sf.summary) {
@@ -77665,7 +77888,9 @@ refreshUi();
 storageGuard(true);
 S.unresolved = {};
 loadFacts(true);
+await breath();
 const rows = labRows();
+await breath();
 S.job.total = rows.length;
 const res = await runLab(rows, () => {
 refreshUi(true);
@@ -77674,7 +77899,8 @@ applyLabResult(res);
 S.job.phase = "core";
 await runCoreLab();
 S.job.phase = "audit";
-watchdog(rows);
+await watchdog(rows);
+await breath();
 coreCanary();
 tunerAutopilot();
 S.lab.lastSig = sig;
@@ -79143,23 +79369,28 @@ var s = alState(), batches = s && Array.isArray(s.batches) ? s.batches : [];
 if (!(sigMemo && sigMemo.of === batches && sigMemo.n === batches.length && Date.now() - sigMemo.at >= 0 && Date.now() - sigMemo.at < 1000)) sigMemo = { of: batches, n: batches.length, at: Date.now(), sig: scopeSigNow(batches) };
 return sigMemo.sig + "@" + releaseEpoch() + "@" + relStore().rev;
 }
+/* LOCKED NOTE #2529: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 function scopeSigNow(batches) {
-var tokens = [];
+/* Design: each record gives a number; the numbers are added, so the order of the records does not count and nothing has to be sorted. */
+var one = 0, two = 0, n = 0;
 batches.forEach(function(b) {
 if (!b) return;
-var ms = Array.isArray(b.markets) ? b.markets : [];
+var ms = Array.isArray(b.markets) ? b.markets : [], game = b.league + "|" + b.eventDateMs + "|" + b.eventDateVerified + "|" + b.eventIdVerified + "|" + b.eventIdentityVerified + "|" + b.homeAwayReversedWarning + "|" + (b.eventKey || b.eventId || "") + "|" + (b.capturedAtMs || "") + "|";
 ms.forEach(function(m) {
 if (!m) return;
-tokens.push([ b.league, b.eventDateMs, b.eventDateVerified, b.eventIdVerified, b.eventIdentityVerified, b.homeAwayReversedWarning, m.line, m.pushProbability, m.confidence, m.edge, b.eventKey || b.eventId || "", m.marketKey || "", m.decision || "", m.gateClass || "", m.side || "", m.result || "", m.settledAt || "", m.actualValue == null ? "" : m.actualValue, m.winProbability == null ? "" : m.winProbability, b.capturedAtMs || "" ].map(String).join("|"));
-});
-});
-tokens.sort();
-var hash = 2166136261, body = tokens.join("\n");
-for (var i = 0; i < body.length; i++) {
-hash ^= body.charCodeAt(i);
-hash = Math.imul(hash, 16777619);
+var t = game + m.line + "|" + m.pushProbability + "|" + m.confidence + "|" + m.edge + "|" + (m.marketKey || "") + "|" + (m.decision || "") + "|" + (m.gateClass || "") + "|" + (m.side || "") + "|" + (m.result || "") + "|" + (m.settledAt || "") + "|" + (m.actualValue == null ? "" : m.actualValue) + "|" + (m.winProbability == null ? "" : m.winProbability);
+var h1 = 3735928559, h2 = 1103547991;
+for (var i = 0; i < t.length; i++) {
+var c = t.charCodeAt(i);
+h1 = Math.imul(h1 ^ c, 2654435761);
+h2 = Math.imul(h2 ^ c, 1597334677);
 }
-return batches.length + "@" + (hash >>> 0).toString(16);
+one = one + (Math.imul(h1 ^ h1 >>> 15, 2246822519) >>> 0) >>> 0;
+two = two + (Math.imul(h2 ^ h2 >>> 13, 3266489917) >>> 0) >>> 0;
+n++;
+});
+});
+return batches.length + "@" + n + "." + one.toString(16) + "." + two.toString(16);
 }
 var scopeCache = {
 sig: "",
@@ -85299,7 +85530,11 @@ if (document.readyState === "loading") document.addEventListener("DOMContentLoad
     /* all open picks; one that is NO PLAY when its game starts goes out */
     function follow() {
       if (!c.move || c.quiet && c.quiet()) return false; var did = false, out = [];
-      (c.picks() || []).slice().forEach(function (p) { if (!p || !c.open(p)) return; if (isOff(p) && num(c.start(p)) > 0 && c.start(p) <= Date.now()) out.push(p); else if (step(p)) did = true; });
+      /* hold: the page weighs its lists of predictions once for all picks */
+      if (c.hold) c.hold(true);
+      try {
+        (c.picks() || []).slice().forEach(function (p) { if (!p || !c.open(p)) return; if (isOff(p) && num(c.start(p)) > 0 && c.start(p) <= Date.now()) out.push(p); else if (step(p)) did = true; });
+      } finally { if (c.hold) c.hold(false); }
       if (out.length && c.drop(out) !== false) did = true; return did;
     }
     /* a line as the picked side reads it */
@@ -85518,6 +85753,8 @@ function madeAt(p) { return Date.parse(String(p && p.createdAt || "")) || Number
 var memo = { key: "", map: new Map() };
 /* LOCKED NOTE #1468: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 function newestOf(ids) {
+  /* Design: while all open picks are looked through in one go, the lists are weighed once for all of them. */
+  if (memo.hold !== true) {
   var st = window.__bbALState, own = st && Array.isArray(st.batches) ? st.batches : [], more = window.bbReady && window.bbReady.extra ? window.bbReady.extra() : [], now = Date.now(), last = function (l) { return l.reduce(function (a, b) { return Math.max(a, Number(b && b.capturedAtMs) || 0); }, 0) + "/" + l.reduce(function (a, b) { return a + (Number(b && b.capturedAtMs) || 0) % 1e9; }, 0); }, key = [engineRule.tag(), own.length, more.length, last(own), last(more), window.bbReady && window.bbReady.state.made || 0, Math.floor(now / 6e4)].join("|");
   if (memo.key !== key) {
     var map = new Map();
@@ -85527,6 +85764,7 @@ function newestOf(ids) {
       new Set([b.eventId, b.rawEventId, f.eventId, f.cloudbetEventId].map(bare)).forEach(function (id) { var o = id && map.get(id); if (id && (!o || Number(b.capturedAtMs) > Number(o.capturedAtMs))) map.set(id, b); });
     });
     memo = { key: key, map: map };
+  }
   }
   for (var i = 0; i < ids.length; i++) { var hit = memo.map.get(bare(ids[i])); if (hit) return hit; }
   return null;
@@ -85554,6 +85792,8 @@ function newer(r, a, b) {
   r = Object.assign({}, r); MOVES.forEach(function (k) { if (o[k] === undefined) delete r[k]; else r[k] = o[k]; }); return r;
 }
 var P = W.page({
+/* LOCKED NOTE #2530: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  hold: function (on) { if (on) newestOf([]); memo.hold = on === true; },
   picks: function () { var T = typeof g_trackerState !== "undefined" ? g_trackerState : null; return T && T.activePicks || []; }, all: function () { var T = typeof g_trackerState !== "undefined" ? g_trackerState : null; return T ? (T.activePicks || []).concat(T.archivedPicks || []) : []; },
   open: function (p) { return !p.lean && p.isShadow !== true && low(p.resultStatus || "pending") === "pending"; },
   ids: function (p) { return [p.eventId, p.sportyEventId]; }, market: function (p) { return p.marketKey; }, side: sideOf, line: lineOf, at: madeAt, steps: steps,

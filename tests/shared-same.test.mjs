@@ -9,7 +9,7 @@ const SAME = {
   "decided.js": "6a078e98e5a9bbd9",
   "edge-lab.js": "fac93b6c8d5d5672",
   "games-used.js": "8f3ae50e71e6212f",
-  "line-watch.js": "bc62ebf92963c60c",
+  "line-watch.js": "a8392b46c9a2ec7b",
   "match-open.js": "5b7f37605ce90239",
   "one-rule.js": "8b0c7776c74737a2",
   "phone-room.js": "df88424041711978",

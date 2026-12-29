@@ -14397,3 +14397,75 @@ Before: A review measured header icons, PREDICTIONS, Run and Clear as small for 
 Now: The owner said no to bigger ones on 29 December 2026. The invisible touch areas of the earlier fix stay.  
 Where: `index.html`  
 Behaviour test: `tests/touch-area-page.test.mjs`
+
+**#2519 Long work is done in short pieces, so the app answers a finger at once**  
+Before: Learning, saving and comparing ran in one go. On a phone with all its picks the screen stood still for up to several seconds.  
+Now: Long work stops every 8 milliseconds and lets the screen go on; learning also waits while a finger moves, 15 seconds at most each time. A hidden page and the background predictor never wait. The answers stay the same. Ice hockey has the same pause. American football, tennis, baseball and football do not have this heavy work: measured with their data they had no frozen picture.  
+Where: `index.html`  
+Behaviour test: `tests/fast-phone.test.mjs`
+
+**#2520 The picks are saved in short pieces, and only when something changed**  
+Before: Every save sorted, counted, wrote and compared all picks in one go, also when nothing had changed.  
+Now: The text is put together in pieces and is the same as before. Picks that are just as they were at the last full save are not written again; every five minutes the full round is done anyway. The counter of the joins is saved, but it is no change.  
+Where: `index.html`  
+Behaviour test: `tests/fast-phone.test.mjs`
+
+**#2521 Tracked Picks shows its page first and then works the picks out**  
+Before: A tap on Tracked Picks showed nothing until all picks were joined, sorted and counted.  
+Now: The page opens at once. Joining the stored copy and taking it over are two pieces; a pick that was saved, settled or deleted between them is joined again and can not get lost.  
+Where: `index.html`  
+Behaviour test: `tests/fast-phone.test.mjs`
+
+**#2522 The counters above Tracked Picks are worked out once per change**  
+Before: The same counters were worked out three times for every drawing of the page.  
+Now: They are kept as long as no pick changed. A result, a score, a new line, NO PLAY, a deletion or a new pick counts at once, and after five minutes they are worked out again anyway.  
+Where: `index.html`  
+Behaviour test: `tests/fast-phone.test.mjs`
+
+**#2523 The numbers behind the report are worked out when somebody asks for them**  
+Before: They were worked out after every save and every drawing, also when nobody looked at them.  
+Now: A prediction, the learner or a page that reads them always gets the newest ones, worked out at that moment.  
+Where: `index.html`  
+Behaviour test: `tests/fast-phone.test.mjs`
+
+**#2524 The size of the learner's records is measured where it is shown**  
+Before: All records were turned into text only to know their size, after every change.  
+Now: The Configs page measures the size when it draws it.  
+Where: `index.html`  
+Behaviour test: `tests/fast-phone.test.mjs`
+
+**#2525 The picks are compared with the server's copy in short pieces**  
+Before: Every upload compared all picks in one go; that alone held the screen for up to a second.  
+Now: The same comparison, pick by pick with short pauses. When the page is being left it is done without a pause, as before.  
+Where: `index.html`  
+Behaviour test: `tests/fast-phone.test.mjs`
+
+**#2526 The learner looks for a result in the stored games by the game's number**  
+Before: Every five minutes each saved prediction put the whole store of games together again and read through all of them. That was the longest standstill of all: over 8 seconds on a fast computer.  
+Now: The store is put together once and used again until a game is added; the games are found by their number. The same games are found. Only basketball has this store.  
+Where: `index.html`  
+Behaviour test: `tests/fast-phone.test.mjs`
+
+**#2527 The three checks of a learning league share one list of picks**  
+Before: The list of all picks was put together again for each check of each of some ninety leagues.  
+Now: It is put together once per learning pass and handed out as a copy; outside the pass everybody gets the newest list. Models, checks and warnings are the same as before for every league.  
+Where: `index.html`  
+Behaviour test: `tests/fast-phone.test.mjs`
+
+**#2528 Two copies of a pick are first compared field by field**  
+Before: Joining two lists wrote both copies of every pick as long sorted text, also when they were equal, and prepared each pick two or three times.  
+Now: Equal copies are seen at once, and a pick is prepared once per join. The same copy wins as before.  
+Where: `index.html`  
+Behaviour test: `tests/fast-phone.test.mjs`
+
+**#2529 The sign that tells whether the learner's records changed is added up**  
+Before: All records were written as text and sorted, only to see whether one had changed.  
+Now: Each record gives a number and the numbers are added. The order does not count; every change of a record still does.  
+Where: `index.html`  
+Behaviour test: `tests/fast-phone.test.mjs`
+
+**#2530 The open picks are looked through with the predictions weighed once**  
+Before: For each open pick all lists of predictions were weighed again.  
+Now: They are weighed once per round (hold in shared/line-watch.js, the same text in five engines) and let go after it, also after a fault. Outside the round a newer prediction counts at once, as before. Names of leagues are remembered too.  
+Where: `index.html`  
+Behaviour test: `tests/fast-phone.test.mjs`
