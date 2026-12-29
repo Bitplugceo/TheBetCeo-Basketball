@@ -12366,3 +12366,111 @@ Before: It broke off.
 Now: It is refused.  
 Where: `index.html`  
 Behaviour test: `tests/round2.test.mjs`
+
+**#2176 Round 2 issue 975: The list of the learner shows the last games that have picks**  
+Before: Forty empty ones on top hid all the others.  
+Now: It goes on until forty picks are found.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2177 Round 2 issue 976: A broken row in the list of the learner shows a dash**  
+Before: It showed Invalid Date and NaN.  
+Now: Only real dates and numbers are shown.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2178 Round 2 issue 977: A league with a strange name has no group**  
+Before: It could get something that is no group.  
+Now: It is G? then.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2179 Round 2 issue 978: Each league and market has its own line in the Overseer**  
+Before: Names with a line in them could mix.  
+Now: The two are kept apart.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2180 Round 2 issue 980: A broken saved list does not stop the learner's log**  
+Before: The log and the saving broke off.  
+Now: It starts with an empty list.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2181 Round 2 issue 981: A test that passed is closed**  
+Before: During the freeze it stayed and was written down again each time.  
+Now: Only one whose way back was blocked stays.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2182 Round 2 issue 982: A change of no points is no change**  
+Before: A tiny one was reported as a huge one.  
+Now: It has to be half a point or more.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2183 Round 2 issue 983: A settled run is not counted as one that waits**  
+Before: Every state with a certain word counted.  
+Now: Only one with an open pick counts.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2184 Round 2 issue 984: Two different errors stay two**  
+Before: Their texts were glued together and could be the same.  
+Now: They are kept apart.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2185 Round 2 issue 985: The list of errors goes back to forty**  
+Before: One was taken away for each new one, so a long list stayed long.  
+Now: The oldest go until forty are left.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2186 Round 2 issue 986: The cards of the learner show a dash where there is no number**  
+Before: They could show NaN, Infinity or undefined.  
+Now: They show a dash.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2187 Round 2 issue 990: The level of the autopilot is 1, 2 or 3**  
+Before: 2.4 was a level of its own.  
+Now: It is rounded.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2188 Round 2 issue 993: A group in the Edge Lab can have any name**  
+Before: One special name stopped the page.  
+Now: The list has no names of its own.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2189 Round 2 issue 994: The Edge Lab always opens with a marked page**  
+Before: An unknown one showed Auto-Pause without a mark.  
+Now: It opens the first page.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2190 Round 2 issue 998: The same picks have the same mark in any order**  
+Before: With two of one name the order mattered.  
+Now: The whole row is compared.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2191 Round 2 issue 1002: The list of the last ten holds only games that were played**  
+Before: A side with 0 points, a planned game or a date of 1970 was taken.  
+Now: They are refused, also when read back.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2192 Round 2 issue 1005: The look for a new version leaves nothing behind**  
+Before: After each one without an answer an ear stayed open.  
+Now: It is closed each time.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2193 Round 2 issue 1112: Each card of learning says where its numbers come from**  
+Before: Three learners showed numbers without a name.  
+Now: Each names its source, and the changes that are live in the picks are counted.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`

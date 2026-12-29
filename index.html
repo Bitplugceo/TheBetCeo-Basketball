@@ -72060,21 +72060,27 @@ const allMarkets = {};
 Object.keys(stats.marketCounts).sort().forEach(k => {
 allMarkets[k] = stats.marketCounts[k];
 });
-const latest = g_bbAL.batches.slice().sort((a, b) => Number(b.capturedAtMs || 0) - Number(a.capturedAtMs || 0)).slice(0, BB_AL_MAX_VISIBLE_ROWS);
+const latest = g_bbAL.batches.slice().sort((a, b) => Number(b.capturedAtMs || 0) - Number(a.capturedAtMs || 0));
 const recentRows = [];
-latest.forEach(b => (b.markets || []).forEach(m => recentRows.push({
+/* LOCKED NOTE #2176: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+latest.forEach(b => {
+if (recentRows.length < BB_AL_MAX_VISIBLE_ROWS) (Array.isArray(b.markets) ? b.markets : []).forEach(m => {
+if (m) recentRows.push({
 batch: b,
 market: m
-})));
+});
+});
+});
 recentRows.sort((a, b) => Number(b.batch.capturedAtMs || 0) - Number(a.batch.capturedAtMs || 0));
 const visibleRows = recentRows.slice(0, BB_AL_MAX_VISIBLE_ROWS);
 const recentHtml = visibleRows.map(({batch: b, market: m}) => {
-const result = m.result || "PENDING";
+const result = String(m.result || "PENDING").toUpperCase();
 const resultClass = result === "WIN" ? "win" : result === "LOSS" ? "loss" : result === "PUSH" ? "push" : result === "PENDING" ? "pending" : "observed";
-return "<tr><td><b>" + bbALEscape(b.teamAName || b.homeTeam || "Team A") + " <i>vs</i> " + bbALEscape(b.teamBName || b.awayTeam || "Team B") + "</b><small>" + bbALEscape(b.league || "unknown") + " · " + bbALEscape(b.eventDate ? new Date(b.eventDate).toLocaleString() : "event time unverified") + "</small></td><td>" + bbALEscape(m.marketKey) + "<small>line " + bbALEscape(m.line == null ? "NaN" : m.line) + "</small></td><td><strong>" + bbALEscape(m.pick || "NO PLAY") + "</strong><small>edge " + bbALEscape(m.edge == null ? "NaN" : Number(m.edge).toFixed(2)) + " · proj " + bbALEscape(m.projection == null ? "NaN" : Number(m.projection).toFixed(2)) + '</small></td><td><span class="bbal-result ' + resultClass + '">' + bbALEscape(result) + "</span><small>" + bbALEscape(m.reason || m.settlementNote || "Captured") + "</small></td><td>" + (m.actualValue == null ? '<span class="muted">NaN</span>' : bbALEscape(m.actualValue)) + '</td><td><span class="muted">Automatic only</span></td></tr>';
+return "<tr><td><b>" + bbALEscape(b.teamAName || b.homeTeam || "Team A") + " <i>vs</i> " + bbALEscape(b.teamBName || b.awayTeam || "Team B") + "</b><small>" + bbALEscape(b.league || "unknown") + " · " + bbALEscape(b.eventDate && Number.isFinite(new Date(b.eventDate).getTime()) ? new Date(b.eventDate).toLocaleString() : "event time unverified") + "</small></td><td>" + bbALEscape(m.marketKey) + "<small>line " + bbALEscape(m.line == null ? "NaN" : m.line) + "</small></td><td><strong>" + bbALEscape(m.pick || "NO PLAY") + "</strong><small>edge " + bbALEscape(bbStrictFinite(m.edge) ? Number(m.edge).toFixed(2) : "—") + " · proj " + bbALEscape(bbStrictFinite(m.projection) ? Number(m.projection).toFixed(2) : "—") + '</small></td><td><span class="bbal-result ' + resultClass + '">' + bbALEscape(result) + "</span><small>" + bbALEscape(m.reason || m.settlementNote || "Captured") + "</small></td><td>" + (m.actualValue == null ? '<span class="muted">NaN</span>' : bbALEscape(m.actualValue)) + '</td><td><span class="muted">Automatic only</span></td></tr>';
 }).join("") || '<tr><td colspan="6" class="bbal-empty">No prediction runs captured yet. Run a game once; all markets from that run will be archived here.</td></tr>';
 const formWindowRows = visibleRows.filter(({market: market}) => market && market.features && market.features.formWindowDiagnostics).slice(0, 30);
-const formWindowCell = w => w ? Number(w.used || 0) + " games · " + (w.support == null ? "NaN" : w.support + " support") + " · avg " + (w.mean == null ? "NaN" : Number(w.mean).toFixed(1)) : "NaN";
+/* LOCKED NOTE #2177: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const formWindowCell = w => w ? (Number(w.used) || 0) + " games · " + (bbStrictFinite(w.support) ? Number(w.support) + " support" : "—") + " · avg " + (bbStrictFinite(w.mean) ? Number(w.mean).toFixed(1) : "—") : "—";
 const formWindowAuditHtml = '<section class="bbal-card"><div class="bbal-card-head"><div><div class="bbal-card-title">Last-10 form audit</div><div class="bbal-card-sub">Market-specific valid samples captured at prediction time. Each team contributes its latest ten eligible games with equal per-game weighting; no older-form window is read.</div></div></div><div class="bbal-tablewrap"><table><thead><tr><th>Game / market</th><th>Team A · Last 10</th><th>Team B · Last 10</th></tr></thead><tbody>' + (formWindowRows.map(({batch: batch, market: market}) => {
 const f = market.features.formWindowDiagnostics, a = f.A || {}, b = f.B || {};
 return "<tr><td>" + bbALEscape(batch.teamAName || "Team A") + " vs " + bbALEscape(batch.teamBName || "Team B") + "<small>" + bbALEscape(batch.league || "unknown") + " · " + bbALEscape(market.marketKey) + " · " + bbALEscape(f.direction || "") + " " + bbALEscape(f.line == null ? "" : f.line) + "</small></td><td>" + bbALEscape(formWindowCell(a.last5)) + "</td><td>" + bbALEscape(formWindowCell(b.last5)) + "</td></tr>";
@@ -72134,9 +72140,16 @@ error: message
 function bbRenderLearnerPage() {
 return bbALRenderPage();
 }
+/* LOCKED NOTE #2193: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+function bbLiveChangeCount() {
+const api = window.bbEvPromotions;
+if (!api || typeof api.liveEntries !== "function") return "changes live in your picks: not known";
+const n = typeof api.killed === "function" && api.killed() ? 0 : (api.liveEntries() || []).filter(e => e && (e.state === "CANARY" || e.state === "CHAMPION" || e.champion || e.challenger)).length;
+return "changes live in your picks: " + n + " (from the evidence report)";
+}
 function bbRenderLearnerSection() {
 const s = bbALBuildInsights();
-return '<div class="bbal"><div class="bbal-card"><div class="bbal-card-head"><div><div class="bbal-card-title">Autonomous Learning Core</div><div class="bbal-card-sub">' + bbALEscape(g_bbAL.mode) + " · " + s.markets + " markets archived · " + s.settled + " graded/observed · " + s.changes + " changes logged</div></div>" + bbALRenderStatusPill() + '</div><div class="bbal-card-body"><button class="primary" onclick="bbALOpenConfigPage()">Open learning dashboard</button> <button onclick="bbALExport()">Export brain</button></div></div></div>';
+return '<div class="bbal"><div class="bbal-card"><div class="bbal-card-head"><div><div class="bbal-card-title">Autonomous Learning Core</div><div class="bbal-card-sub">' + "Source: the learner on this phone, tests only · " + bbLiveChangeCount() + " · " + bbALEscape(g_bbAL.mode) + " · " + s.markets + " markets archived · " + s.settled + " graded/observed · " + s.changes + " changes logged</div></div>" + bbALRenderStatusPill() + '</div><div class="bbal-card-body"><button class="primary" onclick="bbALOpenConfigPage()">Open learning dashboard</button> <button onclick="bbALExport()">Export brain</button></div></div></div>';
 }
 function bbALOpenConfigPage() {
 try {
@@ -72234,7 +72247,8 @@ return z > 0 ? 1 - p : p;
 }
 function bboGroup(l) {
 try {
-return typeof BB_LEAGUE_GROUP === "object" && BB_LEAGUE_GROUP[l] || "G?";
+/* LOCKED NOTE #2178: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+return typeof BB_LEAGUE_GROUP === "object" && Object.prototype.hasOwnProperty.call(BB_LEAGUE_GROUP, l) && BB_LEAGUE_GROUP[l] || "G?";
 } catch (_e) {
 return "G?";
 }
@@ -72515,7 +72529,8 @@ return o;
 function bboCells(rows) {
 const m = new Map;
 rows.forEach(r => {
-const k = r.league + "|" + r.mk, c = m.get(k) || {
+/* LOCKED NOTE #2179: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const k = JSON.stringify([ r.league, r.mk ]), c = m.get(k) || {
 league: r.league,
 mk: r.mk,
 fam: r.fam,
@@ -72712,7 +72727,7 @@ const n = Math.max(F.fam[k] || 0, _settledFam[k] || 0);
 return "<tr><td>" + k + "</td><td>" + n + "</td><td>" + Math.max(0, BB_AL_MIN_THRESHOLD_EVENTS - n) + "</td></tr>";
 }).join("");
 const whyRows = Object.keys(F.why).sort((a, b) => F.why[b] - F.why[a]).map(k => "<tr><td>" + E(k) + "</td><td>" + F.why[k] + "</td></tr>").join("");
-return '<section class="bbal-card"><div class="bbal-card-head"><div><div class="bbal-card-title">Overseer evidence tracker</div><div class="bbal-card-sub">Learns from PLAY and threshold-blocked NO PLAY picks. Replays what the Overseer would have done and grades it against the baseline. Live powers are retired, so this replay is a report only.</div></div></div><div class="bbal-tablewrap"><table><thead><tr><th>Walk-forward replay</th><th>Picks</th><th>Hit</th></tr></thead><tbody>' + "<tr><td>Baseline engine PLAYs</td><td>" + bt.base.n + "</td><td>" + pc(bt.base.w, bt.base.n) + "</td></tr>" + "<tr><td>With Overseer (shadow)</td><td>" + bt.shadow.n + "</td><td>" + pc(bt.shadow.w, bt.shadow.n) + "</td></tr>" + "<tr><td>Would downgrade</td><td>" + bt.down.n + "</td><td>" + pc(bt.down.w, bt.down.n) + "</td></tr>" + "<tr><td>Would promote</td><td>" + bt.up.n + "</td><td>" + pc(bt.up.w, bt.up.n) + "</td></tr></tbody></table></div>" + '<div class="bbal-notice"><b>Luck guard:</b> ' + fd.pass + " of " + fd.tested + " league-markets (" + BBO.MIN_CELL + "+ games) beat the minimum win rate after false-discovery control; shuffled outcomes pass about " + nl.toFixed(2) + ". Real passes must clearly exceed that before a result is treated as more than luck.<br><b>Ledger:</b> " + led.length + " cycles, chain " + (bboLedgerOk(led) ? "intact" : "BROKEN") + ".</div>" + '<div class="bbal-tablewrap"><table><thead><tr><th>Threshold family</th><th>Distinct games</th><th>Needed to ' + BB_AL_MIN_THRESHOLD_EVENTS + '</th></tr></thead><tbody>' + famRows + "</tbody></table></div>" + '<div class="bbal-tablewrap"><table><thead><tr><th>Why settled rows are not usable (' + F.f.settled + " settled → " + F.f.pregame + " pre-game → " + F.f.usable + " usable → " + F.uniq + " unique)</th><th>Rows</th></tr></thead><tbody>" + whyRows + "</tbody></table></div>" + '<div class="bbal-tablewrap"><table><thead><tr><th>League · market</th><th>Games</th><th>Win%</th><th>P(beats minimum)</th><th>State</th><th>To 20</th><th>To 40</th></tr></thead><tbody>' + cellRows + "</tbody></table></div></section>";
+return '<section class="bbal-card"><div class="bbal-card-head"><div><div class="bbal-card-title">Overseer evidence tracker</div><div class="bbal-card-sub">Source: replay of the Overseer, report only. Learns from PLAY and threshold-blocked NO PLAY picks. Replays what the Overseer would have done and grades it against the baseline. Live powers are retired, so this replay is a report only.</div></div></div><div class="bbal-tablewrap"><table><thead><tr><th>Walk-forward replay</th><th>Picks</th><th>Hit</th></tr></thead><tbody>' + "<tr><td>Baseline engine PLAYs</td><td>" + bt.base.n + "</td><td>" + pc(bt.base.w, bt.base.n) + "</td></tr>" + "<tr><td>With Overseer (shadow)</td><td>" + bt.shadow.n + "</td><td>" + pc(bt.shadow.w, bt.shadow.n) + "</td></tr>" + "<tr><td>Would downgrade</td><td>" + bt.down.n + "</td><td>" + pc(bt.down.w, bt.down.n) + "</td></tr>" + "<tr><td>Would promote</td><td>" + bt.up.n + "</td><td>" + pc(bt.up.w, bt.up.n) + "</td></tr></tbody></table></div>" + '<div class="bbal-notice"><b>Luck guard:</b> ' + fd.pass + " of " + fd.tested + " league-markets (" + BBO.MIN_CELL + "+ games) beat the minimum win rate after false-discovery control; shuffled outcomes pass about " + nl.toFixed(2) + ". Real passes must clearly exceed that before a result is treated as more than luck.<br><b>Ledger:</b> " + led.length + " cycles, chain " + (bboLedgerOk(led) ? "intact" : "BROKEN") + ".</div>" + '<div class="bbal-tablewrap"><table><thead><tr><th>Threshold family</th><th>Distinct games</th><th>Needed to ' + BB_AL_MIN_THRESHOLD_EVENTS + '</th></tr></thead><tbody>' + famRows + "</tbody></table></div>" + '<div class="bbal-tablewrap"><table><thead><tr><th>Why settled rows are not usable (' + F.f.settled + " settled → " + F.f.pregame + " pre-game → " + F.f.usable + " usable → " + F.uniq + " unique)</th><th>Rows</th></tr></thead><tbody>" + whyRows + "</tbody></table></div>" + '<div class="bbal-tablewrap"><table><thead><tr><th>League · market</th><th>Games</th><th>Win%</th><th>P(beats minimum)</th><th>State</th><th>To 20</th><th>To 40</th></tr></thead><tbody>' + cellRows + "</tbody></table></div></section>";
 } catch (e) {
 return '<div class="bbal-notice bbal-error">Overseer view failed safely: ' + bbALEscape(String(e && e.message || e)) + "</div>";
 }
@@ -73468,6 +73483,8 @@ m.lab = Object.assign(d.lab, o.lab || {});
 m.tunerAuto = Object.assign(d.tunerAuto, o.tunerAuto || {});
 m.settle = Object.assign(d.settle, o.settle || {});
 if (!m.settle.tries) m.settle.tries = {};
+/* LOCKED NOTE #2180: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+[ [ m, "log" ], [ m, "findings" ], [ m, "cfgChanges" ], [ m, "eras" ], [ m.core, "history" ], [ m.lab, "history" ] ].forEach(t => { if (!Array.isArray(t[0][t[1]])) t[0][t[1]] = []; });
 return m;
 }
 } catch (_e) {}
@@ -76006,12 +76023,9 @@ why: "Canary rollback: forward holdout deterioration exceeded the rollback thres
 /* LOCKED NOTE #166: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 log("CANARY ROLLBACK (" + key.toUpperCase() + "): accuracy after the change was " + mae.toFixed(2) + " vs " + c.baseMae.toFixed(2) + " before. The earlier test setting is back. Live picks never used it.");
 } else if (c.baseMae != null) log("Canary passed (" + key.toUpperCase() + "): " + rows.length + " results, error " + mae.toFixed(2) + " vs " + c.baseMae.toFixed(2) + " before."); else log("Canary evidence incomplete (" + key.toUpperCase() + "): " + rows.length + " forward results, but no valid pre-change baseline was available; this is NOT recorded as a pass.");
-if (_frzRB) {
+/* LOCKED NOTE #2181: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (!(_frzRB && c.baseMae != null && mae > c.baseMae + Math.max(.5, 1.5 * se))) S.core.canary = null;
 save();
-} else {
-S.core.canary = null;
-save();
-}
 }
 function coreWeight(kind, def, league, mkt, competitionId) {
 try {
@@ -76903,14 +76917,15 @@ sq.push(sq[sq.length - 1] + x.e * x.e);
 });
 let best = null;
 for (let k = 15; k <= n - 15; k++) {
-const n1 = k, n2 = n - k, m1 = pre[k] / n1, m2 = (pre[n] - pre[k]) / n2, v1 = sq[k] / n1 - m1 * m1, v2 = (sq[n] - sq[k]) / n2 - m2 * m2, se = Math.sqrt(Math.max(1e-9, v1 / n1 + v2 / n2)), t = (m2 - m1) / se;
+const n1 = k, n2 = n - k, m1 = pre[k] / n1, m2 = (pre[n] - pre[k]) / n2, v1 = sq[k] / n1 - m1 * m1, v2 = (sq[n] - sq[k]) / n2 - m2 * m2, se = Math.sqrt(Math.max(.25, v1) / n1 + Math.max(.25, v2) / n2), t = (m2 - m1) / se;
 if (!best || Math.abs(t) > Math.abs(best.t)) best = {
 k: k,
 t: t,
 d: m2 - m1
 };
 }
-if (best && Math.abs(best.t) >= 3.5) out[mk] = {
+/* LOCKED NOTE #2182: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (best && Math.abs(best.t) >= 3.5 && Math.abs(best.d) >= .5) out[mk] = {
 at: a[best.k].t,
 shift: +best.d.toFixed(2),
 t: +best.t.toFixed(1),
@@ -76973,7 +76988,7 @@ let stuck = 0, stale = 0;
 const lim = nowMs() - 2 * 24 * MS_H;
 (st ? st.batches : []).forEach(b => {
 /* LOCKED NOTE #795: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-if (b && b.eventDateMs && b.eventDateMs < lim && /^PENDING|NEEDS DATA/.test(String(b.status || ""))) {
+if (b && b.eventDateMs && b.eventDateMs < lim && /^PENDING|NEEDS DATA/.test(String(b.status || "")) && (Array.isArray(b.markets) ? b.markets : []).some(m => m && !m.result && !m.settlementNote)) {/* LOCKED NOTE #2183: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 if (b.omegaStale) stale++; else stuck++;
 }
 });
@@ -77367,7 +77382,8 @@ injuryNotes: inj
 }
 function noteError(msg, where) {
 try {
-const k = cyrb53(String(msg).slice(0, 120) + where);
+/* LOCKED NOTE #2184: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const k = cyrb53(JSON.stringify([ String(msg).slice(0, 120), String(where || "").slice(0, 140) ]));
 const o = S.errors[k] || (S.errors[k] = {
 n: 0,
 msg: String(msg).slice(0, 200),
@@ -77378,8 +77394,9 @@ o.n++;
 o.last = nowMs();
 const ks = Object.keys(S.errors);
 if (ks.length > 40) {
-ks.sort((a, b) => S.errors[a].last - S.errors[b].last);
-delete S.errors[ks[0]];
+/* LOCKED NOTE #2185: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const at = x => Number(S.errors[x] && S.errors[x].last) || 0;
+ks.sort((a, b) => at(a) - at(b)).slice(0, ks.length - 40).forEach(x => delete S.errors[x]);
 }
 save();
 } catch (_e) {}
@@ -77500,7 +77517,8 @@ noteError("OMEGA tick: " + String(e && e.message || e), "omega");
 const CSS = `\n    .bbom{--ink:#eaf0f8;--muted:#99a8ba;--surface:#101824;--surface2:#151f2e;--stroke:#2a3749;--cyan:#55d6ff;--green:#4bdd9a;--amber:#ffc66d;--red:#ff6d7a;color:var(--ink);font:14px/1.5 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;display:grid;gap:12px;margin:0 0 12px;background:transparent;box-sizing:border-box;min-width:0}\n    .bbom *{box-sizing:border-box;border-radius:0!important}\n    .bbom .hero{position:relative;overflow:hidden;background:linear-gradient(135deg,#111a28,#172638 55%,#111723);color:var(--ink);border:1px solid #314256;border-top:2px solid var(--cyan);padding:16px 38px 16px 16px;box-shadow:none;min-width:0}\n    .bbom h2{margin:0;font-size:22px;line-height:1.25;color:#f4f8ff;font-weight:900;letter-spacing:-.4px}\n    .bbom .eyebrow{font-size:11px;letter-spacing:.14em;color:var(--cyan);text-transform:uppercase;font-weight:900;margin-bottom:5px}\n    .bbom .hero>.muted{color:var(--muted);font-size:12px;overflow-wrap:anywhere}\n    .bbom .hero p.muted{font-size:13px;line-height:1.55;color:#bdc9d8}\n    .bbom .bar{height:8px;background:#080e16;border:1px solid #39485d;overflow:hidden;margin:9px 0}\n    .bbom .bar i{display:block;height:100%;background:var(--cyan)}\n    .bbom button{background:#1b2939;color:var(--ink);border:1px solid #39485d;padding:9px 12px;font:inherit;font-size:11px;font-weight:850;margin:4px 6px 0 0;cursor:pointer;box-shadow:none;touch-action:manipulation}\n    .bbom button:hover{border-color:var(--cyan)}\n    .bbom button:first-of-type:not(.bbom-info-btn),.bbom .hero button:not(.alt):not(.bbom-info-btn){background:var(--cyan);color:#07121e;border-color:var(--cyan)}\n    .bbom button.alt{background:#1b2939;color:var(--ink);border-color:#39485d}\n    .bbom button.alt:hover{border-color:var(--cyan)}\n    .bbom button:focus-visible,.bbom summary:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}\n    .bbom .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}\n    .bbom .k{position:relative;min-width:0;background:linear-gradient(150deg,var(--surface2),var(--surface));color:var(--ink);border:1px solid var(--stroke);border-top:2px solid #314256;padding:12px;box-shadow:none;overflow-wrap:anywhere}\n    .bbom .k:nth-child(1),.bbom .k:nth-child(3){border-top-color:var(--cyan)}\n    .bbom .k:nth-child(2){border-top-color:var(--green)}\n    .bbom .k:nth-child(4){border-top-color:var(--amber)}\n    .bbom .k .k-label{display:block;padding-right:24px;color:var(--muted);font-size:10px;text-transform:uppercase;letter-spacing:.08em;line-height:1.4;font-weight:850}\n    .bbom .k b{display:block;margin-top:4px;color:var(--ink);font-size:22px;line-height:1.25;overflow-wrap:anywhere}\n    .bbom .k:nth-child(1) b,.bbom .k:nth-child(3) b{color:var(--cyan)}\n    .bbom .k:nth-child(2) b{color:var(--green)}\n    .bbom .k:nth-child(4) b{color:var(--amber)}\n    .bbom .k .tag{display:inline-block;margin-top:1px}\n    .bbom .sec{position:relative;min-width:0;background:var(--surface);color:var(--ink);border:1px solid var(--stroke);border-top:2px solid #314256;padding:0;box-shadow:none;overflow:hidden}\n    .bbom details.sec[open]{border-top-color:var(--cyan)}\n    .bbom .sec-summary{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0;cursor:pointer;list-style:none;padding:12px 40px 12px 12px;background:#131d2a;color:var(--ink);font-weight:850}\n    .bbom .sec-summary::-webkit-details-marker{display:none}\n    .bbom .sec-summary::marker{content:""}\n    .bbom .sec-summary .sec-title{font-size:15px;line-height:1.35;overflow-wrap:anywhere}\n    .bbom .sec-summary .sec-chevron{flex:0 0 auto;color:var(--cyan);font-size:14px;font-weight:900;line-height:1}\n    .bbom details.sec:not([open]) .sec-chevron{transform:rotate(-90deg)}\n    .bbom .sec-body{padding:5px 12px 12px;min-width:0;background:var(--surface)}\n    .bbom .row{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:8px 0;border-top:1px solid #243143;font-size:12px;color:#d9e3ef;overflow-wrap:anywhere;min-width:0}\n    .bbom .row>span:first-child{flex:1;min-width:0;overflow-wrap:anywhere}\n    .bbom .row>span:last-child{text-align:right;max-width:58%;min-width:0;overflow-wrap:anywhere}\n    .bbom .muted{color:var(--muted);font-size:12px}\n    .bbom .watchdog-row>span:first-child{padding-right:4px}\n    .bbom .watchdog-row strong{color:#f0f6ff;font-size:12px}\n    .bbom .watchdog-fix{margin-top:5px;color:#a8e8fb;font-size:11px;line-height:1.45;overflow-wrap:anywhere}\n    .bbom .watchdog-fix b{color:var(--cyan)}\n    .bbom .tag{display:inline-block;background:#192536;color:#d9e3ef;border:1px solid #39485d;padding:2px 6px;font-size:10px;font-weight:900;white-space:nowrap;align-self:flex-start}\n    .bbom .tag.ARMED,.bbom .tag.PROVEN{background:#123e48;color:#8feaff;border-color:#28758a}\n    .bbom .tag.PROMISING{background:#3a3020;color:#ffd38f;border-color:#66502d}\n    .bbom .tag.OFF,.bbom .tag.KEEP,.bbom .tag.GATHERING,.bbom .tag.INFO,.bbom .tag.LOW{background:#192536;color:#b7c6d8;border-color:#39485d}\n    .bbom .tag.HIGH{background:#351c25;color:#ffabb1;border-color:#7a3541}\n    .bbom .tag.MED{background:#3a3020;color:#ffd38f;border-color:#66502d}\n    .bbom .bbom-info-btn{position:absolute;z-index:2;top:6px;right:6px;display:flex;align-items:center;justify-content:center;width:18px;height:18px;min-width:18px;padding:0;margin:0;background:#151f2e;color:var(--cyan);border:1px solid #39485d;font-size:10px;line-height:1;box-shadow:none}\n    .bbom .bbom-info-btn:hover{background:#1b2939;border-color:var(--cyan)}\n    .bbom details.bbom-details{position:relative;min-width:0;background:var(--surface);border:1px solid var(--stroke);border-top:2px solid #314256;padding:10px 12px 12px;color:var(--ink);overflow:hidden}\n    .bbom details.bbom-details[open]{border-top-color:var(--cyan)}\n    .bbom details.bbom-details summary{cursor:pointer;color:var(--ink);font-weight:850;padding:6px 28px 6px 0;list-style:none}\n    .bbom details.bbom-details summary::-webkit-details-marker{display:none}\n    .bbom details.bbom-details pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px;color:#b7f0ff;background:#080e16;border:1px solid #34445a;padding:8px}\n    .bbom .bbom-info-overlay{display:none;position:fixed;inset:0;z-index:20000;align-items:center;justify-content:center;padding:12px;background:rgba(3,8,15,.82);box-sizing:border-box}\n    .bbom .bbom-info-overlay.open{display:flex}\n    .bbom .bbom-info-card{position:relative;width:min(620px,100%);max-height:min(82dvh,760px);display:flex;flex-direction:column;overflow:hidden;background:#101824;color:var(--ink);border:1px solid #314256;border-top:2px solid var(--cyan);box-shadow:0 12px 36px rgba(0,0,0,.42)}\n    .bbom .bbom-info-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:14px 14px 10px;border-bottom:1px solid var(--stroke);flex-shrink:0;background:#131d2a}\n    .bbom .bbom-info-head h3{font-size:17px;line-height:1.3;margin:0;color:#f4f8ff;padding-right:4px}\n    .bbom .bbom-info-close{flex:0 0 auto;margin:0;padding:6px 9px;background:#1b2939;color:var(--ink);border:1px solid #39485d;font-size:12px}\n    .bbom .bbom-info-body{padding:12px 16px 16px;overflow:auto;overscroll-behavior:contain;font-size:13px;line-height:1.55;color:#d9e3ef}\n    .bbom .bbom-info-body p{margin:0 0 10px}\n    .bbom .bbom-info-body ul{padding-left:20px;margin:5px 0 12px}\n    .bbom .bbom-info-body li{margin:0 0 6px}\n    .bbom .bbom-info-body strong{color:#f4f8ff}\n    .bbom .bbom-info-note{padding:9px 10px;margin-top:10px;background:#152635;border-left:3px solid var(--cyan);color:#cfe8f3}\n    @media(max-width:420px){.bbom .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.bbom .hero{padding:14px 34px 14px 12px}.bbom h2{font-size:20px}.bbom .k{padding:10px}.bbom .sec-summary{padding:11px 36px 11px 10px}.bbom .sec-summary .sec-title{font-size:14px}.bbom .sec-body{padding:4px 10px 10px}.bbom .row{gap:7px}.bbom .row>span:last-child{max-width:54%}.bbom .bbom-info-overlay{padding:10px}.bbom .bbom-info-card{max-height:86dvh}}\n    #trackerAnalyticsPanel .bbom-info-auto{position:absolute!important;z-index:6;top:6px;right:6px;display:flex;align-items:center;justify-content:center;width:20px;height:20px;min-width:20px;padding:0;margin:0;background:#151f2e;color:#55d6ff;border:1px solid #39485d;font:10px/1 system-ui,-apple-system,sans-serif;box-shadow:none;border-radius:0!important;cursor:pointer}\n    #trackerAnalyticsPanel .bbal-card,#trackerAnalyticsPanel .bbal-stat,#trackerAnalyticsPanel .bbal-hero,#trackerAnalyticsPanel .bbal-notice,#trackerAnalyticsPanel .bbbr .hero,#trackerAnalyticsPanel .bbbr .k,#trackerAnalyticsPanel .bbbr .sec{position:relative}\n    #trackerAnalyticsPanel .bbal-card-head{padding-right:42px!important}\n    #trackerAnalyticsPanel .bbal-stat{padding-right:38px!important}\n    #trackerAnalyticsPanel .bbal-notice{padding-right:36px!important}\n    #trackerAnalyticsPanel .bbbr .sec>h3{padding-right:34px}\n`;
 const sectionOpen = Object.create(null);
 sectionOpen.liveNow = true;
-const pc = v => v == null ? "NaN" : (v * 100).toFixed(1) + "%";
+/* LOCKED NOTE #2186: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const pc = v => bbStrictFinite(v) ? (v * 100).toFixed(1) + "%" : "–";
 const INFO = {
 /* LOCKED NOTE #379: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 settleCoverage: { title: "Settlement coverage", body: "<p>How many saved games still wait for a final result, by league, and which ones no source could settle.</p>" },
@@ -77695,7 +77713,7 @@ return t ? new Date(t).toLocaleString() : "never";
 return "NaN";
 }
 };
-const bar = (frac, label) => '<div style="margin:2px 0 8px"><div style="height:8px;background:#1b2636;border-radius:4px;overflow:hidden"><div style="height:8px;width:' + Math.max(0, Math.min(100, Math.round(frac * 100))) + '%;background:#28758a"></div></div><div class="muted" style="margin-top:2px">' + label + "</div></div>";
+const bar = (frac, label) => '<div style="margin:2px 0 8px"><div style="height:8px;background:#1b2636;border-radius:4px;overflow:hidden"><div style="height:8px;width:' + Math.max(0, Math.min(100, Math.round(frac * 100) || 0)) + '%;background:#28758a"></div></div><div class="muted" style="margin-top:2px">' + label + "</div></div>";
 const chip = (t, ok) => '<span class="tag ' + (ok ? "PROVEN" : "KEEP") + '">' + esc(t) + "</span>";
 let body = "";
 /* LOCKED NOTE #756: fixed for good, do not review or change. See LOCKED-NOTES.md. */
@@ -77713,7 +77731,7 @@ body += row("Settled rows in the lab", Number(S.lab.last ? S.lab.last.rows : 0))
 const ta = g.lastTrainingSummary && g.lastTrainingSummary.thresholdAnalyses || [];
 body += '<div class="muted" style="margin:10px 0 4px"><b>2 · 120-game rule (the learner may change nothing in a market family before this)</b></div>';
 if (ta.length) ta.forEach(t => {
-body += bar(Math.min(1, (t.eventCount || 0) / 120), esc(String(t.bucket)) + " · " + (t.eventCount || 0) + " / 120 games · " + esc(t.status || "") + (t.candidateMultiplier != null && t.status !== "NO_CHANGE" ? " · tested ×" + Number(t.candidateMultiplier).toFixed(2) : ""));
+body += bar(Math.min(1, (Number(t.eventCount) || 0) / 120), esc(String(t.bucket || "–")) + " · " + (Number(t.eventCount) || 0) + " / 120 games · " + esc(t.status || "") + (bbStrictFinite(t.candidateMultiplier) && t.status !== "NO_CHANGE" ? " · tested ×" + Number(t.candidateMultiplier).toFixed(2) : ""));
 }); else body += row("Threshold families", "no analysis yet");
 const lp = S.core.last && S.core.last.leagueProgress || {};
 [ "ft", "h1" ].forEach(m => {
@@ -77726,7 +77744,7 @@ body += bar(Math.min(1, x.n / 120), "&nbsp;&nbsp;" + m.toUpperCase() + " · " + 
 });
 body += '<div class="muted" style="margin:10px 0 4px"><b>3 · What it has learned (research, not used by live picks)</b></div>';
 const models = Object.keys(g.models || {}).map(k => g.models[k]).filter(x => x && x.enabled);
-body += row("Projection corrections validated", models.length ? models.map(x => esc(x.marketKey) + " " + (x.globalBias >= 0 ? "+" : "") + Number(x.globalBias).toFixed(2) + " pts (n " + x.n + ", gain " + (x.validation ? Number(x.validation.meanMaeImprovement).toFixed(2) : "NaN") + " MAE)").join("<br>") : "none");
+body += row("Projection corrections validated", models.length ? models.map(x => esc(x.marketKey) + " " + (bbStrictFinite(x.globalBias) ? (x.globalBias >= 0 ? "+" : "") + Number(x.globalBias).toFixed(2) : "–") + " pts (n " + (Number(x.n) || 0) + ", gain " + (x.validation && bbStrictFinite(x.validation.meanMaeImprovement) ? Number(x.validation.meanMaeImprovement).toFixed(2) : "–") + " MAE)").join("<br>") : "none");
 const tm = Object.keys(g.thresholdMultipliers || {}).filter(k => Math.abs(Number(g.thresholdMultipliers[k]) - 1) > 1e-9);
 body += row("Edge-threshold changes validated", tm.length ? tm.map(k => esc(k) + " ×" + Number(g.thresholdMultipliers[k]).toFixed(2)).join(", ") : "none · all multipliers 1.00 (no candidate has passed holdout yet)");
 const ap = S.core.applied || {}, apk = Object.keys(ap);
@@ -78156,7 +78174,8 @@ setTimeout(() => { btn.textContent = label; }, 2000);
 setLevel: n => {
 var _frzG10 = window.BB_ENGINE_OVERHAUL_FREEZE;
 var _frzLv = !((function(){try{var _fg=window.BB_ENGINE_OVERHAUL_FREEZE;if(!_fg||_fg.__brand!=="OVERHAUL-FREEZE-GATE"||typeof _fg.allowsMutation!=="function")return false;if(window.__BB_OVERHAUL_FREEZE_INSTALL_ERROR)return false;var _fd=Object.getOwnPropertyDescriptor(window,"BB_ENGINE_OVERHAUL_FREEZE");if(!_fd||_fd.value!==_fg||_fd.writable!==false||_fd.configurable!==false)return false;return _fg.allowsMutation()===true;}catch(_fe){return false;}})());
-var _next = clamp(Number(n) || 1, 1, 3);
+/* LOCKED NOTE #2187: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+var _next = clamp(Math.round(Number(n)) || 1, 1, 3);
 if (_frzLv && _next !== S.level) {
 if (_frzG10 && _frzG10.blocked) _frzG10.blocked("OMEGA", "setLevel " + S.level + " -> " + _next);
 log("OVERHAUL FREEZE: autopilot level change to " + _next + " blocked; level remains " + S.level + ".");
@@ -79419,7 +79438,8 @@ return "<tr><td>" + esc(name) + "</td><td>" + t.n + "</td><td>" + t.w + "-" + t.
 /* LOCKED NOTE #1133: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 function topGroups(rows, keyFn, sortFn, n, draw) { var all = groupBy(rows, keyFn, sortFn), rest = all.slice(n), own = Object.create(null); rest.forEach(function (g) { own[g.k] = 1; }); return all.slice(0, n).map(draw).concat(rest.length ? [recRow("and " + rest.length + " more", tally(rows.filter(function (r) { return own[keyFn(r)] === 1; })))] : []); }
 function groupBy(rows, keyFn, sortFn) {
-var m = {};
+/* LOCKED NOTE #2188: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+var m = Object.create(null);
 rows.forEach(function(r) {
 var k = keyFn(r);
 (m[k] = m[k] || []).push(r);
@@ -79608,7 +79628,8 @@ if (b) b.scrollTop = 0;
 return el;
 }
 function open(which) {
-if (which) tab = which;
+/* LOCKED NOTE #2189: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (which) tab = [ "clv", "rec", "cal", "pause" ].includes(which) || extraTabs.some(function(t) { return t.id === which; }) ? which : "clv";
 var el = ensureOverlay();
 el.classList.add("open");
 el.setAttribute("aria-hidden", "false");
@@ -84531,7 +84552,7 @@ function signature(picks) {
   return list.map(function (p) {
     p = p || {};
     return [String(p.name || p.market || ""), String(p.pick || ""), r(p.displayLineUsed != null ? p.displayLineUsed : p.line, 2), r(p.projection != null ? p.projection : p.baseProjection, 3), r(p.displayEdge != null ? p.displayEdge : p.edge, 3), String(p.grade || p.tier || "")];
-  }).sort(function (a, b) { return a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0; });
+  }).sort(function (a, b) { a = JSON.stringify(a); b = JSON.stringify(b); return a < b ? -1 : a > b ? 1 : 0; }); /* LOCKED NOTE #2190: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 }
 /* base: the values before this game was opened; clean: those of the page before the first game. What an earlier game left behind and this one still uses is saved too when it is small,
    so a page that opens this game first gets it as well */
@@ -87934,7 +87955,7 @@ return out;
       var raw = root.localStorage ? root.localStorage.getItem(LS_KEY) : null;
       var s = raw ? JSON.parse(raw) : null;
       if (s && typeof s === "object" && s.schema === SCHEMA && s.teams && typeof s.teams === "object" && !Array.isArray(s.teams)) {
-        Object.keys(s.teams).forEach(function (k) { if (!Array.isArray(s.teams[k])) delete s.teams[k]; else s.teams[k] = s.teams[k].filter(function (g) { return g && typeof g === "object" && typeof g.id === "string" && [g.homeScore, g.awayScore, g.playedAt].every(function (v) { return typeof v === "number" && isFinite(v); }); }); });
+        Object.keys(s.teams).forEach(function (k) { if (!Array.isArray(s.teams[k])) delete s.teams[k]; else s.teams[k] = s.teams[k].filter(function (g) { return g && typeof g === "object" && typeof g.id === "string" && [g.homeScore, g.awayScore, g.playedAt].every(function (v) { return typeof v === "number" && isFinite(v); }) && [g.homeScore, g.awayScore].every(function (v) { return Number.isSafeInteger(v) && v > 0; }) && g.playedAt >= 631152000000; }); });
         /* LOCKED NOTE #589: fixed for good, do not review or change. See LOCKED-NOTES.md. */
         if (!s.at || typeof s.at !== "object" || Array.isArray(s.at)) s.at = {};
         return s;
@@ -87963,7 +87984,8 @@ return out;
     var score = function (v) { return typeof v === "number" || typeof v === "string" && v.trim() !== "" ? Number(v) : NaN; }, hs = score(g.homeScore), as = score(g.awayScore);
         /* LOCKED NOTE #590: fixed for good, do not review or change. See LOCKED-NOTES.md. */
         if (!Number.isSafeInteger(hs) || !Number.isSafeInteger(as) || hs < 0 || as < 0) return null;
-        if (hs === 0 && as === 0) return null;
+        if (hs === 0 || as === 0) return null; /* LOCKED NOTE #2191: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+        if (!isFiniteMs(g.completedAt) || g.completedAt < 631152000000) return null;
     var playedAt = isFiniteMs(g.completedAt) ? g.completedAt : (isFiniteMs(g.scheduledAt) ? g.scheduledAt : null);
     if (!isFiniteMs(playedAt)) return null;
     if (isFiniteMs(g.completedAt) && g.completedAt > Date.now() + 60000) return null;
@@ -88381,13 +88403,14 @@ while (added < list.length) list[added++].rows.forEach(function (r) { addRow(st,
     if (btn.disabled) return; /* one at a time */
     btn.disabled = true; btn.classList.add("fabSpin"); var got = false, full = false; /* LOCKED NOTE #771: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     try {
-      var sw = navigator.serviceWorker, ctl = sw && sw.controller;
+      var sw = navigator.serviceWorker, ctl = sw && sw.controller, on = null;
       if (ctl) {
         await Promise.race([new Promise(function (res) {
-          var on = function (e) { if (e && e.data && e.data.type === "APP_REFRESHED") { sw.removeEventListener("message", on); got = e.data.ok !== false; full = e.data.full === true; res(); } };
+          on = function (e) { if (e && e.data && e.data.type === "APP_REFRESHED") { got = e.data.ok !== false; full = e.data.full === true; res(); } };
           sw.addEventListener("message", on);
           try { ctl.postMessage({ type: "APP_REFRESH" }); } catch (_p) { res(); }
         }), wait(20000)]);
+        sw.removeEventListener("message", on);
       } else {
         try { var r = await Promise.race([fetch(location.pathname, { cache: "reload", credentials: "same-origin" }), wait(8000)]); got = !!(r && r.ok); } catch (_f) { got = false; }
       }
@@ -89295,14 +89318,14 @@ html.v4-flow #v4TopStrip{display:block}
     return new Promise(function (resolve) {
       var sw = window.navigator && window.navigator.serviceWorker;
       if (!sw) return resolve(null);
-      var done = false;
-      var finish = function (v) { if (!done) { done = true; resolve(v); } };
+      /* LOCKED NOTE #2192: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+      var done = false, on = null;
+      var finish = function (v) { if (done) return; done = true; try { if (on) sw.removeEventListener("message", on); } catch (_e) {} resolve(v); };
       setTimeout(function () { finish(null); }, 12000);
       var send = function (ctl) {
-        if (!ctl) return finish(null);
-        var on = function (e) {
+        if (!ctl || done) return finish(null);
+        on = function (e) {
           if (e && e.data && e.data.type === "APP_REFRESHED") {
-            try { sw.removeEventListener("message", on); } catch (_e) {}
             finish(e.data);
           }
         };

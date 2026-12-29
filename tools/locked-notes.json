@@ -24257,5 +24257,203 @@
    "if (!(Number(batch.eventDateMs) > 0) && !(Array.isArray(batch.markets) ? batch.markets : []).some("
   ],
   "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2176,
+  "title": "Round 2 issue 975: The list of the learner shows the last games that have picks",
+  "was": "Forty empty ones on top hid all the others.",
+  "now": "It goes on until forty picks are found.",
+  "file": "index.html",
+  "has": [
+   "if (recentRows.length < BB_AL_MAX_VISIBLE_ROWS) (Array.isArray(b.markets) ? b.markets : []).forEach(m => {"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2177,
+  "title": "Round 2 issue 976: A broken row in the list of the learner shows a dash",
+  "was": "It showed Invalid Date and NaN.",
+  "now": "Only real dates and numbers are shown.",
+  "file": "index.html",
+  "has": [
+   "const formWindowCell = w => w ? (Number(w.used) || 0) + \" games · \""
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2178,
+  "title": "Round 2 issue 977: A league with a strange name has no group",
+  "was": "It could get something that is no group.",
+  "now": "It is G? then.",
+  "file": "index.html",
+  "has": [
+   "return typeof BB_LEAGUE_GROUP === \"object\" && Object.prototype.hasOwnProperty.call(BB_LEAGUE_GROUP, l) && BB_LEAGUE_GROUP[l] || \"G?\";"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2179,
+  "title": "Round 2 issue 978: Each league and market has its own line in the Overseer",
+  "was": "Names with a line in them could mix.",
+  "now": "The two are kept apart.",
+  "file": "index.html",
+  "has": [
+   "const k = JSON.stringify([ r.league, r.mk ]), c = m.get(k) || {"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2180,
+  "title": "Round 2 issue 980: A broken saved list does not stop the learner's log",
+  "was": "The log and the saving broke off.",
+  "now": "It starts with an empty list.",
+  "file": "index.html",
+  "has": [
+   "[ m.core, \"history\" ], [ m.lab, \"history\" ] ].forEach("
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2181,
+  "title": "Round 2 issue 981: A test that passed is closed",
+  "was": "During the freeze it stayed and was written down again each time.",
+  "now": "Only one whose way back was blocked stays.",
+  "file": "index.html",
+  "has": [
+   "if (!(_frzRB && c.baseMae != null && mae > c.baseMae + Math.max(.5, 1.5 * se))) S.core.canary = null;"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2182,
+  "title": "Round 2 issue 982: A change of no points is no change",
+  "was": "A tiny one was reported as a huge one.",
+  "now": "It has to be half a point or more.",
+  "file": "index.html",
+  "has": [
+   "if (best && Math.abs(best.t) >= 3.5 && Math.abs(best.d) >= .5) out[mk] = {"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2183,
+  "title": "Round 2 issue 983: A settled run is not counted as one that waits",
+  "was": "Every state with a certain word counted.",
+  "now": "Only one with an open pick counts.",
+  "file": "index.html",
+  "has": [
+   ".some(m => m && !m.result && !m.settlementNote)) {"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2184,
+  "title": "Round 2 issue 984: Two different errors stay two",
+  "was": "Their texts were glued together and could be the same.",
+  "now": "They are kept apart.",
+  "file": "index.html",
+  "has": [
+   "const k = cyrb53(JSON.stringify([ String(msg).slice(0, 120), String(where || \"\").slice(0, 140) ]));"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2185,
+  "title": "Round 2 issue 985: The list of errors goes back to forty",
+  "was": "One was taken away for each new one, so a long list stayed long.",
+  "now": "The oldest go until forty are left.",
+  "file": "index.html",
+  "has": [
+   "ks.sort((a, b) => at(a) - at(b)).slice(0, ks.length - 40).forEach(x => delete S.errors[x]);"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2186,
+  "title": "Round 2 issue 986: The cards of the learner show a dash where there is no number",
+  "was": "They could show NaN, Infinity or undefined.",
+  "now": "They show a dash.",
+  "file": "index.html",
+  "has": [
+   "const pc = v => bbStrictFinite(v) ? (v * 100).toFixed(1) + \"%\" : \"–\";"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2187,
+  "title": "Round 2 issue 990: The level of the autopilot is 1, 2 or 3",
+  "was": "2.4 was a level of its own.",
+  "now": "It is rounded.",
+  "file": "index.html",
+  "has": [
+   "var _next = clamp(Math.round(Number(n)) || 1, 1, 3);"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2188,
+  "title": "Round 2 issue 993: A group in the Edge Lab can have any name",
+  "was": "One special name stopped the page.",
+  "now": "The list has no names of its own.",
+  "file": "index.html",
+  "has": [
+   "function groupBy(rows, keyFn, sortFn) {"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2189,
+  "title": "Round 2 issue 994: The Edge Lab always opens with a marked page",
+  "was": "An unknown one showed Auto-Pause without a mark.",
+  "now": "It opens the first page.",
+  "file": "index.html",
+  "has": [
+   "function(t) { return t.id === which; }) ? which : \"clv\";"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2190,
+  "title": "Round 2 issue 998: The same picks have the same mark in any order",
+  "was": "With two of one name the order mattered.",
+  "now": "The whole row is compared.",
+  "file": "index.html",
+  "has": [
+   "a = JSON.stringify(a); b = JSON.stringify(b); return a < b ? -1 : a > b ? 1 : 0; });"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2191,
+  "title": "Round 2 issue 1002: The list of the last ten holds only games that were played",
+  "was": "A side with 0 points, a planned game or a date of 1970 was taken.",
+  "now": "They are refused, also when read back.",
+  "file": "index.html",
+  "has": [
+   "if (!isFiniteMs(g.completedAt) || g.completedAt < 631152000000) return null;"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2192,
+  "title": "Round 2 issue 1005: The look for a new version leaves nothing behind",
+  "was": "After each one without an answer an ear stayed open.",
+  "now": "It is closed each time.",
+  "file": "index.html",
+  "has": [
+   "if (on) sw.removeEventListener(\"message\", on); } catch (_e) {} resolve(v); };"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2193,
+  "title": "Round 2 issue 1112: Each card of learning says where its numbers come from",
+  "was": "Three learners showed numbers without a name.",
+  "now": "Each names its source, and the changes that are live in the picks are counted.",
+  "file": "index.html",
+  "has": [
+   "\"Source: the learner on this phone, tests only · \" + bbLiveChangeCount()"
+  ],
+  "test": "tests/round2.test.mjs"
  }
 ]
