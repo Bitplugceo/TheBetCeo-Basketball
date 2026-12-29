@@ -13392,3 +13392,9 @@ Before: Many checks only looked for words in the code.
 Now: The two cups, the games of a day, the side of a handicap, scores of the learner, lists of scores and a missing line are run; the other checks of words say so in their name.  
 Where: `tests/round2.test.mjs`  
 Behaviour test: `tests/round2.test.mjs`
+
+**#2347 Round 2 issue 870: The finding about the periods says which rows it counted**  
+Before: It called rows verified whose day or number is not checked.  
+Now: It says that strict and relaxed rows are counted.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`

@@ -15336,11 +15336,12 @@ fix: ""
 });
 });
 biasList.slice(0, 2).forEach(o => {
+/* LOCKED NOTE #2347: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 out.findings.push({
 sev: o.n >= 40 && Math.abs(o.bias) >= 3 ? "MED" : "INFO",
 id: "period-bias-" + o.key,
 title: o.key.toUpperCase() + " projections run " + (o.bias > 0 ? "cold" : "hot") + " by " + Math.abs(o.bias) + " pts on average",
-detail: "Across " + o.n + " verified settled rows, actuals averaged " + (o.bias > 0 ? "+" : "") + o.bias + " pts vs the period projection. Descriptive only — gates and tunables are untouched.",
+detail: "Across " + o.n + " settled lab rows (strict and relaxed provenance), actuals averaged " + (o.bias > 0 ? "+" : "") + o.bias + " pts vs the period projection. Descriptive only — gates and tunables are untouched.",
 fix: ""
 });
 });

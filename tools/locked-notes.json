@@ -26141,5 +26141,16 @@
    "\"#1062 the games of the wanted day\""
   ],
   "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2347,
+  "title": "Round 2 issue 870: The finding about the periods says which rows it counted",
+  "was": "It called rows verified whose day or number is not checked.",
+  "now": "It says that strict and relaxed rows are counted.",
+  "file": "index.html",
+  "has": [
+   "\" settled lab rows (strict and relaxed provenance), actuals averaged \""
+  ],
+  "test": "tests/round2.test.mjs"
  }
 ]
