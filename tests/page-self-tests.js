@@ -1172,7 +1172,7 @@ const exactNoPrice = bbSportyPickLine(multiNoPrice, "225", 174.5);
 const pricedLine = bbSportyPickLine([ priced ], "225");
 assert(noPriceLine && noPriceLine.line === 174.5 && noPriceLine.over == null && noPriceLine.under == null && ambiguous && ambiguous.line === 174.5 && exactNoPrice && exactNoPrice.line === 174.5 && pricedLine && pricedLine.over === 1.91 && pricedLine.under === 1.91, "market line parser accepts a single active numeric line without odds, fills an unpriced ladder with the middle of its range (owner rule BB-MIDRANGE-MAIN-LINE-V1: 173.5 ... 174.5 -> 174 -> 174.5), and preserves prices when present");
 }
-assert(parseMarketLine("82.5-92.5") === null && parseMarketLine("87.5") === 87.5, "range midpoint is never an actual betting line");
+assert(parseMarketLine("82.5-92.5") === 87.5 && parseMarketLine("160.5-200.5") === 180.5 && parseMarketLine("87.5") === 87.5, "the middle of a range is the line, however wide the range is (the owner's order of 29 December 2026)");
 assert([ "D", "C", "C+", "C-" ].map(bbNormalizeGradeLabel).every(function(g) {
 return g === "C";
 }) && [ "A", "A+", "A-" ].map(bbNormalizeGradeLabel).every(function(g) {
@@ -1776,7 +1776,9 @@ const _wContinuity = getH2HWeight(5, 5, Object.assign({}, _h2hTestCtx, {
 contextContinuityFactor: .5
 }));
 assert(_wBelow === 0 && Math.abs(_wAt - .1) < 1e-9 && Math.abs(_w5 - .175) < 1e-9 && Math.abs(_w10 - .35 * 10 / 15) < 1e-9 && _w10 > _w5, "H2H weight follows the n/(n+5) reliability ramp through the 10-game maximum under the 35% cap");
-assert(_wTime < _w5 && _wContinuity < _w5, "H2H blending is attenuated by elapsed-time and any supplied continuity evidence");
+assert(_wTime === _w5 && getH2HWeight(5, 5, Object.assign({}, _h2hTestCtx, {
+temporalFactor: 0
+})) === 0 && _wContinuity < _w5, "the age of the meetings counts once, inside their average; none that is recent counts nothing, and continuity evidence still attenuates");
 assert(bbSignalProbability(2, "nba", "ft", 220.5) < bbSignalProbability(3, "nba", "ft", 220.5), "selected-side probability increases with edge");
 const _outLow = bbSignalOutcomeProbabilities(1, "nba", "ft", 220);
 const _outHigh = bbSignalOutcomeProbabilities(3, "nba", "ft", 220);
@@ -4059,13 +4061,7 @@ return base > 0 && base <= .35 && div < base && vol < base && blow < base;
 t("normal CDF is shared, symmetric and guards NaN", near(_normalCdf(0), .5, 1e-7) && Number.isNaN(_normalCdf(NaN)) && near(_normalCdf(-1), 1 - _normalCdf(1), 1e-7));
 t("Under threshold equals the Over threshold (no Under add-on)", Math.abs(computeEffectivePointThreshold("nba", "ft", -5, {}).effective - computeEffectivePointThreshold("nba", "ft", 5, {}).effective - BB_PROTECTED_EDGE_POLICY.underThresholdAdd) < 1e-9 && computeEffectivePointThreshold("nba", "ft", -5, {}).underFactor === 1 && computeEffectivePointThreshold("nba", "ft", 5, {}).overThresholdAdd === 0 && computeEffectivePointThreshold("nba", "ft", -5, {}).underThresholdAdd === BB_PROTECTED_EDGE_POLICY.underThresholdAdd);
 t("range parser rejects zero and grouped thousands but accepts four-digit decimals", parseMarketRangeMeta("0")?.invalid === true && parseMarketRangeMeta("1,234")?.invalid === true && parseMarketRangeMeta("1000.5")?.mid === 1000.5);
-t("over-wide range is a hard no-play", function() {
-var r = applyWideRangeGate({
-marketKey: "ft",
-pick: "OVER 220.0"
-}, "200-240", "ft");
-return r.wideRangeBlocked === true && r.pick === "NO PLAY";
-}());
+t("a wide range is no reason to refuse a line", typeof applyWideRangeGate === "undefined" && parseMarketLine("200-240") === 220);
 t("H1 settlement uses first-half feed structure and fails closed on malformed or unknown period formats", function() {
 var st = {
 type: {
