@@ -16532,5 +16532,599 @@
    "s.marketId === \"225\" && s.specifier === \"total=161.5\" && s.outcomeId === \"12\""
   ],
   "test": "tests/bb-page-book.test.mjs"
+ },
+ {
+  "n": 1476,
+  "title": "Round 2 issue 72: The same ten meetings everywhere",
+  "was": "Meetings without quarter or half scores used up the ten places of the meetings rule, so the rule could say too few meetings although older ones had the scores. A meeting that came twice was counted twice in the boxes.",
+  "now": "Every place looks on until it has ten meetings with the scores it needs, and a meeting counts once, also when it comes with home and away turned.",
+  "file": "index.html",
+  "has": [
+   "const _once = new Set, _unique = list.filter(function(g) {"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1477,
+  "title": "Round 2 issue 75: A number typed by hand is never taken for a fetched one",
+  "was": "A second half or quarter number that was typed could be passed over, because the mark of the full game was used for it.",
+  "now": "Every market asks for its own mark first, and only the four real sources count as fetched.",
+  "file": "index.html",
+  "has": [
+   "return BB_FETCHED_PROVIDERS.has(source);"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1478,
+  "title": "Round 2 issue 1: A cut-down copy never costs the full one",
+  "was": "When the storage of the phone was full, only a cut-down copy of the picks could be saved, and then the older full copies were cleared away.",
+  "now": "The older copies are cleared only when the whole copy was saved.",
+  "file": "index.html",
+  "has": [
+   "_canonOk = await writeAsyncStorage(canonicalKey, _text) === _text;"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1479,
+  "title": "Round 2 issue 38: A setting that could not be applied is taken back whole",
+  "was": "When a proposed setting failed and was taken back, its value for one market stayed.",
+  "now": "The values for single markets are put back too.",
+  "file": "index.html",
+  "has": [
+   "if (snap.marketOverrides) TUNABLE_PARAM_REGISTRY[key].marketOverrides = JSON.parse(snap.marketOverrides);"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1480,
+  "title": "Round 2 issue 1107: The first screen does not wait for the title font",
+  "was": "The page waited for a font of another site before it showed anything.",
+  "now": "The font of the title comes in afterwards. The other steps (loading parts of the page only when they are opened) were not done: they would cut the page in pieces, which this product does not do.",
+  "file": "index.html",
+  "has": [
+   "media=\"print\" onload=\"this.media='all'\" />"
+  ],
+  "test": "tests/round2-page.test.mjs"
+ },
+ {
+  "n": 1481,
+  "title": "Round 2 issue 750: Every game whose form fails has a kind",
+  "was": "A game whose form failed and whose teams hardly met was in none of the four kinds of examples.",
+  "now": "Every form failure is of the form kind.",
+  "file": "tools/example-job.mjs",
+  "has": [
+   "(x) => x.why === \"form\"]"
+  ],
+  "test": "tests/bb-example.test.mjs"
+ },
+ {
+  "n": 1482,
+  "title": "Round 2 issue 776: The limits of the learner are tested on the limit itself",
+  "was": "Today the part works, but if it broke, this test did not say so: the 30 days, the 60 days and the 40 games were tried only far from the limit.",
+  "now": "Each limit is tried one step before it and on it.",
+  "file": "tests/bb-learner-repair.test.mjs",
+  "has": [
+   "for (const [days, allowed] of [[29, false], [30, true]]) {"
+  ],
+  "test": "tests/bb-learner-repair.test.mjs"
+ },
+ {
+  "n": 1483,
+  "title": "Round 2 issue 777: Moving the settings to the new form is tested with two entries",
+  "was": "Today the part works, but if it broke, this test did not say so: one entry was tried, without a setting before it.",
+  "now": "Two entries, each with a setting before it, must both come over whole.",
+  "file": "tests/bb-learner-repair.test.mjs",
+  "has": [
+   "te && te.challenger && te.challenger.value === 6 && te.defaultValue === 4"
+  ],
+  "test": "tests/bb-learner-repair.test.mjs"
+ },
+ {
+  "n": 1484,
+  "title": "Round 2 issue 778: One strong test survives among many weak ones",
+  "was": "Today the part works, but if it broke, this test did not say so: a rule that refuses everything as soon as many tests run together would have passed.",
+  "now": "One strong and nineteen weak tests in one run: the strong one stays, the others do not.",
+  "file": "tests/bb-learner-repair.test.mjs",
+  "has": [
+   "const mixed = [{ hypothesisId: \"strong\", status: \"VALIDATED\", events: 300, test: { p: 0.0001 }, reasons: [] }, ...Array.from({ length: 19 }, (_, i) => ({ hypothesisId: \"weak\" + i, status: \"VALIDATED\","
+  ],
+  "test": "tests/bb-learner-repair.test.mjs"
+ },
+ {
+  "n": 1485,
+  "title": "Round 2 issue 779: The learner's test runs all its cases",
+  "was": "Today the part works, but if it broke, this test did not say so: a case that was left out was not missed.",
+  "now": "All six bad cases must be there.",
+  "file": "tests/bb-learner-sim.test.mjs",
+  "has": [
+   "\"every bad scenario ran\""
+  ],
+  "test": "tests/bb-learner-sim.test.mjs"
+ },
+ {
+  "n": 1486,
+  "title": "Round 2 issue 780: The test of the line history looks at the chance and the periods",
+  "was": "Today the part works, but if it broke, this test did not say so: the chance was not compared, and of the periods only the number.",
+  "now": "The chance must agree within 0.1 percent, and the periods must be the very same.",
+  "file": "tests/bb-line-history.test.mjs",
+  "has": [
+   "const rowsMatch = (a, b) => {"
+  ],
+  "test": "tests/bb-line-history.test.mjs"
+ },
+ {
+  "n": 1487,
+  "title": "Round 2 issue 782: The reload test asks for the league that was chosen",
+  "was": "Today the part works, but if it broke, this test did not say so: any league was accepted, and only half of the check of the ten games was looked at.",
+  "now": "The chosen league and the whole check must be back.",
+  "file": "tests/bb-page-audit.test.mjs",
+  "has": [
+   "eq(\"the league was really chosen before the reload\", before, \"euroleague\");"
+  ],
+  "test": "tests/bb-page-audit.test.mjs"
+ },
+ {
+  "n": 1488,
+  "title": "Round 2 issue 785: The test of NO PLAY looks at the NO PLAY pick",
+  "was": "Today the part works, but if it broke, this test did not say so: it looked at the pick beside it.",
+  "now": "Both special picks are found by their name: the one whose line is gone stays open, and NO PLAY is closed as NO PLAY, never as won or lost.",
+  "file": "tests/bb-page-early-settle.test.mjs",
+  "has": [
+   "R.lineOpen.join() === \"off:pending,np:no_play_settled\""
+  ],
+  "test": "tests/bb-page-early-settle.test.mjs"
+ },
+ {
+  "n": 1489,
+  "title": "Round 2 issue 786: The test of the ten games looks at every box",
+  "was": "Today the part works, but if it broke, this test did not say so: it looked at seven of the fourteen boxes.",
+  "now": "All fourteen boxes of both teams must hold ten games.",
+  "file": "tests/bb-page-false-blocks.test.mjs",
+  "has": [
+   "[\"FTScored\", \"FTAllowed\", \"1HScored\", \"1HAllowed\", \"2HScored\", \"2HAllowed\", \"Q1Scored\", \"Q1Allowed\", \"Q2Scored\", \"Q2Allowed\", \"Q3Scored\", \"Q3Allowed\", \"Q4Scored\", \"Q4Allowed\"].forEach((f) => { const n"
+  ],
+  "test": "tests/bb-page-false-blocks.test.mjs"
+ },
+ {
+  "n": 1490,
+  "title": "Round 2 issue 787: The stand-in for the storage answers like the real one",
+  "was": "Today the part works, but if it broke, this test did not say so: the stand-in refused right updates and gave every copy the same mark.",
+  "now": "The stand-in has a mark of its own for each version and refuses only what the real one refuses.",
+  "file": "tests/bb-page-features-run.test.mjs",
+  "has": [
+   "ok(\"the stand-in for the storage refuses only an old mark\""
+  ],
+  "test": "tests/bb-page-features-run.test.mjs"
+ },
+ {
+  "n": 1491,
+  "title": "Round 2 issue 788: Errors in the page's own log count too",
+  "was": "Today the part works, but if it broke, this test did not say so: only one kind of error was collected.",
+  "now": "What the page writes in its log as an error counts too; the answers that this test breaks on purpose are named.",
+  "file": "tests/bb-page-features-run.test.mjs",
+  "has": [
+   "const known = /Failed to load resource|"
+  ],
+  "test": "tests/bb-page-features-run.test.mjs"
+ },
+ {
+  "n": 1492,
+  "title": "Round 2 issue 789: In the formula test the same team is at home everywhere",
+  "was": "Today the part works, but if it broke, this test did not say so: one part was told that Team A plays away while another was told it plays at home.",
+  "now": "The teams stand in the order of the game, and the app finds the side by itself.",
+  "file": "tests/bb-page-formula.test.mjs",
+  "has": [
+   "ok(\"the side of Team A is saved as it is in the game\""
+  ],
+  "test": "tests/bb-page-formula.test.mjs"
+ },
+ {
+  "n": 1493,
+  "title": "Round 2 issue 790: In the formula test an injury belongs to its team",
+  "was": "Today the part works, but if it broke, this test did not say so: the number depended on the order of the questions.",
+  "now": "The number belongs to the team, and what is saved is checked game by game.",
+  "file": "tests/bb-page-formula.test.mjs",
+  "has": [
+   "ok(\"the injuries are saved for the right team"
+  ],
+  "test": "tests/bb-page-formula.test.mjs"
+ },
+ {
+  "n": 1494,
+  "title": "Round 2 issue 791: The backtest's injury is the one of the test, not the app's own",
+  "was": "Today the part works, but if it broke, this test did not say so: the number to check was taken from the app itself.",
+  "now": "The number comes from the test.",
+  "file": "tests/bb-page-formula.test.mjs",
+  "has": [
+   "out.push({ no, inj: inj.slice(), lg,"
+  ],
+  "test": "tests/bb-page-formula.test.mjs"
+ },
+ {
+  "n": 1495,
+  "title": "Round 2 issue 792: The full phone's saves are compared letter by letter",
+  "was": "Today the part works, but if it broke, this test did not say so: only the first letters or the length were compared.",
+  "now": "The whole saved text must be the same.",
+  "file": "tests/bb-page-full-phone.test.mjs",
+  "has": [
+   "saved.now === true, saved);"
+  ],
+  "test": "tests/bb-page-full-phone.test.mjs"
+ },
+ {
+  "n": 1496,
+  "title": "Round 2 issue 793: Overtime and a game yesterday are really tried",
+  "was": "Today the part works, but if it broke, this test did not say so: two cases were written down and never run.",
+  "now": "Both run and are checked.",
+  "file": "tests/bb-page-games-used.test.mjs",
+  "has": [
+   "ok(\"the points of overtime stay out of the box\""
+  ],
+  "test": "tests/bb-page-games-used.test.mjs"
+ },
+ {
+  "n": 1497,
+  "title": "Round 2 issue 794: The two-game test sees an error and a wait without end",
+  "was": "Today the part works, but if it broke, this test did not say so: the error and the state were written down and not looked at.",
+  "now": "No error, no time-out, the right state, and only the right questions to the source.",
+  "file": "tests/bb-page-games-used.test.mjs",
+  "has": [
+   "ok(\"the two games came without an error, in time"
+  ],
+  "test": "tests/bb-page-games-used.test.mjs"
+ },
+ {
+  "n": 1498,
+  "title": "Round 2 issue 795: The age check of ready predictions is tried with bad rows",
+  "was": "Today the part works, but if it broke, this test did not say so: only perfect rows were tried.",
+  "now": "Ten kinds of bad rows must be refused.",
+  "file": "tests/bb-page-guards-run.test.mjs",
+  "has": [
+   "ok(\"bad ready rows are refused, a background row with a line is not\""
+  ],
+  "test": "tests/bb-page-guards-run.test.mjs"
+ },
+ {
+  "n": 1499,
+  "title": "Round 2 issue 801: The test of the three tries counts the right questions",
+  "was": "Today the part works, but if it broke, this test did not say so: questions of other parts were counted, and eight were allowed.",
+  "now": "Only this question is counted: three tries, and at most the app's own one at its start.",
+  "file": "tests/bb-page-league-base.test.mjs",
+  "has": [
+   "was >= 3 && was <= 4"
+  ],
+  "test": "tests/bb-page-league-base.test.mjs"
+ },
+ {
+  "n": 1500,
+  "title": "Round 2 issue 802: The test of the Close button opens the list and looks at it",
+  "was": "Today the part works, but if it broke, this test did not say so: the button could have been invisible.",
+  "now": "The list is open, the word is there, it can be seen and read.",
+  "file": "tests/bb-page-league-close.test.mjs",
+  "has": [
+   "x.text === \"Close\" && x.seen && x.contrast >= 4.5"
+  ],
+  "test": "tests/bb-page-league-close.test.mjs"
+ },
+ {
+  "n": 1501,
+  "title": "Round 2 issue 803: The pause rules are tried in the page's real helper",
+  "was": "Today the part works, but if it broke, this test did not say so: the test wrote its own copy of the helper's text.",
+  "now": "The page's own text runs in the page's own helper.",
+  "file": "tests/bb-page-learner-repair.test.mjs",
+  "has": [
+   "await window.bbWorker.define(\"edgeScopesTest\", window.bbEdgeLab.scopesSource());"
+  ],
+  "test": "tests/bb-page-learner-repair.test.mjs"
+ },
+ {
+  "n": 1502,
+  "title": "Round 2 issue 804: The learner's page is read, not only opened",
+  "was": "Today the part works, but if it broke, this test did not say so: a missing page or an empty one passed.",
+  "now": "The page must show the setting in use, the one on trial and the one before.",
+  "file": "tests/bb-page-learner-repair.test.mjs",
+  "has": [
+   "/Champion: v2/.test(dash) && /Challenger: v3/.test(dash)"
+  ],
+  "test": "tests/bb-page-learner-repair.test.mjs"
+ },
+ {
+  "n": 1503,
+  "title": "Round 2 issue 805: The learner's score is checked by its number",
+  "was": "Today the part works, but if it broke, this test did not say so: only the order of the scores was checked, and the text at the top named an older sum.",
+  "now": "The three scores are checked, and the text names the real sum.",
+  "file": "tests/bb-page-line-only.test.mjs",
+  "has": [
+   "ok(\"the three scores themselves\""
+  ],
+  "test": "tests/bb-page-line-only.test.mjs"
+ },
+ {
+  "n": 1504,
+  "title": "Round 2 issue 806: Every waiting request goes out after the PIN",
+  "was": "Today the part works, but if it broke, this test did not say so: two requests waited and only one was looked at.",
+  "now": "Each has a place of its own, and both must go out once.",
+  "file": "tests/bb-page-lock-ended.test.mjs",
+  "has": [
+   "asked.filter((x) => x === \"new\").length === 2 && slots.join() === \"1,1\""
+  ],
+  "test": "tests/bb-page-lock-ended.test.mjs"
+ },
+ {
+  "n": 1505,
+  "title": "Round 2 issue 807: The nearer half-point line is asked for",
+  "was": "Today the part works, but if it broke, this test did not say so: both lines beside a whole number were accepted.",
+  "now": "The line with the closer chances must come, on either side.",
+  "file": "tests/bb-page-main-line.test.mjs",
+  "has": [
+   "R.whole === 225.5 && R.mirror === 224.5"
+  ],
+  "test": "tests/bb-page-main-line.test.mjs"
+ },
+ {
+  "n": 1506,
+  "title": "Round 2 issue 808: The meetings rule is tried in every market the engine has",
+  "was": "Today the part works, but if it broke, this test did not say so: the test counted its own list, and Winner and Total was missing in it.",
+  "now": "The list is the engine's own, and Winner and Total is in it.",
+  "file": "tests/bb-page-meetings-all.test.mjs",
+  "has": [
+   "return { keys: BB_MARKET_KEYS.slice(), rows: M.map("
+  ],
+  "test": "tests/bb-page-meetings-all.test.mjs"
+ },
+ {
+  "n": 1507,
+  "title": "Round 2 issue 809: Auto Parlay's rule is tried in every market",
+  "was": "Today the part works, but if it broke, this test did not say so: three markets were tried.",
+  "now": "Every market of the engine is tried.",
+  "file": "tests/bb-page-meetings.test.mjs",
+  "has": [
+   "BB_MARKET_KEYS.map((k) => bbH2HHides"
+  ],
+  "test": "tests/bb-page-meetings.test.mjs"
+ },
+ {
+  "n": 1508,
+  "title": "Round 2 issue 810: The mark of Normal mode is looked at",
+  "was": "Today the part works, but if it broke, this test did not say so: that the pick is marked was never checked.",
+  "now": "The words of both checks must stand beside the pick.",
+  "file": "tests/bb-page-meetings.test.mjs",
+  "has": [
+   "/H2H check:.*failed/.test(R.normal[6]) && /Form check:.*failed/.test(R.normal[6])"
+  ],
+  "test": "tests/bb-page-meetings.test.mjs"
+ },
+ {
+  "n": 1509,
+  "title": "Round 2 issue 811: ESPN's game number is asked for in every case",
+  "was": "Today the part works, but if it broke, this test did not say so: a wrong number of ESPN passed because of a missing bracket.",
+  "now": "ESPN's number must be right, whatever Cloudbet's looks like.",
+  "file": "tests/bb-page-names.test.mjs",
+  "has": [
+   "value === \"401910400\" && String(find(L1, \"Brooklyn Nets\")[0].cloudbetEventId).endsWith(\"37814300\")"
+  ],
+  "test": "tests/bb-page-names.test.mjs"
+ },
+ {
+  "n": 1510,
+  "title": "Round 2 issue 812: The settled numbers are checked",
+  "was": "Today the part works, but if it broke, this test did not say so: won and lost were checked, the numbers were not.",
+  "now": "Every number is checked.",
+  "file": "tests/bb-page-names.test.mjs",
+  "has": [
+   "ok(\"with the right numbers in the tracker\""
+  ],
+  "test": "tests/bb-page-names.test.mjs"
+ },
+ {
+  "n": 1511,
+  "title": "Round 2 issue 813: A NO PLAY that shows for a moment is always caught",
+  "was": "Today the part works, but if it broke, this test did not say so: the test looked every few milliseconds and could miss it.",
+  "now": "Every change is written down, and all five games must be there.",
+  "file": "tests/bb-page-predict-again.test.mjs",
+  "has": [
+   "a.asked === 0 && a.during.length === 5 && !a.flash.length"
+  ],
+  "test": "tests/bb-page-predict-again.test.mjs"
+ },
+ {
+  "n": 1512,
+  "title": "Round 2 issue 814: Every wait of the test must end in time",
+  "was": "Today the part works, but if it broke, this test did not say so: ten waits could run out without a word.",
+  "now": "A wait that runs out fails the test.",
+  "file": "tests/bb-page-ready.test.mjs",
+  "has": [
+   "ok(\"both leagues back in the table in time\""
+  ],
+  "test": "tests/bb-page-ready.test.mjs"
+ },
+ {
+  "n": 1513,
+  "title": "Round 2 issue 815: Only the times are left out when the learning is compared",
+  "was": "Today the part works, but if it broke, this test did not say so: every field with the letters time in its name was left out, for example lifetime.",
+  "now": "Only real times are left out.",
+  "file": "tests/bb-page-record-file.test.mjs",
+  "has": [
+   "/^(at|ts|time|timestamp|.*At|.*AtMs|.*Time|.*TimeMs)$/.test(k)"
+  ],
+  "test": "tests/bb-page-record-file.test.mjs"
+ },
+ {
+  "n": 1514,
+  "title": "Round 2 issue 816: Every question for statistics is counted",
+  "was": "Today the part works, but if it broke, this test did not say so: only one of two ways to ask was counted.",
+  "now": "Both ways are counted, for every opened game.",
+  "file": "tests/bb-page-saved-inputs.test.mjs",
+  "has": [
+   "a.proxyAsked === 0 && b.proxyAsked === 0"
+  ],
+  "test": "tests/bb-page-saved-inputs.test.mjs"
+ },
+ {
+  "n": 1515,
+  "title": "Round 2 issue 817: No self-test of the page can get lost",
+  "was": "A self-test written in another way was not found and not missed.",
+  "now": "All ways of writing are found, and the list of names stands in the test.",
+  "file": "tests/bb-page-self-tests.test.mjs",
+  "has": [
+   "ok(\"the self-tests are found, every one\""
+  ],
+  "test": "tests/bb-page-self-tests.test.mjs"
+ },
+ {
+  "n": 1516,
+  "title": "Round 2 issue 819: The server's answer for one game is compared letter by letter",
+  "was": "Today the part works, but if it broke, this test did not say so: any answer that was not empty passed.",
+  "now": "The very bytes, the kind of file and the whole list are compared.",
+  "file": "tests/bb-ready.test.mjs",
+  "has": [
+   ".equals(g2bytes) && r.headers.get(\"content-type\") === \"application/gzip\""
+  ],
+  "test": "tests/bb-ready.test.mjs"
+ },
+ {
+  "n": 1517,
+  "title": "Round 2 issue 820: An empty report of the settings fails the test",
+  "was": "Today the part works, but if it broke, this test did not say so: a report without a line had no holes.",
+  "now": "Each of the four parts must print, and all three sums must be there.",
+  "file": "tests/bb-settings.test.mjs",
+  "has": [
+   "parts.every((n) => n > 0) && t.length > 100"
+  ],
+  "test": "tests/bb-settings.test.mjs"
+ },
+ {
+  "n": 1518,
+  "title": "Round 2 issue 821: The settled game is the right one, with the right score",
+  "was": "Today the part works, but if it broke, this test did not say so: which game was asked for and what was stored was not looked at.",
+  "now": "The question, the game, the source and the score are checked.",
+  "file": "tests/bb-settle-server.test.mjs",
+  "has": [
+   "ok(\"it asked for this game and stored this game's score\""
+  ],
+  "test": "tests/bb-settle-server.test.mjs"
+ },
+ {
+  "n": 1519,
+  "title": "Round 2 issue 822: A market with one side off is suspended",
+  "was": "Today the part works, but if it broke, this test did not say so: a market without a price, or with a price on one side, was not tried.",
+  "now": "Four such markets are tried.",
+  "file": "tests/bb-snapshot.test.mjs",
+  "has": [
+   "ok(\"market: one side off, at 1.00, or without a price is suspended\""
+  ],
+  "test": "tests/bb-snapshot.test.mjs"
+ },
+ {
+  "n": 1520,
+  "title": "Round 2 issue 823: A booking leaves with the market, the line and the side it came with",
+  "was": "Today the part works, but if it broke, this test did not say so: only the number of the game was looked at, and the list of games of the bookmaker was never used.",
+  "now": "Every field is checked, also for a game that only that list holds.",
+  "file": "tests/bb-srid.test.mjs",
+  "has": [
+   "const four = (s) => [s.eventId, s.marketId, s.specifier, s.outcomeId].join(\"|\");"
+  ],
+  "test": "tests/bb-srid.test.mjs"
+ },
+ {
+  "n": 1521,
+  "title": "Round 2 issue 824: A deleted pick is no longer counted",
+  "was": "Today the part works, but if it broke, this test did not say so: the count was looked for in a place where it never stands.",
+  "now": "After the deletion one pick is counted, and the deleted one is remembered as deleted.",
+  "file": "tests/bb-tracker-light.test.mjs",
+  "has": [
+   "after.j.stats?.total === 1 && after.j.tomb.includes(\"p900\")"
+  ],
+  "test": "tests/bb-tracker-light.test.mjs"
+ },
+ {
+  "n": 1522,
+  "title": "Round 2 issue 825: Reading old scores back really sends nothing",
+  "was": "Today the part works, but if it broke, this test did not say so: only the words of the code were searched.",
+  "now": "The page does it, and every way out is counted.",
+  "file": "tests/bb-page-pick-number.test.mjs",
+  "has": [
+   "ok(\"reading old scores back sends nothing"
+  ],
+  "test": "tests/bb-page-pick-number.test.mjs"
+ },
+ {
+  "n": 1523,
+  "title": "Round 2 issue 818: A saved prediction that may not be used is really refused",
+  "was": "Today the part works, but if it broke, this test did not say so: only the words of the code were searched.",
+  "now": "The real functions are asked with one good row and nine bad ones.",
+  "file": "tests/bb-page-shadow-cache-policy.test.mjs",
+  "has": [
+   "ok(\"refused: \" + k, ask(g, true) === null)"
+  ],
+  "test": "tests/bb-page-shadow-cache-policy.test.mjs"
+ },
+ {
+  "n": 1524,
+  "title": "Round 2 issue 826: A line that is only a remark does not count in the clock's test",
+  "was": "Today the part works, but if it broke, this test did not say so: a step that was turned into a remark still passed.",
+  "now": "The steps and their inputs are read as they stand, without remarks.",
+  "file": "tests/clock.test.mjs",
+  "has": [
+   "const liveLines = (t) => t.split(\"\\n\").filter((l) => !/^\\s*#/.test(l));"
+  ],
+  "test": "tests/clock.test.mjs"
+ },
+ {
+  "n": 1525,
+  "title": "Round 2 issue 828: Checks that only read the code say so",
+  "was": "Today the part works, but if it broke, this test did not say so: some checks only search for words in the code, and their names promised more. A remark or a second rule could make them pass.",
+  "now": "The look of the battery and the time limits of three jobs are worked out as the browser and the job do; 24 checks that can only guard the words of the code carry that in their name.",
+  "file": "tests/list-fixes.test.mjs",
+  "has": [
+   "at(-1) === \"block\""
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1526,
+  "title": "Round 2 issue 830: The check of the rating compares numbers",
+  "was": "The last part of the check could never fail.",
+  "now": "Both sums are compared with their measured numbers.",
+  "file": "tests/list-fixes.test.mjs",
+  "has": [
+   "Math.abs(n(a, 0, H) - 3366169.771376572) < 1 && Math.abs(n(b, 0, H) - 3417562.153104063) < 1"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1527,
+  "title": "Round 2 issue 831: The check of the lock asks the real function",
+  "was": "The check only looked for its own sentence in the page.",
+  "now": "The real function is asked with four games.",
+  "file": "tests/list-fixes.test.mjs",
+  "has": [
+   "{ const groups = [], src = html.slice(html.indexOf(\"function isLocked(b, g) {\")), f = new Function(\"groups\", src.slice(0, src.indexOf(\"\\n}\") + 2) + \"\\nreturn isLocked;\")(groups), m = { lock: false }, "
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1528,
+  "title": "Round 2 issue 832: A function that is gone fails its self-test",
+  "was": "A self-test was left out in silence when its function was missing.",
+  "now": "That the function is there is a check of its own.",
+  "file": "tests/page-self-tests.js",
+  "has": [
+   "assert(typeof buildConfidenceFeatures === \"function\", \"buildConfidenceFeatures must exist\");"
+  ],
+  "test": "tests/bb-page-self-tests.test.mjs"
+ },
+ {
+  "n": 1529,
+  "title": "Round 2 issue 833: An old line of the second half is really cleared",
+  "was": "Today the part works, but if it broke, this test did not say so: only the words of three functions were searched.",
+  "now": "All three ways are tried: another match, another game in the list, new statistics.",
+  "file": "tests/page-self-tests.js",
+  "has": [
+   "assert(_h2El.value === \"\", \"provider setup clears the 2H combined line\");"
+  ],
+  "test": "tests/bb-page-self-tests.test.mjs"
  }
 ]

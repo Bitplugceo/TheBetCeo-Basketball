@@ -2209,7 +2209,7 @@ button:not(:disabled):active, [role="button"]:active, summary:active, input[type
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#e41827" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Nunito:ital,wght@1,800;1,900&display=swap" rel="stylesheet" />
+<link href="https://fonts.googleapis.com/css2?family=Nunito:ital,wght@1,800;1,900&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
 <link rel="manifest" href="manifest.json?v=v31_jpg_icon_20261201" />
 <link rel="shortcut icon" type="image/jpeg" href="A7358954-0D25-46A3-BF5E-EE0894AA056F.JPG?v=v31_jpg_icon_20261201" />
 <meta name="mobile-web-app-capable" content="yes" />
@@ -3463,7 +3463,7 @@ timestamp: ms
 meetings.sort(function(x, y) {
 return y.timestamp - x.timestamp;
 });
-var latest = meetings.slice(0, BB_710.h2hWindow);
+var latest = meetings; /* all of them: the loop stops at ten with a score for this market */
 if (latest.length < BB_H2H_MIN_MEETINGS) return null;
 var out = [];
 for (var j = 0; j < latest.length && out.length < BB_H2H_WINDOW; j++) {
@@ -3634,7 +3634,7 @@ ts: ms
 meetings.sort(function(x, y) {
 return y.ts - x.ts;
 });
-var latest = meetings.slice(0, BB_710.h2hWindow);
+var latest = meetings;
 if (latest.length < BB_H2H_MIN_MEETINGS) return null;
 var out = [];
 for (var i = 0; i < latest.length && out.length < BB_H2H_WINDOW; i++) {
@@ -4086,7 +4086,7 @@ const ids = [ fixture.eventId, fixture.fixtureId, fixture.gameId, fixture.id, da
 return new Set(ids.map(bbH2HCleanId).filter(Boolean));
 }
 /* Design: this second look runs only for a pick that comes here without a verdict of the first check (bb710ApplyGate). It is kept on purpose as a safety net. */
-function bbH2HFinalMeetings() {
+function bbH2HFinalMeetings(all) {
 var cut = bb710CutoffMs(), from = bb710H2HFromMs();
 if (!Number.isFinite(cut) || !Number.isFinite(from)) return null;
 var rows = window.__h2hGateRows, src = Array.isArray(rows) && rows.length ? rows : window.__h2hEntryCache || [], seen = new Set, seenFingerprints = new Set, meetings = [];
@@ -4111,7 +4111,7 @@ ts: ms
 meetings.sort(function(a, b) {
 return b.ts - a.ts;
 });
-return meetings.slice(0, BB_H2H_FINAL.window);
+return all ? meetings : meetings.slice(0, BB_H2H_FINAL.window); /* all: the reader stops at ten with a score for its market */
 }
 function bbH2HFinalManual(mk) {
 var N = bb710BoxNums, out = [];
@@ -4143,7 +4143,7 @@ return out;
 function bbH2HFinalObservations(mk, needMargin, needTotal) {
 var meetings = null;
 try {
-meetings = bbH2HFinalMeetings();
+meetings = bbH2HFinalMeetings(true);
 } catch (_m) {
 meetings = null;
 }
@@ -4168,6 +4168,7 @@ var ok = (!needTotal || Number.isFinite(o.total)) && (!needMargin || Number.isFi
 if (ok) obs.push(o); else skipped++;
 });
 /* LOCKED NOTE #444: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+meetings = meetings.slice(0, obs.length + skipped);
 var dated = { obs: obs, inWindow: meetings.length, skipped: skipped, source: "dated H2H meetings" };
 if (obs.length >= BB_H2H_FINAL.minMeetings) return dated;
 obs = []; skipped = 0;
@@ -14402,7 +14403,9 @@ Object.keys(TUNABLE_PARAM_REGISTRY).forEach(key => {
 const e = TUNABLE_PARAM_REGISTRY[key];
 registrySnapshot[key] = {
 value: Array.isArray(e.value) ? e.value.slice() : e.value,
-lastVerifiedAt: e.lastVerifiedAt || null
+lastVerifiedAt: e.lastVerifiedAt || null,
+/* LOCKED NOTE #1479: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+marketOverrides: e.marketOverrides ? JSON.stringify(e.marketOverrides) : null
 };
 });
 const leagueSnapshot = JSON.parse(JSON.stringify(g_tunableParamLeagueOverrides || {}));
@@ -14440,6 +14443,7 @@ Object.keys(TUNABLE_PARAM_REGISTRY).forEach(key => {
 const snap = registrySnapshot[key];
 TUNABLE_PARAM_REGISTRY[key].value = Array.isArray(snap.value) ? snap.value.slice() : snap.value;
 TUNABLE_PARAM_REGISTRY[key].lastVerifiedAt = snap.lastVerifiedAt;
+if (snap.marketOverrides) TUNABLE_PARAM_REGISTRY[key].marketOverrides = JSON.parse(snap.marketOverrides); else delete TUNABLE_PARAM_REGISTRY[key].marketOverrides;
 });
 g_tunableParamLeagueOverrides = JSON.parse(JSON.stringify(leagueSnapshot));
 let _rbOk = true;
@@ -25015,7 +25019,8 @@ let _canonOk = true;
 if (best && canonicalKey && !g_trackerReadUnsure && (best.key !== canonicalKey || _trackerMerged || candidates.length > 1)) {
 try {
 const _text = JSON.stringify(best.state);
-_canonOk = await writeAsyncStorage(canonicalKey, _text) !== false;
+/* LOCKED NOTE #1478: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+_canonOk = await writeAsyncStorage(canonicalKey, _text) === _text;
 if (_canonOk) g_trackerDiskSeen = bbTrackerDiskMark(_text);
 } catch (_cw) {
 _canonOk = false;
@@ -37582,7 +37587,16 @@ const kblScope = bbH2HVerifyKblOfficialFeedScope(g, lk);
 if (!_targetPair.verified || !bbH2HExactTeamPair(g, _targetPair.teamAId, _targetPair.teamBId)) return false;
 return (v.verified || feedScope.verified || kblScope.verified) && _stOk;
 });
+/* LOCKED NOTE #1476: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const _once = new Set, _unique = list.filter(function(g) {
+const id = bbH2HCleanId(g.eventId != null ? g.eventId : g.id), a = String(g.teamAId || g.teamAName || ""), b = String(g.teamBId || g.teamBName || ""), turned = a > b, sc = [ g.scoreA, g.scoreB ].map(x => x == null ? h2hGameTotalPts(g) : Number(x));
+const key = id ? "id:" + id : [ "t", h2hGameTimeMs(g), turned ? b : a, turned ? a : b, turned ? sc[1] : sc[0], turned ? sc[0] : sc[1] ].join("|");
+if (_once.has(key)) return false;
+_once.add(key);
+return true;
+});
 const _excluded = all.length - list.length;
+list.splice(0, list.length, ..._unique);
 list.splice(0, list.length, ...list.map(function(g) {
 return Object.assign({}, g, {
 __bbH2HScopeVerified: true,
@@ -38732,17 +38746,18 @@ function getResolvedInputSource(side, contextRoot = null, marketKey = "ft") {
 try {
 const root = contextRoot || (typeof AppState !== "undefined" ? AppState.context?.data : null) || {};
 const mk = String(marketKey || "ft").toLowerCase();
-const metaSource = g_fetchMeta?.[side]?.[mk]?.source || g_fetchMeta?.[side]?.ft?.source;
-const byMarket = root?.[side]?.dataSourceByMarket?.[mk];
-const dataSource = byMarket || root?.[side]?.dataSource;
-return String(metaSource || dataSource || "manual").toLowerCase();
+/* LOCKED NOTE #1477: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const clean = v => String(v || "").trim().toLowerCase();
+const byMarket = clean(root?.[side]?.dataSourceByMarket?.[mk]), metaSource = clean(g_fetchMeta?.[side]?.[mk]?.source);
+return byMarket || (metaSource !== "manual" ? metaSource : "") || clean(root?.[side]?.dataSource) || metaSource || "manual";
 } catch (_eSource) {
 return "manual";
 }
 }
+const BB_FETCHED_PROVIDERS = new Set([ "espn", "sportradar", "euroleague", "korea_kbl" ]);
 function isFetchedAuthoritative(side, contextRoot = null, marketKey = "ft") {
 const source = getResolvedInputSource(side, contextRoot, marketKey);
-return source !== "" && source !== "manual" && source !== "user" && source !== "mixed";
+return BB_FETCHED_PROVIDERS.has(source);
 }
 function setTeamInputIntegrityTag(side, stats) {
 try {
@@ -78654,6 +78669,7 @@ return "function(rows,now,CFGv){var CFG=CFGv;var DAY=86400000;\n" + fns.map(func
 return f.toString();
 }).join("\n") + "\nreturn Array.from(computeScopes(rows,now).entries());}";
 }
+window.bbEdgeLab.scopesSource = scopesSource;
 function onScopes(map) {
 try {
 var now = {}, key = "BB_EL_PAUSED_SEEN", prev = null;

@@ -1,3 +1,4 @@
+/* LOCKED NOTES of the second round: LOCKED #1490 (issue 787), LOCKED #1491 (issue 788) */
 /* Audit point 229: features that other tests only looked up by their words are really run here, on the real page and
    against the real server code with a storage in memory. Also: settling by hand, and a PIN asked for again. */
 import { createRequire } from "module"; const require = createRequire(import.meta.url); const { chromium } = require("playwright");
@@ -5,15 +6,18 @@ import path from "path"; import { fileURLToPath } from "url";
 import worker from "../new-worker.js";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 let pass = 0, fail = 0; const ok = (name, c, extra) => { if (c) pass++; else { fail++; console.log("  FAIL " + name + (extra !== undefined ? " — " + JSON.stringify(extra) : "")); } };
-const store = new Map();
-const obj = (k) => { const v = store.get(k); return { key: k, etag: "e", size: v.length, text: async () => v, json: async () => JSON.parse(v), cancel: async () => {} }; };
+const store = new Map(), version = new Map(), mark = (k) => (store.has(k) ? "e" + version.get(k) : null);
+const obj = (k) => { const v = store.get(k); return { key: k, etag: mark(k), size: v.length, text: async () => v, json: async () => JSON.parse(v), cancel: async () => {} }; };
 const env = { BRAIN_BUCKET: {
   get: async (k) => (store.has(k) ? obj(k) : null), head: async (k) => (store.has(k) ? obj(k) : null), delete: async (k) => { [].concat(k).forEach((x) => store.delete(x)); },
-  put: async (k, v, o) => { if (o && o.onlyIf && store.has(k)) return null; store.set(k, typeof v === "string" ? v : new TextDecoder().decode(v)); return { etag: "e" }; },
+  put: async (k, v, o) => { const c = o && o.onlyIf || {}, now = mark(k); if ((c.etagMatches && c.etagMatches !== now) || (c.etagDoesNotMatch && now && (c.etagDoesNotMatch === "*" || c.etagDoesNotMatch === now))) return null; store.set(k, typeof v === "string" ? v : new TextDecoder().decode(v)); version.set(k, (version.get(k) || 0) + 1); return { etag: mark(k) }; },
   list: async (a) => ({ objects: [...store.keys()].filter((k) => k.startsWith(a.prefix || "")).sort().map(obj), truncated: false }) } };
+{ const B = env.BRAIN_BUCKET, a = await B.put("t", "1"), b = await B.put("t", "2", { onlyIf: { etagMatches: a.etag } }), old = await B.put("t", "3", { onlyIf: { etagMatches: a.etag } }), there = await B.put("t", "4", { onlyIf: { etagDoesNotMatch: "*" } }); ok("the stand-in for the storage refuses only an old mark", b && b.etag !== a.etag && old === null && there === null && store.get("t") === "2"); store.clear(); version.clear(); }
 let askPin = false, dropOneRead = 0; const asked = { chunks: [] };
 const browser = await chromium.launch(); const page = await browser.newPage();
 const errors = []; page.on("pageerror", (e) => errors.push(String(e)));
+/* the page's own log: this test cuts the way to every other site and gives broken answers on purpose; those lines are named here, any other one fails the test */
+const known = /Failed to load resource|net::ERR_|Failed to fetch|blocked by CORS|refused_for_now/; page.on("console", (m) => { if (m.type() === "error" && !known.test(m.text())) errors.push("log: " + m.text().slice(0, 200)); });
 await page.addInitScript(() => { try { localStorage.setItem("BB_LOCK_TOKEN_V2", JSON.stringify({ token: "t".repeat(64), exp: Date.now() + 3600e3 })); } catch (_e) {} });
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*", "Access-Control-Allow-Methods": "*" };
 await page.route("**/*", async (r) => {

@@ -1,5 +1,6 @@
+/* LOCKED NOTES of the second round: LOCKED #1503 (issue 805) */
 /* The engine works from market lines alone: grades come from the win chance, a saved record holds no bookmaker price,
-   the learners score plays x (win rate - minimum win rate), and a suspended market still gives the buffer its lines.
+   the learners score plays x (win rate - minimum win rate) / minimum win rate, and a suspended market still gives the buffer its lines.
    Synthetic data only; every network request is blocked. */
 import { createRequire } from "module"; const require = createRequire(import.meta.url); const { chromium } = require("playwright");
 import path from "node:path"; import { fileURLToPath } from "node:url";
@@ -44,6 +45,7 @@ await browser.close();
   const good = rows(300, 180, 5, "g"), few = rows(20, 14, 9, "f"), bad = rows(400, 208, 2, "b"), all = good.concat(few, bad);
   const s = (t) => E.policyMetrics(all, t).score;
   ok("300 plays at 60% beat 20 plays at 70%", s(5) > s(9), [s(5), s(9)]);
+  ok("the three scores themselves", Math.abs(s(5) - 32.73) < 1e-9 && Math.abs(s(9) - 5.45) < 1e-9 && Math.abs(s(2) - 10.91) < 1e-9, [s(5), s(9), s(2)]);
   ok("adding 400 plays at 52% lowers the score", s(2) < s(5), [s(2), s(5)]);
 }
 console.log((fail ? "FAIL" : "PASS") + " bb-page-line-only: " + pass + " passed, " + fail + " failed"); process.exit(fail ? 1 : 0);

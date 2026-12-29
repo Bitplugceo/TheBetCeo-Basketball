@@ -70,7 +70,7 @@ const run = (code, ctx = {}) => { const c = vm.createContext(Object.assign({ con
       stripDeletedFromCandidate: (s) => s,
       isBetterTrackerStateCandidate: () => true,
       bbTrackerLedgerMerge: (a) => a, bbTrackerLedgerPurgeDeleted: (a) => a,
-      writeAsyncStorage: async (k, v) => { writes.push([k, v]); return true; },
+      writeAsyncStorage: async (k, v) => { writes.push([k, v]); return v; },
       purgeZombieTrackerStorageKeys: async (k) => { purges.push(k); },
       bbTrackerDiskMark: (t) => String(t || "").length + "",
     });

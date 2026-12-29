@@ -1,3 +1,4 @@
+/* LOCKED NOTES of the second round: LOCKED #1511 (issue 813) */
 /* "Predict" after "Forget all predictions": the owner saw ready picks turn into NO PLAY (24 Dec 2026). The lines of a game come beside its statistics; when the saved statistics did not come, the
    fetch that followed emptied the boxes with the lines again, the game was worked out without one line and was called "no play", and its ready prediction did not come back.
    Synthetic EuroLeague games on the real page; no real network. PAGE=<file> runs it against another version. */
@@ -48,19 +49,20 @@ await P.page.evaluate(([w, T, light]) => { (0, eval)("(" + w + ")")(T); const re
 const again = (prep) => P.page.evaluate(async (prep) => {
   const A = window.BBAutoParlay, X = A._t, picks = (g) => (g.alts || []).map((c) => c.marketKey + " " + c.pick).sort().join(), all = () => Object.values(X.state().games).sort((a, b) => (a.value < b.value ? -1 : 1));
   X.forgetAll(); X.state().run.forgot = 0; await A.ready.show(); const before = all().map(picks); (0, eval)("(" + prep + ")")(); window.asked = window.askedLines = 0;
-  const during = {}, t = setInterval(() => all().forEach((g) => { if (g.status !== "pending" && !g.src) during[g.value] = [g.status, picks(g), g.err]; }), 5);
-  await X.runLoop(true); clearInterval(t); await A.ready.show(); await new Promise((f) => setTimeout(f, 300));
-  return { before, during: Object.keys(during).sort().map((k) => during[k]), end: all().map((g) => [g.status, picks(g), g.src || ""]), asked: window.asked, lines: window.askedLines, said: document.getElementById("apStatus").textContent };
+  const during = {}, seen = new WeakSet(), watch = (g) => { if (seen.has(g)) return; seen.add(g); let v = g.status, e = g.err; const put = () => { if (v !== "pending" && !g.src) during[g.value] = [v, picks(g), e]; }, bad = () => { if (/no.?play|error/i.test(String(v))) (during.bad = during.bad || []).push(v); };
+    Object.defineProperty(g, "err", { configurable: true, enumerable: true, get: () => e, set: (x) => { e = x; put(); } }); Object.defineProperty(g, "status", { configurable: true, enumerable: true, get: () => v, set: (x) => { v = x; put(); bad(); } }); }, t = setInterval(() => all().forEach((g) => { watch(g); if (g.status !== "pending" && !g.src) during[g.value] = [g.status, picks(g), g.err]; }), 5); all().forEach(watch);
+  await X.runLoop(true); clearInterval(t); const flash = during.bad || []; delete during.bad; await A.ready.show(); await new Promise((f) => setTimeout(f, 300));
+  return { flash, before, during: Object.keys(during).sort().map((k) => during[k]), end: all().map((g) => [g.status, picks(g), g.src || ""]), asked: window.asked, lines: window.askedLines, said: document.getElementById("apStatus").textContent };
 }, prep.toString());
 const a = await again(() => { window.__noLines = false; });
-ok("with the saved statistics: the same picks once more, nothing fetched", a.before.join("|") === want.join("|") && a.end.map((x) => x[1]).join("|") === want.join("|") && a.asked === 0, a);
+ok("with the saved statistics: the same picks once more, nothing fetched", a.before.join("|") === want.join("|") && a.end.map((x) => x[1]).join("|") === want.join("|") && a.asked === 0 && a.during.length === 5 && !a.flash.length, a);
 late = 500; const b = await again(() => { window.__noLines = false; });
-ok("the saved statistics do not come: they are fetched, the lines stay, the picks are the same", b.asked === 5 && b.during.every((x) => x[0] === "play") && b.end.map((x) => x[1].split(",").length).every((n, i) => n === want[i].split(",").length) && /5 play · ⛔ 0 no play/.test(b.said), b);
+ok("the saved statistics do not come: they are fetched, the lines stay, the picks are the same", b.asked === 5 && b.during.length === 5 && !b.flash.length && b.during.every((x) => x[0] === "play") && b.end.map((x) => x[1].split(",").length).every((n, i) => n === want[i].split(",").length) && /5 play · ⛔ 0 no play/.test(b.said), b);
 late = 0; const c = await again(() => { window.__noLines = true; });
-ok("no line comes: it is asked for three times, and the game is not called a no play", c.lines === 15 && c.during.length >= 4 && c.during.every((x) => x[0] === "noline" && /lines were not loaded/.test(x[2])), [c.lines, c.during]);
+ok("no line comes: it is asked for three times, and the game is not called a no play", c.lines === 15 && c.during.length === 5 && !c.flash.length && c.during.every((x) => x[0] === "noline" && /lines were not loaded/.test(x[2])), [c.lines, c.during]);
 ok("and its ready prediction stands there again", c.end.every((x, i) => x[0] === "play" && x[2] === "shadow" && x[1] === want[i]), c.end);
 const d = await again(() => { window.__noLines = false; window.__lines = { ftMarket: "160.5" }; });
-ok("a market whose line did not come keeps its ready answer", d.during.every((x, i) => x[0] === "play" && x[1] === want[i]), d.during);
+ok("a market whose line did not come keeps its ready answer", d.during.length === 5 && !d.flash.length && d.during.every((x, i) => x[0] === "play" && x[1] === want[i]), d.during);
 const e = await P.page.evaluate(async () => { const X = window.BBAutoParlay._t, g = Object.values(X.state().games)[0]; Object.assign(g, { src: "", status: "projection", best: null, alts: [], at: Date.now(), projections: [{ marketKey: "ft", line: null, pick: "NO PLAY", reason: "missing/invalid market line" }, { marketKey: "h2", line: null, pick: "NO PLAY", reason: "No play: h2 did not clear" }] }); await window.BBAutoParlay.ready.show(); return [g.status, g.src]; });
 ok("a no play stored before this fix gives way to the ready prediction", e.join() === "play,shadow", e);
 ok("no page errors", !errors.length, errors.slice(0, 4)); await browser.close();

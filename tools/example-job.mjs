@@ -3,7 +3,7 @@
    of each kind: both agree, the form is against it, the meetings are against it, hardly met. The latest one, whatever its result was. It only reads.  CF_TOKEN=... CF_ACC=... node tools/example-job.mjs */
 import { createRequire } from "module"; import { fileURLToPath } from "url"; import path from "path"; createRequire(import.meta.url)("../shared/one-rule.js"); const RULE = globalThis.engineRule;
 const TEAMS = "x,Atlanta,Boston,New Orleans,Chicago,Cleveland,Dallas,Denver,Detroit,Golden State,Houston,Indiana,LA Clippers,LA Lakers,Miami,Milwaukee,Minnesota,Brooklyn,New York,Orlando,Philadelphia,Phoenix,Portland,Sacramento,San Antonio,Oklahoma City,Utah,Washington,Toronto,Memphis,Charlotte".split(",");
-export const KINDS = [["both back the pick: it plays", (x) => !x.why && x.met.decided >= 2], ["the form is against it: no play", (x) => x.why === "form" && x.met.decided >= 2], ["the meetings are against it: no play", (x) => x.why === "meetings"], ["hardly met, the form decides alone: it plays", (x) => !x.why && x.met.decided < 2]];
+export const KINDS = [["both back the pick: it plays", (x) => !x.why && x.met.decided >= 2], ["the form is against it: no play", (x) => x.why === "form"], ["the meetings are against it: no play", (x) => x.why === "meetings"], ["hardly met, the form decides alone: it plays", (x) => !x.why && x.met.decided < 2]];
 /* games: { t, a, b, y: [[total, margin]], rate, line, extra }, the oldest first. Every game with a line of its own day, and what the rule says about our pick on the total */
 export function judge(games) {
   const own = new Map(), out = [], of = (t) => own.get(t) || [];

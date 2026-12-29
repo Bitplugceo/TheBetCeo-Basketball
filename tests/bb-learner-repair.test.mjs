@@ -1,3 +1,4 @@
+/* LOCKED NOTES of the second round: LOCKED #1482 (issue 776), LOCKED #1483 (issue 777), LOCKED #1484 (issue 778) */
 /* BB-LEARNER-REPAIR-V2 regression tests (Operation Godfather basketball learner repair, 21 Dec 2026).
    Synthetic, seeded records only; nothing is fetched. Run: node tests/bb-learner-repair.test.mjs
    Each block names the audit issue it guards (docs/learner-audit-2026-12-21.md). */
@@ -121,6 +122,11 @@ function fakeEx(value, events, incValue, extra) {
   const cool = JSON.parse(JSON.stringify(withChamp)); cool.entries["threshold:l1|ft"].rejected.push({ version: 9, fingerprint: E.settingFp("threshold", "l1|ft", { value: 7 }), value: 7, atMs: T0 - 10 * DAY, outcome: "ROLLED_BACK" });
   ex = fakeEx(7, 300, 4.5); out = E.advancePromotions(cool, [ex], [], { nowMs: T0 });
   ok(!out.registry.entries["threshold:l1|ft"].challenger && /less than 30 days/.test(ex.promotionNote), "a setting rolled back 10 days ago is not retried: " + ex.promotionNote);
+  for (const [days, allowed] of [[29, false], [30, true]]) {
+    const c2 = JSON.parse(JSON.stringify(cool)); c2.entries["threshold:l1|ft"].rejected[0].atMs = T0 - days * DAY;
+    const ex2 = fakeEx(7, 300, 4.5), out2 = E.advancePromotions(c2, [ex2], [], { nowMs: T0 });
+    ok(!!out2.registry.entries["threshold:l1|ft"].challenger === allowed, "cooldown boundary " + days + " days: challenger " + (allowed ? "allowed" : "refused"));
+  }
 }
 
 /* ---------- B3/B12: the canary needs proven improvement; neutral expires ---------- */
@@ -128,6 +134,10 @@ function fakeEx(value, events, incValue, extra) {
   const r = rng(11), noise = (n, mu) => Array.from({ length: n }, () => mu + (r() < 0.5 ? -1 : 1) * 0.9);
   let m = E.canaryMonitor(noise(39, -0.5), { practical: 0.005 });
   ok(m.verdict === "COLLECTING" || m.verdict === "WATCH", "under 40 events nothing is decided except harm: " + m.verdict);
+  const alt = (n, mu) => Array.from({ length: n }, (_, i) => mu + (i % 2 ? 0.9 : -0.9));
+  ok(E.canaryMonitor(alt(39, 0.5), { practical: 0.005 }).verdict === "ROLLBACK", "harm under 40 events still rolls back");
+  ok(E.canaryMonitor(alt(39, -0.5), { practical: 0.005 }).verdict === "COLLECTING" && E.canaryMonitor(alt(40, -0.5), { practical: 0.005 }).verdict === "PASS", "better stream: COLLECTING at 39, PASS at 40");
+  ok(E.canaryMonitor(alt(100, 0), { practical: 0.005, ageMs: 60 * DAY }).verdict === "WATCH", "neutral at exactly 60 days: not yet expired");
   m = E.canaryMonitor(noise(300, 0), { practical: 0.005, ageMs: 10 * DAY });
   ok(m.verdict === "EXPIRE", "neutral after 300 fresh events: EXPIRE (" + m.verdict + ")");
   m = E.canaryMonitor(noise(100, 0), { practical: 0.005, ageMs: 61 * DAY });
@@ -227,10 +237,12 @@ let afterC = null;
   const good = JOB.readRegistry({ ok: true, promotions: clone(afterC) });
   ok(good.promotions && good.registryBase === String(afterC.updatedAtMs), "F: a valid registry is read with its compare-and-swap base");
   /* v1 -> v2 migration keeps every entry and the live setting */
-  const v1 = { v: 1, updatedAtMs: T0, entries: { "projection:ALL|h1": { key: "projection:ALL|h1", kind: "projection", scope: "ALL|h1", state: "CANARY", cfg: { window: 10, wOff: 0.4, hCap: 0.5, lam: 0 }, previous: null, sinceMs: T0, stateAtMs: T0, history: [{ atMs: T0, from: "VALIDATED", to: "CANARY", why: "x" }], canaryShare: 0.2 } } };
+  const v1 = { v: 1, updatedAtMs: T0, entries: { "projection:ALL|h1": { key: "projection:ALL|h1", kind: "projection", scope: "ALL|h1", state: "CANARY", cfg: { window: 10, wOff: 0.4, hCap: 0.5, lam: 0 }, previous: { window: 5, wOff: 0.2, hCap: 0.5, lam: 0 }, sinceMs: T0, stateAtMs: T0, history: [{ atMs: T0, from: "VALIDATED", to: "CANARY", why: "x" }], canaryShare: 0.2 },
+    "threshold:l1|ft": { key: "threshold:l1|ft", kind: "threshold", scope: "l1|ft", state: "CANARY", value: 6, previous: 4, sinceMs: T0, stateAtMs: T0, history: [{ atMs: T0, from: "VALIDATED", to: "CANARY", why: "y" }], canaryShare: 0.2 } } };
   const m2 = E.migrateRegistry(clone(v1), T0 + DAY);
-  const me = m2.entries["projection:ALL|h1"];
-  ok(m2.v === 2 && me && me.challenger && me.challenger.version === 1 && JSON.stringify(me.challenger.cfg) === JSON.stringify(v1.entries["projection:ALL|h1"].cfg) && !me.champion && me.history.length === 1, "F: the live v1 canary migrates to challenger v1 with its history");
+  const me = m2.entries["projection:ALL|h1"], te = m2.entries["threshold:l1|ft"];
+  ok(Object.keys(m2.entries).length === 2 && te && te.challenger && te.challenger.value === 6 && te.defaultValue === 4 && !te.champion, "F: the second entry comes over with its setting before it as the default");
+  ok(m2.v === 2 && me && me.challenger && me.challenger.version === 2 && JSON.stringify(me.challenger.cfg) === JSON.stringify(v1.entries["projection:ALL|h1"].cfg) && me.champion && JSON.stringify(me.champion.cfg) === JSON.stringify(v1.entries["projection:ALL|h1"].previous) && me.history.length === 1, "F: the live v1 canary migrates to challenger v1 with its history");
   ok(E.validateRegistry(m2).ok, "F: the migrated registry validates");
 }
 { /* G: restarts and repeated scheduled runs keep the champion */
@@ -255,6 +267,9 @@ let afterC = null;
   const many = Array.from({ length: 20 }, (_, i) => ({ hypothesisId: "h" + i, status: "VALIDATED", events: 300, test: { p: 0.01 }, reasons: [] }));
   E.controlRepeatedTesting(many, {}, T0);
   ok(many.every((e) => e.status === "PROMISING"), "20 tests at p=0.01 in one run: none survives Holm");
+  const mixed = [{ hypothesisId: "strong", status: "VALIDATED", events: 300, test: { p: 0.0001 }, reasons: [] }, ...Array.from({ length: 19 }, (_, i) => ({ hypothesisId: "weak" + i, status: "VALIDATED", events: 300, test: { p: 0.9 }, reasons: [] }))];
+  E.controlRepeatedTesting(mixed, {}, T0);
+  ok(mixed[0].status === "VALIDATED" && mixed.slice(1).every((e) => e.status === "PROMISING"), "the strongest test survives Holm, the rest do not");
 }
 
 /* ---------- canary assignment is stable and near 20% ---------- */

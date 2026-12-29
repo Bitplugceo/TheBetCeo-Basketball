@@ -1,3 +1,4 @@
+/* LOCKED NOTES of the second round: LOCKED #1518 (issue 821) */
 /* The server reaches every finished game quickly: it re-reads only changed or still open records, a game that is not
    over yet keeps its attempts, and a failed lookup waits longer each time (test data only, no network). */
 import { SportyBetGate } from "../new-worker.js";
@@ -47,6 +48,7 @@ ok("a failed lookup waits longer each time instead of using up every attempt in 
 /* a waiting game must not hold up the next one */
 g.settleSt.queue = [{ i: "502", l: "acb", k: now - 5 * H, a: 1, n: now + H }, { i: "501", l: "acb", k: now - 5 * H, a: 0 }];
 answer = () => ({ status: 200, body: JSON.stringify({ doc: [{ data: { match: { teams: { home: {}, away: {} }, matchstatus: "result", status: { _id: 100 }, result: { home: 80, away: 70 } } } }] }) });
-await g.settleFetchStep(g.settleSt, now, g.settleCfg);
+asked = []; await g.settleFetchStep(g.settleSt, now, g.settleCfg); const stored = JSON.parse((store.get("learn/" + U + "/settle/501") || { v: "{}" }).v);
+ok("it asked for this game and stored this game's score", asked.some((u) => u.includes("event=501")) && asked.some((u) => u.endsWith("match_info/501")) && stored.eventId === "501" && stored.source === "sportradar" && stored.payload.result.home === 80 && stored.payload.result.away === 70, JSON.stringify([asked, stored]).slice(0, 400));
 ok("a finished game behind a waiting one is stored", store.has("learn/" + U + "/settle/501") && g.settleSt.queue.length === 1 && g.settleSt.queue[0].i === "502", JSON.stringify(g.settleSt.queue));
 console.log(`bb settle-server tests: ${pass} passed, ${fail} failed`); if (fail) process.exit(1);

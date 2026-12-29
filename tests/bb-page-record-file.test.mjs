@@ -1,3 +1,4 @@
+/* LOCKED NOTES of the second round: LOCKED #1513 (issue 815) */
 /* The background predictor's page reads all finished learner records from one file. It must end with the same records in the
    same order, and learn the same from them, as when it reads them page by page; a missing or damaged file, or a record written
    again since, falls back to the pages. Synthetic data; no real network. */
@@ -40,7 +41,7 @@ async function open(file) {
   });
   await p.goto(URL0 + "?bbShadowSlate=1&dryRun=1&settle=0&budgetMin=5"); await p.waitForFunction(() => window.__bbALState && window.__bbALState.vault.lastRestoreAt, null, { timeout: 60000 }).catch(() => {});
   const st = await p.evaluate(async () => {
-    const S = window.__bbALState, tidy = (o) => JSON.stringify(o, (k, v) => /At$|AtMs$|^at$|^ts$|time/i.test(k) ? undefined : v);
+    const S = window.__bbALState, tidy = (o) => JSON.stringify(o, (k, v) => /^(at|ts|time|timestamp|.*At|.*AtMs|.*Time|.*TimeMs)$/.test(k) ? undefined : v);
     const elig = window.bbALGetDiagnostics().summary.pregameEligible, W = window.__bbWorkerBudget; let t = null;
     for (let i = 0; i < 20 && !(t && t.training); i++) { t = await window.bbALForceTrain({ quiet: true }); if (!t.training) await new Promise((f) => setTimeout(f, 500)); }
     return { trained: t, lab: tidy(S.marginGateLab), ids: S.batches.map((x) => x.id), small: S.batches.filter((x) => x.compact).length, res: S.batches.map((x) => x.markets.map((m) => [m.line, m.side, m.result, m.actualValue]).join()).join("|"), elig, learnt: tidy([S.models, S.thresholdMultipliers, S.canaries]), summary: tidy(S.lastTrainingSummary), vault: S.vault, routes: W.byRoute };

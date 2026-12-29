@@ -1,3 +1,4 @@
+/* LOCKED NOTES of the second round: LOCKED #1499 (issue 801) */
 /* One league average and one spread for every device. Two phones that have loaded different games must give one game the same numbers; a saved prediction
    brings the average it was made with; a league the server does not know, and a look back, go on as before. Also the job's own sums. Test data only; no
    real network. Run: node tests/bb-page-league-base.test.mjs */
@@ -24,7 +25,7 @@ const phone = async (pace, answer, stored) => {
   await page.addInitScript((stored) => { localStorage.setItem("BB_LOCK_TOKEN_V2", JSON.stringify({ token: "t".repeat(64), exp: Date.now() + 36e5 })); Object.keys(stored).forEach((k) => localStorage.setItem(k, stored[k])); }, stored || {});
   await page.route("**/*", async (r) => {
     const u = r.request().url(); if (u.startsWith("file:")) return r.continue(); if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: CORS });
-    if (u.includes("/evidence/v1/ratings")) { hits.n++; if (answer === "none") return r.abort(); if (answer === "slow") await new Promise((f) => setTimeout(f, 1500)); return r.fulfill({ status: 200, contentType: "application/gzip", headers: CORS, body: zlib.gzipSync(JSON.stringify(file)) }); }
+    if (u.includes("/evidence/v1/ratings")) { if (/\/evidence\/v1\/ratings(\?lk=|$)/.test(u)) hits.n++; if (answer === "none") return r.abort(); if (answer === "slow") await new Promise((f) => setTimeout(f, 1500)); return r.fulfill({ status: 200, contentType: "application/gzip", headers: CORS, body: zlib.gzipSync(JSON.stringify(file)) }); }
     return r.abort();
   });
   await page.goto("file://" + path.join(dir, "..", "index.html")); await page.waitForFunction(() => window.bbTeamRatings && typeof bbLeagueTeamScoreBase === "function");
@@ -48,7 +49,7 @@ ok("a league with few games: the app's fixed average on both, not what the phone
 ok("a league the file does not know goes on as before", a.norway_blno[0] !== b.norway_blno[0] && a.norway_blno[0] > 0 && a.norway_blno[3] !== b.norway_blno[3], [a.norway_blno, b.norway_blno]);
 ok("a league with a fixed spread keeps it", a.nba[3] === b.nba[3] && near(a.nba[3], 12 * F, 0.002) && a.nba[0] === 112.17, a.nba);
 { const was = await N.page.evaluate(async () => { for (let i = 0; i < 3; i++) await window.bbTeamRatings.ready(); }).then(() => N.hits.n), quick = await N.page.evaluate(async () => { const t = Date.now(); await window.bbTeamRatings.ready(); return Date.now() - t < 200; });
-  ok("no answer from the server: as before; after three tries it is left alone for a while", n.italy_a2[0] !== 78.5 && quick && N.hits.n === was && was <= 8, [n.italy_a2, was, N.hits]); }
+  ok("no answer from the server: as before; after three tries it is left alone for a while", n.italy_a2[0] !== 78.5 && quick && N.hits.n === was && was >= 3 && was <= 4 /* three tries, and the app's own question six seconds after its start */, [n.italy_a2, was, N.hits]); }
 const k = await read(K, ["italy_a2", "cba"]); ok("the copy of the last start serves while the server is not reached", k.italy_a2[0] === 78.5 && k.cba[0] !== 101 && await K.page.evaluate(async () => { const t = Date.now(); await window.bbTeamRatings.ready(); return Date.now() - t < 200; }), k);
 ok("the phone keeps a small copy for the next start", await A.page.evaluate(() => { const x = localStorage.getItem("BB_LEAGUE_BASES_V1"); return x && x.length < 2000 && JSON.parse(x).b.italy_a2[1] === 78.5; }));
 /* a look back at an older game must not use today's average */

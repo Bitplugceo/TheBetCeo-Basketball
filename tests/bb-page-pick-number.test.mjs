@@ -1,3 +1,4 @@
+/* LOCKED NOTES of the second round: LOCKED #1522 (issue 825) */
 /* The page itself: a pick is graded by the tracker, imported into the learner and must carry the number of its market, whether
    Team A plays at home or away; records saved without it get it back from the saved score. Made-up games; network aborted. */
 import { createRequire } from "module"; const require = createRequire(import.meta.url); const { chromium } = require("playwright");
@@ -35,15 +36,20 @@ const R = await page.evaluate(() => {
   const old = st.batches.find((x) => x.fixtureMeta && x.fixtureMeta.originalPickId === "d-team_b"); old.markets[0].actualValue = null;
   const small = st.batches.find((x) => x.fixtureMeta && x.fixtureMeta.originalPickId === "d-handicap"); small.markets[0].actualValue = null; delete small.sourceSnapshots; delete small.markets[0].features; small.compact = 1;
   AppState.tracker.state.archivedPicks = [{ pickId: "d-handicap", homeId: "10", awayId: "20", actualScore: "114 - 98", scoreOrientation: "id" }];
-  out.fixed = window.bbBrain && window.bbBrain.repair ? window.bbBrain.repair() : "no repair"; out.again = window.bbBrain && window.bbBrain.repair ? window.bbBrain.repair() : null;
+  /* an old second half that was saved with overtime, and every way out of the page counted meanwhile */
+  const h2 = { id: "R174-h2", source: "x", markets: [{ marketKey: "h2", overtimePlayed: true, actualValueRegulation: 90, actualValue: 100, result: "WIN", side: "OVER", line: 95 }] }; st.batches.push(h2); let net = 0; const F0 = window.fetch, X0 = XMLHttpRequest.prototype.open, B0 = navigator.sendBeacon;
+  window.fetch = () => { net++; return Promise.reject(new Error("no")); }; XMLHttpRequest.prototype.open = function () { net++; throw new Error("no"); }; navigator.sendBeacon = () => { net++; return false; };
+  out.fixed = window.bbBrain && window.bbBrain.repair ? window.bbBrain.repair() : "no repair"; out.net = net; out.h2 = h2.markets[0].actualValue; window.fetch = F0; XMLHttpRequest.prototype.open = X0; navigator.sendBeacon = B0;
+  out.again = window.bbBrain && window.bbBrain.repair ? window.bbBrain.repair() : null;
   out.back = { full: old.markets[0].actualValue, small: small.markets[0].actualValue };
   return out;
 });
 const J = JSON.stringify(R);
+ok("reading old scores back sends nothing, and the second half is without overtime", R.net === 0 && R.h2 === 90, [R.net, R.h2]);
 ok("Team A at home: every market has its number", J.includes('"direct":{"team_a":["WIN",114],"team_b":["LOSS",98],"h1_team_a":["WIN",58],"h1_team_b":["LOSS",51],"handicap":["WIN",16]}'), J);
 ok("Team A away: the numbers follow the team, not the venue", J.includes('"away":{"team_a":["LOSS",98],"team_b":["WIN",114],"h1_team_a":["LOSS",51],"h1_team_b":["WIN",58],"handicap":["LOSS",-16]}'), J);
 ok("a saved result that contradicts its own score gets no number", JSON.stringify(R.bad) === '["LOSS",null,"score_disagrees_with_result"]', J);
-ok("old records get their number back, also the small copy on a phone, and only once", R.fixed === 2 && R.again === 0 && R.back.full === 98 && R.back.small === 16, J);
+ok("old records get their number back, also the small copy on a phone, and only once", R.fixed === 3 && R.again === 0 && R.back.full === 98 && R.back.small === 16, J);
 ok("no page errors", errors.length === 0, errors.join(" | "));
 await browser.close();
 console.log(`bb page pick number tests: ${pass} passed, ${fail} failed`); if (fail) process.exit(1);

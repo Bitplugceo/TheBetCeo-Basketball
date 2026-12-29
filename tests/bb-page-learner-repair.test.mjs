@@ -1,3 +1,4 @@
+/* LOCKED NOTES of the second round: LOCKED #1501 (issue 803), LOCKED #1502 (issue 804) */
 /* BB-LEARNER-REPAIR-V2 page checks: the auto-pause reopen rule (B8), buffer provenance on live picks (B5), the inline
    evidence engine (B14) and the learner dashboard (B13). Test data only; every network request is blocked. */
 import { createRequire } from "module"; const require = createRequire(import.meta.url); const { chromium } = require("playwright");
@@ -9,7 +10,7 @@ const errors = []; page.on("pageerror", (e) => errors.push(String(e)));
 await page.route("**/*", (r) => r.request().url().startsWith("file:") ? r.continue() : r.abort());
 await page.goto("file://" + path.join(__dirname, "..", "index.html"));
 await page.waitForTimeout(3000);
-const R = await page.evaluate(() => {
+const R = await page.evaluate(async () => {
   const out = {}, P = window.bbEdgeLab._pure, H = window.bbEdgeLab.helpers, DAY = 864e5, t0 = Date.UTC(2026, 8, 1);
   let k = 0;
   const row = (res, at) => ({ league: "acb", market: "ft", result: res ? "WIN" : "LOSS", p: null, settled: at, t: at, cap: at, id: "r" + (k++) });
@@ -30,9 +31,8 @@ const R = await page.evaluate(() => {
   const few = losing.concat(seq("LWLWL", t0 + 8 * DAY));
   out.coolFew = P.replayScope(few, P.CFG.lm, t0 + 60 * DAY);
   /* the web-worker copy (stringified functions) gives the same answer as the page copy */
-  const src = "function(rows,now,CFGv){var CFG=CFGv;var DAY=86400000;\n" + [P.pct, P.label, H.wilson, P.tally, P.winReset, P.winPush, P.triggerFromState, P.recoverCheck, P.replayScope, P.computeScopes].map(String).join("\n") + "\nreturn Array.from(computeScopes(rows,now).entries());}";
-  const fn = new Function("return " + src)();
-  const a = JSON.stringify(fn(strong.concat(many), t0 + 60 * DAY, JSON.parse(JSON.stringify(P.CFG)))), b = JSON.stringify(Array.from(P.computeScopes(strong.concat(many), t0 + 60 * DAY).entries()));
+  await window.bbWorker.define("edgeScopesTest", window.bbEdgeLab.scopesSource());
+  const a = JSON.stringify(await window.bbWorker.call("edgeScopesTest", [strong.concat(many), t0 + 60 * DAY, JSON.parse(JSON.stringify(P.CFG))], 30000)), b = JSON.stringify(Array.from(P.computeScopes(strong.concat(many), t0 + 60 * DAY).entries()));
   out.workerSame = a === b;
   /* inline engine */
   out.engine = window.BBEvidence && window.BBEvidence.VERSION;
@@ -65,8 +65,8 @@ ok("a buffered pick is judged on its main-line edge (4.5 < " + R.postSim.thr + "
 ok("the pick records which setting version decided it", /^bb-evidence-v2\.[^|]*\|threshold\|(CANARY|CONTROL)\|v[23]\|/.test(String(R.postSim.ver)), R.postSim.ver);
 /* dashboard */
 await page.evaluate(() => { const d = document.createElement("div"); d.id = "__t"; document.body.appendChild(d); });
-const dash = await page.evaluate(() => { try { return typeof window.bbEvidence.render === "function" ? (window.bbEvidence.render(), document.body.innerText.length) : -1; } catch (e) { return String(e); } });
-ok("evidence centre renders with a v2 registry", typeof dash === "number", String(dash));
+const dash = await page.evaluate(() => { if (typeof window.bbEvidence.render !== "function") return "missing render"; window.bbEvidence.render(); const host = document.querySelector("#bbEvidenceHost"); return host ? host.textContent : "missing host"; });
+ok("evidence centre renders with a v2 registry", /Champion: v2/.test(dash) && /Challenger: v3/.test(dash) && /Previous champion: v1/.test(dash) && /REPLACED/.test(dash), String(dash).slice(0, 500));
 ok("no page errors", errors.length === 0, errors.slice(0, 3).join(" | "));
 await browser.close();
 console.log(`bb page learner-repair tests: ${pass} passed, ${fail} failed`); if (fail) process.exit(1);

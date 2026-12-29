@@ -967,6 +967,7 @@ assert(_cleaned.archivedPicks.length === 0 && _cleaned.deletedSignatures.indexOf
 } catch (_issueErr) {
 fails.push("audit tracker-integrity regression block threw: " + (_issueErr && _issueErr.message || _issueErr));
 }
+assert(typeof buildConfidenceFeatures === "function", "buildConfidenceFeatures must exist");
 if (typeof buildConfidenceFeatures === "function") {
 const fLive = buildConfidenceFeatures({
 edgePct: .08,
@@ -1015,6 +1016,7 @@ trap: true
 });
 assert(Math.abs(zero.edgePct) < 1e-9 && zero.sampleFull === 0 && zero.trap === 1, "pivot edge and thin/trap flags");
 }
+assert(typeof resolveConfidenceGradeFromWinProbability === "function", "resolveConfidenceGradeFromWinProbability must exist");
 if (typeof resolveConfidenceGradeFromWinProbability === "function") {
 assert(resolveConfidenceGradeFromWinProbability(null, "nba") === "NaN", "null winProb → NaN grade; never fabricate a letter grade");
 assert(resolveConfidenceGradeFromWinProbability(undefined, "nba") === "NaN", "undefined winProb → NaN");
@@ -1022,6 +1024,7 @@ assert(resolveConfidenceGradeFromWinProbability(NaN, "nba") === "NaN", "NaN winP
 assert(resolveConfidenceGradeFromWinProbability(-.3, "nba") === "NaN", "negative winProb → NaN");
 assert(resolveConfidenceGradeFromWinProbability(1.7, "nba") === "NaN", "winProb > 1 → NaN");
 }
+assert(typeof getConfidenceGrade === "function", "getConfidenceGrade must exist");
 if (typeof getConfidenceGrade === "function") {
 assert(getConfidenceGrade({
 pick: "NO PLAY",
@@ -1049,6 +1052,7 @@ const p0 = bbSignalProbability(0, "nba", "ft", 225.5);
 assert(Number.isFinite(p0) && Math.abs(p0 - .5) < .02, "zero edge → canonical probability ~0.5");
 assert(bbSignalProbability(NaN, "nba", "ft", 225.5) === null, "NaN edge → no probability");
 }
+assert(typeof getAllowedMarketsForLeague === "function", "getAllowedMarketsForLeague must exist");
 if (typeof getAllowedMarketsForLeague === "function") {
 const _ncaaMenMarkets = getAllowedMarketsForLeague("ncaa");
 assert(_ncaaMenMarkets.size === 7 && [ "ft", "h1", "h2", "team_a", "team_b", "handicap", "w_ou" ].every(k => _ncaaMenMarkets.has(k)), "NCAA men's model exposes FT, 1H, 2H, Team A, Team B, handicap and winner markets");
@@ -1057,6 +1061,7 @@ assert(getAllowedMarketsForLeague("ncaaw").has("h2"), "NCAA women's retains its 
 const _ncaaNoData = bbNoDataResultsHtml("test", "ncaa");
 assert(_ncaaNoData.includes("FT Total") && _ncaaNoData.includes("1H Total") && _ncaaNoData.includes("2H Total") && _ncaaNoData.includes("Team A Total") && _ncaaNoData.includes("Team B Total") && !_ncaaNoData.includes("Team A 1H"), "NCAA men's no-data output includes the independent regulation 2H market but excludes unsupported 1H team totals");
 }
+assert(typeof getSampleTier === "function", "getSampleTier must exist");
 if (typeof getSampleTier === "function") {
 assert(getSampleTier([ 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 ], [ 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 ]) === "full", "5+ → full");
 assert(getSampleTier([ 1, 2, 3, 4, 5 ], [ 1, 2, 3, 4, 5 ]) === "full", "five valid recent results satisfy the Last-5 sample requirement");
@@ -1064,6 +1069,7 @@ assert(getSampleTier([ 1, 2, 3, 4, 5, 6, 7 ], [ 1, 2, 3, 4, 5, 6, 7 ]) === "full
 assert(getSampleTier([ 1, 2, 3, 4 ], [ 1, 2, 3, 4 ]) === "insufficient", "fewer than five valid observations are insufficient");
 assert(getSampleTier([ 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 ], [ 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 ], [ 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 ], [ 1 ]) === "insufficient", "the smallest aligned input series controls sample tier; one valid value is insufficient");
 }
+assert(typeof getMarketVolLimit === "function", "getMarketVolLimit must exist");
 if (typeof getMarketVolLimit === "function") {
 const v = getMarketVolLimit("nba", "ft");
 const h1 = getMarketVolLimit("nba", "h1");
@@ -1433,6 +1439,17 @@ winProbability: .62
 bbSetFinalConfidenceGrade(lateInvalidation, null);
 bbApplyGradeGate(lateInvalidation);
 assert(lateInvalidation.pick === "NO PLAY" && lateInvalidation.finalConfidenceGrade === "UNRATED" && lateInvalidation.confidenceGrade === "UNRATED", "late confidence invalidation synchronizes every current-grade alias");
+}
+{
+const _h2El = document.getElementById("h2Market"), _nA = document.getElementById("teamAName"), _nB = document.getElementById("teamBName"), _keep = [ _h2El.value, _nA.value, _nB.value, window.__bbMarketLineKey ];
+try {
+_h2El.value = "110.5"; bbWipeMatchState("self-test");
+assert(_h2El.value === "", "match wipe clears the 2H combined line");
+_h2El.value = "110.5"; Promise.resolve(pickFixture("Alpha", "", "Beta", "", "")).catch(() => {});
+assert(_h2El.value === "", "fixture selection clears the 2H combined line");
+_nA.value = ""; _nB.value = ""; window.__bbMarketLineKey = "stale"; _h2El.value = "110.5"; Promise.resolve((fetchESPN_CORE.__bbOriginal || fetchESPN_CORE)()).catch(() => {});
+assert(_h2El.value === "", "provider setup clears the 2H combined line");
+} finally { bbWipeMatchState("self-test"); _h2El.value = _keep[0]; _nA.value = _keep[1]; _nB.value = _keep[2]; window.__bbMarketLineKey = _keep[3]; }
 }
 {
 const _wipe = String(bbWipeMatchState), _fixture = String(pickFixture), _provider = String(fetchESPN_CORE.__bbOriginal || fetchESPN_CORE);

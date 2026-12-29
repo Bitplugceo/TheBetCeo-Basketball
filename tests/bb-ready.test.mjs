@@ -1,3 +1,4 @@
+/* LOCKED NOTES of the second round: LOCKED #1516 (issue 819) */
 /* The ready predictions on their way to the app: which record counts, what stands in the file, what a broken storage may not do, and how the server hands the file out.
    Synthetic data only. */
 import { createRequire } from "module"; import { newest, readyRow, pack, unpack, readSlate, once, lineAt, movedSince, lineBook, againOf, triedOf, stepsOf, tagOf } from "../tools/ready-job.mjs"; import { reasonOf } from "../tools/slate-report.mjs";
@@ -101,13 +102,13 @@ const BUCKET = { reads: [], async head(k) { return objects.has(k) ? { etag } : n
 const user = "ready-user-123456", ask = async (q) => { const r = await W.fetch(new Request("https://worker.test/learn-sync/v1/ready" + q, { headers: { "X-Engine-User": user } }), { BRAIN_BUCKET: BUCKET }, { waitUntil() {} }); return r; };
 let r = await ask(""); ok("nothing ready yet is said plainly", r.status === 404 && (await r.json()).error === "nothing_ready", r.status);
 const key = BUCKET.reads.find((k) => /ready\/all\.json\.gz$/.test(k)); ok("it looks where the job writes", /^learn\/.+\/ready\/all\.json\.gz$/.test(String(key)), BUCKET.reads);
-objects.set(key, all); objects.set(key.replace("all.json.gz", "in/g2.json.gz"), pack([], T));
-r = await ask(""); const body = Buffer.from(await r.arrayBuffer()); ok("the file arrives untouched, with its tag", r.status === 200 && body.equals(all) && r.headers.get("X-Ready-Tag") === etag && /X-Ready-Tag/i.test(r.headers.get("Access-Control-Expose-Headers") || "") && !/json/.test(r.headers.get("content-type")), [r.status, body.length]);
+objects.set(key, all); const g2bytes = pack([{ id: "g2" }], T); objects.set(key.replace("all.json.gz", "in/g2.json.gz"), g2bytes);
+r = await ask(""); const body = Buffer.from(await r.arrayBuffer()); ok("the file arrives untouched, with its tag", r.status === 200 && body.equals(all) && r.headers.get("X-Ready-Tag") === etag && /X-Ready-Tag/i.test(r.headers.get("Access-Control-Expose-Headers") || "") && r.headers.get("content-type") === "application/gzip", [r.status, body.length]);
 r = await ask("?have=" + etag); ok("a device that has this file gets only a short answer", r.status === 200 && (await r.json()).same === true);
 r = await ask("?have=" + "f".repeat(32)); ok("a device with an older file gets the new one", r.status === 200 && Buffer.from(await r.arrayBuffer()).equals(all));
-objects.set(key.replace("all.json.gz", "step/" + "e".repeat(32) + ".json.gz"), "the changes"); r = await ask("?have=" + "e".repeat(32)); ok("a device with a file of the last hours gets only the changes to it, without the tag of the complete file", r.status === 200 && (await r.text()) === "the changes" && !r.headers.get("X-Ready-Tag") && !/json/.test(r.headers.get("content-type")));
+objects.set(key.replace("all.json.gz", "step/" + "e".repeat(32) + ".json.gz"), "the changes"); r = await ask("?have=" + "e".repeat(32)); ok("a device with a file of the last hours gets only the changes to it, without the tag of the complete file", r.status === 200 && (await r.text()) === "the changes" && !r.headers.get("X-Ready-Tag") && r.headers.get("content-type") === "application/gzip");
 r = await ask("?have=../../x"); ok("a tag that is none gets the complete file", r.status === 200 && Buffer.from(await r.arrayBuffer()).equals(all));
-r = await ask("?id=g2"); ok("the inputs of one game are handed out by the record's name", r.status === 200 && (await r.arrayBuffer()).byteLength > 0); r = await ask("?id=../../secret"); ok("another name is refused", r.status === 400);
+r = await ask("?id=g2"); ok("the inputs of one game are handed out by the record's name", r.status === 200 && Buffer.from(await r.arrayBuffer()).equals(g2bytes) && r.headers.get("content-type") === "application/gzip"); r = await ask("?id=../../secret"); ok("another name is refused", r.status === 400);
 r = await ask("?again=1"); ok("without a list it says so", r.status === 404 && (await r.json()).error === "nothing_ready");
-objects.set(key.replace("all.json.gz", "again.json"), JSON.stringify(list5)); r = await ask("?again=1"); ok("the list of games to predict again arrives as it is", r.status === 200 && (await r.json()).ids.q1[0] === "line moved");
+objects.set(key.replace("all.json.gz", "again.json"), JSON.stringify(list5)); r = await ask("?again=1"); ok("the list of games to predict again arrives as it is", r.status === 200 && JSON.stringify(await r.json()) === JSON.stringify(list5));
 console.log("Ready predictions tests: " + pass + " passed, " + fail + " failed"); if (fail) process.exit(1);

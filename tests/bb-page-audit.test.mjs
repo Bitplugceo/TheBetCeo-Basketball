@@ -1,3 +1,4 @@
+/* LOCKED NOTES of the second round: LOCKED #1487 (issue 782) */
 /* Browser regression for the points of the audit of 24 Dec 2026: each check stands for one fault that was there. Made-up data, nothing leaves the page. */
 import { createRequire } from "module"; import fs from "node:fs"; const { chromium } = createRequire(import.meta.url)("playwright");
 let pass = 0, fail = 0; const ok = (n, c, x) => { if (c) pass++; else { fail++; console.log("  FAIL " + n + (x === undefined ? "" : " — " + JSON.stringify(x).slice(0, 700))); } }, eq = (n, a, b) => ok(n, JSON.stringify(a) === JSON.stringify(b), a);
@@ -201,9 +202,9 @@ ok("turned teams stay out of Auto Parlay", src.includes("homeAwayReversedWarning
 ok("the league and the check of the ten games are kept with the screen", !src.includes('if (String(el.id || "") === "leagueSelect") return false;') && src.includes('"__bbL10Verified", "__bbL10StoreState" ]'));
 /* 106, 107: after a reload the league, the table and the check of the ten games are back */
 { await page.evaluate(() => { const l = document.getElementById("leagueSelect"); l.value = "euroleague"; l.dispatchEvent(new Event("change", { bubbles: true })); }); await page.waitForTimeout(800);
-  const before = await page.evaluate(() => { document.getElementById("teamAName").value = "Alpha"; document.getElementById("teamAName").dispatchEvent(new Event("input", { bubbles: true })); return document.getElementById("leagueSelect").value; }); await page.waitForTimeout(300);
+  const before = await page.evaluate(() => { document.getElementById("teamAName").value = "Alpha"; document.getElementById("teamAName").dispatchEvent(new Event("input", { bubbles: true })); return document.getElementById("leagueSelect").value; }); await page.waitForTimeout(300); eq("the league was really chosen before the reload", before, "euroleague");
   await page.evaluate(() => { const b = document.querySelector("#results tbody") || document.getElementById("results"); b.innerHTML = "<tr><td>FULL TIME</td><td>OVER 150.5</td></tr>"; window.__bbL10Verified = { A: true, B: true, at: 5 }; }); await page.waitForTimeout(9500);
   await page.reload(); await page.waitForTimeout(6000);
-  eq("a reload brings back the league, the table and the check", await page.evaluate(() => [document.getElementById("leagueSelect").value, document.getElementById("teamAName").value, /OVER 150\.5/.test(document.getElementById("results").textContent), !!(window.__bbL10Verified && window.__bbL10Verified.A)]), [before, "Alpha", true, true]); }
+  eq("a reload brings back the league, the table and the check", await page.evaluate(() => [document.getElementById("leagueSelect").value, document.getElementById("teamAName").value, /OVER 150\.5/.test(document.getElementById("results").textContent), JSON.stringify(window.__bbL10Verified)]), ["euroleague", "Alpha", true, JSON.stringify({ A: true, B: true, at: 5 })]); }
 ok("no page errors", errors.length === 0, errors.slice(0, 3)); await browser.close();
 console.log((fail ? "FAIL" : "PASS") + " audit of 24 Dec, page: " + pass + " passed, " + fail + " failed"); process.exit(fail ? 1 : 0);

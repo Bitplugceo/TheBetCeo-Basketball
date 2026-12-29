@@ -8171,3 +8171,327 @@ Before: A moved line could have been booked on the wrong side without a red test
 Now: The market, the line and the side of both moved picks are checked.  
 Where: `tests/bb-page-book.test.mjs`  
 Behaviour test: `tests/bb-page-book.test.mjs`
+
+**#1476 Round 2 issue 72: The same ten meetings everywhere**  
+Before: Meetings without quarter or half scores used up the ten places of the meetings rule, so the rule could say too few meetings although older ones had the scores. A meeting that came twice was counted twice in the boxes.  
+Now: Every place looks on until it has ten meetings with the scores it needs, and a meeting counts once, also when it comes with home and away turned.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1477 Round 2 issue 75: A number typed by hand is never taken for a fetched one**  
+Before: A second half or quarter number that was typed could be passed over, because the mark of the full game was used for it.  
+Now: Every market asks for its own mark first, and only the four real sources count as fetched.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1478 Round 2 issue 1: A cut-down copy never costs the full one**  
+Before: When the storage of the phone was full, only a cut-down copy of the picks could be saved, and then the older full copies were cleared away.  
+Now: The older copies are cleared only when the whole copy was saved.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1479 Round 2 issue 38: A setting that could not be applied is taken back whole**  
+Before: When a proposed setting failed and was taken back, its value for one market stayed.  
+Now: The values for single markets are put back too.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1480 Round 2 issue 1107: The first screen does not wait for the title font**  
+Before: The page waited for a font of another site before it showed anything.  
+Now: The font of the title comes in afterwards. The other steps (loading parts of the page only when they are opened) were not done: they would cut the page in pieces, which this product does not do.  
+Where: `index.html`  
+Behaviour test: `tests/round2-page.test.mjs`
+
+**#1481 Round 2 issue 750: Every game whose form fails has a kind**  
+Before: A game whose form failed and whose teams hardly met was in none of the four kinds of examples.  
+Now: Every form failure is of the form kind.  
+Where: `tools/example-job.mjs`  
+Behaviour test: `tests/bb-example.test.mjs`
+
+**#1482 Round 2 issue 776: The limits of the learner are tested on the limit itself**  
+Before: Today the part works, but if it broke, this test did not say so: the 30 days, the 60 days and the 40 games were tried only far from the limit.  
+Now: Each limit is tried one step before it and on it.  
+Where: `tests/bb-learner-repair.test.mjs`  
+Behaviour test: `tests/bb-learner-repair.test.mjs`
+
+**#1483 Round 2 issue 777: Moving the settings to the new form is tested with two entries**  
+Before: Today the part works, but if it broke, this test did not say so: one entry was tried, without a setting before it.  
+Now: Two entries, each with a setting before it, must both come over whole.  
+Where: `tests/bb-learner-repair.test.mjs`  
+Behaviour test: `tests/bb-learner-repair.test.mjs`
+
+**#1484 Round 2 issue 778: One strong test survives among many weak ones**  
+Before: Today the part works, but if it broke, this test did not say so: a rule that refuses everything as soon as many tests run together would have passed.  
+Now: One strong and nineteen weak tests in one run: the strong one stays, the others do not.  
+Where: `tests/bb-learner-repair.test.mjs`  
+Behaviour test: `tests/bb-learner-repair.test.mjs`
+
+**#1485 Round 2 issue 779: The learner's test runs all its cases**  
+Before: Today the part works, but if it broke, this test did not say so: a case that was left out was not missed.  
+Now: All six bad cases must be there.  
+Where: `tests/bb-learner-sim.test.mjs`  
+Behaviour test: `tests/bb-learner-sim.test.mjs`
+
+**#1486 Round 2 issue 780: The test of the line history looks at the chance and the periods**  
+Before: Today the part works, but if it broke, this test did not say so: the chance was not compared, and of the periods only the number.  
+Now: The chance must agree within 0.1 percent, and the periods must be the very same.  
+Where: `tests/bb-line-history.test.mjs`  
+Behaviour test: `tests/bb-line-history.test.mjs`
+
+**#1487 Round 2 issue 782: The reload test asks for the league that was chosen**  
+Before: Today the part works, but if it broke, this test did not say so: any league was accepted, and only half of the check of the ten games was looked at.  
+Now: The chosen league and the whole check must be back.  
+Where: `tests/bb-page-audit.test.mjs`  
+Behaviour test: `tests/bb-page-audit.test.mjs`
+
+**#1488 Round 2 issue 785: The test of NO PLAY looks at the NO PLAY pick**  
+Before: Today the part works, but if it broke, this test did not say so: it looked at the pick beside it.  
+Now: Both special picks are found by their name: the one whose line is gone stays open, and NO PLAY is closed as NO PLAY, never as won or lost.  
+Where: `tests/bb-page-early-settle.test.mjs`  
+Behaviour test: `tests/bb-page-early-settle.test.mjs`
+
+**#1489 Round 2 issue 786: The test of the ten games looks at every box**  
+Before: Today the part works, but if it broke, this test did not say so: it looked at seven of the fourteen boxes.  
+Now: All fourteen boxes of both teams must hold ten games.  
+Where: `tests/bb-page-false-blocks.test.mjs`  
+Behaviour test: `tests/bb-page-false-blocks.test.mjs`
+
+**#1490 Round 2 issue 787: The stand-in for the storage answers like the real one**  
+Before: Today the part works, but if it broke, this test did not say so: the stand-in refused right updates and gave every copy the same mark.  
+Now: The stand-in has a mark of its own for each version and refuses only what the real one refuses.  
+Where: `tests/bb-page-features-run.test.mjs`  
+Behaviour test: `tests/bb-page-features-run.test.mjs`
+
+**#1491 Round 2 issue 788: Errors in the page's own log count too**  
+Before: Today the part works, but if it broke, this test did not say so: only one kind of error was collected.  
+Now: What the page writes in its log as an error counts too; the answers that this test breaks on purpose are named.  
+Where: `tests/bb-page-features-run.test.mjs`  
+Behaviour test: `tests/bb-page-features-run.test.mjs`
+
+**#1492 Round 2 issue 789: In the formula test the same team is at home everywhere**  
+Before: Today the part works, but if it broke, this test did not say so: one part was told that Team A plays away while another was told it plays at home.  
+Now: The teams stand in the order of the game, and the app finds the side by itself.  
+Where: `tests/bb-page-formula.test.mjs`  
+Behaviour test: `tests/bb-page-formula.test.mjs`
+
+**#1493 Round 2 issue 790: In the formula test an injury belongs to its team**  
+Before: Today the part works, but if it broke, this test did not say so: the number depended on the order of the questions.  
+Now: The number belongs to the team, and what is saved is checked game by game.  
+Where: `tests/bb-page-formula.test.mjs`  
+Behaviour test: `tests/bb-page-formula.test.mjs`
+
+**#1494 Round 2 issue 791: The backtest's injury is the one of the test, not the app's own**  
+Before: Today the part works, but if it broke, this test did not say so: the number to check was taken from the app itself.  
+Now: The number comes from the test.  
+Where: `tests/bb-page-formula.test.mjs`  
+Behaviour test: `tests/bb-page-formula.test.mjs`
+
+**#1495 Round 2 issue 792: The full phone's saves are compared letter by letter**  
+Before: Today the part works, but if it broke, this test did not say so: only the first letters or the length were compared.  
+Now: The whole saved text must be the same.  
+Where: `tests/bb-page-full-phone.test.mjs`  
+Behaviour test: `tests/bb-page-full-phone.test.mjs`
+
+**#1496 Round 2 issue 793: Overtime and a game yesterday are really tried**  
+Before: Today the part works, but if it broke, this test did not say so: two cases were written down and never run.  
+Now: Both run and are checked.  
+Where: `tests/bb-page-games-used.test.mjs`  
+Behaviour test: `tests/bb-page-games-used.test.mjs`
+
+**#1497 Round 2 issue 794: The two-game test sees an error and a wait without end**  
+Before: Today the part works, but if it broke, this test did not say so: the error and the state were written down and not looked at.  
+Now: No error, no time-out, the right state, and only the right questions to the source.  
+Where: `tests/bb-page-games-used.test.mjs`  
+Behaviour test: `tests/bb-page-games-used.test.mjs`
+
+**#1498 Round 2 issue 795: The age check of ready predictions is tried with bad rows**  
+Before: Today the part works, but if it broke, this test did not say so: only perfect rows were tried.  
+Now: Ten kinds of bad rows must be refused.  
+Where: `tests/bb-page-guards-run.test.mjs`  
+Behaviour test: `tests/bb-page-guards-run.test.mjs`
+
+**#1499 Round 2 issue 801: The test of the three tries counts the right questions**  
+Before: Today the part works, but if it broke, this test did not say so: questions of other parts were counted, and eight were allowed.  
+Now: Only this question is counted: three tries, and at most the app's own one at its start.  
+Where: `tests/bb-page-league-base.test.mjs`  
+Behaviour test: `tests/bb-page-league-base.test.mjs`
+
+**#1500 Round 2 issue 802: The test of the Close button opens the list and looks at it**  
+Before: Today the part works, but if it broke, this test did not say so: the button could have been invisible.  
+Now: The list is open, the word is there, it can be seen and read.  
+Where: `tests/bb-page-league-close.test.mjs`  
+Behaviour test: `tests/bb-page-league-close.test.mjs`
+
+**#1501 Round 2 issue 803: The pause rules are tried in the page's real helper**  
+Before: Today the part works, but if it broke, this test did not say so: the test wrote its own copy of the helper's text.  
+Now: The page's own text runs in the page's own helper.  
+Where: `tests/bb-page-learner-repair.test.mjs`  
+Behaviour test: `tests/bb-page-learner-repair.test.mjs`
+
+**#1502 Round 2 issue 804: The learner's page is read, not only opened**  
+Before: Today the part works, but if it broke, this test did not say so: a missing page or an empty one passed.  
+Now: The page must show the setting in use, the one on trial and the one before.  
+Where: `tests/bb-page-learner-repair.test.mjs`  
+Behaviour test: `tests/bb-page-learner-repair.test.mjs`
+
+**#1503 Round 2 issue 805: The learner's score is checked by its number**  
+Before: Today the part works, but if it broke, this test did not say so: only the order of the scores was checked, and the text at the top named an older sum.  
+Now: The three scores are checked, and the text names the real sum.  
+Where: `tests/bb-page-line-only.test.mjs`  
+Behaviour test: `tests/bb-page-line-only.test.mjs`
+
+**#1504 Round 2 issue 806: Every waiting request goes out after the PIN**  
+Before: Today the part works, but if it broke, this test did not say so: two requests waited and only one was looked at.  
+Now: Each has a place of its own, and both must go out once.  
+Where: `tests/bb-page-lock-ended.test.mjs`  
+Behaviour test: `tests/bb-page-lock-ended.test.mjs`
+
+**#1505 Round 2 issue 807: The nearer half-point line is asked for**  
+Before: Today the part works, but if it broke, this test did not say so: both lines beside a whole number were accepted.  
+Now: The line with the closer chances must come, on either side.  
+Where: `tests/bb-page-main-line.test.mjs`  
+Behaviour test: `tests/bb-page-main-line.test.mjs`
+
+**#1506 Round 2 issue 808: The meetings rule is tried in every market the engine has**  
+Before: Today the part works, but if it broke, this test did not say so: the test counted its own list, and Winner and Total was missing in it.  
+Now: The list is the engine's own, and Winner and Total is in it.  
+Where: `tests/bb-page-meetings-all.test.mjs`  
+Behaviour test: `tests/bb-page-meetings-all.test.mjs`
+
+**#1507 Round 2 issue 809: Auto Parlay's rule is tried in every market**  
+Before: Today the part works, but if it broke, this test did not say so: three markets were tried.  
+Now: Every market of the engine is tried.  
+Where: `tests/bb-page-meetings.test.mjs`  
+Behaviour test: `tests/bb-page-meetings.test.mjs`
+
+**#1508 Round 2 issue 810: The mark of Normal mode is looked at**  
+Before: Today the part works, but if it broke, this test did not say so: that the pick is marked was never checked.  
+Now: The words of both checks must stand beside the pick.  
+Where: `tests/bb-page-meetings.test.mjs`  
+Behaviour test: `tests/bb-page-meetings.test.mjs`
+
+**#1509 Round 2 issue 811: ESPN's game number is asked for in every case**  
+Before: Today the part works, but if it broke, this test did not say so: a wrong number of ESPN passed because of a missing bracket.  
+Now: ESPN's number must be right, whatever Cloudbet's looks like.  
+Where: `tests/bb-page-names.test.mjs`  
+Behaviour test: `tests/bb-page-names.test.mjs`
+
+**#1510 Round 2 issue 812: The settled numbers are checked**  
+Before: Today the part works, but if it broke, this test did not say so: won and lost were checked, the numbers were not.  
+Now: Every number is checked.  
+Where: `tests/bb-page-names.test.mjs`  
+Behaviour test: `tests/bb-page-names.test.mjs`
+
+**#1511 Round 2 issue 813: A NO PLAY that shows for a moment is always caught**  
+Before: Today the part works, but if it broke, this test did not say so: the test looked every few milliseconds and could miss it.  
+Now: Every change is written down, and all five games must be there.  
+Where: `tests/bb-page-predict-again.test.mjs`  
+Behaviour test: `tests/bb-page-predict-again.test.mjs`
+
+**#1512 Round 2 issue 814: Every wait of the test must end in time**  
+Before: Today the part works, but if it broke, this test did not say so: ten waits could run out without a word.  
+Now: A wait that runs out fails the test.  
+Where: `tests/bb-page-ready.test.mjs`  
+Behaviour test: `tests/bb-page-ready.test.mjs`
+
+**#1513 Round 2 issue 815: Only the times are left out when the learning is compared**  
+Before: Today the part works, but if it broke, this test did not say so: every field with the letters time in its name was left out, for example lifetime.  
+Now: Only real times are left out.  
+Where: `tests/bb-page-record-file.test.mjs`  
+Behaviour test: `tests/bb-page-record-file.test.mjs`
+
+**#1514 Round 2 issue 816: Every question for statistics is counted**  
+Before: Today the part works, but if it broke, this test did not say so: only one of two ways to ask was counted.  
+Now: Both ways are counted, for every opened game.  
+Where: `tests/bb-page-saved-inputs.test.mjs`  
+Behaviour test: `tests/bb-page-saved-inputs.test.mjs`
+
+**#1515 Round 2 issue 817: No self-test of the page can get lost**  
+Before: A self-test written in another way was not found and not missed.  
+Now: All ways of writing are found, and the list of names stands in the test.  
+Where: `tests/bb-page-self-tests.test.mjs`  
+Behaviour test: `tests/bb-page-self-tests.test.mjs`
+
+**#1516 Round 2 issue 819: The server's answer for one game is compared letter by letter**  
+Before: Today the part works, but if it broke, this test did not say so: any answer that was not empty passed.  
+Now: The very bytes, the kind of file and the whole list are compared.  
+Where: `tests/bb-ready.test.mjs`  
+Behaviour test: `tests/bb-ready.test.mjs`
+
+**#1517 Round 2 issue 820: An empty report of the settings fails the test**  
+Before: Today the part works, but if it broke, this test did not say so: a report without a line had no holes.  
+Now: Each of the four parts must print, and all three sums must be there.  
+Where: `tests/bb-settings.test.mjs`  
+Behaviour test: `tests/bb-settings.test.mjs`
+
+**#1518 Round 2 issue 821: The settled game is the right one, with the right score**  
+Before: Today the part works, but if it broke, this test did not say so: which game was asked for and what was stored was not looked at.  
+Now: The question, the game, the source and the score are checked.  
+Where: `tests/bb-settle-server.test.mjs`  
+Behaviour test: `tests/bb-settle-server.test.mjs`
+
+**#1519 Round 2 issue 822: A market with one side off is suspended**  
+Before: Today the part works, but if it broke, this test did not say so: a market without a price, or with a price on one side, was not tried.  
+Now: Four such markets are tried.  
+Where: `tests/bb-snapshot.test.mjs`  
+Behaviour test: `tests/bb-snapshot.test.mjs`
+
+**#1520 Round 2 issue 823: A booking leaves with the market, the line and the side it came with**  
+Before: Today the part works, but if it broke, this test did not say so: only the number of the game was looked at, and the list of games of the bookmaker was never used.  
+Now: Every field is checked, also for a game that only that list holds.  
+Where: `tests/bb-srid.test.mjs`  
+Behaviour test: `tests/bb-srid.test.mjs`
+
+**#1521 Round 2 issue 824: A deleted pick is no longer counted**  
+Before: Today the part works, but if it broke, this test did not say so: the count was looked for in a place where it never stands.  
+Now: After the deletion one pick is counted, and the deleted one is remembered as deleted.  
+Where: `tests/bb-tracker-light.test.mjs`  
+Behaviour test: `tests/bb-tracker-light.test.mjs`
+
+**#1522 Round 2 issue 825: Reading old scores back really sends nothing**  
+Before: Today the part works, but if it broke, this test did not say so: only the words of the code were searched.  
+Now: The page does it, and every way out is counted.  
+Where: `tests/bb-page-pick-number.test.mjs`  
+Behaviour test: `tests/bb-page-pick-number.test.mjs`
+
+**#1523 Round 2 issue 818: A saved prediction that may not be used is really refused**  
+Before: Today the part works, but if it broke, this test did not say so: only the words of the code were searched.  
+Now: The real functions are asked with one good row and nine bad ones.  
+Where: `tests/bb-page-shadow-cache-policy.test.mjs`  
+Behaviour test: `tests/bb-page-shadow-cache-policy.test.mjs`
+
+**#1524 Round 2 issue 826: A line that is only a remark does not count in the clock's test**  
+Before: Today the part works, but if it broke, this test did not say so: a step that was turned into a remark still passed.  
+Now: The steps and their inputs are read as they stand, without remarks.  
+Where: `tests/clock.test.mjs`  
+Behaviour test: `tests/clock.test.mjs`
+
+**#1525 Round 2 issue 828: Checks that only read the code say so**  
+Before: Today the part works, but if it broke, this test did not say so: some checks only search for words in the code, and their names promised more. A remark or a second rule could make them pass.  
+Now: The look of the battery and the time limits of three jobs are worked out as the browser and the job do; 24 checks that can only guard the words of the code carry that in their name.  
+Where: `tests/list-fixes.test.mjs`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1526 Round 2 issue 830: The check of the rating compares numbers**  
+Before: The last part of the check could never fail.  
+Now: Both sums are compared with their measured numbers.  
+Where: `tests/list-fixes.test.mjs`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1527 Round 2 issue 831: The check of the lock asks the real function**  
+Before: The check only looked for its own sentence in the page.  
+Now: The real function is asked with four games.  
+Where: `tests/list-fixes.test.mjs`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1528 Round 2 issue 832: A function that is gone fails its self-test**  
+Before: A self-test was left out in silence when its function was missing.  
+Now: That the function is there is a check of its own.  
+Where: `tests/page-self-tests.js`  
+Behaviour test: `tests/bb-page-self-tests.test.mjs`
+
+**#1529 Round 2 issue 833: An old line of the second half is really cleared**  
+Before: Today the part works, but if it broke, this test did not say so: only the words of three functions were searched.  
+Now: All three ways are tried: another match, another game in the list, new statistics.  
+Where: `tests/page-self-tests.js`  
+Behaviour test: `tests/bb-page-self-tests.test.mjs`

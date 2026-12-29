@@ -1,3 +1,4 @@
+/* LOCKED NOTES of the second round: LOCKED #1495 (issue 792) */
 /* Browser regression: a full phone storage never costs a prediction (22 Dec: the saved copy of the screen took 4 of the 5 million characters, the last ten games
    could not be stored any more and every pick became NO PLAY). Synthetic data only. */
 import { createRequire } from "module"; import fs from "node:fs"; import path from "node:path"; import { fileURLToPath } from "node:url";
@@ -15,8 +16,8 @@ const before = await page.evaluate(() => {
   localStorage.setItem("BB_OLD_SETTING", "old"); localStorage.setItem("BB_SOMETHING_ELSE", "z".repeat(3e5)); let n = 1 << 20, i = 0; while (n >= 16) { try { localStorage.setItem("BB_FILL_" + i++, "f".repeat(n)); } catch (_e) { n >>= 1; } } let full = false; try { localStorage.setItem("BB_ONE_MORE", "1".repeat(64)); } catch (_e) { full = true; } let sum = 0; for (let k = 0; k < localStorage.length; k++) sum += localStorage.key(k).length + localStorage.getItem(localStorage.key(k)).length; return { full, sum }; });
 ok("the test's phone is full", before.full && before.sum > 4.9e6, before);
 await open();
-const screen = await page.evaluate(() => { const raw = localStorage.getItem("BB_PWA_WORKSPACE_V2") || ""; let s = null; try { s = JSON.parse(raw); } catch (_e) {} return { chars: raw.length, controls: s && s.controls && s.controls.length }; });
-ok("the copy of the screen shrinks when the app opens and keeps its fields", screen.chars < 2e5 && screen.controls > 0, screen);
+const screen = await page.evaluate(() => { const raw = localStorage.getItem("BB_PWA_WORKSPACE_V2") || ""; let s = null; try { s = JSON.parse(raw); } catch (_e) {} return { chars: raw.length, controls: s && s.controls && s.controls.length, value: s && s.controls && (s.controls.find((c) => c.id === "teamAName") || {}).value }; });
+ok("the copy of the screen shrinks when the app opens and keeps its fields", screen.chars < 2e5 && screen.controls > 0 && screen.value === "Tulane Green Wave", screen);
 
 /* to the brim again, with values that are not the app's own copies: nothing can make room */
 const gate = await page.evaluate(() => {
@@ -35,24 +36,24 @@ ok("a full phone turns no pick into NO PLAY", gate.pick === "UNDER 154.5", gate)
 ok("games that really were not read back still block the pick", gate.wrong === "NO PLAY", gate);
 
 /* a setting saved on a full phone: kept, readable, and still there after the app was closed */
-const saved = await page.evaluate(async () => { let threw = false; try { localStorage.setItem("BB_OLD_SETTING", "new " + "n".repeat(5e4)); } catch (_e) { threw = true; } const now = localStorage.getItem("BB_OLD_SETTING").slice(0, 3); await window.bbDurable.flush(); return { threw, now, row: (window.bbDurable.panelHtml() || "").includes("Small storage, longest first") }; });
-ok("a save on a full phone does not fail and is read back", !saved.threw && saved.now === "new", saved); ok("the Learning page shows what takes the space", saved.row);
+const saved = await page.evaluate(async () => { let threw = false; try { localStorage.setItem("BB_OLD_SETTING", "new " + "n".repeat(5e4)); } catch (_e) { threw = true; } const now = localStorage.getItem("BB_OLD_SETTING") === "new " + "n".repeat(5e4); await window.bbDurable.flush(); return { threw, now, row: (window.bbDurable.panelHtml() || "").includes("Small storage, longest first") }; });
+ok("a save on a full phone does not fail and is read back", !saved.threw && saved.now === true, saved); ok("the Learning page shows what takes the space", saved.row);
 await open();
-ok("it is still there after the app was closed", (await page.evaluate(() => (localStorage.getItem("BB_OLD_SETTING") || "").slice(0, 3))) === "new");
+ok("it is still there after the app was closed", await page.evaluate(() => localStorage.getItem("BB_OLD_SETTING") === "new " + "n".repeat(5e4)));
 ok("and nothing of it stays marked once it fits again", await page.evaluate(() => { for (let i = localStorage.length - 1; i >= 0; i--) if (/^OTHER_|^BB_FILL_/.test(localStorage.key(i))) localStorage.removeItem(localStorage.key(i)); localStorage.setItem("BB_OLD_SETTING", "fits"); return localStorage.getItem("BB_OLD_SETTING") === "fits" && localStorage.getItem("BB_DUR_LARGE_ONLY") === null; }));
 /* a cache moves to the large storage when a pick needs the room, and is read from there */
 const moved = await page.evaluate(async () => {
   localStorage.setItem("BB_SPORTY_MATCHES", JSON.stringify({ x: "m".repeat(6e5) })); await window.bbDurable.flush();
   const frame = document.createElement("iframe"); frame.src = "about:blank"; document.body.appendChild(frame); const plain = frame.contentWindow.Storage.prototype.setItem; let n = 1 << 20, i = 0; while (n >= 8) { try { plain.call(localStorage, "OTHER_" + i++, "o".repeat(n)); } catch (_e) { n >>= 1; } }
   localStorage.setItem("bb_engine_tracker_state_test", JSON.stringify({ picks: "p".repeat(3e5) })); const rawGet = frame.contentWindow.Storage.prototype.getItem;
-  const r = { picks: (rawGet.call(localStorage, "bb_engine_tracker_state_test") || "").length, cache: (localStorage.getItem("BB_SPORTY_MATCHES") || "").length, small: rawGet.call(localStorage, "BB_SPORTY_MATCHES") === null, marked: localStorage.getItem("BB_DUR_LARGE_ONLY") }; frame.remove(); return r; });
-ok("picks get their room, the cache moves to the large storage and is still read", moved.picks > 3e5 && moved.cache > 6e5 && moved.small && /BB_SPORTY_MATCHES/.test(moved.marked), moved);
+  const r = { picks: rawGet.call(localStorage, "bb_engine_tracker_state_test") === JSON.stringify({ picks: "p".repeat(3e5) }), cache: localStorage.getItem("BB_SPORTY_MATCHES") === JSON.stringify({ x: "m".repeat(6e5) }), small: rawGet.call(localStorage, "BB_SPORTY_MATCHES") === null, marked: localStorage.getItem("BB_DUR_LARGE_ONLY") }; frame.remove(); return r; });
+ok("picks get their room, the cache moves to the large storage and is still read", moved.picks === true && moved.cache === true && moved.small && /BB_SPORTY_MATCHES/.test(moved.marked), moved);
 await open();
-ok("the moved cache is there after the next start", (await page.evaluate(() => (localStorage.getItem("BB_SPORTY_MATCHES") || "").length)) > 6e5);
+ok("the moved cache is there after the next start", await page.evaluate(() => localStorage.getItem("BB_SPORTY_MATCHES") === JSON.stringify({ x: "m".repeat(6e5) })));
 ok("only the teams looked at last are kept", await page.evaluate(() => { for (let i = 0; i < 90; i++) BBLast10.recordGames("nba", "t" + i, [{ id: "g" + i, completedAt: Date.now() - 864e5, homeAway: "home", homeScore: 100, awayScore: 90 }]); return Object.keys(BBLast10._state().teams).length <= 60 && BBLast10.getWindow("nba", "t89").length === 1; }));
 /* two open tabs on a full phone: the newer value of the other one counts, and its deletion too (issue 2284) */
 await page.evaluate(() => { let n = 1 << 20, i = 0; while (n >= 8) { try { localStorage.setItem("BB_MORE_" + i++, "o".repeat(n)); } catch (_e) { n >>= 1; } if (window.bbDurable.status().fullSaves) break; } });
-const K = "BB_TWO_TABS_TEST", BIGV = 7e5, put = (p, w) => p.evaluate(async ([K, w, n]) => { localStorage.setItem(K, w + "x".repeat(n)); await window.bbDurable.flush(); }, [K, w, BIGV]), get = (p) => p.evaluate((K) => String(localStorage.getItem(K)).slice(0, 6), K);
+const K = "BB_TWO_TABS_TEST", BIGV = 7e5, put = (p, w) => p.evaluate(async ([K, w, n]) => { localStorage.setItem(K, w + "x".repeat(n)); await window.bbDurable.flush(); }, [K, w, BIGV]), get = (p) => p.evaluate(([K, n]) => { const v = localStorage.getItem(K); return v === null ? "null" : ["first ", "second"].find((w) => v === w + "x".repeat(n)) || "another text of " + v.length; }, [K, BIGV]);
 await put(page, "first "); const other = await context.newPage(); other.on("pageerror", (e) => errors.push(String(e))); await other.goto("http://phone.test/"); await other.waitForFunction(() => window.bbDurable && window.bbDurable.status().hydrated && window.__bbPwaContinuityInstalled, { timeout: 40000 });
 const had = await get(other); await put(other, "second"); await page.waitForFunction((K) => /^second/.test(String(localStorage.getItem(K))), K, { timeout: 8000 }).catch(() => null); const now2 = await get(page);
 await other.evaluate(async (K) => { localStorage.removeItem(K); await window.bbDurable.flush(); }, K); await page.waitForFunction((K) => localStorage.getItem(K) === null, K, { timeout: 8000 }).catch(() => null);

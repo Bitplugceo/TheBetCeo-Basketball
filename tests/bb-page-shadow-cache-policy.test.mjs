@@ -1,3 +1,4 @@
+/* LOCKED NOTES of the second round: LOCKED #1523 (issue 818) */
 import fs from "node:fs";
 const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
 let pass = 0, fail = 0;
@@ -20,5 +21,13 @@ ok("shadow reuse requires exact league, team, kickoff and pregame identity", usa
 ok("shadow reuse is time-bounded to the 36-hour shadow horizon", usable.includes("now - made <= AP_READY_AGE") && html.includes("var AP_READY_AGE = 36 * 36e5;"));
 ok("Auto Parley tries the saved prediction before full fixture/stat loading", predictFn.indexOf("apSavedPredictionFor(g)") >= 0 && predictFn.indexOf("apSavedPredictionFor(g)") < predictFn.indexOf('if (!hasFixture(g.league, g.value))'));
 ok("Auto Parley never waits for a full learner vault restore", !html.includes("apEnsureShadowVaultReady") && html.includes("snapshotHashValid: bbALSnapshotHashValid"));
+/* the real functions, with one thing wrong at a time */
+{ const cut = (n) => { const i = html.indexOf("function " + n + "("); for (let e = html.indexOf("}", i); e > 0; e = html.indexOf("}", e + 1)) { const t = html.slice(i, e + 1); try { new Function("return (" + t + ")"); return t; } catch (_e) {} } throw new Error(n); }, H = 36e5, now = Date.now(); let rows = [];
+  const env = { apSavedRows: () => rows, apForgottenAt: () => 0, startMs: (g) => g.at, apLeagueKey: String, apShadowNormalizeId: (x) => String(x || ""), apSameTeams: (a, b, c, d) => a === c && b === d, AP_READY_AGE: 36 * H, engineRule: { tag: () => "r" }, window: { __bbALBridge: { snapshotHashValid: (s) => !!(s && s.ok) } } };
+  const ask = new Function(...Object.keys(env), ["apShadowHasLine", "apRowUsable", "apShadowSlatePicksFor"].map(cut).join("\n") + "\nreturn apShadowSlatePicksFor;")(...Object.values(env)), g = { league: "nba", value: "1", at: now + 5 * H, home: "Alpha", away: "Beta" };
+  const row = (x = {}) => Object.assign({ id: "b", shadowSlate: true, league: "nba", eventId: "1", homeTeam: "Alpha", awayTeam: "Beta", eventDateMs: now + 5 * H, capturedAtMs: now - H, rule: "r", eventDateVerified: true, eventIdentityVerified: true, roleA: "home", originalPredictionIntegrity: "VERIFIED", originalPredictionSnapshot: { ok: true }, markets: [{ marketKey: "ft", pick: "OVER 150.5", line: 150.5 }] }, x);
+  const bad = { "no line": { markets: [{ marketKey: "ft", pick: "OVER", line: null }] }, "a changed copy": { originalPredictionSnapshot: { ok: false } }, "36 hours and a minute old": { capturedAtMs: now - 36 * H - 6e4 }, "starts more than two hours later": { eventDateMs: now + 7.1 * H }, "other teams": { homeTeam: "Gamma" }, "the teams turned": { homeTeam: "Beta", awayTeam: "Alpha" }, "no sure game": { eventIdentityVerified: false }, "another league": { league: "wnba" }, "another rule": { rule: "x" } };
+  rows = [row()]; const good = ask(g, true); ok("the good row is used, with its pick", good && good.picks.length === 1 && good.picks[0].pick === "OVER 150.5" && good.picks[0].line === 150.5);
+  for (const k of Object.keys(bad)) { rows = [row(bad[k])]; ok("refused: " + k, ask(g, true) === null); } }
 console.log("Auto Parley shadow-cache page tests: " + pass + " passed, " + fail + " failed");
 if (fail) process.exit(1);

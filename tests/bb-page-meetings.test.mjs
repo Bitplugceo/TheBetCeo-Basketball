@@ -1,3 +1,4 @@
+/* LOCKED NOTES of the second round: LOCKED #1507 (issue 809), LOCKED #1508 (issue 810) */
 /* Browser regression: in Hard, in every market, a pick stays only when the meetings AND the last ten games back it (owner's order of 23 Dec 2026); without two meetings the form decides alone; Normal only shows both.
    Synthetic data only, nothing leaves the page. */
 import { createRequire } from "module"; import path from "node:path"; import { fileURLToPath } from "node:url";
@@ -22,7 +23,7 @@ const R = await page.evaluate(() => {
   /* a pick that came past the first check */
   AppState.context.data = { A: games(n(4, over, under)), B: games(n(9, over, under)) }; met = M; const late = Object.assign({ league: "nba" }, ft); bbH2HFinalGate([late], "nba"); out.late = [late.pick, late.note];
   AppState.context.data = { A: games(n(7, over, under)), B: games(n(9, over, under)) }; met = []; const lf = Object.assign({ league: "nba" }, ft); bbH2HFinalGate([lf], "nba"); out.lateFew = [lf.pick, lf.note];
-  out.hides = ["ft", "handicap", "winner"].map((k) => bbH2HHides({ marketKey: k, h2hStatus: "FAIL" })); out.gone = ["bbStrictQualificationDisabled", "bbStrongModeEnabled", "bbSetStrictQualificationMode", "appSettings"].filter((k) => k in window); 
+  out.hides = BB_MARKET_KEYS.map((k) => bbH2HHides({ marketKey: k, h2hStatus: "FAIL" })); out.gone = ["bbStrictQualificationDisabled", "bbStrongModeEnabled", "bbSetStrictQualificationMode", "appSettings"].filter((k) => k in window); 
   const b = document.getElementById("engineMode"), AP = window.BBAutoParlay._state(), g = () => ({ key: "x", league: "nba", value: "1", dayKey: "29990101", eventDate: new Date(now + day).toISOString(), status: "play", best: { pick: "x" }, alts: [], projections: [] }); out.start = [b.textContent, engineRule.tag()];
   AP.games.x = g(); b.click(); out.normal = [b.textContent, engineRule.tag(), AP.games.x.status, ...run(ft, n(5, over, under), n(5, over, under), [220, 200, 200, 200, 200]), bbH2HHides({ marketKey: "ft", h2hStatus: "FAIL" })];
   const nl = Object.assign({ league: "nba" }, ft); bbH2HFinalGate([nl], "nba"); out.normalLate = nl.pick;
@@ -39,9 +40,9 @@ ok("the last check lets the form decide alone too", R.lateFew[0] === "OVER 210.5
 ok("a team total asks that team's own points only", stays(R.team) && stops(R.teamNo, "FORM_FAIL"), [R.team, R.teamNo]);
 ok("a handicap and a winner follow the same rule, on the right side", stays(R.hcp) && stops(R.hcpForm, "FORM_FAIL") && stops(R.hcpMet, "H2H_SUPPORT_FAIL") && stays(R.plus) && stays(R.win) && stops(R.winNo, "FORM_FAIL"), [R.hcp, R.hcpForm, R.hcpMet, R.plus, R.win, R.winNo]);
 ok("a pick that came past the first check is caught by the last one", R.late[0] === "NO PLAY" && /RECENT FORM/.test(R.late[1]), R.late);
-ok("Auto Parlay leaves out what the meetings failed, in every market", R.hides.every(Boolean), R.hides);
+ok("Auto Parlay leaves out what the meetings failed, in every market", R.hides.length > 16 && R.hides.every(Boolean), R.hides);
 ok("the old modes are gone", !R.gone.length, R.gone);
-ok("the page starts in Hard; Normal stops nothing and only marks it", R.start.join() === "Hard,meetings-form-1" && R.normal[0] === "Normal" && R.normal[1] === "meetings-form-1-n" && R.normal[3] === false && R.normal[4] === "OVER 210.5" && R.normal[7] === false && R.normalLate === "OVER 210.5", [R.start, R.normal, R.normalLate]);
+ok("the page starts in Hard; Normal stops nothing and only marks it", R.start.join() === "Hard,meetings-form-1" && R.normal[0] === "Normal" && R.normal[1] === "meetings-form-1-n" && R.normal[3] === false && R.normal[4] === "OVER 210.5" && /3?\D*check:?.*failed/i.test(R.normal[6]) && /H2H check:.*failed/.test(R.normal[6]) && /Form check:.*failed/.test(R.normal[6]) && R.normal[7] === false && R.normalLate === "OVER 210.5", [R.start, R.normal, R.normalLate]);
 ok("a game filled in one mode is filled again in the other, and the choice is not stored", R.normal[2] === "pending" && R.back.join() === "Hard,meetings-form-1,pending" && !R.stored.length, [R.normal, R.back, R.stored]);
 ok("no page errors", errors.length === 0, errors.slice(0, 3)); await browser.close();
 console.log((fail ? "FAIL" : "PASS") + " bb page meetings: " + pass + " passed, " + fail + " failed"); process.exit(fail ? 1 : 0);

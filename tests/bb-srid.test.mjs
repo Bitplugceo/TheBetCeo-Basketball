@@ -1,3 +1,4 @@
+/* LOCKED NOTES of the second round: LOCKED #1520 (issue 823) */
 /* SR-ID-V1 + BOOK-LANE-V1: a Cloudbet game is booked under its SportyBet id (found in Sportradar's fixture list),
    a game the SportyBet snapshot holds keeps its id, a Cloudbet game with no match is left out, and a read pause no
    longer blocks a booking (only a refused booking pauses bookings). Everything outside is faked. Run: node tests/bb-srid.test.mjs */
@@ -25,6 +26,8 @@ const book = async (sels) => { const r = await W.fetch(new Request("https://bb.l
 await gate.fetch(new Request("https://sb-gate.internal/op", { method: "POST", body: JSON.stringify({ op: "report", key: "x", kind: "list", rateLimited: true, retryAfterMs: 3600e3 }) }));
 const r1 = await book([{ eventId: "sr:match:37761331", marketId: "225", specifier: "total=167.5", outcomeId: "13" }, { eventId: "sr:match:37760000", marketId: "225", specifier: "total=150.5", outcomeId: "12" }]);
 ok(r1.status === 200 && r1.js.ok !== false, "booking goes through while reads are paused (" + r1.status + " " + JSON.stringify(r1.js).slice(0, 160) + ")");
+const four = (s) => [s.eventId, s.marketId, s.specifier, s.outcomeId].join("|");
+ok(r1.js.data && r1.js.data.shareCode === "TEST123" && r1.js.translatedIds === 1 && four(books[0].selections[0]) === "sr:match:73734762|225|total=167.5|13", "the code comes back, and only the number of the game was changed: " + four(books[0].selections[0]));
 ok(books.length === 1 && books[0].selections.length === 1 && books[0].selections[0].eventId === "sr:match:73734762", "Cloudbet id 37761331 booked as SportyBet/Sportradar 73734762: " + JSON.stringify(books[0] && books[0].selections));
 ok(r1.js.dropped && r1.js.dropped.length === 1 && /37760000/.test(r1.js.dropped[0].eventId), "a Cloudbet game with no SportyBet id is left out and listed");
 ok(sr.length === 1 && sr[0].includes("sport_matches/2/" + day + "/1"), "one Sportradar fixture-list read: " + sr.join(","));
@@ -33,6 +36,11 @@ ok(books.length === 2 && books[1].selections[0].eventId === "sr:match:73734762",
 ok(sr.length === 1, "fixture list read from storage the second time (" + sr.length + ")");
 const r3 = await book([{ eventId: "sr:match:37760000", marketId: "225", specifier: "total=150.5", outcomeId: "12" }]);
 ok(r3.status === 422 && r3.js.error === "no_sportybet_id" && books.length === 2, "nothing sent to SportyBet when no game has a SportyBet id");
+/* a game that only the list of the bookmaker holds: its number stays, nobody else is asked */
+store.set("bb-sb-snapshot/v1/index.json", JSON.stringify({ at: Date.now(), n: 1 }));
+store.set("bb-sb-snapshot/v1/ev-11.json", JSON.stringify({ "sr:match:73734763": { eventId: "sr:match:73734763", homeTeamName: "Snap Home", awayTeamName: "Snap Away", estimateStartTime: start, __tid: "sr:tournament:1", __tn: "League", __tcat: "Spain", sport: { category: { id: "c1", name: "Spain" } }, markets: [] } }));
+{ const c0 = cbHits.length, s0 = sr.length; await new Promise((r) => setTimeout(r, 10)); gate.nextAllowedAt = 0; await book([{ eventId: "sr:match:73734763", marketId: "225", specifier: "total=167.5", outcomeId: "13" }]);
+  ok(books.length === 3 && four(books[2].selections[0]) === "sr:match:73734763|225|total=167.5|13" && cbHits.length === c0 && sr.length === s0, "a game of the bookmaker's own list is sent unchanged, without a question to anyone: " + JSON.stringify([books.length, books[2] && books[2].selections, cbHits.length - c0, sr.length - s0])); }
 /* a refused BOOKING pauses bookings */
 bookAnswer = { bizCode: 19411, message: "rate limit exceeded" };
 await new Promise((r) => setTimeout(r, 10)); gate.nextAllowedAt = 0;

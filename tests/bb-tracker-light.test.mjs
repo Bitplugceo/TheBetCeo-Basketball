@@ -1,3 +1,4 @@
+/* LOCKED NOTES of the second round: LOCKED #1521 (issue 824) */
 /* The tracker stays small, asks only for games that can be over, and removed picks never return. */
 import fs from "node:fs"; import path from "node:path"; import { fileURLToPath } from "node:url";
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), ".."), html = fs.readFileSync(path.join(root, "index.html"), "utf8");
@@ -31,8 +32,8 @@ const env = { BRAIN_BUCKET: bucket, CONFIG_KV: { get: async (k, t) => { const e 
 const picks = [base(900, { resultStatus: "pending", eventDate: iso(-2) }), base(901, { resultStatus: "pending", eventDate: iso(8), createdAt: iso(-2) })];
 const W = (await import("../new-worker.js")).default, U = "TEST_USER_LIGHT_1";
 const req = async (p, b) => { const r = await W.fetch(new Request("https://w.test" + p, { method: b ? "POST" : "GET", headers: { "X-Engine-User": U, "Content-Type": "text/plain" }, body: b ? JSON.stringify(b) : undefined }), env, { waitUntil() {} }); return { s: r.status, j: await r.json().catch(() => null) }; };
-const first = await req("/cloud-sync/v3/delta", { picks }), gone = await req("/cloud-sync/v3/delta", { picks: [], deletes: [{ key: "p900" }] }), after = await req("/cloud-sync/v3/manifest");
-ok("two picks are taken and one is removed", first.s === 200 && first.j.accepted.length === 2 && gone.s === 200 && after.s === 200 && after.j.manifest?.stats?.total !== 0, JSON.stringify([first.j, gone.j, after.j]).slice(0, 300));
+const first = await req("/cloud-sync/v3/delta", { picks }), gone = await req("/cloud-sync/v3/delta", { picks: [], deletes: [{ key: "p900", day: picks[0].createdAt.slice(0, 10) }] }), after = await req("/cloud-sync/v3/manifest");
+ok("two picks are taken and one is removed", first.s === 200 && first.j.accepted.length === 2 && gone.s === 200 && after.s === 200 && after.j.stats?.total === 1 && after.j.tomb.includes("p900"), JSON.stringify([first.j, gone.j, after.j]).slice(0, 300));
 const back = await req("/cloud-sync/v3/delta", { picks: [{ ...picks[0], line: 1.5 }] });
 ok("a removed pick cannot come back", !(Array.isArray(back.j && back.j.accepted) ? back.j.accepted : []).some((x) => String(x.key || x) === "p900") && !(Number(back.j && back.j.accepted) > 0), JSON.stringify(back.j).slice(0, 200));
 mem.clear(); mem.set("kv/tracker_state_v2:" + U, { v: JSON.stringify({ activePicks: picks, archivedPicks: [] }), t: "t0" }); mem.set("tracker_state_v2:" + U, { v: JSON.stringify({ activePicks: picks, archivedPicks: [] }), t: "t0" });
