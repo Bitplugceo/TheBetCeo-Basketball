@@ -137,11 +137,11 @@ function fakeEx(value, events, incValue, extra) {
   const alt = (n, mu) => Array.from({ length: n }, (_, i) => mu + (i % 2 ? 0.9 : -0.9));
   ok(E.canaryMonitor(alt(39, 0.5), { practical: 0.005 }).verdict === "ROLLBACK", "harm under 40 events still rolls back");
   ok(E.canaryMonitor(alt(39, -0.5), { practical: 0.005 }).verdict === "COLLECTING" && E.canaryMonitor(alt(40, -0.5), { practical: 0.005 }).verdict === "PASS", "better stream: COLLECTING at 39, PASS at 40");
-  ok(E.canaryMonitor(alt(100, 0), { practical: 0.005, ageMs: 60 * DAY }).verdict === "WATCH", "neutral at exactly 60 days: not yet expired");
-  m = E.canaryMonitor(noise(300, 0), { practical: 0.005, ageMs: 10 * DAY });
-  ok(m.verdict === "EXPIRE", "neutral after 300 fresh events: EXPIRE (" + m.verdict + ")");
-  m = E.canaryMonitor(noise(100, 0), { practical: 0.005, ageMs: 61 * DAY });
-  ok(m.verdict === "EXPIRE", "neutral after 60 days: EXPIRE (" + m.verdict + ")");
+  ok(E.canaryMonitor(alt(100, 0), { practical: 0.005, ageMs: 120 * DAY }).verdict === "WATCH", "neutral at exactly 120 days: not yet expired");
+  m = E.canaryMonitor(noise(600, 0), { practical: 0.005, ageMs: 10 * DAY });
+  ok(m.verdict === "EXPIRE", "neutral after 600 fresh events: EXPIRE (" + m.verdict + ")");
+  m = E.canaryMonitor(noise(100, 0), { practical: 0.005, ageMs: 121 * DAY });
+  ok(m.verdict === "EXPIRE", "neutral after 120 days: EXPIRE (" + m.verdict + ")");
   m = E.canaryMonitor(noise(120, -0.4), { practical: 0.005, ageMs: 10 * DAY });
   ok(m.verdict === "PASS", "clearly better: PASS (" + m.verdict + " " + m.reason + ")");
   m = E.canaryMonitor(noise(60, 0.5), { practical: 0.005, ageMs: 10 * DAY });

@@ -49,6 +49,8 @@ export function basesOf(list) {
   const per = {}, r2 = (x) => Math.round(x * 100) / 100; for (const [keys, b] of list) for (const k of new Set(keys)) { const x = per[k] || (per[k] = { n: 0, s: [0, 0, 0], sq: 0, df: 0 }); x.n += b.n; b.s.forEach((v, i) => { x.s[i] += v; }); x.sq += b.sq; x.df += b.df; }
   return Object.fromEntries(Object.keys(per).sort().map((k) => { const x = per[k]; return [k, x.n < BASE_GAMES ? [x.n] : [x.n, ...x.s.map((v) => r2(v / (2 * x.n))), x.df >= BASE_GAMES ? r2(Math.sqrt(x.sq / x.df)) : 0]]; }));
 }
+/* the two newest seasons of every competition, also of those without a rated game to come: from them the app learns a new season by itself */
+export const seasonsOf = (leagues) => Object.fromEntries(Object.entries(leagues || {}).map(([ut, l]) => [ut, Object.keys((l && l.seasons) || {}).map(Number).filter((s) => s > 0).sort((x, y) => y - x).slice(0, 2)]).filter((x) => x[1].length));
 /* running seasons the app's own list does not have: without them it refuses the games of that season; it now takes them from the ratings file */
 export function seasonsMissing(leagues, app) {
   const out = []; for (const [ut, l] of Object.entries(leagues)) { const x = app.get(Number(ut)); if (!x || !x.sids.length) continue; const sids = l.sids.filter((s) => !x.sids.includes(s)); if (sids.length) out.push({ ut, key: x.keys.join("+"), sids, games: l.games.length }); }
@@ -88,7 +90,7 @@ async function run() {
   /* one damaged competition may be missing for a day, many may not */
   if (bad.length > 0.05 * list.length) throw new Error(bad.length + " of " + list.length + " competitions could not be rated: " + bad.slice(0, 3).join(", ")); if (!sum.ft) throw new Error("no past game could be judged");
   const markets = {}; for (const m of MARKETS) if (sum[m]) { const c = sum[m]; markets[m] = { n: c[0], formula: r3(c[1] / c[0]), ratings: r3(c[2] / c[0]), n2: c[3], formula2: c[3] ? r3(c[4] / c[3]) : null, ratings2: c[3] ? r3(c[5] / c[3]) : null }; }
-  const past = { formula: E.FORMULA_ID, laterFromMs: LATER_FROM * 1000, markets }, rated = { v: 1, id: RATING_ID, at: now, past, games: Object.fromEntries([...best].map(([k, x]) => [k, x.rate])) }, bases = basesOf(level), next = { v: 1, id: E.RATED_ID + "/" + RATING_ID, at: now, leagues, bases }, coming = Object.values(leagues).flatMap((l) => l.games), days = {};
+  const past = { formula: E.FORMULA_ID, laterFromMs: LATER_FROM * 1000, markets }, rated = { v: 1, id: RATING_ID, at: now, past, games: Object.fromEntries([...best].map(([k, x]) => [k, x.rate])) }, bases = basesOf(level), next = { v: 1, id: E.RATED_ID + "/" + RATING_ID, at: now, leagues, bases, seasons: seasonsOf(index.leagues) }, coming = Object.values(leagues).flatMap((l) => l.games), days = {};
   console.log("Ratings " + next.id + " in " + Math.round((Date.now() - now) / 1000) + " s. Average miss on the past games, live formula | ratings; and since " + new Date(LATER_FROM * 1000).toISOString().slice(0, 10) + ":");
   for (const m of Object.keys(markets)) { const x = markets[m]; console.log("  " + m + ": " + x.n + " games " + x.formula + " | " + x.ratings + "; since then " + x.n2 + " games " + x.formula2 + " | " + x.ratings2); }
   console.log("Saved predictions of the app that were rated as of their own time: " + best.size + " games (of " + saved + " saved records with their last ten games in these competitions).");

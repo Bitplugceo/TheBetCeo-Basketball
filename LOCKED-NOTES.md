@@ -14301,3 +14301,51 @@ Where: `index.html`
 Before: A review said that growing data moves games from the last part of a test into the first.  
 Now: The dates of the parts are kept from the first look until there are twice as many games.  
 Where: `shared/bb-evidence-engine.js`
+
+**#2502 Round 2 issue 437: every league gets its new season**  
+Before: 29 leagues of the list stood on last season while a newer one was there, some of them already playing (China's NBL, Lebanon, Kazakhstan, cups). The page learnt new seasons only from leagues with a rated game to come: 3 of the 29. Found with one question per league on 29 December 2026; no number of a league itself was wrong.  
+Now: The 29 new seasons are in the list, and the daily file names the newest seasons of every stored competition, so the page takes a new one by itself. A season older than the ones in the list is never put in front.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2503 Round 2 issue 73: a meeting without a real score is never a meeting**  
+Before: No source gives such a meeting: all four leave it out themselves. The place where the meetings are chosen did not look.  
+Now: It looks too: both scores must be whole numbers above 0.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2504 Round 2 issue 106: a market without a line says why it has none**  
+Before: Women's college games showed NO PLAY with "did not issue a graded pick". Looked up on 29 December 2026: of the 257 basketball games the bookmaker had, not one was a women's college game, so no line was missed.  
+Now: The reason of the line search stands in the table: no line offered, or the match is not in the bookmaker's list.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2505 Looked into, no fault: round 2 issue 43: the format of the leagues**  
+Before: The review could not prove it; the owner ordered on 29 December 2026 to prove it one way or the other.  
+Now: Looked up on 29 December 2026: one season of all 250 leagues. Every league that plays halves (seven college competitions) is marked as halves, and no league marked as four quarters plays halves.  
+Where: `index.html`
+
+**#2506 Looked into, no fault: round 2 issue 461: empty leagues are not slower**  
+Before: The review could not prove it; the owner ordered on 29 December 2026 to prove it one way or the other.  
+Now: Measured on the live app on 29 December 2026: an empty league 2.2 seconds, leagues with games 4.6 and 6.1 seconds; the second time 0.02 seconds for all.  
+Where: `index.html`
+
+**#2507 Looked into, no fault: round 2 issue 843: the last ten weighed by the opponent**  
+Before: The review could not prove it; the owner ordered on 29 December 2026 to prove it one way or the other.  
+Now: Counted on 25,000 past games. Totals: NBA first line 54.2% against 51.7%, last line 46.7% against 49.0%; men's college handicap 51.8% against 53.0%. It helps here and harms there; the owner's 60% rule stays as it is.  
+Where: `shared/one-rule.js`
+
+**#2508 Looked into, no fault: round 2 issue 844: form without one-sided last quarters**  
+Before: The review could not prove it; the owner ordered on 29 December 2026 to prove it one way or the other.  
+Now: The quarters of the past games stand in for the play lists that do not exist: without the last quarter of one-sided games the form missed 0.035 (+-0.014) points more in the NBA and 0.024 (+-0.009) more in women's college.  
+Where: `index.html`
+
+**#2509 Looked into, no fault: round 2 issue 1106: the same game, the same answer**  
+Before: The review could not prove it; the owner ordered on 29 December 2026 to prove it one way or the other.  
+Now: On the live app on 29 December 2026 one game was run three times in each of two openings of the page: six times the same table to the letter. A different answer comes from a new line or new data.  
+Where: `index.html`
+
+**#2510 Looked into, no fault: round 2 issue 1117: missing players in college games**  
+Before: The review could not prove it; the owner ordered on 29 December 2026 to prove it one way or the other.  
+Now: ESPN has the address for both college leagues, but its list is empty, while the NBA's is full. Nothing can be measured until someone publishes one.  
+Where: `tools/players-read.mjs`

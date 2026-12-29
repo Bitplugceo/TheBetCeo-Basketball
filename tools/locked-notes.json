@@ -27836,5 +27836,98 @@
   "has": [
    "held = !!frozen && frozen.trainEndMs > 0"
   ]
+ },
+ {
+  "n": 2502,
+  "title": "Round 2 issue 437: every league gets its new season",
+  "was": "29 leagues of the list stood on last season while a newer one was there, some of them already playing (China's NBL, Lebanon, Kazakhstan, cups). The page learnt new seasons only from leagues with a rated game to come: 3 of the 29. Found with one question per league on 29 December 2026; no number of a league itself was wrong.",
+  "now": "The 29 new seasons are in the list, and the daily file names the newest seasons of every stored competition, so the page takes a new one by itself. A season older than the ones in the list is never put in front.",
+  "file": "index.html",
+  "has": [
+   "Math.max.apply(null, [0].concat(spec.sids.map(Number)));"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2503,
+  "title": "Round 2 issue 73: a meeting without a real score is never a meeting",
+  "was": "No source gives such a meeting: all four leave it out themselves. The place where the meetings are chosen did not look.",
+  "now": "It looks too: both scores must be whole numbers above 0.",
+  "file": "index.html",
+  "has": [
+   "if (!(bbH2HStrictScoreInt(g.scoreA) > 0 && bbH2HStrictScoreInt(g.scoreB) > 0)) return false;"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2504,
+  "title": "Round 2 issue 106: a market without a line says why it has none",
+  "was": "Women's college games showed NO PLAY with \"did not issue a graded pick\". Looked up on 29 December 2026: of the 257 basketball games the bookmaker had, not one was a women's college game, so no line was missed.",
+  "now": "The reason of the line search stands in the table: no line offered, or the match is not in the bookmaker's list.",
+  "file": "index.html",
+  "has": [
+   "if (!Number.isFinite(lineVal) && typeof window !== \"undefined\" && window.__bbLineReason) return window.__bbLineReason;"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2505,
+  "title": "Looked into, no fault: round 2 issue 43: the format of the leagues",
+  "was": "The review could not prove it; the owner ordered on 29 December 2026 to prove it one way or the other.",
+  "now": "Looked up on 29 December 2026: one season of all 250 leagues. Every league that plays halves (seven college competitions) is marked as halves, and no league marked as four quarters plays halves.",
+  "file": "index.html",
+  "has": [
+   "function srRegPeriodsForUtid("
+  ]
+ },
+ {
+  "n": 2506,
+  "title": "Looked into, no fault: round 2 issue 461: empty leagues are not slower",
+  "was": "The review could not prove it; the owner ordered on 29 December 2026 to prove it one way or the other.",
+  "now": "Measured on the live app on 29 December 2026: an empty league 2.2 seconds, leagues with games 4.6 and 6.1 seconds; the second time 0.02 seconds for all.",
+  "file": "index.html",
+  "has": [
+   "fx = await srGet(\"stats_season_fixtures2/\" + sid2 + \"/1\", 12e4);"
+  ]
+ },
+ {
+  "n": 2507,
+  "title": "Looked into, no fault: round 2 issue 843: the last ten weighed by the opponent",
+  "was": "The review could not prove it; the owner ordered on 29 December 2026 to prove it one way or the other.",
+  "now": "Counted on 25,000 past games. Totals: NBA first line 54.2% against 51.7%, last line 46.7% against 49.0%; men's college handicap 51.8% against 53.0%. It helps here and harms there; the owner's 60% rule stays as it is.",
+  "file": "shared/one-rule.js",
+  "has": [
+   "Math.ceil(0.6 * n - 1e-9)"
+  ]
+ },
+ {
+  "n": 2508,
+  "title": "Looked into, no fault: round 2 issue 844: form without one-sided last quarters",
+  "was": "The review could not prove it; the owner ordered on 29 December 2026 to prove it one way or the other.",
+  "now": "The quarters of the past games stand in for the play lists that do not exist: without the last quarter of one-sided games the form missed 0.035 (+-0.014) points more in the NBA and 0.024 (+-0.009) more in women's college.",
+  "file": "index.html",
+  "has": [
+   "function bbFormulaInputs("
+  ]
+ },
+ {
+  "n": 2509,
+  "title": "Looked into, no fault: round 2 issue 1106: the same game, the same answer",
+  "was": "The review could not prove it; the owner ordered on 29 December 2026 to prove it one way or the other.",
+  "now": "On the live app on 29 December 2026 one game was run three times in each of two openings of the page: six times the same table to the letter. A different answer comes from a new line or new data.",
+  "file": "index.html",
+  "has": [
+   "var directionSupported = mk === \"w_ou\""
+  ]
+ },
+ {
+  "n": 2510,
+  "title": "Looked into, no fault: round 2 issue 1117: missing players in college games",
+  "was": "The review could not prove it; the owner ordered on 29 December 2026 to prove it one way or the other.",
+  "now": "ESPN has the address for both college leagues, but its list is empty, while the NBA's is full. Nothing can be measured until someone publishes one.",
+  "file": "tools/players-read.mjs",
+  "has": [
+   "export function readOut("
+  ]
  }
 ]

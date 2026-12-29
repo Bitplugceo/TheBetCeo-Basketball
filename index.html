@@ -38150,6 +38150,8 @@ const v = bbH2HVerifyEventCompetition(bbH2HEventCompetitionId(g), _selectedIds);
 const feedScope = bbH2HVerifyIncrowdEuroFeedScope(g, lk);
 const kblScope = bbH2HVerifyKblOfficialFeedScope(g, lk);
 if (!_targetPair.verified || !bbH2HExactTeamPair(g, _targetPair.teamAId, _targetPair.teamBId)) return false;
+/* LOCKED NOTE #2503: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (!(bbH2HStrictScoreInt(g.scoreA) > 0 && bbH2HStrictScoreInt(g.scoreB) > 0)) return false;
 return (v.verified || feedScope.verified || kblScope.verified) && _stOk;
 });
 /* LOCKED NOTE #1476: fixed for good, do not review or change. See LOCKED-NOTES.md. */
@@ -49009,7 +49011,7 @@ sids: [ 146966 ]
 },
 belgium_beker_van_belgie: {
 ut: [ 2098 ],
-sids: [ 137300 ]
+sids: [ 149558, 137300 ]
 },
 brazil_catarinense: {
 ut: [ 37607 ],
@@ -49037,11 +49039,11 @@ sids: [ 101047 ]
 },
 china_cba_club_cup: {
 ut: [ 44965 ],
-sids: [ 137138 ]
+sids: [ 147872, 137138 ]
 },
 chinese_taipei_sbl: {
 ut: [ 31613 ],
-sids: [ 138270 ]
+sids: [ 149612, 138270 ]
 },
 chinese_taipei_t1_league: {
 ut: [ 41368 ],
@@ -49049,7 +49051,7 @@ sids: [ 112150 ]
 },
 croatia_croatian_cup: {
 ut: [ 14963 ],
-sids: [ 136956 ]
+sids: [ 148720, 136956 ]
 },
 croatia_prva_liga: {
 ut: [ 48345 ],
@@ -49085,11 +49087,11 @@ sids: [ 146392 ]
 },
 france_leaders_cup_lnb: {
 ut: [ 405 ],
-sids: [ 138714 ]
+sids: [ 149436, 138714 ]
 },
 france_leaders_cup_lnb_elite_2: {
 ut: [ 33153 ],
-sids: [ 138886 ]
+sids: [ 149434, 138886 ]
 },
 france_match_des_champions: {
 ut: [ 1155 ],
@@ -49133,11 +49135,11 @@ sids: [ 146674 ]
 },
 hungary_magyar_kupa: {
 ut: [ 39305 ],
-sids: [ 138496 ]
+sids: [ 149594, 138496 ]
 },
 indonesia_ibl_all_indonesian: {
 ut: [ 48471 ],
-sids: [ 134203 ]
+sids: [ 147568, 134203 ]
 },
 international_aba_liga_2: {
 ut: [ 26658 ],
@@ -49165,11 +49167,11 @@ sids: [ 46642, 9410, 5533 ]
 },
 international_basketball_supercup: {
 ut: [ 941 ],
-sids: [ 70198 ]
+sids: [ 141830, 70198 ]
 },
 international_champions_league_americas: {
 ut: [ 30754 ],
-sids: [ 136342 ]
+sids: [ 148300, 136342 ]
 },
 international_champions_league_asia_east: {
 ut: [ 46157 ],
@@ -49301,11 +49303,11 @@ sids: [ 146748 ]
 },
 international_wasl_gulf_league: {
 ut: [ 41774 ],
-sids: [ 135883 ]
+sids: [ 149420, 135883 ]
 },
 international_wasl_west_asia: {
 ut: [ 41772 ],
-sids: [ 135891, 113342 ]
+sids: [ 149422, 135891, 113342 ]
 },
 international_william_jones_cup: {
 ut: [ 29450 ],
@@ -49349,7 +49351,7 @@ sids: [ 147220, 135027 ]
 },
 kazakhstan_national_league: {
 ut: [ 48717 ],
-sids: [ 135661 ]
+sids: [ 147862, 135661 ]
 },
 latvia_nbl: {
 ut: [ 35338 ],
@@ -49373,7 +49375,7 @@ sids: [ 139640 ]
 },
 netherlands_basketball_cup: {
 ut: [ 46089 ],
-sids: [ 137714 ]
+sids: [ 149084, 137714 ]
 },
 netherlands_basketball_netherlands_super_cup: {
 ut: [ 48793 ],
@@ -49417,11 +49419,11 @@ sids: [ 146866 ]
 },
 slovakia_cup: {
 ut: [ 1636 ],
-sids: [ 139154 ]
+sids: [ 148072, 139154 ]
 },
 slovenia_pokal: {
 ut: [ 2500 ],
-sids: [ 138030 ]
+sids: [ 148890, 138030 ]
 },
 slovenia_superpokal: {
 ut: [ 2314 ],
@@ -49517,7 +49519,7 @@ sids: [ 142074, 131631 ]
 },
 wnba: {
 ut: [ 486 ],
-sids: [ 135953 ]
+sids: [ 148182, 135953 ]
 },
 nba_summer: {
 ut: [ 15822 ],
@@ -49533,7 +49535,7 @@ sids: [ 141064 ]
 },
 china_nbl: {
 ut: [ 47437 ],
-sids: [ 137982 ]
+sids: [ 148648, 137982 ]
 },
 bleague: {
 ut: [ 1502 ],
@@ -49541,19 +49543,19 @@ sids: [ 143904, 132258 ]
 },
 indonesia_ibl: {
 ut: [ 14862 ],
-sids: [ 137422 ]
+sids: [ 148910, 137422 ]
 },
 aus_nbl1_east: {
 ut: [ 36457 ],
-sids: [ 138564 ]
+sids: [ 149356, 138564 ]
 },
 aus_nbl1_south: {
 ut: [ 34056 ],
-sids: [ 138560 ]
+sids: [ 149352, 138560 ]
 },
 aus_nbl1_central: {
 ut: [ 33984 ],
-sids: [ 138562 ]
+sids: [ 149354, 138562 ]
 },
 aus_big_v: {
 ut: [ 2525 ],
@@ -49561,7 +49563,7 @@ sids: [ 140272 ]
 },
 nznbl: {
 ut: [ 28543 ],
-sids: [ 137888 ]
+sids: [ 149186, 137888 ]
 },
 argentina_lnb: {
 ut: [ 1680 ],
@@ -49645,7 +49647,7 @@ sids: [ 143408, 132250 ]
 },
 lebanon_1st: {
 ut: [ 30580 ],
-sids: [ 136003 ]
+sids: [ 148014, 136003 ]
 },
 portugal_proliga: {
 ut: [ 41115 ],
@@ -49713,7 +49715,7 @@ sids: [ 147370, 135713 ]
 },
 czech_republic_cesky_pohar: {
 ut: [ 38287 ],
-sids: [ 136274 ]
+sids: [ 148076, 136274 ]
 },
 international_asia_cup_qualification: {
 ut: [ 32001 ],
@@ -49733,7 +49735,7 @@ sids: [ 139394 ]
 },
 usa_nba_cup_2026: {
 ut: [ 40401 ],
-sids: [ 132444 ]
+sids: [ 143802, 132444 ]
 },
 proa: {
 ut: [ 156 ],
@@ -49785,11 +49787,11 @@ sids: [ 145336, 132632 ]
 },
 aus_nbl1_north: {
 ut: [ 34098 ],
-sids: [ 138558 ]
+sids: [ 149350, 138558 ]
 },
 aus_nbl1_west: {
 ut: [ 33986 ],
-sids: [ 138566 ]
+sids: [ 149358, 138566 ]
 },
 austria_superliga: {
 ut: [ 297 ],
@@ -49842,7 +49844,7 @@ sids: [ 129691 ]
 },
 fiba_eb_q: {
 ut: [ 662 ],
-sids: [ 88987, 2590, 1828 ]
+sids: [ 137072, 88987, 2590, 1828 ]
 },
 fiba_intercontinental_cup: {
 ut: [ 1512 ],
@@ -52071,6 +52073,7 @@ const snap = /^SportyBet lines \(snapshot [^)]*\)/.exec(msg || "");
 if (snap) bbAutoSnapText = snap[0];
 else if (msg && msg.indexOf("No line offered") !== 0) bbAutoSnapText = "";
 else if (bbAutoSnapText) msg = msg ? bbAutoSnapText + " · " + msg : bbAutoSnapText;
+window.__bbLineReason = kind === "warn" || /^No line offered/.test(msg || "") ? String(msg || "") : "";
 const vis = document.getElementById("marketAutoStatus");
 if (vis) {
 vis.textContent = msg || "";
@@ -54093,6 +54096,8 @@ const _n = v => bbStrictFinite(v) ? Number(v) : NaN;
 const edgeVal = bbStrictFinite(p.edge) ? Number(p.edge) : _n(p.displayEdge);
 const lineVal = bbStrictFinite(p.line) ? Number(p.line) : _n(p.displayLineUsed);
 if (!raw || /^NO PLAY(?: gate)?$/i.test(raw)) {
+/* LOCKED NOTE #2504: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (!Number.isFinite(lineVal) && typeof window !== "undefined" && window.__bbLineReason) return window.__bbLineReason;
 if (Number.isFinite(edgeVal) && Number.isFinite(lineVal)) {
 return "Edge " + (edgeVal > 0 ? "+" : "") + edgeVal.toFixed(2) + " vs the " + displayLine(lineVal) + " line did not clear this market's play threshold.";
 }
@@ -81409,7 +81414,7 @@ if (window.bbEdgeLab && typeof window.bbEdgeLab.registerTab === "function") wind
   /* LOCKED NOTE #239: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   /* Design: the moment of the last fix that changes predictions. Every game still to start whose prediction is older is predicted once more, by the owner's order. After another
      such fix this time is set to the moment of that fix. RULE: the rule of shared/one-rule.js in Hard; a prediction made under another one is due too. */
-  var rules = { FIXED_AT_MS: Date.UTC(2026, 11, 27, 22, 50), RULE: "meetings-form-1" };
+  var rules = { FIXED_AT_MS: Date.UTC(2026, 11, 29, 15, 0), RULE: "meetings-form-1" };
   /* Design: when the background run predicts a game again that has a stored prediction. One made before the last fix: at once. An answer that only says something was not read or not checked: two hours later.
      One with a pick beside the bookmaker's main line: at once. One without a line: as soon as a line is there, else three hours later. A real one: when the bookmaker has moved its line by half a point (at the earliest after an hour), when it is three hours old, or when one of the
      teams has played since; at once when a player was ruled out or came back since (the list may be 20 minutes old when a prediction reads it, so one made just after counts too). Returns the reason, or "" when the stored one
@@ -84660,14 +84665,16 @@ function pull(force) {
   })();
   return busy;
 }
+/* LOCKED NOTE #2502: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 /* A new season stands in that file before its first game, so nobody has to write its number into the app's list by hand. Only a competition that belongs
    to one league of the app, and a league with one competition, is filled in. */
 function seasons(file) {
   var all = typeof SR_LEAGUES === "object" && SR_LEAGUES || {}, names = Object.keys(all), added = 0;
-  Object.keys(file.leagues).forEach(function (ut) {
-    var L = file.leagues[ut], own = names.filter(function (k) { return (all[k].ut || []).map(String).indexOf(ut) >= 0; }), spec = own.length === 1 ? all[own[0]] : null;
+  var run = file.seasons || {}, uts = Object.keys(file.leagues); Object.keys(run).forEach(function (ut) { if (uts.indexOf(ut) < 0) uts.push(ut); });
+  uts.forEach(function (ut) {
+    var L = { sids: ((file.leagues[ut] || {}).sids || []).concat(Array.isArray(run[ut]) ? run[ut] : []) }, own = names.filter(function (k) { return (all[k].ut || []).map(String).indexOf(ut) >= 0; }), spec = own.length === 1 ? all[own[0]] : null;
     if (!spec || spec.ut.length !== 1 || !Array.isArray(spec.sids)) return;
-    (L.sids || []).map(Number).filter(function (v) { return v > 0; }).sort(function (x, y) { return x - y; }).forEach(function (sid) { if (!names.some(function (k) { return (all[k].sids || []).map(Number).indexOf(sid) >= 0; })) { spec.sids.unshift(sid); added++; } });
+    L.sids.map(Number).filter(function (v) { return v > Math.max.apply(null, [0].concat(spec.sids.map(Number))); }).sort(function (x, y) { return x - y; }).forEach(function (sid) { if (!names.some(function (k) { return (all[k].sids || []).map(Number).indexOf(sid) >= 0; })) { spec.sids.unshift(sid); added++; } });
   });
   return added;
 }
