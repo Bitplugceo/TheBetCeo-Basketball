@@ -1,3 +1,4 @@
+/* LOCKED NOTES of the second round: LOCKED #1531 (issue 835), LOCKED #1532 (issue 836) */
 /* Phase 5 batch A: audit Issues 244-261, on the real functions cut out of index.html. Made-up data only.
    Run: node tests/phase5-a.test.mjs */
 import fs from "fs"; import vm from "vm";
@@ -52,7 +53,9 @@ ok("245 summary snapshot has no lifetime fields", !/lifetime|_meta/.test(seg("fu
 
 /* 248: a refused archive record is said to be not archived */
 {
-  const s = seg("const permanent = failRes.filter(bbArchivePermanentFailure);", "const transientFails");
+  const s = seg("const permanent = failRes.filter(bbArchivePermanentFailure);", "const transientFails"), said = [], q = { records: { x: 1, y: 2 }, overflow: [{ signature: "x" }, { signature: "z" }] };
+  await run("this.go = async () => { let q; " + s + " return q; };", { failRes: [{ sig: "x", reason: "too_large" }], bbArchivePermanentFailure: () => true, bbArchiveLoadQueue: () => q, bbArchiveSaveQueue: async () => {}, bbArchiveLog: (t, d) => said.push(d.signatures), bbArchiveAlertThrottled: (k, t) => said.push(t) }).go();
+  ok("248 a refused pick leaves the queue, and the message says what became of it", JSON.stringify(q) === '{"records":{"y":2},"overflow":[{"signature":"z"}]}' && JSON.stringify(said) === JSON.stringify([["x"], "[archive] 1 pick record(s) were rejected by the server (too_large) and were not archived. The picks themselves stay in the tracker."]), [q, said]);
   ok("248 alert and log say not archived, with signatures", s.includes("were not archived. The picks themselves stay in the tracker") && s.includes("signatures: deadSigs") && !/dead-letter|set aside/.test(s), s);
 }
 
@@ -64,12 +67,14 @@ ok("249 applyAvailabilityLayer no longer fills the boxes", !seg("function applyA
 /* 250 + 259: Predict clears the auto-continue note; the unreachable league branch is gone */
 {
   const s = seg("$(\"apStart\").addEventListener(\"click\"", "$(\"apPause\")");
+  { let press; const ctx = { chkNote: "old" }, had = []; run(s, { $: () => ({ addEventListener: (_t, f) => { press = f; } }), apAskNotifyOnce: () => had.push(ctx.chkNote), ctx, counts: () => ({ pending: 0 }), dayKeyOf: String, S: { cfg: { day: "d" } }, runLoop: async (fresh) => had.push(ctx.chkNote, fresh), render() {} }); press(); ok("250 pressing Predict empties the note before the run starts", JSON.stringify(had) === '["old","",true]', had); }
   ok("250 a hand-started run clears chkNote", s.indexOf("apAskNotifyOnce();") >= 0 && s.indexOf("ctx.chkNote = \"\";") > s.indexOf("apAskNotifyOnce();"), s);
   ok("259 no unreachable openLeagues branch in the Predict click", !s.includes("openLeagues"), s);
 }
 
 /* 251: handicap and second half are tested and shown, winner is not */
 ok("251 threshold buckets", html.includes("const thresholdBuckets = [ \"ft\", \"h1\", \"h2\", \"team\", \"h1team\", \"handicap\", \"quarter\", \"qext\" ];"));
+{ const list = ["ft", "h1", "h2", "team", "h1team", "handicap", "quarter", "qext"], c = run(seg("const thresholdBuckets =", "\n") + seg("const famRows =", "\nconst whyRows") + "\nthis.__out = { thresholdBuckets, famRows };", { F: { fam: { ft: 3 } }, _settledFam: { h1: 25 }, BB_AL_MIN_THRESHOLD_EVENTS: 20 }).__out, rows = [...c.famRows.matchAll(/<tr><td>([^<]*)<\/td><td>(\d+)<\/td><td>(\d+)<\/td><\/tr>/g)].map((m) => m.slice(1)); ok("251 the two lists, worked out", JSON.stringify(c.thresholdBuckets) === JSON.stringify(list) && JSON.stringify(rows.map((r) => r[0])) === JSON.stringify(list) && rows[0].join() === "ft,3,17" && rows[1].join() === "h1,25,0" && !/winner/.test(c.famRows), rows); }
 ok("251 family rows", html.includes("const famRows = [ \"ft\", \"h1\", \"h2\", \"team\", \"h1team\", \"handicap\", \"quarter\", \"qext\" ].map(k => {"));
 
 /* 252: whole-number lines give OVER the half point on hq, lq and Winner & Total; UNDER stays */
@@ -121,9 +126,11 @@ ok("251 family rows", html.includes("const famRows = [ \"ft\", \"h1\", \"h2\", \
 }
 
 /* 254: the loss hot spot speaks of the loss rate */
+{ const out = { findings: [] }; run(seg("hot.slice(0, 2).forEach(s0 => {", "\nreturn out;"), { hot: [{ key: "ft|OVER", n: 12, losses: 9, lossRate: 0.75, lowBound: 0.6 }], overallLossRate: 0.4, out }); const f = out.findings[0] || {}; ok("254 the finding speaks of losses", f.sev === "MED" && /9 losses in 12 graded predictions \(75%\)/.test(f.title) && /^Loss rate is statistically above the overall 40% \(90% Wilson lower bound 60%\)/.test(f.detail) && !/win rate/i.test(f.detail), f); }
 ok("254 loss rate wording", html.includes("\"Loss rate is statistically above the overall \" + Math.round(overallLossRate * 100)") && !html.includes("Win rate is statistically below"));
 
 /* 255: the game score is kept when Team A is away and found by name */
+{ const at = html.indexOf('const isTeamAHome = _teamASide === "home";'), s = html.slice(at, html.indexOf("h1b: _f(h1Home)\n};", at) + 19) + "\n} } } catch (e) { pick.err = String(e); }", sc = (side) => run(s, { _teamASide: side, completed: true, sHome: 90, sAway: 80, h1Home: 45, h1Away: 41, pick: {} }).pick; ok("255 the score stands on the right side", JSON.stringify([sc("home"), sc("away"), sc("")]) === '[{"gameScore":{"a":90,"b":80,"h1a":45,"h1b":41}},{"gameScore":{"a":80,"b":90,"h1a":41,"h1b":45}},{}]', [sc("home"), sc("away"), sc("")]); }
 ok("255 gameScore uses bbTeamAIsAway", seg("const bbTeamAIsAway", "pick.gameScore =").includes("if (isTeamAHome || bbTeamAIsAway) {") && !html.includes("const _awayIsA"));
 
 /* 256: no known score is not overtime */
@@ -191,6 +198,8 @@ ok("258 both dead _expiredAt choices are null", (html.match(/_expiredAt: null/g)
   answer = { res: { ok: true, status: 200 }, data: { v: 3, chunks: {}, tomb: [] } };
   const v3 = await c.bbTk3GetManifest();
   ok("261 a good manifest means v3", !!v3 && c.g_bbTk3Mode === "v3", c.g_bbTk3Mode);
+  { let posts = 0; const src = seg("async function pushTrackerStateToServer", "async function _flushTrackerSaveUnsafe()"), p = run("var g_bbTk3Mode = null, g_trackerSaveFailureCount = 0, g_bbSyncRetryNeeded = false, g_trackerServerArchiveStripped = false, g_bbTk3Cache = null, g_trackerPersistedVersion = '', g_trackerSaveVersion = '1';\n" + src, { isTrackerStateMeaningfullyEmpty: () => false, bbTk3ReadDeleteQueue: () => [], renderTrackerAnalytics() {}, bbTk3DetectMode: async () => null, trackerDebug() {}, engineDebug() {}, bbSetTrackerSyncError() {}, bbScheduleSyncRetry() {}, bbIsPermaDeletedPick: () => false, BB_PERMA_DELETED_PICK_IDS: new Set(), TRACKER_API_URL: "x", BB_TRACKER_UPLOAD_TIMEOUT_MS: 1, getTrackerHeaders: () => ({}), fetchTrackerJson: async () => { posts++; return { res: { ok: true, status: 200 }, data: { ok: true } }; }, setTimeout, window: {}, document: {} });
+    const r = await p.pushTrackerStateToServer({ activePicks: [{ signature: "a" }], archivedPicks: [], deletedSignatures: [] }); ok("261 nothing is sent the old way when the mode is unknown", r && r.ok === false && posts === 0, [r, posts]); }
   ok("261 push refuses to go the old way when the mode is unknown",
     seg("async function pushTrackerStateToServer", "if (g_bbTk3Mode === \"v3\")").includes("if (!g_bbTk3Mode && !isExit) throw new Error(\"fetch of the server's list of picks failed\");"));
 }

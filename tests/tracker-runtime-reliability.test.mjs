@@ -29,5 +29,12 @@ ok("HTTP 200 invalid/incomplete record read-backs are retried", /recordRead && r
 ok("archive exact read-back verifies record ID, kind and object body", archive.includes("data.recordId === expectedRecordId") && archive.includes("data.kind === expectedKind") && archive.includes("data.body"));
 ok("archive preserves the strict checksum comparison after read-back", writeVerify.includes("got !== w.checksum || pull.recordId !== w.recordId"));
 ok("archive failure diagnostics are retained in the retry queue log", writeVerify.includes("diagnostic: pull.diagnostic") && flush.includes("diagnostic: f.diagnostic"));
+/* the real functions, with made-up answers */
+const cut = (n) => { const i = html.search(new RegExp("(async )?function " + n + "\\(")); for (let e = html.indexOf("}", i); e > 0; e = html.indexOf("}", e + 1)) { const t = html.slice(i, e + 1); try { new Function("return (" + t + ")"); return t; } catch (_e) {} } throw new Error(n); };
+const load = (names, env, pre) => new Function(...Object.keys(env), (pre || "") + "\n" + names.map(cut).join("\n") + "\nreturn { " + names.join(", ") + " };")(...Object.values(env));
+{ let open = 0, most = 0, asked = 0, bad = ""; const opts = [], env = { bbTk3Budget: (ids) => ids.map((x) => [x]), BB_TK3_BUNDLE_BYTES: 1, g_bbTk3Stats: { chunkRequests: 0, chunkIdsFetched: 0 }, BB_TK3_BASE: "b", getTrackerHeaders: () => ({}), fetchTrackerJson: async (u, o) => { asked++; opts.push(o.cache); open++; most = Math.max(most, open); await new Promise((r) => setTimeout(r, 3)); open--; const id = u.split("=")[1]; return { res: { ok: true, status: 200 }, data: { chunks: { [id]: id === bad ? "no list" : [id] } } }; } };
+  const C = load(["bbTk3FetchChunks"], env), ids = ["a", "b", "c", "d", "e", "f", "g"]; const got = await C.bbTk3FetchChunks(ids, { chunks: {} });
+  ok("seven parts are read, never more than three at a time, never from the browser's copy", Object.keys(got).sort().join("") === "abcdefg" && most === 3 && asked === 7 && opts.every((x) => x === "no-store"));
+  bad = "b"; asked = 0; let err = ""; await C.bbTk3FetchChunks(ids, { chunks: {} }).catch((e) => { err = e.message; }); ok("one broken part refuses the whole reading and stops the rest", /missing from response: b/.test(err) && asked < 7); }
 console.log("Tracker runtime reliability tests: " + pass + " passed, " + fail + " failed");
 if (fail) process.exit(1);

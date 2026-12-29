@@ -1,3 +1,4 @@
+/* LOCKED NOTES of the second round: LOCKED #1537 (issue 1056) */
 /* BB-LEARNER-COMPLETION-V3 regression tests (Operation Godfather, post-repair completion, 21 Dec 2026).
    Each block guards one defect confirmed after the v2 repair (docs/learner-completion-2026-12-21.md). Synthetic, seeded
    records only; nothing is fetched. Run: node tests/bb-learner-completion.test.mjs */
@@ -136,20 +137,20 @@ function thrRec(i, edge, win, start, league) {
 }
 /* ---------- D5: partial pooling is real, training-only, format-aware ---------- */
 {
-  function lgRows(name, n, seed, scale, offBest, startDay) {
+  function lgRows(name, n, seed, scale, startDay) {
     const r = rng(seed), out = [];
     for (let i = 0; i < n; i++) {
       const lvlA = scale * (1 + 0.08 * gauss(r)), lvlB = scale * (1 + 0.08 * gauss(r));
       const ser = (o, d) => Array.from({ length: 10 }, () => Math.round(o + 0.12 * scale * gauss(r)));
       const s = { aS: ser(lvlA), aA: ser(lvlB), bS: ser(lvlB), bA: ser(lvlA), aH: [], bH: [] };
       const ev = T0 + (startDay + Math.floor(i / 3)) * DAY + (i % 3) * 3 * 3600e3, base = E.coreProjection(s, "ft", E.LIVE_BASELINE);
-      const act = Math.round((offBest ? 1.15 : 1) * (lvlA + lvlB) - (offBest ? 0.15 * (lvlA + lvlB) : 0) + 0.1 * scale * gauss(r));
+      const act = Math.round(lvlA + lvlB + 0.1 * scale * gauss(r));
       out.push({ id: name + i, league: name, eventId: name + i, eventIdVerified: true, eventIdentityVerified: true, competitionId: "c" + name, eventDateMs: ev, capturedAtMs: ev - 7200e3, teamAName: name + "A" + i, teamBName: name + "B" + i,
         omegaCtx: { series: { ft: s } }, markets: [{ marketKey: "ft", line: null, projection: base, baseProjection: base, decision: "NO PLAY", result: "OBSERVED", actualValue: act }] });
     }
     return out;
   }
-  const rows = E.flatten([].concat(lgRows("p1", 300, 1, 110, false, 0), lgRows("p2", 300, 2, 110, false, 0), lgRows("x1", 300, 3, 70, false, 0), lgRows("tg", 90, 4, 110, false, 20)));
+  const rows = E.flatten([].concat(lgRows("p1", 300, 1, 110, 0), lgRows("p2", 300, 2, 110, 0), lgRows("x1", 300, 3, 70, 0), lgRows("tg", 90, 4, 110, 20)));
   const parent = rows.filter((r) => r.market === "ft"), local = rows.filter((r) => r.league === "tg");
   const grid = E.candidateGrid().filter((c) => c.hCap === 0.35 && c.lam === 0.8);
   const ex = E.projectionExperiment(local, "tg|ft", { league: "tg", parentRows: parent, grid: grid });
@@ -169,7 +170,7 @@ function thrRec(i, edge, win, start, league) {
   /* shrinkage fades as local evidence grows */
   ok(E.shrink(-1, 10, 0, E.POOLING.priorEvents) > E.shrink(-1, 1000, 0, E.POOLING.priorEvents) - 1 && Math.abs(E.shrink(-1, 1000, 0, 40) + 1) < 0.05 && Math.abs(E.shrink(-1, 10, 0, 40) + 0.2) < 1e-9, "local weight n/(n+k): 10 games -> 20% local, 1,000 games -> 96% local");
   /* pooled ALL scope and opts.pooling === false never pool */
-  const rep = E.runAll([].concat(lgRows("p1", 300, 1, 110, false, 0), lgRows("tg", 90, 4, 110, false, 20)), { promotions: null, nowMs: T0 + 200 * DAY, pooling: false });
+  const rep = E.runAll([].concat(lgRows("p1", 300, 1, 110, 0), lgRows("tg", 90, 4, 110, 20)), { promotions: null, nowMs: T0 + 200 * DAY, pooling: false });
   ok(rep.experiments.filter((e) => e.experiment === "projection_blend" && e.scope === "tg|ft").every((e) => !e.pooling || e.pooling.used === false), "pooling can be switched off for comparison");
 }
 /* ---------- D6: threshold reports keep played picks apart from unplayed (counterfactual) opportunities ---------- */

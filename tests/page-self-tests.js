@@ -4011,7 +4011,7 @@ best: _iC({
 pick: "NO PLAY"
 })
 }) ]).candidates.length === 0);
-}
+} else t("#I6 Auto Parlay selector is present", false);
 } catch (_iE) {
 t("#I2/#I3/#I6 regression probes threw", false, String(_iE && _iE.message || _iE));
 }

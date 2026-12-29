@@ -1,12 +1,16 @@
-/* LOCKED NOTES of the second round: LOCKED #1495 (issue 792) */
+/* LOCKED NOTES of the second round: LOCKED #1495 (issue 792), LOCKED #1546 (issue 1066) */
 /* Browser regression: a full phone storage never costs a prediction (22 Dec: the saved copy of the screen took 4 of the 5 million characters, the last ten games
    could not be stored any more and every pick became NO PLAY). Synthetic data only. */
 import { createRequire } from "module"; import fs from "node:fs"; import path from "node:path"; import { fileURLToPath } from "node:url";
 const { chromium } = createRequire(import.meta.url)("playwright"), root = path.join(path.dirname(fileURLToPath(import.meta.url)), ".."), html = fs.readFileSync(path.join(root, "index.html"), "utf8");
 let pass = 0, fail = 0; const ok = (n, c, x) => { if (c) pass++; else { fail++; console.log("  FAIL " + n + (x === undefined ? "" : " — " + JSON.stringify(x))); } };
-const browser = await chromium.launch(), context = await browser.newContext({ viewport: { width: 390, height: 844 } }), errors = [];
+const profile = fs.mkdtempSync(path.join((await import("node:os")).tmpdir(), "phone-")), errors = []; let context, page;
+const start = async () => { context = await chromium.launchPersistentContext(profile, { viewport: { width: 390, height: 844 } });
 await context.route("**/*", (r) => { const u = r.request().url(); if (u === "http://phone.test/") return r.fulfill({ status: 200, contentType: "text/html", body: html }); if (u === "http://phone.test/empty") return r.fulfill({ status: 200, contentType: "text/html", body: "<title>empty</title>" }); if (u.includes("/lock/v1/")) return r.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: '{"ok":true,"locked":false}' }); return r.abort(); });
-const page = await context.newPage(); page.on("pageerror", (e) => errors.push(String(e)));
+page = context.pages()[0] || await context.newPage(); page.on("pageerror", (e) => errors.push(String(e))); };
+/* the app is closed: the whole browser ends and starts again with the same phone behind it */
+const reopen = async () => { await context.close(); await start(); await open(); };
+await start();
 const open = async () => { await page.goto("http://phone.test/"); await page.waitForFunction(() => window.BBLast10 && window.bbDurable && window.bbDurable.status().hydrated && typeof bbApplyL10CompletenessGate === "function" && window.__bbPwaContinuityInstalled, { timeout: 40000 }); };
 /* the phone as it was: a screen copy of four million characters, and other values up to the brim */
 await page.goto("http://phone.test/empty");
@@ -38,7 +42,8 @@ ok("games that really were not read back still block the pick", gate.wrong === "
 /* a setting saved on a full phone: kept, readable, and still there after the app was closed */
 const saved = await page.evaluate(async () => { let threw = false; try { localStorage.setItem("BB_OLD_SETTING", "new " + "n".repeat(5e4)); } catch (_e) { threw = true; } const now = localStorage.getItem("BB_OLD_SETTING") === "new " + "n".repeat(5e4); await window.bbDurable.flush(); return { threw, now, row: (window.bbDurable.panelHtml() || "").includes("Small storage, longest first") }; });
 ok("a save on a full phone does not fail and is read back", !saved.threw && saved.now === true, saved); ok("the Learning page shows what takes the space", saved.row);
-await open();
+await open(); /* loaded again */ const again1 = await page.evaluate(() => localStorage.length > 0); await reopen();
+ok("a reload keeps the values", again1);
 ok("it is still there after the app was closed", await page.evaluate(() => localStorage.getItem("BB_OLD_SETTING") === "new " + "n".repeat(5e4)));
 ok("and nothing of it stays marked once it fits again", await page.evaluate(() => { for (let i = localStorage.length - 1; i >= 0; i--) if (/^OTHER_|^BB_FILL_/.test(localStorage.key(i))) localStorage.removeItem(localStorage.key(i)); localStorage.setItem("BB_OLD_SETTING", "fits"); return localStorage.getItem("BB_OLD_SETTING") === "fits" && localStorage.getItem("BB_DUR_LARGE_ONLY") === null; }));
 /* a cache moves to the large storage when a pick needs the room, and is read from there */
@@ -48,7 +53,8 @@ const moved = await page.evaluate(async () => {
   localStorage.setItem("bb_engine_tracker_state_test", JSON.stringify({ picks: "p".repeat(3e5) })); const rawGet = frame.contentWindow.Storage.prototype.getItem;
   const r = { picks: rawGet.call(localStorage, "bb_engine_tracker_state_test") === JSON.stringify({ picks: "p".repeat(3e5) }), cache: localStorage.getItem("BB_SPORTY_MATCHES") === JSON.stringify({ x: "m".repeat(6e5) }), small: rawGet.call(localStorage, "BB_SPORTY_MATCHES") === null, marked: localStorage.getItem("BB_DUR_LARGE_ONLY") }; frame.remove(); return r; });
 ok("picks get their room, the cache moves to the large storage and is still read", moved.picks === true && moved.cache === true && moved.small && /BB_SPORTY_MATCHES/.test(moved.marked), moved);
-await open();
+await open(); /* loaded again */ const again2 = await page.evaluate(() => localStorage.length > 0); await reopen();
+ok("a reload keeps the values", again2);
 ok("the moved cache is there after the next start", await page.evaluate(() => localStorage.getItem("BB_SPORTY_MATCHES") === JSON.stringify({ x: "m".repeat(6e5) })));
 ok("only the teams looked at last are kept", await page.evaluate(() => { for (let i = 0; i < 90; i++) BBLast10.recordGames("nba", "t" + i, [{ id: "g" + i, completedAt: Date.now() - 864e5, homeAway: "home", homeScore: 100, awayScore: 90 }]); return Object.keys(BBLast10._state().teams).length <= 60 && BBLast10.getWindow("nba", "t89").length === 1; }));
 /* two open tabs on a full phone: the newer value of the other one counts, and its deletion too (issue 2284) */
@@ -59,4 +65,4 @@ const had = await get(other); await put(other, "second"); await page.waitForFunc
 await other.evaluate(async (K) => { localStorage.removeItem(K); await window.bbDurable.flush(); }, K); await page.waitForFunction((K) => localStorage.getItem(K) === null, K, { timeout: 8000 }).catch(() => null);
 ok("the newer value of another open tab counts", had === "first " && now2 === "second" && (await get(page)) === "null", { had, now2, then: await get(page) }); await other.close();
 ok("no error on the page", errors.length === 0, errors.slice(0, 3));
-await browser.close(); console.log("Full phone tests: " + pass + " passed, " + fail + " failed"); if (fail) process.exit(1);
+await context.close(); fs.rmSync(profile, { recursive: true, force: true }); console.log("Full phone tests: " + pass + " passed, " + fail + " failed"); if (fail) process.exit(1);

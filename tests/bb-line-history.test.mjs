@@ -1,4 +1,4 @@
-/* LOCKED NOTES of the second round: LOCKED #1486 (issue 780) */
+/* LOCKED NOTES of the second round: LOCKED #1486 (issue 780), LOCKED #1539 (issue 1058), LOCKED #1540 (issue 1059) */
 /* 27 Dec 2026: the Cloudbet fix round was reversed by the owner the same night (lines blanked live); this test stands as it stood before that round. Locked notes 1383-1394 and 1404-1405. */
 /* Design: the line history of both bookmakers and the final scores. Test data only, shaped like the real replies; everything outside is faked. */
 /* LOCKED NOTE #1156 (LOCKED #1156): issue 2038, the same line under a new number of Cloudbet. */
@@ -106,7 +106,7 @@ const someLines = { text: J(cbAnswer([cbGame(9001, T0 + 60 * H, "A", "B", { tota
 
 /* ---- the real Worker's timer */
 {
-  const mod = await import("../new-worker.js"), W = mod.default, B = bucket(), dos = new Map(), realNow = Date.now, now = T0 + 12 * M, start = now + 5 * H, asked = []; Date.now = () => now;
+  const mod = await import("../new-worker.js"), W = mod.default, B = bucket(), dos = new Map(), realNow = Date.now, realFetch = globalThis.fetch, now = T0 + 12 * M, start = now + 5 * H, asked = []; Date.now = () => now;
   const gate = new mod.SportyBetGate({ storage: { get: async (k) => dos.get(k), put: async (k, v) => { dos.set(k, v); }, delete: async (k) => dos.delete(k), list: async () => new Map(), getAlarm: async () => null, setAlarm: async () => {}, deleteAlarm: async () => {} }, blockConcurrencyWhile: async (f) => f() }, {}); await gate.ready;
   const env = { BRAIN_BUCKET: B, CLOUDBET_API_KEY: "test", SB_GATE: { idFromName: (n) => n, get: () => ({ fetch: (u, i) => gate.fetch(new Request(u, i)) }) } };
   const listed = Object.assign({}, realGames[0], { id: 9001, cutoffTime: new Date(start).toISOString() }), keys = [];
@@ -124,7 +124,7 @@ const someLines = { text: J(cbAnswer([cbGame(9001, T0 + 60 * H, "A", "B", { tota
   const cb = pieces(B).filter((k) => k.startsWith("cb-")), cbPiece = cb.length && JSON.parse(B.m.get(L.LH_PREFIX + "raw/" + cb[0])), st = stateOf(B);
   ok("timer: then one request per run until everything is read once, then none", J(next.map((x) => x.length)) === J([1, 1, 1, 1, 1, 1, 1, 0, 0]) && next.flat().filter((u) => u.includes("cloudbet.com")).length === 6 && next.flat().filter((u) => /sport_matches\/2\/\d{4}-\d\d-\d\d\/1$/.test(u)).length === 1 && keys.length === 7 && keys.every((k) => k === "test"), next);
   ok("timer: Cloudbet's answer is stored and gives the game's lines; every read counted as good", cb.length === 1 && L.lhPackCloudbet(cbPiece.raw, cbPiece.at).g[0].m["225"].length === vichy.m["225"].length && st.cb.tries === 7 && st.cb.oks === 7 && !st.cb.err && pieces(B).filter((k) => k.startsWith("sr-")).length === 1, [cb, st]);
-  Date.now = realNow;
+  Date.now = realNow; globalThis.fetch = realFetch; ok("timer: the real fetch is put back", globalThis.fetch === realFetch);
 }
 
 /* ---- folding */
@@ -165,7 +165,7 @@ const brief = foldAll([sbAt(T0, 220.5), shortCb(["BKN Nets", "c1-brooklyn-nets",
 const odd = [sbAt(T0, 220.5), shortCb(["Brooklyn Nets", "c1", "BKN"], ["Old Sponsor", "c2", "OLD"])], st4 = F.newStore(); odd.forEach((p) => F.foldPiece(st4, p)); const openFirst = F.joinCloudbet(st4), withNumber = F.joinCloudbet(st4, { 9001: ["501", ""] });
 ok("one team alone joins only when the game's number is known", openFirst.joined === 0 && withNumber.joined === 1 && !!st4.days.get(dayKey)["501"].cb, [openFirst, withNumber]);
 const cv = F.coverage(games, tip + 9 * H), late = F.coverage({ x: { t: tip, sb: { first: tip - H, last: tip - 50 * M } }, y: { t: tip, r: {} } }, tip + 9 * H);
-ok("coverage: first line two hours before, last line in the last 45 minutes, score", cv.games === 1 && cv.sb.first === 100 && cv.sb.last === 100 && cv.cb.last === 100 && cv.score === 50 && cv.of === 2 /* one of the two finished games has no score yet */ && cv.both === 1 && late.games === 1 && late.of === 2 && late.sb.first === 0 && late.sb.last === 0 && late.score === 50 && F.coverage(games, tip + H).games === 0, [cv, late]);
+ok("coverage: first line two hours before, last line in the last 45 minutes, score", cv.games === 1 && cv.sb.first === 100 && cv.sb.last === 100 && cv.cb.first === 100 && cv.cb.last === 100 && cv.score === 50 && cv.of === 2 /* one of the two finished games has no score yet */ && cv.both === 1 && late.games === 1 && late.of === 2 && late.sb.first === 0 && late.sb.last === 0 && late.score === 50 && F.coverage(games, tip + H).games === 0, [cv, late]);
 
 /* ---- the whole job against a made-up storage */
 {
@@ -184,7 +184,7 @@ ok("coverage: first line two hours before, last line in the last 45 minutes, sco
   const wet = await job("--write"), file = files.get(L.LH_PREFIX + "days/" + dayKey + ".json.gz"), saved = file && JSON.parse(zlib.gunzipSync(file)).games;
   ok("with --write the day file is stored, then the folded pieces go; a broken one and everything else stay", wet.code === 0 && saved && J(saved["501"].sb) === J(g.sb) && J(saved["501"].cb) === J(g.cb) && J([...files.keys()].filter((k) => k.includes("/raw/"))) === J([L.LH_PREFIX + "raw/sb-" + (T0 + 7 * M) + ".json"]) && files.has("learn/someone/b/1") && log.findIndex((x) => x.startsWith("DELETE")) > log.findIndex((x) => x.startsWith("PUT") && x.includes("/days/")), wet.o.slice(-600));
   ok("the report says what each source held", /SportyBet: 5 pieces, 1 games, 5 looks; full-game total open 4, without a price 0, closed 1\./.test(wet.o) && /Cloudbet: 2 pieces, 1 games, 2 looks; full-game total open 2, without a price 0, closed 0\./.test(wet.o) && /Scores: 1 pieces, 2 games/.test(wet.o), wet.o);
-  ok("the coverage is kept per day", J(JSON.parse(files.get(L.LH_PREFIX + "coverage.json")).days[dayKey] || null) === J(day(Date.now()) > dayKey ? F.coverage(g && games, Date.now()) : null));
+  ok("the coverage is kept per day", J(JSON.parse(files.get(L.LH_PREFIX + "coverage.json")).days[dayKey] || null) === J(day(Date.now()) > dayKey ? { games: 1, of: 2, both: 1, sb: { games: 1, first: 100, last: 100, lastMin: 10 }, cb: { games: 1, first: 100, last: 100, lastMin: 20 }, score: 50 } : null));
   files.delete(L.LH_PREFIX + "raw/sb-" + (T0 + 7 * M) + ".json"); const soon = await job("--write"), stateKey = L.LH_PREFIX + "state.json", state = (cb, sr) => files.set(stateKey, Buffer.from(J({ cb: { okAt: Date.now() - cb * M }, sr: { okAt: sr ? Date.now() - sr * M : undefined } })));
   ok("a second run right after the first finds nothing, and that is no alarm", soon.code === 0 && !/::error::/.test(soon.o), soon.o); state(400, 400); const none = await job("--write"); state(20, 100);
   ok("no pieces for hours makes the job fail, so it is seen", none.code === 1 && /The recorder is not working/.test(none.o), none.o);

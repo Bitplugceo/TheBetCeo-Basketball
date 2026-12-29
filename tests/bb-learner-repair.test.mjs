@@ -1,4 +1,4 @@
-/* LOCKED NOTES of the second round: LOCKED #1482 (issue 776), LOCKED #1483 (issue 777), LOCKED #1484 (issue 778) */
+/* LOCKED NOTES of the second round: LOCKED #1482 (issue 776), LOCKED #1483 (issue 777), LOCKED #1484 (issue 778), LOCKED #1538 (issue 1057) */
 /* BB-LEARNER-REPAIR-V2 regression tests (Operation Godfather basketball learner repair, 21 Dec 2026).
    Synthetic, seeded records only; nothing is fetched. Run: node tests/bb-learner-repair.test.mjs
    Each block names the audit issue it guards (docs/learner-audit-2026-12-21.md). */
@@ -284,6 +284,6 @@ let afterC = null;
 {
   const b = []; for (let i = 0; i < 50; i++) b.push(rec(i));
   const rep = E.runAll(b, { promotions: null, nowMs: T0 + 10 * DAY });
-  ok(rep.governance && rep.governance.registryVersion === 2 && rep.governance.minPractical && rep.governance.canaryPolicy.minEvents === 40, "report states its governance policy");
+  ok(rep.governance && rep.governance.registryVersion === 2 && JSON.stringify(rep.governance.minPractical) === JSON.stringify({ projection: 0.10, advanced: 0.10, threshold: 0.02, thrmult: 0.02 }) && rep.governance.canaryPolicy.minEvents === 40, "report states its governance policy");
 }
 console.log(`bb learner-repair tests: ${pass} passed, ${fail} failed`); if (fail) process.exit(1);

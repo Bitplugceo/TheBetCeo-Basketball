@@ -83498,7 +83498,7 @@ function glance() {
   return '<div class="bbg-h">At a glance</div><div class="bbg-g">' +
     tile("Predictions saved", rows.toLocaleString(), noPlay.toLocaleString() + " NO PLAY included") +
     tile("Settled", settled.toLocaleString(), "graded and cross-checked") +
-    tile("Waiting for results", Object.keys(waitGames).length.toLocaleString() + " games", "results checked every 5 min from 2 h after tip-off") +
+    tile("Waiting for results", Object.keys(waitGames).length.toLocaleString() + (Object.keys(waitGames).length === 1 ? " game" : " games"), "results checked every 5 min from 2 h after tip-off") +
     tile("Distinct games", Object.keys(games).length.toLocaleString(), "") +
     automationTiles() +
     '</div><div class="bbg-n">Everything here runs automatically: learning, backtests, settlement and market pauses/releases. Nothing needs your permission. Tap any box below to open it.</div>';

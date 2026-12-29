@@ -8495,3 +8495,105 @@ Before: Today the part works, but if it broke, this test did not say so: only th
 Now: All three ways are tried: another match, another game in the list, new statistics.  
 Where: `tests/page-self-tests.js`  
 Behaviour test: `tests/bb-page-self-tests.test.mjs`
+
+**#1530 Round 2 issue 834: A missing Auto Parlay fails the self-tests**  
+Before: When Auto Parlay did not load, all its self-tests were left out in silence.  
+Now: That it is there is a check of its own.  
+Where: `tests/page-self-tests.js`  
+Behaviour test: `tests/bb-page-self-tests.test.mjs`
+
+**#1531 Round 2 issue 835: Five checks of the fifth round run the real code**  
+Before: Today the part works, but if it broke, this test did not say so: only the words of the code were searched.  
+Now: The two lists of markets, the message of the archive, the start button, the loss words and the score are worked out by the real code.  
+Where: `tests/phase5-a.test.mjs`  
+Behaviour test: `tests/phase5-a.test.mjs`
+
+**#1532 Round 2 issue 836: Unknown state of the server: the old way is really not used**  
+Before: Today the part works, but if it broke, this test did not say so: only the words of the code were searched.  
+Now: The real function is run with a server that does not say how it stores; nothing is sent.  
+Where: `tests/phase5-a.test.mjs`  
+Behaviour test: `tests/phase5-a.test.mjs`
+
+**#1533 Round 2 issue 837: A pick that is not counted at all fails the test**  
+Before: Today the part works, but if it broke, this test did not say so: a pick that was left out also passed.  
+Now: It must be counted, and as the other side.  
+Where: `tests/phase5-b.test.mjs`  
+Behaviour test: `tests/phase5-b.test.mjs`
+
+**#1534 Round 2 issue 840: Seven tests run the real part instead of searching its words**  
+Before: Today the part works, but if it broke, this test did not say so: only words of the code were searched.  
+Now: The app file, the end of a background run, the watch of a stuck run, the ready predictions, the time limits, the size of the Results sign and the reading and sending of the tracker are run for real, with made-up answers.  
+Where: `tests/refresh-on-open.test.mjs`  
+Behaviour test: `tests/run-watchdog-progress.test.mjs`
+
+**#1535 Round 2 issue 841: A loop that hides a failed test does not count**  
+Before: Today the part works, but if it broke, this test did not say so: a loop with "|| true" behind each test counted as a run.  
+Now: Such a loop counts for nothing, and its line is named as a fault.  
+Where: `tests/run-guard.mjs`  
+Behaviour test: `tests/run-guard.mjs`
+
+**#1536 Round 2 issue 999: One waiting game is "1 game"**  
+Before: The tile on the learning page said "1 games".  
+Now: It says "1 game", and "2 games" for two.  
+Where: `index.html`  
+Behaviour test: `tests/phase5-b.test.mjs`
+
+**#1537 Round 2 issue 1056: A switch without effect is gone from a test**  
+Before: The test had a switch whose two halves cancelled each other out.  
+Now: The switch is gone; the made-up games are the same.  
+Where: `tests/bb-learner-completion.test.mjs`  
+Behaviour test: `tests/bb-learner-completion.test.mjs`
+
+**#1538 Round 2 issue 1057: The report must state the exact smallest steps**  
+Before: Today the part works, but if it broke, this test did not say so: any number passed.  
+Now: The four numbers are written in the test.  
+Where: `tests/bb-learner-repair.test.mjs`  
+Behaviour test: `tests/bb-learner-repair.test.mjs`
+
+**#1539 Round 2 issue 1058: The test gives the real way to ask back**  
+Before: The made-up answers of one part stayed in place for all later parts.  
+Now: The real way is put back, and that is checked.  
+Where: `tests/bb-line-history.test.mjs`  
+Behaviour test: `tests/bb-line-history.test.mjs`
+
+**#1540 Round 2 issue 1059: The stored coverage is compared with written numbers**  
+Before: Today the part works, but if it broke, this test did not say so: it was compared with the answer of the same function.  
+Now: The numbers stand in the test.  
+Where: `tests/bb-line-history.test.mjs`  
+Behaviour test: `tests/bb-line-history.test.mjs`
+
+**#1541 Round 2 issue 1060: The switched-off live route asks nobody and shows nothing**  
+Before: Today the part works, but if it broke, this test did not say so: a question to someone else, or old games, passed.  
+Now: Not one question may go out, and the list must be empty.  
+Where: `tests/bb-live-off.test.mjs`  
+Behaviour test: `tests/bb-live-off.test.mjs`
+
+**#1542 Round 2 issue 1061: The learner's record really holds the advanced numbers**  
+Before: Today the part works, but if it broke, this test did not say so: only the names were searched in the page.  
+Now: A record is made the way the page does it, and its six values are read back.  
+Where: `tests/bb-page-adv.test.mjs`  
+Behaviour test: `tests/bb-page-adv.test.mjs`
+
+**#1543 Round 2 issue 1063: A forbidden sentence is looked for in its real words**  
+Before: Today the part works, but if it broke, this test did not say so: the test searched for other words than the page used.  
+Now: Both ways of writing are searched in every small part of the page.  
+Where: `tests/bb-page-auto-parley-shadow.test.mjs`  
+Behaviour test: `tests/bb-page-auto-parley-shadow.test.mjs`
+
+**#1544 Round 2 issue 1065: A missing list in the backtest is reported instead of stopping the test**  
+Before: When one side had no list the test itself broke down.  
+Now: Every difference is written down: a missing list, another length, another number.  
+Where: `tests/bb-page-formula.test.mjs`  
+Behaviour test: `tests/bb-page-formula.test.mjs`
+
+**#1545 Round 2 issue 1064: The learner must count every made-up game again, without exception**  
+Before: Today the part works, but if it broke, this test did not say so: one game of fourteen was allowed to differ because the simulation plays with luck.  
+Now: The luck is fixed in the test, so every game must match.  
+Where: `tests/bb-page-formula.test.mjs`  
+Behaviour test: `tests/bb-page-formula.test.mjs`
+
+**#1546 Round 2 issue 1066: "The app was closed" really closes the browser**  
+Before: Today the part works, but if it broke, this test did not say so: the page was only loaded again.  
+Now: The whole browser ends and starts again with the same storage.  
+Where: `tests/bb-page-full-phone.test.mjs`  
+Behaviour test: `tests/bb-page-full-phone.test.mjs`

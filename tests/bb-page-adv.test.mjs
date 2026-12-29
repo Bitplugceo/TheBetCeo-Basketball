@@ -1,3 +1,4 @@
+/* LOCKED NOTES of the second round: LOCKED #1542 (issue 1061) */
 /* BB-ADV-V1 (page side): every full-game / first-half candidate records its advanced projection; a promoted
    "advanced" blend moves the projection by w x (advanced - current) on its canary arm only; the pick carries the
    fields the learner record keeps. Synthetic values only; the network is blocked. */
@@ -33,12 +34,12 @@ const R = await page.evaluate(() => {
   out.canary = { ft: c[0].bbAdvCorrection, teamA: c[1].bbAdvCorrection || 0 };
   const pk = [{ marketKey: "ft", pick: "OVER 165.5" }]; P.postSim(pk, "nba", { eventId: canaryKey });
   out.canaryPick = { w: pk[0].bbAdvW, arm: pk[0].bbAdvArm, corr: pk[0].bbAdvCorrection, prom: !!pk[0].advancedStatsPromotion };
+  pk[0].bbAdvWhy = "test reason"; { const b = bbALCapturePredictionBatch({ finalPicks: pk, league: "nba", fixtureMeta: { eventId: canaryKey, teamAName: "Alpha", teamBName: "Beta" }, finalLines: { ft: 165.5 } }), f = b && b.markets[0].features || {}; out.record = ["bbAdvProjection", "bbAdvBase", "bbAdvCorrection", "bbAdvW", "bbAdvArm", "bbAdvWhy"].map((k) => f[k]); }
   c = cands(); P.preSim(c, "nba", { eventId: controlKey });
   out.control = c[0].bbAdvCorrection || 0;
   /* 3. kill switch stops the blend but still records */
   P.kill(true); c = cands(); P.preSim(c, "nba", { eventId: canaryKey }); out.killed = { corr: c[0].bbAdvCorrection || 0, rec: !!window.__bbEvPreSimulationAdv.ft }; P.kill(false);
   /* 4. the learner record keeps the fields */
-  out.keysListed = /"bbAdvProjection", "bbAdvBase", "bbAdvCorrection", "bbAdvW", "bbAdvArm", "bbAdvWhy"/.test(document.documentElement.innerHTML);
   P.state.registry = null;
   return out;
 });
@@ -51,7 +52,7 @@ ok("canary arm: other markets need their own promotion", R.canary.teamA === 0, J
 ok("canary pick labelled", R.canaryPick.w === 0.5 && R.canaryPick.arm === "CANARY" && R.canaryPick.corr === 5 && R.canaryPick.prom, JSON.stringify(R.canaryPick));
 ok("control arm unchanged", R.control === 0, String(R.control));
 ok("kill switch: no blend, still recorded", R.killed.corr === 0 && R.killed.rec, JSON.stringify(R.killed));
-ok("learner record lists the advanced fields", R.keysListed);
+ok("learner record keeps the advanced fields", JSON.stringify(R.record) === '[170,160,5,0.5,"CANARY","test reason"]', JSON.stringify(R.record));
 ok("no page errors", errors.length === 0, errors.join(" | "));
 await browser.close();
 console.log((fail ? "FAIL" : "PASS") + " bb-page-adv: " + pass + " passed, " + fail + " failed");

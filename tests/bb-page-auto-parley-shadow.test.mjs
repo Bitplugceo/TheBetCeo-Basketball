@@ -1,3 +1,4 @@
+/* LOCKED NOTES of the second round: LOCKED #1543 (issue 1063) */
 /* Browser regression: fixed Today/Tomorrow menu and matching verified shadow prediction reuse. */
 import { createRequire } from "module";
 const require = createRequire(import.meta.url);
@@ -92,7 +93,7 @@ ok("a saved pick is reused even when a later recalculation differed", cache.save
 ok("the small downloaded copy gives the same pick and line", cache.saved && cache.saved.fromSmall === "OVER 160.5" && cache.saved.fromSmallLine === 160.5, JSON.stringify(cache.saved));
 ok("a prediction made before any line existed is not reused", cache.saved && cache.saved.noLine === false);
 ok("another team or league cannot consume that shadow prediction", cache.wrongTeamRejected && cache.wrongLeagueRejected, JSON.stringify(cache));
-ok("unmapped-competition paragraph is absent", !await page.locator("body").innerText().then(t => t.includes("Cloudbet competitions not mapped to your league registry")));
+ok("unmapped-competition paragraph is absent", !await page.evaluate(() => [...document.querySelectorAll("p,div,span")].some(e => e.children.length === 0 && /Cloudbet competitions (are )?not mapped/.test(e.textContent))));
 ok("page emitted no browser errors", errors.length === 0, errors.slice(0, 4).join(" | "));
 await browser.close();
 console.log("Auto Parley shadow-cache browser tests: " + pass + " passed, " + fail + " failed");

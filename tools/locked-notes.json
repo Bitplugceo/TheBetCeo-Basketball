@@ -17126,5 +17126,192 @@
    "assert(_h2El.value === \"\", \"provider setup clears the 2H combined line\");"
   ],
   "test": "tests/bb-page-self-tests.test.mjs"
+ },
+ {
+  "n": 1530,
+  "title": "Round 2 issue 834: A missing Auto Parlay fails the self-tests",
+  "was": "When Auto Parlay did not load, all its self-tests were left out in silence.",
+  "now": "That it is there is a check of its own.",
+  "file": "tests/page-self-tests.js",
+  "has": [
+   "} else t(\"#I6 Auto Parlay selector is present\", false);"
+  ],
+  "test": "tests/bb-page-self-tests.test.mjs"
+ },
+ {
+  "n": 1531,
+  "title": "Round 2 issue 835: Five checks of the fifth round run the real code",
+  "was": "Today the part works, but if it broke, this test did not say so: only the words of the code were searched.",
+  "now": "The two lists of markets, the message of the archive, the start button, the loss words and the score are worked out by the real code.",
+  "file": "tests/phase5-a.test.mjs",
+  "has": [
+   "ok(\"251 the two lists, worked out\""
+  ],
+  "test": "tests/phase5-a.test.mjs"
+ },
+ {
+  "n": 1532,
+  "title": "Round 2 issue 836: Unknown state of the server: the old way is really not used",
+  "was": "Today the part works, but if it broke, this test did not say so: only the words of the code were searched.",
+  "now": "The real function is run with a server that does not say how it stores; nothing is sent.",
+  "file": "tests/phase5-a.test.mjs",
+  "has": [
+   "ok(\"261 nothing is sent the old way when the mode is unknown\""
+  ],
+  "test": "tests/phase5-a.test.mjs"
+ },
+ {
+  "n": 1533,
+  "title": "Round 2 issue 837: A pick that is not counted at all fails the test",
+  "was": "Today the part works, but if it broke, this test did not say so: a pick that was left out also passed.",
+  "now": "It must be counted, and as the other side.",
+  "file": "tests/phase5-b.test.mjs",
+  "has": [
+   "ok(team.on === 1 && team.onWhy"
+  ],
+  "test": "tests/phase5-b.test.mjs"
+ },
+ {
+  "n": 1534,
+  "title": "Round 2 issue 840: Seven tests run the real part instead of searching its words",
+  "was": "Today the part works, but if it broke, this test did not say so: only words of the code were searched.",
+  "now": "The app file, the end of a background run, the watch of a stuck run, the ready predictions, the time limits, the size of the Results sign and the reading and sending of the tracker are run for real, with made-up answers.",
+  "file": "tests/refresh-on-open.test.mjs",
+  "has": [
+   "test(\"the app file really compares"
+  ],
+  "test": "tests/run-watchdog-progress.test.mjs"
+ },
+ {
+  "n": 1535,
+  "title": "Round 2 issue 841: A loop that hides a failed test does not count",
+  "was": "Today the part works, but if it broke, this test did not say so: a loop with \"|| true\" behind each test counted as a run.",
+  "now": "Such a loop counts for nothing, and its line is named as a fault.",
+  "file": "tests/run-guard.mjs",
+  "has": [
+   "const swallows = (body) =>"
+  ],
+  "test": "tests/run-guard.mjs"
+ },
+ {
+  "n": 1536,
+  "title": "Round 2 issue 999: One waiting game is \"1 game\"",
+  "was": "The tile on the learning page said \"1 games\".",
+  "now": "It says \"1 game\", and \"2 games\" for two.",
+  "file": "index.html",
+  "has": [
+   "Object.keys(waitGames).length.toLocaleString() + (Object.keys(waitGames).length === 1 ? \" game\" : \" games\"), \"results checked"
+  ],
+  "test": "tests/phase5-b.test.mjs"
+ },
+ {
+  "n": 1537,
+  "title": "Round 2 issue 1056: A switch without effect is gone from a test",
+  "was": "The test had a switch whose two halves cancelled each other out.",
+  "now": "The switch is gone; the made-up games are the same.",
+  "file": "tests/bb-learner-completion.test.mjs",
+  "has": [
+   "function lgRows(name, n, seed, scale, startDay)"
+  ],
+  "test": "tests/bb-learner-completion.test.mjs"
+ },
+ {
+  "n": 1538,
+  "title": "Round 2 issue 1057: The report must state the exact smallest steps",
+  "was": "Today the part works, but if it broke, this test did not say so: any number passed.",
+  "now": "The four numbers are written in the test.",
+  "file": "tests/bb-learner-repair.test.mjs",
+  "has": [
+   "JSON.stringify(rep.governance.minPractical) === JSON.stringify({ projection: 0.10, advanced: 0.10, threshold: 0.02, thrmult: 0.02 }) && rep"
+  ],
+  "test": "tests/bb-learner-repair.test.mjs"
+ },
+ {
+  "n": 1539,
+  "title": "Round 2 issue 1058: The test gives the real way to ask back",
+  "was": "The made-up answers of one part stayed in place for all later parts.",
+  "now": "The real way is put back, and that is checked.",
+  "file": "tests/bb-line-history.test.mjs",
+  "has": [
+   "realNow = Date.now, realFetch = globalThis.fetch, now ="
+  ],
+  "test": "tests/bb-line-history.test.mjs"
+ },
+ {
+  "n": 1540,
+  "title": "Round 2 issue 1059: The stored coverage is compared with written numbers",
+  "was": "Today the part works, but if it broke, this test did not say so: it was compared with the answer of the same function.",
+  "now": "The numbers stand in the test.",
+  "file": "tests/bb-line-history.test.mjs",
+  "has": [
+   "cv.sb.last === 100 && cv.cb.first === 100 && cv.cb.last"
+  ],
+  "test": "tests/bb-line-history.test.mjs"
+ },
+ {
+  "n": 1541,
+  "title": "Round 2 issue 1060: The switched-off live route asks nobody and shows nothing",
+  "was": "Today the part works, but if it broke, this test did not say so: a question to someone else, or old games, passed.",
+  "now": "Not one question may go out, and the list must be empty.",
+  "file": "tests/bb-live-off.test.mjs",
+  "has": [
+   "Array.isArray(j.games) && j.games.length === 0,"
+  ],
+  "test": "tests/bb-live-off.test.mjs"
+ },
+ {
+  "n": 1542,
+  "title": "Round 2 issue 1061: The learner's record really holds the advanced numbers",
+  "was": "Today the part works, but if it broke, this test did not say so: only the names were searched in the page.",
+  "now": "A record is made the way the page does it, and its six values are read back.",
+  "file": "tests/bb-page-adv.test.mjs",
+  "has": [
+   "pk[0].bbAdvWhy = \"test reason\"; { const b = bbALCapturePredictionBatch({ finalPicks: pk, league: \"nba\", fixtureMeta: { eventId: canaryKey, teamAName: \"Alpha\", teamBName: \"Beta\" }, finalLines: { ft: 16"
+  ],
+  "test": "tests/bb-page-adv.test.mjs"
+ },
+ {
+  "n": 1543,
+  "title": "Round 2 issue 1063: A forbidden sentence is looked for in its real words",
+  "was": "Today the part works, but if it broke, this test did not say so: the test searched for other words than the page used.",
+  "now": "Both ways of writing are searched in every small part of the page.",
+  "file": "tests/bb-page-auto-parley-shadow.test.mjs",
+  "has": [
+   "!await page.evaluate(() => [...document.querySelectorAll(\"p,div,span\")].some(e => e.children.length === 0 && /Cloudbet competitions (are )?not mapped/.test(e.textContent)))"
+  ],
+  "test": "tests/bb-page-auto-parley-shadow.test.mjs"
+ },
+ {
+  "n": 1544,
+  "title": "Round 2 issue 1065: A missing list in the backtest is reported instead of stopping the test",
+  "was": "When one side had no list the test itself broke down.",
+  "now": "Every difference is written down: a missing list, another length, another number.",
+  "file": "tests/bb-page-formula.test.mjs",
+  "has": [
+   "const bad = [], same = (k, x, y) => { const a = x ?? null, b = y ?? null; if (a === null && b === null) return; if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length || !a.every((v, i) ="
+  ],
+  "test": "tests/bb-page-formula.test.mjs"
+ },
+ {
+  "n": 1545,
+  "title": "Round 2 issue 1064: The learner must count every made-up game again, without exception",
+  "was": "Today the part works, but if it broke, this test did not say so: one game of fourteen was allowed to differ because the simulation plays with luck.",
+  "now": "The luck is fixed in the test, so every game must match.",
+  "file": "tests/bb-page-formula.test.mjs",
+  "has": [
+   "deviceScaleFactor: 2 })).newPage(); /* the luck of the simulated games is the same in every run */ await page.addInitScript(() => { let s = 12345; Math.random = () => { s = (s * 16807) % 2147483647; r"
+  ],
+  "test": "tests/bb-page-formula.test.mjs"
+ },
+ {
+  "n": 1546,
+  "title": "Round 2 issue 1066: \"The app was closed\" really closes the browser",
+  "was": "Today the part works, but if it broke, this test did not say so: the page was only loaded again.",
+  "now": "The whole browser ends and starts again with the same storage.",
+  "file": "tests/bb-page-full-phone.test.mjs",
+  "has": [
+   "const reopen = async () =>"
+  ],
+  "test": "tests/bb-page-full-phone.test.mjs"
  }
 ]

@@ -1,3 +1,4 @@
+/* LOCKED NOTES of the second round: LOCKED #1533 (issue 837), LOCKED #1536 (issue 999) */
 /* Phase 5 batch B: audit Issues 262-279. Made-up data only, no live services.
    Run: node tests/phase5-b.test.mjs */
 import fs from "node:fs";
@@ -25,7 +26,7 @@ const between = (t, a, b) => { const i = t.indexOf(a), j = t.indexOf(b, i); if (
   const ctx = { window: { __bbALState: { batches } }, automationTiles: () => "", Date };
   vm.createContext(ctx);
   const out = vm.runInContext(src + "\nglance();", ctx);
-  ok(out.includes("Waiting for results</span><b>1 games</b>"), "262 tile counts only the game still waiting", out);
+  ok(out.includes("Waiting for results</span><b>1 game</b>"), "262 tile counts only the game still waiting", out);
 }
 
 /* 263: dead horizon setting gone everywhere */
@@ -134,7 +135,7 @@ ok(html.includes("and every six hours on the server.</div>") && !html.includes("
   const same = judge(pick("under"), row("UNDER"), now);
   ok(same.onWhy["plays, and passes the rule when counted again"] === 1 && same.met["meetings and form"] === 1, "270 UNDER pick vs UNDER answer still passes", same);
   const team = judge([{ ...pick("team_a")[0], marketKey: "handicap" }], [{ eventId: "123", capturedAtMs: now, rule: "meetings-form-1", markets: [{ marketKey: "handicap", pick: "AWAY -3.5", side: "away", line: -3.5, sevenTen: market("OVER").sevenTen }] }], now);
-  ok(team.on === 0 || team.onWhy["the newest answer plays the other side, the page will follow with NO PLAY"] === 1, "270 team_a vs away is the other side", team);
+  ok(team.on === 1 && team.onWhy["the newest answer plays the other side, the page will follow with NO PLAY"] === 1, "270 team_a vs away is the other side", team);
 }
 
 /* 271: final-gate reasons carry the codes the learner groups by */

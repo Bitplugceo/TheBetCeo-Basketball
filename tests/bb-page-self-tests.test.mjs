@@ -1,4 +1,4 @@
-/* LOCKED NOTES of the second round: LOCKED #1515 (issue 817), LOCKED #1528 (issue 832), LOCKED #1529 (issue 833) */
+/* LOCKED NOTES of the second round: LOCKED #1515 (issue 817), LOCKED #1528 (issue 832), LOCKED #1529 (issue 833), LOCKED #1530 (issue 834) */
 /* LOCKED NOTE #794 (LOCKED #794): the viewport test follows the no-zoom order. */
 /* The page's own self-tests (tests/page-self-tests.js) are put into the page and every one is started. They stood in the page before, where nothing ever started them.
    The clock stands still at 19 October 2026: the made-up games in them have fixed dates. */
