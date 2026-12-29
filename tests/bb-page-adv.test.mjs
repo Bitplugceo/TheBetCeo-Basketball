@@ -34,7 +34,7 @@ const R = await page.evaluate(() => {
   out.canary = { ft: c[0].bbAdvCorrection, teamA: c[1].bbAdvCorrection || 0 };
   const pk = [{ marketKey: "ft", pick: "OVER 165.5" }]; P.postSim(pk, "nba", { eventId: canaryKey });
   out.canaryPick = { w: pk[0].bbAdvW, arm: pk[0].bbAdvArm, corr: pk[0].bbAdvCorrection, prom: !!pk[0].advancedStatsPromotion };
-  pk[0].bbAdvWhy = "test reason"; { const b = bbALCapturePredictionBatch({ finalPicks: pk, league: "nba", fixtureMeta: { eventId: canaryKey, teamAName: "Alpha", teamBName: "Beta" }, finalLines: { ft: 165.5 } }), f = b && b.markets[0].features || {}; out.record = ["bbAdvProjection", "bbAdvBase", "bbAdvCorrection", "bbAdvW", "bbAdvArm", "bbAdvWhy"].map((k) => f[k]); }
+  pk[0].bbAdvWhy = "test reason"; { const b = bbALCapturePredictionBatch({ finalPicks: pk, league: "nba", fixtureMeta: { eventId: canaryKey, teamAName: "Alpha", teamBName: "Beta", eventDate: new Date(Date.now() + 36e5).toISOString() }, finalLines: { ft: 165.5 } }), f = b && b.markets[0].features || {}; out.record = ["bbAdvProjection", "bbAdvBase", "bbAdvCorrection", "bbAdvW", "bbAdvArm", "bbAdvWhy"].map((k) => f[k]); }
   c = cands(); P.preSim(c, "nba", { eventId: controlKey });
   out.control = c[0].bbAdvCorrection || 0;
   /* 3. kill switch stops the blend but still records */

@@ -74,7 +74,7 @@ function rec(i, o) {
   const trial = { v: 2, updatedAtMs: T0, entries: { "threshold:l1|ft": { key: "threshold:l1|ft", kind: "threshold", scope: "l1|ft", v: 2, champion: null, challenger: { version: 1, fingerprint: E.settingFp("threshold", "l1|ft", { value: 6 }), value: 6, sinceMs: T0 }, championHistory: [], rejected: [], history: [], nextVersion: 2, canaryShare: 0.2, defaultValue: 4 } } };
   const seen = (rows) => E.advancePromotions(clone(trial), [], E.flatten(rows), { nowMs: T0 + 10 * DAY }).registry.entries["threshold:l1|ft"].challenger.monitor.n;
   ok(seen(noProof.slice(0, 30)) === 0, "and the trial does not count them");
-  ok(seen(Array.from({ length: 30 }, (_, i) => rec(i + 1, { edge: 5, gateClass: i < 10 ? "PLAY" : "FORM_H2H_BLOCK" }))) === 10, "the trial counts only decisions a threshold could change");
+  ok(seen(Array.from({ length: 30 }, (_, i) => rec(i + 9, { edge: 5, gateClass: i < 10 ? "PLAY" : "FORM_H2H_BLOCK" }))) === 10, "the trial counts only decisions a threshold could change");
   ok(r[2].decisionOk === true && r[3].decisionOk === true && !(r[3].buffer && r[3].buffer.moved), "pre-release records and unmoved picks keep their own line");
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   ok(/"bbBufV", "bbBufSteps", "bbBufAt", "bbBufMidLine", "bbBufMidEdge", "bbBufMidPick"/.test(html) && !/bbBufMidPrice|bbBufPrice/.test(html), "the page captures the buffer provenance fields, without prices");

@@ -57,7 +57,7 @@ ok("283 core lab cutoff capped at cap-3.5h", html.includes("Math.min(evMs, capMs
   const code = between(html, "/* the markets of one game win and lose together", "const ab = {");
   const rows = Array.from({ length: 6 }, (_, i) => ({ competitionId: "9", b: { eventKey: "g" + Math.floor(i / 3) } }));
   const hold = { diffs: [1, 1, 1, -1, -1, -1] }, cut = 0;
-  const bootCI = (vals) => vals;
+  const bootCI = (vals) => vals, S = { lab: {} }, bbOmegaLookAlpha = () => 0.05;
   const ci = eval(code + "\nci;");
   ok("284 diffs summed per game before CI", JSON.stringify(ci) === "[3,-3]", ci);
 }

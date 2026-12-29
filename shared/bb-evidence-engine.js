@@ -1760,7 +1760,7 @@
   function incumbentKey(kind, setting) { return kind === "projection" ? "cfg:" + cfgId(setting.cfg || LIVE_BASELINE) : (kind === "advanced" ? "w:" : "t:") + (setting.value == null ? "null" : Number(setting.value)); }
 
   function freshDiffs(rows, kind, scope, cand, ctrl, sinceMs) {
-    var fresh = scopeRows(rows, scope).filter(function (r) { return r.eventMs > sinceMs && r.gateOk; });
+    var fresh = scopeRows(rows, scope).filter(function (r) { return r.eventMs > sinceMs && r.capturedAtMs > sinceMs && r.gateOk; });
     if (kind === "threshold" || kind === "thrmult") {
       var cv = Number(cand && cand.value), ov = ctrl && ctrl.value != null ? Number(ctrl.value) : NaN;
       if (!isFinite(cv) || !isFinite(ov)) return [];

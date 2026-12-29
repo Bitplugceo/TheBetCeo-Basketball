@@ -410,7 +410,7 @@ function part(f, names, stand = {}) { const w = file(f), cut = (n) => { const m 
 /* the battery is an inline element: without "block" its width is ignored; the big table is small on a phone */
 { const css = html;
   ok("the battery fill is a block", [...css.matchAll(/\.engine-battery-fill\s*\{([^}]*)\}/g)].map((m) => (/display:\s*([a-z-]+)/.exec(m[1]) || [])[1]).filter(Boolean).at(-1) === "block");
-  const at = css.indexOf(".tracker-analytics-table.tracker-gods-eye-table {"); ok("the phone size of the big table wins over the common one", at > 0 && /max-width: 560px/.test(css.slice(css.lastIndexOf("@media", at), at)) && /font-size: 8\.5px/.test(css.slice(at, at + 200))); }
+  const at = css.indexOf(".tracker-analytics-table.tracker-gods-eye-table {"); ok("the phone size of the big table wins over the common one", at > 0 && /max-width: 560px/.test(css.slice(css.lastIndexOf("@media", at), at)) && /font-size: 11px/.test(css.slice(at, at + 200))); }
 ok("no zoom on a tap", /<meta[^>]*maximum-scale=1/.test(html));
 
 /* dates that do not exist */

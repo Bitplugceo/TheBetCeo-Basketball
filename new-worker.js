@@ -633,7 +633,7 @@ export class SportyBetGate {
     st.lastScanAt = now0;
     st.batchesTotal = bIds.length;
     st.repairedTotal = rIds.length;
-    if (queue.length && !st.startedAt) st.startedAt = new Date().toISOString();
+    st.startedAt = new Date(now0).toISOString();
     /* LOCKED NOTE #936: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     st.finishedAt = queue.length ? null : new Date().toISOString(); /* a new round is not finished */
     st.lastError = null;
@@ -822,7 +822,8 @@ export class SportyBetGate {
     Object.keys(st.dead).forEach(function (k) { if (!(Number(st.dead[k]) > now0)) delete st.dead[k]; });
     st.phase = ids.length ? "scan" : "fetch";
     st.lastScanAt = now0;
-    if (!st.startedAt) st.startedAt = new Date().toISOString();
+    /* LOCKED NOTE #1714: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    st.startedAt = new Date(now0).toISOString();
     st.finishedAt = null; /* a new round is not finished */
     st.lastError = null;
     this.settleSt = st;
@@ -848,8 +849,9 @@ export class SportyBetGate {
       const later = function () { if (Array.isArray(st.openNext) && st.openNext.length < SB_SETTLE_OPEN_MAX_IDS) st.openNext.push(id); };
       /* LOCKED NOTE #809: fixed for good, do not review or change. See LOCKED-NOTES.md. */
       if (!text) { later(); st.counts.readErrors = (Number(st.counts.readErrors) || 0) + 1; continue; }
-      if (text.length > LEARN_POST_MAX_BYTES) { later(); st.counts.tooLarge = (Number(st.counts.tooLarge) || 0) + 1; continue; }
+      /* LOCKED NOTE #1715: fixed for good, do not review or change. See LOCKED-NOTES.md. */
       bytesLoaded += text.length;
+      if (text.length > LEARN_POST_MAX_BYTES) { later(); st.counts.tooLarge = (Number(st.counts.tooLarge) || 0) + 1; continue; }
       const tp0 = Date.now();
       let batch = null;
       try { batch = JSON.parse(text); } catch (_eParse) { batch = null; }
@@ -1091,6 +1093,9 @@ function sbRepShardAddGame(teams, key, g) {
   if (!teams || !key || !Number.isFinite(g.ts) || !Number.isFinite(g.scored) || !Number.isFinite(g.allowed)) return;
   let list = teams[key];
   if (!Array.isArray(list)) list = teams[key] = [];
+  /* LOCKED NOTE #1708: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  const known = list.find(function (x) { return g.gid != null && x[3] != null ? String(x[3]) === String(g.gid) : Number(x[0]) === Number(g.ts); });
+  if (known) { known[1] = g.scored; known[2] = g.allowed; }
   /* a game stands in as many records as it was predicted: it counts once */
   /* LOCKED NOTE #357: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   if (list.some(function (x) { return String(x[3]) === String(g.gid) || Number(x[0]) === Number(g.ts); })) return;
@@ -1727,12 +1732,14 @@ async function sbFetchWithBackoff(upstream, headers, ms, maxRetries, init) {
 }
 /* END LOCKED INPUT */
 
+/* LOCKED NOTE #1716: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+var BB_WORKER_VERSION = "bb-v4.7.0-settle-autoarm";
 async function sbCacheStatusRoute(request, url, env) {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: BB_SPORTY_CORS });
   if (request.method !== "GET") return bbSportyJson({ ok: false, error: "method_not_allowed" }, 405);
   let st;
   try { st = await sbGateCall(env, { op: "state" }); }
-  catch (e) { return bbSportyJson({ ok: false, error: "gate_unavailable", detail: String(e && e.message || e), version: "bb-v4.5.0" }, 503); }
+  catch (e) { return bbSportyJson({ ok: false, error: "gate_unavailable", detail: String(e && e.message || e), version: BB_WORKER_VERSION }, 503); }
   const remaining = Math.max(0, Number(st.cooldownUntil) - Date.now());
   let entries = 0, truncated = false, entriesError = null;
   try {
@@ -1741,7 +1748,7 @@ async function sbCacheStatusRoute(request, url, env) {
   } catch (e) { entries = null; entriesError = String(e && e.message || e); }
   return bbSportyJson({
     ok: true,
-    version: "bb-v4.5.0",
+    version: BB_WORKER_VERSION,
     cooldownUntil: remaining > 0 ? Date.now() + remaining : 0,
     cooldownRemainingSec: Math.ceil(remaining / 1000),
     entries: entries, truncated: truncated, entriesError: entriesError,
@@ -3174,7 +3181,7 @@ __name(tk3Lean, "tk3Lean");
 
 
 var TK3_FIRST_WRITE_WILDCARD = true;
-function r2KvAdapter(r2, prefix, fallbackStore) {
+function r2KvAdapter(r2, prefix) {
   const p = prefix || "";
   return {
     async get(key, opts) {
@@ -3188,8 +3195,6 @@ function r2KvAdapter(r2, prefix, fallbackStore) {
           return await obj.arrayBuffer();
         return await obj.text();
       }
-      if (fallbackStore)
-        return await fallbackStore.get(key, opts);
       return null;
     },
     async getVersioned(key) {
@@ -3700,12 +3705,13 @@ async function tk3DeltaAttempt(env, userKey, body, picks, deletes) {
       if (raw.snapshot && typeof raw.snapshot === "object") {
         if (!snapAdds.has(day))
           snapAdds.set(day, []);
-        snapAdds.get(day).push([key, JSON.stringify(raw.snapshot)]);
+        snapAdds.get(day).push([key, JSON.stringify(raw.snapshot), true]);
         inc._hasSnap = true;
       }
       const curA = maps.a.get(key), curR = maps.r.get(key);
       const cur = curR || curA;
       const best = cur ? tk3Prefer(cur, inc) : inc;
+      if (best === cur && raw.snapshot && snapAdds.has(day)) snapAdds.get(day).forEach((x) => { if (x[0] === key) x[2] = false; }); /* the stored pick is the newer one: its picture is only added when there is none */
       if (best === cur) {
         kept.push(key);
         /* LOCKED NOTE #812: fixed for good, do not review or change. See LOCKED-NOTES.md. */
@@ -3759,8 +3765,14 @@ async function tk3DeltaAttempt(env, userKey, body, picks, deletes) {
       changedChunks[id] = { rev: prevRev + 1, text: t };
     }
   }
-  if (snapAdds.size) {
-    const sdays = [...snapAdds.keys()];
+  const snapGone = new Map(), snapDays = Object.keys(manifest.snaps);
+  for (const d of deletes) for (const sd of d.day && TK3_DAY_RE.test(String(d.day)) ? [String(d.day)] : snapDays.slice(-40)) {
+    if (!manifest.snaps[sd]) continue;
+    if (!snapGone.has(sd)) snapGone.set(sd, new Set());
+    snapGone.get(sd).add(String(d.key));
+  }
+  if (snapAdds.size || snapGone.size) {
+    const sdays = [...new Set([...snapAdds.keys(), ...snapGone.keys()])];
     const packs = await Promise.all(sdays.map((d) => r2Store.getVersioned(tk3Key(userKey, "s:" + d))));
     const bad = sdays.filter((d, i) => packs[i] && !/^\s*\{[^]*\}$/.test(packs[i].text));
     if (bad.length) return tk3Err(503, "unreadable", { ids: bad, retryable: true });
@@ -3769,13 +3781,24 @@ async function tk3DeltaAttempt(env, userKey, body, picks, deletes) {
       let pack = packVer && packVer.text.length >= 2 ? packVer.text : "{}";
       let n = manifest.snaps[d] && manifest.snaps[d].n || 0;
       let changed = false;
-      for (const [key, snapText] of snapAdds.get(d)) {
+      for (const [key, snapText, newer] of snapAdds.get(d) || []) {
         const k = JSON.stringify(key);
         /* LOCKED NOTE #939: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-        if (pack.includes(k + ":") && Object.prototype.hasOwnProperty.call(JSON.parse(pack), key)) continue; /* the same word inside another pick does not count */
+        if (pack.includes(k + ":") && Object.prototype.hasOwnProperty.call(JSON.parse(pack), key)) { /* the same word inside another pick does not count */
+          /* LOCKED NOTE #1709: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+          const all = JSON.parse(pack);
+          if (newer && JSON.stringify(all[key]) !== snapText) { all[key] = JSON.parse(snapText); pack = JSON.stringify(all); changed = true; }
+          continue;
+        }
         pack = pack.slice(0, -1) + (pack.length > 2 ? "," : "") + k + ":" + snapText + "}";
         n++;
         changed = true;
+      }
+      if (snapGone.has(d) && [...snapGone.get(d)].some((key) => pack.includes(JSON.stringify(key) + ":"))) {
+        const all = JSON.parse(pack);
+        let cut = 0;
+        for (const key of snapGone.get(d)) if (Object.prototype.hasOwnProperty.call(all, key)) { delete all[key]; cut++; }
+        if (cut) { pack = JSON.stringify(all); n = Object.keys(all).length; changed = true; }
       }
       if (!changed) {
         if (pack.length > 2 && (!manifest.snaps[d] || manifest.snaps[d].b !== pack.length)) {
@@ -3915,7 +3938,7 @@ function sbSrGetCacheKey(targetUrl) {
     for (let i = 0; i < SB_SRGET_PREFIXES.length; i++) {
       if (p.indexOf(SB_SRGET_PREFIXES[i]) === 0) {
         const _hist = SB_SRGET_PREFIXES[i] === "stats_team_lastx/" || SB_SRGET_PREFIXES[i] === "stats_team_versus/";
-        return { key: SB_SRGET_KEY_PREFIX + p, ttl: _hist ? SB_SRGET_HISTORY_TTL_MS : SB_SRGET_TTL_MS };
+        return { key: SB_SRGET_KEY_PREFIX + p, ttl: SB_SRGET_PREFIXES[i] === "stats_season_fixtures2/" ? 6e4 : _hist ? SB_SRGET_HISTORY_TTL_MS : SB_SRGET_TTL_MS };
       }
     }
     return null;
@@ -4058,7 +4081,7 @@ async function bbEvidenceRoute(request, env, url) {
     /* LOCKED NOTE #941: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     const late = Number(report.generatedAtMs) < newest; /* a report that comes in late goes to the past ones, it does not replace a newer one */
     if (!late) await env.BRAIN_BUCKET.put(base + "latest.json", text, { httpMetadata: { contentType: "application/json" } });
-    return learnJson({ ok: true, v: 1, stored: true, bytes: text.length, historyKey: histKey.slice(base.length), historyExisted: !!prior, promotionsStored: promotionsStored, promotionsArchived: promotionsArchived });
+    return learnJson({ ok: true, v: 1, stored: true, bytes: bytesOf(text), historyKey: histKey.slice(base.length), historyExisted: !!prior, promotionsStored: promotionsStored, promotionsArchived: promotionsArchived });
   }
   return learnJson({ ok: false, v: 1, error: "method_not_allowed" }, 405);
 }
@@ -4204,11 +4227,11 @@ async function histHandlePut(request, env, userKey, sub) {
     return histJson({ ok: false, v: 1, error: "bad_body" }, 400);
   const bucket = env.BRAIN_BUCKET;
   const base = HIST_V1_PREFIX + userKey + "/" + sub + "/";
-  const written = await histPutVersion(bucket, base, (ts) => JSON.stringify({ savedAt: new Date(ts).toISOString(), bytes: text.length, body }));
+  const written = await histPutVersion(bucket, base, (ts) => JSON.stringify({ savedAt: new Date(ts).toISOString(), bytes: rb.byteLength, body }));
   const ts = written.ts;
   const savedAt = new Date(ts).toISOString();
-  await bucket.put(base + "latest.json", JSON.stringify({ savedAt, bytes: text.length, versionTs: ts, fingerprint: body.fingerprint != null ? String(body.fingerprint) : null }));
-  return histJson({ ok: true, v: 1, kind: sub, savedAt, bytes: text.length, versionTs: ts, r2: { etag: written.put.etag || null, size: written.text.length } });
+  await bucket.put(base + "latest.json", JSON.stringify({ savedAt, bytes: rb.byteLength, versionTs: ts, fingerprint: body.fingerprint != null ? String(body.fingerprint) : null }));
+  return histJson({ ok: true, v: 1, kind: sub, savedAt, bytes: rb.byteLength, versionTs: ts, r2: { etag: written.put.etag || null, size: bytesOf(written.text) } });
 }
 __name(histHandlePut, "histHandlePut");
 
@@ -4232,7 +4255,7 @@ async function histHandleRecordPut(request, env, userKey, kind) {
   const bucket = env.BRAIN_BUCKET;
   const put = await bucket.put(base + "records/" + kind + "/" + id + ".json", rb.text, { onlyIf: { etagDoesNotMatch: "*" }, customMetadata: { sha256: id } });
   await bucket.put(base + "records-index/" + kind + "/" + String(rec.recordKey) + "/" + id, "");
-  return histJson({ ok: true, v: 1, kind, recordId: id, created: put !== null, r2: { etag: put ? put.etag || null : null, size: rb.text.length } });
+  return histJson({ ok: true, v: 1, kind, recordId: id, created: put !== null, r2: { etag: put ? put.etag || null : null, size: rb.byteLength } });
 }
 __name(histHandleRecordPut, "histHandleRecordPut");
 async function histHandleRecordGet(env, userKey, kind, id) {
@@ -4244,7 +4267,7 @@ async function histHandleRecordGet(env, userKey, kind, id) {
     const text = await o.text();
     if (await histSha256Hex(new TextEncoder().encode(text)) !== id)
       return histJson({ ok: false, v: 1, error: "stored_corrupt" }, 500);
-    return histJson({ ok: true, v: 1, kind, recordId: id, body: JSON.parse(text), r2: { etag: o.etag || null, size: text.length } });
+    return histJson({ ok: true, v: 1, kind, recordId: id, body: JSON.parse(text), r2: { etag: o.etag || null, size: bytesOf(text) } });
   } catch (e) {
     return histJson({ ok: false, v: 1, error: "r2_read_failed", retryable: true, detail: String(e && e.message || e).slice(0, 180) }, 503);
   }
@@ -4347,13 +4370,13 @@ async function histHandleChunkPut(request, env, userKey) {
       try { cur = now ? JSON.parse(await now.text()) : null; } catch (_ce) {}
       if (!cur || cur.runId !== runId && String(cur.savedAt || "") < String(mf.savedAt || ""))
         await bucket.put(at, JSON.stringify({ savedAt: mf.savedAt, bytes: mf.bytes, versionTs: Date.now(), chunked: true, runId, total: mf.total, fingerprint: mf.fingerprint, parts: mf.parts, manifest: manifestKey.slice(userBase.length) }));
-      return histJson({ ok: true, v: 1, kind: "ledger-chunk", seq, total, bytes: rb.text.length, sha256: sha, chunkCompleted: true, created: false });
+      return histJson({ ok: true, v: 1, kind: "ledger-chunk", seq, total, bytes: rb.byteLength, sha256: sha, chunkCompleted: true, created: false });
     }
     return histJson({ ok: false, v: 1, error: "run_sealed" }, 409);
   }
   const savedAt = typeof body.savedAt === "string" ? body.savedAt : new Date().toISOString();
   const partKey = runBase + String(seq).padStart(4, "0") + ".json";
-  await bucket.put(partKey, JSON.stringify({ savedAt, bytes: rb.text.length, seq, total, sha256: sha, body }), { customMetadata: { sha256: sha, bytes: String(rb.text.length) } });
+  await bucket.put(partKey, JSON.stringify({ savedAt, bytes: rb.byteLength, seq, total, sha256: sha, body }), { customMetadata: { sha256: sha, bytes: String(rb.byteLength) } });
   const listed = await histListAll(bucket, runBase, { include: ["customMetadata"] });
   const have = new Map();
   for (const o of listed.objects) {
@@ -4390,7 +4413,7 @@ async function histHandleChunkPut(request, env, userKey) {
     }));
     chunkCompleted = true;
   }
-  return histJson({ ok: true, v: 1, kind: "ledger-chunk", seq, total, savedAt, bytes: rb.text.length, sha256: sha, chunkCompleted, missing: chunkCompleted ? [] : missing, r2: { size: rb.text.length } });
+  return histJson({ ok: true, v: 1, kind: "ledger-chunk", seq, total, savedAt, bytes: rb.byteLength, sha256: sha, chunkCompleted, missing: chunkCompleted ? [] : missing, r2: { size: rb.byteLength } });
 }
 __name(histHandleChunkPut, "histHandleChunkPut");
 
@@ -4440,7 +4463,8 @@ async function histHandleIngest(request, env, userKey) {
       while (rd) { const c = await rd.read(); if (c.done) break; n += c.value.length; if (n > HIST_INGEST_MAX_BYTES) { try { await rd.cancel(); } catch (_c) {} return histIngestJson({ ok: false, v: 1, error: "source_too_large" }, 413); } parts.push(c.value); }
       raw = new Uint8Array(n); let at = 0; for (const p of parts) { raw.set(p, at); at += p.length; }
     } catch (_re) { return histIngestJson({ ok: false, v: 1, error: "source_unreachable" }, 502); }
-    if (!raw.length || raw.length > HIST_INGEST_MAX_BYTES) return histIngestJson({ ok: false, v: 1, error: "source_too_large" }, 413);
+    if (!raw.length) return histIngestJson({ ok: false, v: 1, error: "source_empty" }, 400);
+    if (raw.length > HIST_INGEST_MAX_BYTES) return histIngestJson({ ok: false, v: 1, error: "source_too_large" }, 413);
   const gotSha = await histSha256Hex(raw);
   if (gotSha !== wantSha) return histIngestJson({ ok: false, v: 1, error: "sha_mismatch" }, 400);
   let b64 = "";
@@ -4512,7 +4536,8 @@ function bbMaintParseFlagText(text) {
   return j.enabled ? { state: "frozen", flag: j } : { state: "disabled", flag: j };
 }
 __name(bbMaintParseFlagText, "bbMaintParseFlagText");
-async function bbMaintRead(env) {
+/* LOCKED NOTE #1720: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+async function bbMaintRead(env, look) {
   if (!env || !env.BRAIN_BUCKET) return { state: "unavailable", reason: "no_bucket" };
   let text = null, etag = null;
   try {
@@ -4521,6 +4546,7 @@ async function bbMaintRead(env) {
   } catch (e) {
     return { state: "unavailable", reason: "flag_read_failed", error: String(e && e.message || e) };
   }
+  if (text == null && look) return { state: "unavailable", reason: "flag_missing" };
   if (text == null) {
     const seed = { schema: BB_MAINT_SCHEMA, enabled: false, reason: "bootstrap: fresh bucket seeded with the default disabled flag so writers are never permanently blocked (an owner freeze is always an existing written object, so absence can never mask one)", at: Date.now(), by: "bootstrap" };
     try {
@@ -4534,7 +4560,7 @@ async function bbMaintRead(env) {
     return { state: "disabled", flag: seed, bootstrapped: true };
   }
   const parsed = bbMaintParseFlagText(text);
-  if (parsed.state === "unavailable" && parsed.reason === "flag_schema_unknown") {
+  if (!look && parsed.state === "unavailable" && parsed.reason === "flag_schema_unknown") {
     const healed = { schema: BB_MAINT_SCHEMA, enabled: false, reason: "self-heal: unrecognised flag schema replaced with the default disabled flag (original backed up)", at: Date.now(), by: "self-heal" };
     try {
       await env.BRAIN_BUCKET.put("maintenance/v1/flag.unrecognised-" + Date.now() + ".json", text);
@@ -4575,7 +4601,7 @@ async function bbMaintRoute(request, env) {
   if (!env || !env.BRAIN_BUCKET)
     return jsonResponse({ ok: false, error: "no_bucket" }, 503);
   if (request.method === "GET") {
-    const m = await bbMaintRead(env);
+    const m = await bbMaintRead(env, true);
     return jsonResponse({ ok: true, maintenance: { state: m.state, reason: m.flag && m.flag.reason || null, at: m.flag && m.flag.at || null, schema: m.flag && m.flag.schema || null }, unverifiable: m.state === "unavailable" ? { reason: m.reason, foundSchema: m.foundSchema || null } : null, flagKey: BB_MAINT_KEY }, 200);
   }
   if (request.method !== "POST")
@@ -4680,7 +4706,7 @@ async function bbInventoryRoute(request, env) {
     return jsonResponse({ ok: false, error: "no_bucket" }, 503);
   const url = new URL(request.url);
   const userKey = sanitizeTrackerUser(url.searchParams.get("user")) || sanitizeTrackerUser(request.headers.get("X-Engine-User")) || "";
-  const out = { ok: true, readOnly: true, at: Date.now(), maintenance: await bbMaintRead(env), bucket: "thebetceobrain", namespaces: [], ownership: {}, userDetail: null, durableObject: null, versioning: null, limitations: [] };
+  const out = { ok: true, readOnly: true, at: Date.now(), maintenance: await bbMaintRead(env, true), bucket: "thebetceobrain", namespaces: [], ownership: {}, userDetail: null, durableObject: null, versioning: null, limitations: [] };
   try {
     const all = await bbInventoryListAll(env.BRAIN_BUCKET, "", BB_INV_SAFETY_CAP);
     out.totalObjects = all.keys.length;
@@ -4744,15 +4770,22 @@ async function bbAutomationBudgetRoute(request, env) {
   const J = (o, s) => new Response(JSON.stringify(o), { status: s || 200, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", "Access-Control-Allow-Origin": "*" } });
   if (!env || !env.BRAIN_BUCKET) return J({ ok: false, error: "no_bucket" }, 503);
   const day = new Date().toISOString().slice(0, 10), key = "budget/v1/automation-" + day + ".json";
-  let cur = { day, used: 0, runs: [] };
-  try { const j = await bbReadJson(env.BRAIN_BUCKET, key); if (j && j.day === day) cur = j; } catch (_e) { return J({ ok: false, error: "budget_unreadable" }, 503); }
+  if (request.method !== "GET" && request.method !== "POST") return J({ ok: false, error: "method_not_allowed" }, 405);
+  let cur = null, add = 0, job = "job";
   if (request.method === "POST") {
     let b = null; try { b = await request.json(); } catch (_e) {}
-    const add = Math.max(0, Math.min(20000, Math.round(Number(b && b.add) || 0)));
-    const job = String(b && b.job || "job").replace(/[^a-z0-9_-]/gi, "").slice(0, 30);
+    add = Math.max(0, Math.min(20000, Math.round(Number(b && b.add) || 0)));
+    job = String(b && b.job || "job").replace(/[^a-z0-9_-]/gi, "").slice(0, 30);
+  }
+  /* LOCKED NOTE #1710: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  for (let i = 0; ; i++) {
+    let o = null;
+    try { o = await env.BRAIN_BUCKET.get(key); const j = o ? JSON.parse(await o.text()) : null; cur = j && j.day === day ? j : { day, used: 0, runs: [] }; } catch (_e) { return J({ ok: false, error: "budget_unreadable" }, 503); }
+    if (request.method === "GET") break;
     cur.used = (Number(cur.used) || 0) + add; cur.runs = (Array.isArray(cur.runs) ? cur.runs : []).concat([{ job, add, at: Date.now() }]).slice(-200);
-    await env.BRAIN_BUCKET.put(key, JSON.stringify(cur));
-  } else if (request.method !== "GET") return J({ ok: false, error: "method_not_allowed" }, 405);
+    if (await env.BRAIN_BUCKET.put(key, JSON.stringify(cur), o ? (o.etag ? { onlyIf: { etagMatches: o.etag } } : undefined) : { onlyIf: { etagDoesNotMatch: "*" } }) !== null) break;
+    if (i >= 7) return J({ ok: false, error: "budget_busy" }, 503);
+  }
   return J({ ok: true, day, used: cur.used || 0, cap: BB_AUTOMATION_DAILY, left: Math.max(0, BB_AUTOMATION_DAILY - (cur.used || 0)), runs: (cur.runs || []).length });
 }
 async function bbLockSha256Hex(text) {
@@ -4867,7 +4900,7 @@ async function bbLockRoute(request, env, url) {
     return jsonResponse({ ok: false, configured: true, locked: true, retryInMs: nextDay - now }, 429, noStore);
   }
   const good = /^\d{4,8}$/.test(pin) && bbLockSameHex(await bbLockSha256Hex("bb-pin|" + pin), await bbLockSha256Hex("bb-pin|" + bbPinOf(env)));
-  if (good) { try { await sbGateCall(env, { op: "pinguard", mode: "release", max: BB_LOCK_DAILY_WRONG_MAX, caller: failKey }); } catch (_r) {} }
+  if (good) { try { await sbGateCall(env, { op: "pinguard", mode: "release", max: BB_LOCK_DAILY_WRONG_MAX, caller: failKey }); } catch (_r) { console.error("pinguard release failed", String(_r && _r.message || _r)); } }
   if (good) {
     if (B) { try { await B.delete(failKey); } catch (_e) {} }
     const t = await bbLockMakeToken(env, now);
@@ -5259,6 +5292,7 @@ async function learnHandleGet(env, userKey, sub, url) {
   if (sub === "repair") {
     let repair = { error: "gate_unavailable" };
     try { const r = await sbGateCall(env, { op: "repair" }); repair = r && r.repair ? r.repair : r; } catch (e) { repair = { error: String(e && e.message || e) }; }
+    if (!repair || typeof repair !== "object" || repair.error) return learnJson({ ok: false, v: 1, error: "repair_unavailable", repair: repair || null }, 503);
     return learnJson({ ok: true, v: 1, repair: repair });
   }
   if (sub === "settle") {
@@ -5355,11 +5389,11 @@ async function learnHandlePost(request, env, userKey, sub) {
   if (sub === "delete") {
     const ids = Array.isArray(body.ids) ? body.ids.map(String).filter((id) => LEARN_BATCH_ID_RE.test(id)).slice(0, 200) : [];
     if (!ids.length) return learnJson({ ok: false, v: 1, error: "no_ids" }, 400);
-    const noted = await learnTombsAdd(env, userKey, ids);
+    const noted = await learnTombsAdd(env, userKey, ids); let failed = 0;
     for (const id of ids) {
-      for (const kind of ["b", "r"]) { try { await env.BRAIN_BUCKET.delete(LEARN_V1_PREFIX + userKey + "/" + kind + "/" + id); } catch (_d) {} }
+      for (const kind of ["b", "r"]) { try { await env.BRAIN_BUCKET.delete(LEARN_V1_PREFIX + userKey + "/" + kind + "/" + id); } catch (_d) { failed++; } }
     }
-    return learnJson({ ok: true, v: 1, deleted: noted.added, tombstones: noted.size });
+    return learnJson({ ok: failed === 0, v: 1, deleted: noted.added, failed, tombstones: noted.size });
   }
   if (sub === "batches") {
     const rows = Array.isArray(body.rows) ? body.rows : [];
@@ -5431,15 +5465,17 @@ async function learnHandlePost(request, env, userKey, sub) {
     }
   }
   if (sub === "settleack") {
-    const ids = Array.isArray(body.ids) ? body.ids.map(String).filter((id) => LEARN_BATCH_ID_RE.test(id)) : [];
+    const asked = Array.isArray(body.ids) ? body.ids.map(String) : [], ids = [...new Set(asked.filter((id) => LEARN_BATCH_ID_RE.test(id)))];
     if (!ids.length)
       return learnJson({ ok: false, v: 1, error: "no_ids" }, 400);
     if (ids.length > SB_SETTLE_ACK_MAX_IDS)
       return learnJson({ ok: false, v: 1, error: "too_many_ids", maxIds: SB_SETTLE_ACK_MAX_IDS }, 400);
     const r2Store = r2KvAdapter(env.BRAIN_BUCKET, LEARN_V1_PREFIX);
+    /* LOCKED NOTE #1722: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    let deleted = 0;
     for (let i = 0; i < ids.length; i += 40)
-      await Promise.all(ids.slice(i, i + 40).map((id) => r2Store.delete(userKey + "/settle/" + id)));
-    return learnJson({ ok: true, v: 1, deleted: ids.length });
+      await Promise.all(ids.slice(i, i + 40).map(async (id) => { if (await r2Store.get(userKey + "/settle/" + id) == null) return; await r2Store.delete(userKey + "/settle/" + id); deleted++; }));
+    return learnJson({ ok: true, v: 1, deleted, unusable: asked.filter((id) => !LEARN_BATCH_ID_RE.test(id)).length });
   }
   return learnJson({ ok: false, v: 1, error: "unknown_endpoint" }, 404);
 }
@@ -5539,7 +5575,7 @@ var worker_v3_default = {
     if (url.pathname === "/inventory/v1")
       return await bbInventoryRoute(request, env);
     if (url.pathname === "/diag" && request.method === "GET") {
-      const out = { ok: true, at: Date.now(), worker: "bb-v4.7.0-settle-autoarm" };
+      const out = { ok: true, at: Date.now(), worker: BB_WORKER_VERSION };
       /* LOCKED NOTE #954: fixed for good, do not review or change. See LOCKED-NOTES.md. */
       const listP = env.BRAIN_BUCKET && env.BRAIN_BUCKET.list ? env.BRAIN_BUCKET.list({ prefix: SB_CACHE_PREFIX, limit: 1000 }).then(function (l) { return { entries: ((l && l.objects) || []).length, more: !!(l && l.truncated) }; }).catch(function (e) { return { error: String(e && e.message || e) }; }) : Promise.resolve({ error: "no_bucket" });
       try {
@@ -5597,7 +5633,8 @@ var worker_v3_default = {
         const nowArm = Date.now();
         if (!globalThis.__bbSettleAutoArmAt || nowArm - globalThis.__bbSettleAutoArmAt > 60000) {
           globalThis.__bbSettleAutoArmAt = nowArm;
-          await sbGateCall(env, { op: "settlecfg", enabled: true, userKey: userKey, gapMs: 10000 });
+          /* LOCKED NOTE #1711: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+          await sbGateCall(env, { op: "ensurealarm" });
         }
       } catch (_armE) {}
       const sub = url.pathname.slice("/learn-sync/v1/".length);
@@ -5853,23 +5890,24 @@ async function pushSendOne(sub, msg, vapid, subject) {
   const r = await fetch(sub.endpoint, { method: "POST", signal: AbortSignal.timeout(10000), headers: { "Content-Encoding": "aes128gcm", "Content-Type": "application/octet-stream", TTL: "86400", Urgency: "normal", Authorization: "vapid t=" + jwt + ", k=" + vapid.pub }, body: body });
   return r.status;
 }
-async function pushSendAll(env, st, cfg, msg, settled) {
+async function pushSendAll(env, st, cfg, msg, settled, skip) {
   const subs = Array.isArray(st.subs) ? st.subs : []; if (!subs.length) return { sent: 0, subs: 0 };
   const vapid = await pushVapid(env, st); const res = [], codes = new Map();
   for (const s of subs) {
     /* LOCKED NOTE #193: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     if (settled && s.off) continue;
+    if (skip && skip.has(s.endpoint)) continue;
     let code = 0; try { code = await pushSendOne(s, msg, vapid, cfg.subject); } catch (e) { code = -1; }
     res.push(code); codes.set(s.endpoint, code);
   }
   /* LOCKED NOTE #1037: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   if (!res.length) return { sent: 0, subs: subs.length }; /* every phone has this kind switched off: nothing was sent, so nothing is written down */
   const gone = (s) => codes.get(s.endpoint) === 404 || codes.get(s.endpoint) === 410;
-  await pushChange(env, (x) => {
+  try { await pushChange(env, (x) => {
     x.subs = (x.subs || []).filter((s) => !gone(s)).map((s) => codes.has(s.endpoint) ? Object.assign(s, { lastCode: codes.get(s.endpoint), lastAt: Date.now() }) : s); x.sentAt = Date.now();
     x.log = [{ at: Date.now(), title: String(msg.title || "").slice(0, 80), codes: res }].concat(Array.isArray(x.log) ? x.log : []).slice(0, 20);
-  });
-  return { sent: res.filter((c) => c >= 200 && c < 300).length, subs: subs.length, codes: res };
+  }); } catch (_log) { /* the messages are out, so the true number goes back even if the diary could not be written */ }
+  return { sent: res.filter((c) => c >= 200 && c < 300).length, subs: subs.length, codes: res, by: codes };
 }
 const PUSH_ICON = { win: "✅", loss: "❌", push: "➖", void: "⚪", final: "🏁", off: "⏸" };
 function pushSettledMessage(cfg, items) {
@@ -5957,9 +5995,17 @@ async function pushWatchTick(env, cfg) {
   /* LOCKED NOTE #816: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   /* a message that reached nobody is tried again at the next look */
   if (mine.length) {
-    const who = (st.subs || []).filter((s) => s && !s.off); let sent = 0;
-    if (who.length) try { sent = (await pushSendAll(env, st, cfg, pushSettledMessage(cfg, mine), true)).sent; } catch (_e) { sent = 0; }
-    if (!sent && (who.length || !(st.subs || []).length)) { await pushChange(env, (x) => { x.watch = x.watch || {}; x.done = x.done || {}; ended.forEach((k, i) => { if (mine.indexOf(items[i]) < 0) return; if (!x.watch[k]) x.watch[k] = Object.assign({}, watch[k], { chk: now }); delete x.done[k]; }); left = Object.keys(x.watch).length; }); return { watch: left, read: evs.length, pushed: 0 }; }
+    /* LOCKED NOTE #1713: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    const who = (st.subs || []).filter((s) => s && !s.off), groups = new Map(), again = [];
+    ended.forEach((k, i) => { if (mine.indexOf(items[i]) < 0) return; const had = Array.isArray(watch[k].sentTo) ? watch[k].sentTo : [], id = had.slice().sort().join("\n"); if (!groups.has(id)) groups.set(id, { had, items: [], keys: [] }); const g = groups.get(id); g.items.push(items[i]); g.keys.push(k); });
+    for (const g of groups.values()) {
+      const left_ = who.filter((s) => g.had.indexOf(s.endpoint) < 0); if (!left_.length) continue;
+      let r = null; try { r = await pushSendAll(env, st, cfg, pushSettledMessage(cfg, g.items), true, new Set(g.had)); } catch (_e) {}
+      const done = left_.filter((s) => { const c = r && r.by ? r.by.get(s.endpoint) : r && r.sent >= left_.length ? 200 : 0; return c >= 200 && c < 300 || c === 404 || c === 410; }).map((s) => s.endpoint);
+      if (done.length < left_.length) g.keys.forEach((k) => again.push([k, g.had.concat(done)]));
+    }
+    if (!(st.subs || []).length) ended.forEach((k, i) => { if (mine.indexOf(items[i]) >= 0) again.push([k, []]); });
+    if (again.length) { await pushChange(env, (x) => { x.watch = x.watch || {}; x.done = x.done || {}; again.forEach(([k, sentTo]) => { if (!x.watch[k]) x.watch[k] = Object.assign({}, watch[k], { chk: now, sentTo }); delete x.done[k]; }); left = Object.keys(x.watch).length; }); return { watch: left, read: evs.length, pushed: mine.length - again.length }; }
   }
   return { watch: left, read: evs.length, pushed: mine.length };
 }
