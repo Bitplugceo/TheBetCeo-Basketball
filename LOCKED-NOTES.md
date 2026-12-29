@@ -12474,3 +12474,153 @@ Before: Three learners showed numbers without a name.
 Now: Each names its source, and the changes that are live in the picks are counted.  
 Where: `index.html`  
 Behaviour test: `tests/round2.test.mjs`
+
+**#2194 Round 2 issue 187: The server takes a result only from the game that was asked for**  
+Before: The same number can be another game in another source, and its score was taken.  
+Now: The number, the names and the day are compared; a wrong one is refused, also one that was taken before.  
+Where: `new-worker.js`  
+Behaviour test: `tests/bb-settle-server.test.mjs`
+
+**#2195 Round 2 issue 188: The status page of the server does not show your sync name**  
+Before: It stood there in full.  
+Now: It is covered.  
+Where: `new-worker.js`  
+Behaviour test: `tests/bb-settle-server.test.mjs`
+
+**#2196 Round 2 issue 189: No open game falls off the server's list**  
+Before: When the list was full, the oldest ones were forgotten.  
+Now: They are noted and come first in the next round.  
+Where: `new-worker.js`  
+Behaviour test: `tests/bb-settle-server.test.mjs`
+
+**#2197 Round 2 issue 190: An empty score is no result**  
+Before: It counted as 0 and closed the game.  
+Now: Both scores have to be whole numbers.  
+Where: `new-worker.js`  
+Behaviour test: `tests/bb-settle-server.test.mjs`
+
+**#2198 Round 2 issue 191: A damaged file on the server is not taken for a missing one**  
+Before: It read as empty and could be written over.  
+Now: It is read again, and then it counts as unreadable.  
+Where: `new-worker.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2199 Round 2 issue 200: A missing part of the saved picks is said, not hidden**  
+Before: The answer was an empty list and OK.  
+Now: It is an error, and the phone asks again.  
+Where: `new-worker.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2200 Round 2 issue 201: A pick that is deleted without its day is deleted everywhere**  
+Before: It stayed in the list, in the count and in its record.  
+Now: The server looks for its day.  
+Where: `new-worker.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2201 Round 2 issue 202: A damaged record of a day is never written on**  
+Before: It passed a loose look and got worse.  
+Now: It has to be whole; otherwise nothing is written.  
+Where: `new-worker.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2202 Round 2 issue 203: An older copy never takes the place of a newer one**  
+Before: A slow or late one was called the newest.  
+Now: The dates are compared, and two at once wait for each other.  
+Where: `new-worker.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2203 Round 2 issue 204: A pause of the server in an unknown form stays a pause**  
+Before: It was replaced by "no pause".  
+Now: It is not touched; only a form that does not say "on" is made new.  
+Where: `new-worker.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2204 Round 2 issue 206: When the key of the lock is changed, old unlocks end**  
+Before: The server remembered them until they ran out.  
+Now: They are tied to the key.  
+Where: `new-worker.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2205 Round 2 issue 207: One broken record does not spoil the reading of the others**  
+Before: It was not tested that the reader finds it.  
+Now: The answer stays quick as it is, and a test holds that the reader names the broken one and keeps the rest.  
+Where: `new-worker.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2206 Round 2 issue 208: A deleted record does not come back in its short form**  
+Before: Only the full form was checked.  
+Now: Both are checked first.  
+Where: `new-worker.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2207 Round 2 issue 664: The list of the server's store does not hold up the reading of lines**  
+Before: Everything waited until it was done.  
+Now: It is made beside it.  
+Where: `new-worker.js`  
+Behaviour test: `tests/bb-settle-server.test.mjs`
+
+**#2208 Round 2 issue 665: One refusal of SportyBet counts once**  
+Before: A message that came twice made the pause longer.  
+Now: The second one is known and left out.  
+Where: `new-worker.js`  
+Behaviour test: `tests/bb-settle-server.test.mjs`
+
+**#2209 Round 2 issue 667: A broken note of the server's work does not stop the work**  
+Before: A missing list or a wrong place in it blocked it for good.  
+Now: It is put right when it is taken up.  
+Where: `new-worker.js`  
+Behaviour test: `tests/bb-settle-server.test.mjs`
+
+**#2210 Round 2 issue 668: A record that is tried again is counted once**  
+Before: After a failed save it was counted twice.  
+Now: The counts go back too.  
+Where: `new-worker.js`  
+Behaviour test: `tests/bb-settle-server.test.mjs`
+
+**#2211 Round 2 issue 669: A record that can never be read is not tried for ever**  
+Before: It stood on the list again every half hour.  
+Now: It waits until it is written anew.  
+Where: `new-worker.js`  
+Behaviour test: `tests/bb-settle-server.test.mjs`
+
+**#2212 Round 2 issue 671: A score that can not be is kept out of the repair**  
+Before: Minus points, half points or a wrong sum were taken.  
+Now: They are left out.  
+Where: `new-worker.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2213 Round 2 issue 675: A closed market of Cloudbet does not hide the open one of SportyBet**  
+Before: It counted as there.  
+Now: The open one takes its place.  
+Where: `new-worker.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2214 Round 2 issue 682: A game whose lines are there is not called missing**  
+Before: The joined answer still said so.  
+Now: The list and the count are made anew.  
+Where: `new-worker.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2215 Round 2 issue 683: A game number that is too long is refused**  
+Before: Its last twelve figures were taken, which can be another game.  
+Now: It is no number then.  
+Where: `new-worker.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2216 Round 2 issue 687: A deleted pick stays deleted for good**  
+Before: After five thousand the oldest were forgotten and could come back.  
+Now: All are kept.  
+Where: `new-worker.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2217 Round 2 issue 688: The server writes team names like the app**  
+Before: Letters with accents fell out, and other scripts were empty.  
+Now: It follows the rule of the app.  
+Where: `new-worker.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2218 Round 2 issue 689: A corrected pick wins over the wrong one of the same moment**  
+Before: The one that was there first stayed.  
+Now: The later settling by hand counts, and a settled one before an open one.  
+Where: `new-worker.js`  
+Behaviour test: `tests/round2.test.mjs`

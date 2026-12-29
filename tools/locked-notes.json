@@ -24455,5 +24455,280 @@
    "\"Source: the learner on this phone, tests only · \" + bbLiveChangeCount()"
   ],
   "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2194,
+  "title": "Round 2 issue 187: The server takes a result only from the game that was asked for",
+  "was": "The same number can be another game in another source, and its score was taken.",
+  "now": "The number, the names and the day are compared; a wrong one is refused, also one that was taken before.",
+  "file": "new-worker.js",
+  "has": [
+   "function sbSettleSameGame(q, source, payload) {"
+  ],
+  "test": "tests/bb-settle-server.test.mjs"
+ },
+ {
+  "n": 2195,
+  "title": "Round 2 issue 188: The status page of the server does not show your sync name",
+  "was": "It stood there in full.",
+  "now": "It is covered.",
+  "file": "new-worker.js",
+  "has": [
+   "const covered = (s) => Object.assign({}, s, { userKey: s && s.userKey ? \"<redacted>\" : null });"
+  ],
+  "test": "tests/bb-settle-server.test.mjs"
+ },
+ {
+  "n": 2196,
+  "title": "Round 2 issue 189: No open game falls off the server's list",
+  "was": "When the list was full, the oldest ones were forgotten.",
+  "now": "They are noted and come first in the next round.",
+  "file": "new-worker.js",
+  "has": [
+   "function sbSettlePickScanIds(listed, openIds, scannedThrough, leftIds) {"
+  ],
+  "test": "tests/bb-settle-server.test.mjs"
+ },
+ {
+  "n": 2197,
+  "title": "Round 2 issue 190: An empty score is no result",
+  "was": "It counted as 0 and closed the game.",
+  "now": "Both scores have to be whole numbers.",
+  "file": "new-worker.js",
+  "has": [
+   "if (![r.home, r.away].every(sbSettleWholeScore)) return { ok: false, reason: \"sr_no_score\" };"
+  ],
+  "test": "tests/bb-settle-server.test.mjs"
+ },
+ {
+  "n": 2198,
+  "title": "Round 2 issue 191: A damaged file on the server is not taken for a missing one",
+  "was": "It read as empty and could be written over.",
+  "now": "It is read again, and then it counts as unreadable.",
+  "file": "new-worker.js",
+  "has": [
+   "text = o ? await o.text() : \"\"; return text ? JSON.parse(text) : null;"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2199,
+  "title": "Round 2 issue 200: A missing part of the saved picks is said, not hidden",
+  "was": "The answer was an empty list and OK.",
+  "now": "It is an error, and the phone asks again.",
+  "file": "new-worker.js",
+  "has": [
+   "if (gone.length) return tk3Err(503, \"unreadable\", { ids: gone, retryable: true });"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2200,
+  "title": "Round 2 issue 201: A pick that is deleted without its day is deleted everywhere",
+  "was": "It stayed in the list, in the count and in its record.",
+  "now": "The server looks for its day.",
+  "file": "new-worker.js",
+  "has": [
+   "keys.has(String(k))))) found.add(id.slice(2)); });"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2201,
+  "title": "Round 2 issue 202: A damaged record of a day is never written on",
+  "was": "It passed a loose look and got worse.",
+  "now": "It has to be whole; otherwise nothing is written.",
+  "file": "new-worker.js",
+  "has": [
+   "packs[i] && packs[i].text.trim() && !tk3Whole(packs[i].text, false));"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2202,
+  "title": "Round 2 issue 203: An older copy never takes the place of a newer one",
+  "was": "A slow or late one was called the newest.",
+  "now": "The dates are compared, and two at once wait for each other.",
+  "file": "new-worker.js",
+  "has": [
+   "if (cur && String(cur.savedAt || \"\") > String(latest.savedAt || \"\")) return false;"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2203,
+  "title": "Round 2 issue 204: A pause of the server in an unknown form stays a pause",
+  "was": "It was replaced by \"no pause\".",
+  "now": "It is not touched; only a form that does not say \"on\" is made new.",
+  "file": "new-worker.js",
+  "has": [
+   "parsed.reason === \"flag_schema_unknown\" && !parsed.on) {"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2204,
+  "title": "Round 2 issue 206: When the key of the lock is changed, old unlocks end",
+  "was": "The server remembered them until they ran out.",
+  "now": "They are tied to the key.",
+  "file": "new-worker.js",
+  "has": [
+   "hit.key && hit.key === bbLockSigningKey(env)) return null;"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2205,
+  "title": "Round 2 issue 207: One broken record does not spoil the reading of the others",
+  "was": "It was not tested that the reader finds it.",
+  "now": "The answer stays quick as it is, and a test holds that the reader names the broken one and keeps the rest.",
+  "file": "new-worker.js",
+  "has": [
+   "function learnRawRows(env, userKey, ids) {"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2206,
+  "title": "Round 2 issue 208: A deleted record does not come back in its short form",
+  "was": "Only the full form was checked.",
+  "now": "Both are checked first.",
+  "file": "new-worker.js",
+  "has": [
+   "if (tombsForPost.has(String(row.id)) || retiredForPost.has(String(row.id))) { skipped++; continue; }"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2207,
+  "title": "Round 2 issue 664: The list of the server's store does not hold up the reading of lines",
+  "was": "Everything waited until it was done.",
+  "now": "It is made beside it.",
+  "file": "new-worker.js",
+  "has": [
+   "if (look && look.op === \"storageInventory\") return this.fetchLocked(request);"
+  ],
+  "test": "tests/bb-settle-server.test.mjs"
+ },
+ {
+  "n": 2208,
+  "title": "Round 2 issue 665: One refusal of SportyBet counts once",
+  "was": "A message that came twice made the pause longer.",
+  "now": "The second one is known and left out.",
+  "file": "new-worker.js",
+  "has": [
+   "duplicate: true, nextAllowedAt: this.nextAllowedAt });"
+  ],
+  "test": "tests/bb-settle-server.test.mjs"
+ },
+ {
+  "n": 2209,
+  "title": "Round 2 issue 667: A broken note of the server's work does not stop the work",
+  "was": "A missing list or a wrong place in it blocked it for good.",
+  "now": "It is put right when it is taken up.",
+  "file": "new-worker.js",
+  "has": [
+   "function sbSoundState(st, lists, cursors, phases) {"
+  ],
+  "test": "tests/bb-settle-server.test.mjs"
+ },
+ {
+  "n": 2210,
+  "title": "Round 2 issue 668: A record that is tried again is counted once",
+  "was": "After a failed save it was counted twice.",
+  "now": "The counts go back too.",
+  "file": "new-worker.js",
+  "has": [
+   "if (st && counted && failed && st.again <= 5) st.counts = Object.assign(counted,"
+  ],
+  "test": "tests/bb-settle-server.test.mjs"
+ },
+ {
+  "n": 2211,
+  "title": "Round 2 issue 669: A record that can never be read is not tried for ever",
+  "was": "It stood on the list again every half hour.",
+  "now": "It waits until it is written anew.",
+  "file": "new-worker.js",
+  "has": [
+   "st.failed[id] = upAt; };"
+  ],
+  "test": "tests/bb-settle-server.test.mjs"
+ },
+ {
+  "n": 2212,
+  "title": "Round 2 issue 671: A score that can not be is kept out of the repair",
+  "was": "Minus points, half points or a wrong sum were taken.",
+  "now": "They are left out.",
+  "file": "new-worker.js",
+  "has": [
+   "|| Number.isFinite(total) && total !== actA + actB) return lg;"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2213,
+  "title": "Round 2 issue 675: A closed market of Cloudbet does not hide the open one of SportyBet",
+  "was": "It counted as there.",
+  "now": "The open one takes its place.",
+  "file": "new-worker.js",
+  "has": [
+   "return !(m && m.suspended === true && filled.has(key(m))); }).concat(more); }"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2214,
+  "title": "Round 2 issue 682: A game whose lines are there is not called missing",
+  "was": "The joined answer still said so.",
+  "now": "The list and the count are made anew.",
+  "file": "new-worker.js",
+  "has": [
+   "if (oj.count != null) oj.count = Object.keys(oj.events).length;"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2215,
+  "title": "Round 2 issue 683: A game number that is too long is refused",
+  "was": "Its last twelve figures were taken, which can be another game.",
+  "now": "It is no number then.",
+  "file": "new-worker.js",
+  "has": [
+   "return m && m[1].length <= 12 ? m[1] : \"\"; }"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2216,
+  "title": "Round 2 issue 687: A deleted pick stays deleted for good",
+  "was": "After five thousand the oldest were forgotten and could come back.",
+  "now": "All are kept.",
+  "file": "new-worker.js",
+  "has": [
+   "manifest.tomb = [...tomb];"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2217,
+  "title": "Round 2 issue 688: The server writes team names like the app",
+  "was": "Letters with accents fell out, and other scripts were empty.",
+  "now": "It follows the rule of the app.",
+  "file": "new-worker.js",
+  "has": [
+   "return /[\\p{L}\\p{N}]/u.test(s) ? s : \"\";"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2218,
+  "title": "Round 2 issue 689: A corrected pick wins over the wrong one of the same moment",
+  "was": "The one that was there first stayed.",
+  "now": "The later settling by hand counts, and a settled one before an open one.",
+  "file": "new-worker.js",
+  "has": [
+   "if (a > b || a === b && (hand(pick) > hand(existing) || hand(pick) === hand(existing) && done(pick) && !done(existing))) {"
+  ],
+  "test": "tests/round2.test.mjs"
  }
 ]
