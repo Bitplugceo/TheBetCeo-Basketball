@@ -83,7 +83,7 @@ const q = await page.evaluate(() => ({ runs: window.__runs, inputs: window.__ftA
 ok("it runs once, by itself, after the stats landed", q.runs === 1 && /105,106/.test(q.inputs) && q.t < 5000, q);
 
 /* 4b. Cloudbet's own games reach the match list (the league matcher used to be out of reach here, so none ever did) */
-const add = await page.evaluate(async iso => { const sel = document.createElement("select"); _bbSpListCache = null; return { r: await bbAppendCloudbetFixtures("nba", getLocalDateKeyFromISO(iso), _fixtureLoadToken, sel), n: sel.options.length, id: sel.options[0] && sel.options[0].dataset.cloudbetEventId }; }, iso);
+const add = await page.evaluate(async iso => { const sel = document.createElement("select"); _bbSpListCache = null; if (window.__bbSpQuiet) window.__bbSpQuiet.clear(); /* the quiet asked for in the test above is over */ return { r: await bbAppendCloudbetFixtures("nba", getLocalDateKeyFromISO(iso), _fixtureLoadToken, sel), n: sel.options.length, id: sel.options[0] && sel.options[0].dataset.cloudbetEventId }; }, iso);
 ok("Cloudbet fixtures are added to the match list with their Cloudbet id", add.r.added === 320 && add.n === 320 && add.id === "sr:match:5000", add);
 
 /* 5. another game opened first: the queued run is dropped */

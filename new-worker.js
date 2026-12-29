@@ -1318,10 +1318,14 @@ async function sbGateCall(env, payload) {
   const stub = sbGateStub(env);
   if (!stub) throw new Error("SB_GATE binding unavailable");
   /* the gate only keeps the book of turns and answers at once: one that is silent for 15 seconds hangs */
-  let timer = 0, r, j;
-  const late = new Promise(function (_ok, no) { timer = setTimeout(function () { no(new Error("SB_GATE gate_timeout")); }, 15000); });
+  let timer = 0, r, j, gone = false;
+  const late = new Promise(function (_ok, no) { timer = setTimeout(function () { gone = true; no(new Error("SB_GATE gate_timeout")); }, 15000); });
   try {
-    r = await Promise.race([stub.fetch("https://sb-gate.internal/op", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }), late]);
+    const ask = function (o) { return stub.fetch("https://sb-gate.internal/op", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(o) }); }, answer = ask(payload);
+/* LOCKED NOTE #2458: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    /* a turn that comes after nobody waits any more is given back at once */
+    if (payload && payload.op === "lease") Promise.resolve(answer).then(async function (rr) { if (!gone) return; const jj = await rr.json(); if (jj && jj.status === "granted") await ask({ op: "report", key: payload.key, kind: payload.kind }); }).catch(function () {});
+    r = await Promise.race([answer, late]);
     /* LOCKED NOTE #1403: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     try { j = await Promise.race([r.json(), late]); } catch (e) { throw /gate_timeout/.test(String(e && e.message)) ? e : new Error("SB_GATE returned invalid JSON: " + String(e && e.message || e)); }
   } finally { clearTimeout(timer); }

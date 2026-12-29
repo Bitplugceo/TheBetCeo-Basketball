@@ -1236,7 +1236,7 @@
   "now": "Only answers that can still be used are kept.",
   "file": "index.html",
   "has": [
-   "if (Date.now() - _bbSpLiveCheckCache[k].at >= BB_SP_LIVE_CHECK_TTL) delete _bbSpLiveCheckCache[k];"
+   "if (!bbYounger(_bbSpLiveCheckCache[k] && _bbSpLiveCheckCache[k].at, BB_SP_LIVE_CHECK_TTL)) delete _bbSpLiveCheckCache[k];"
   ]
  },
  {
@@ -5304,7 +5304,7 @@
   "file": "index.html",
   "has": [
    "if (!env || !env.data || !Array.isArray(env.data.markets) || bbSportyEventFlags(env).unavailable) { failed++; return; }",
-   "if (_bbSpEventInflight[k] || _bbSpEventCache[k] && Number(_bbSpEventCache[k].order) > _order) return;"
+   "Number(_bbSpEventCache[k].order) > _order) { failed++; return; }"
   ],
   "gone": [
    "if (!env || !env.data || !Array.isArray(env.data.markets) || bbSportyEventFlags(env).unavailable || _bbSpEventInflight[k]) return;"
@@ -5547,8 +5547,8 @@
   "now": "Fixed in the locked part (bbEuroLeagueStatsMap), opened for this fix: Try every key matching a normalised alias, skip empty source objects, and validate made <= attempted for every pair.",
   "file": "index.html",
   "has": [
-   "const src = side && ([ side.total, side.teamStats, side.stats, side.team ].find(x => x && typeof x === \"object\" && Object.keys(x).length) || side);",
-   "if (threeM > threeA) ; else if (Number.isFinite(threeM) && Number.isFinite(threeA)) out[\"three"
+   "if (threeM > threeA) ; else if (Number.isFinite(threeM) && Number.isFinite(threeA)) out[\"three",
+   "const sources = side ? [ side.total, side.teamStats, side.stats, side.team ]"
   ],
   "gone": [
    "const src = side && (side.total || side.teamStats || side.stats || side.team || side);"
@@ -26702,6 +26702,677 @@
   "file": "index.html",
   "has": [
    "if (_openHcp.length) _allHcp = _openHcp;"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2398,
+  "title": "Round 2 issue 411: A EuroLeague game that is being played is never taken as finished",
+  "was": "\"in progress\" or \"Live \" with a space was not known, and the score then made it a finished game.",
+  "now": "The status is read as one plain word, however it is written.",
+  "file": "index.html",
+  "has": [
+   "function euroleagueStatus(g) {"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2399,
+  "title": "Round 2 issue 415: All shooting numbers of a EuroLeague boxscore are used",
+  "was": "The first list that was not empty was taken, also when it had no shooting numbers and the next one did.",
+  "now": "The lists are put together, the first one first.",
+  "file": "index.html",
+  "has": [
+   "for (const src of [ ...sources ].reverse())"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2400,
+  "title": "Round 2 issue 416: A boxscore with more goals than shots is refused",
+  "was": "It was checked for threes and free throws, not for the goals of the whole team.",
+  "now": "It is checked for them too, and the boxscore is not used.",
+  "file": "index.html",
+  "has": [
+   "if (fgm > fga) ; else if"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2401,
+  "title": "Round 2 issue 417: A EuroLeague game is asked for under the same number as it is saved",
+  "was": "A space or an empty number made the engine miss its own saved copy, or refuse the game.",
+  "now": "Both use one rule.",
+  "file": "index.html",
+  "has": [
+   "const key = bbEuroBoxscoreCacheKey(game, competition), [ comp"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2402,
+  "title": "Round 2 issue 89: A saved boxscore only counts for its own two clubs",
+  "was": "A saved boxscore was used for a game without comparing the clubs.",
+  "now": "The clubs, the season and the number of the game are compared; a wrong copy is thrown away and asked for again.",
+  "file": "index.html",
+  "has": [
+   "function bbEuroBoxscoreIsGame(box, game) {"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2403,
+  "title": "Round 2 issue 418: A boxscore without a proven overtime is asked for again",
+  "was": "Such a copy was kept for ever and could never be put right.",
+  "now": "After seven days it is asked for again.",
+  "file": "index.html",
+  "has": [
+   "const fresh = r => r.overtimeVerified !== false ||"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2404,
+  "title": "Round 2 issue 419: A boxscore that can not be used is counted as failed",
+  "was": "It was called waiting for ever, though nobody asked for it again.",
+  "now": "It counts as failed; only games in the row count as waiting.",
+  "file": "index.html",
+  "has": [
+   "failed += jobs.length - waiting;"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2405,
+  "title": "Round 2 issue 420: Two EuroLeague games with the same number both get their boxscore",
+  "was": "The later one took the place of the first.",
+  "now": "Season, number, clubs and date together make the game.",
+  "file": "index.html",
+  "has": [
+   "id, hc, ac, g.date || \"\" ].join(\"|\"), g);"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2406,
+  "title": "Round 2 issue 93: The women's and second teams of a club are not its men's team",
+  "was": "\"Real Madrid Women\" was accepted for the code of Real Madrid, because one name stands inside the other. The name of a sponsor counted as a team name too.",
+  "now": "Women, B, II and youth teams must say so on both sides, and a sponsor alone is no team name.",
+  "file": "index.html",
+  "has": [
+   "parts(x) !== own) continue;"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2407,
+  "title": "Round 2 issue 427: A refresh that finds no games for a side empties that side",
+  "was": "The old numbers stayed in the boxes and looked new.",
+  "now": "The boxes and the stored numbers of that side are emptied.",
+  "file": "index.html",
+  "has": [
+   "/* a side without games any more keeps no old numbers */"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2408,
+  "title": "Round 2 issue 428: An older EuroLeague question that ends late empties nothing",
+  "was": "It emptied the boxes first and only then looked whether another game had been chosen.",
+  "now": "It looks first.",
+  "file": "index.html",
+  "has": [
+   "/* an older question that ends late touches nothing */\nif (!_stillValid(teamAId, teamBId)) return;"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2409,
+  "title": "Round 2 issue 923: EuroCup numbers are labelled as EuroCup",
+  "was": "They were labelled as EuroLeague.",
+  "now": "They carry their own name.",
+  "file": "index.html",
+  "has": [
+   "sideData.dataSource = _euroMeta.source || \"euroleague\";"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2410,
+  "title": "Round 2 issue 924: An empty step after the EuroLeague read is gone",
+  "was": "The code asked a question and did nothing with the answer.",
+  "now": "It is taken out; the note itself is shown as before.",
+  "file": "index.html",
+  "has": [
+   "applyLast5SeriesAlert(); /* it shows its own note */"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2411,
+  "title": "Round 2 issue 425: The page says why the matches could not be loaded",
+  "was": "It always said \"Unable to load matches\", whatever was wrong.",
+  "now": "It says whether the PIN, the feed or the connection is the cause, and what to do.",
+  "file": "index.html",
+  "has": [
+   "function bbFixtureFailMsg(e) {"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2412,
+  "title": "Round 2 issue 97: A named winner alone does not end a game",
+  "was": "A game without a status counted as finished when a winner was named, also with a tie or the other team ahead.",
+  "now": "The winner must have the higher score and the start must be three hours ago.",
+  "file": "index.html",
+  "has": [
+   "if (!(homeWon ? h > a : a > h)) return false;"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2413,
+  "title": "Round 2 issue 443: Half points in a quarter do not prove a finished game",
+  "was": "Quarters like 20.5 were added up and accepted.",
+  "now": "Only whole points count.",
+  "file": "index.html",
+  "has": [
+   "if (!Number.isInteger(nV) || nV < 0) return null; /* only whole points"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2414,
+  "title": "Round 2 issue 444: \"No result\" is not a finished game",
+  "was": "The word \"result\" was enough.",
+  "now": "A \"no\", \"not\" or \"never\" before it is read too.",
+  "file": "index.html",
+  "has": [
+   "return false;\nreturn /\\b(ended|closed|complete|completed|finished|final|result|after extra"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2415,
+  "title": "Round 2 issue 445: Known quarters stay when an overtime can not be checked",
+  "was": "Without a final score all quarters were thrown away.",
+  "now": "The regulation quarters stay, only the overtime is left out.",
+  "file": "index.html",
+  "has": [
+   "if (finRaw == null || String(finRaw).trim() === \"\") return o;"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2416,
+  "title": "Round 2 issue 98: Quarters that do not add up to the final score are left out",
+  "was": "They stayed on the game as if they were right.",
+  "now": "They are left out, unless the game had an overtime.",
+  "file": "index.html",
+  "has": [
+   "if (!o.ot1 && !_otKnown &&"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2417,
+  "title": "Round 2 issue 446: A start time of 0 is no start time",
+  "was": "It became 1 January 1970, and a number far too big stopped the read.",
+  "now": "The date of the answer is used then.",
+  "file": "index.html",
+  "has": [
+   "const _utsN = Number(m.time && m.time.uts), uts ="
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2418,
+  "title": "Round 2 issue 439: An interrupted game is shown as live",
+  "was": "It was shown as postponed.",
+  "now": "It is live, as it goes on.",
+  "file": "index.html",
+  "has": [
+   "delay/i.test(sname) /* an interrupted game goes on */"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2419,
+  "title": "Round 2 issue 440: Broken quarter scores are not shown",
+  "was": "Text, minus and half points went through as quarter scores.",
+  "now": "Then no quarters are shown.",
+  "file": "index.html",
+  "has": [
+   "return out; /* points are whole numbers from 0 up */"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2420,
+  "title": "Round 2 issue 441: A team without a number has an empty number",
+  "was": "Both teams got the number \"undefined\" and were the same team.",
+  "now": "It stays empty.",
+  "file": "index.html",
+  "has": [
+   "id: String(t.uid || t._id || \"\"),\nscore:"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2421,
+  "title": "Round 2 issue 930: An impossible clock is not shown",
+  "was": "1:99 was turned into 2:39.",
+  "now": "No clock is shown then.",
+  "file": "index.html",
+  "has": [
+   "([0-5]?\\d)(?:\\.\\d+)?$/); /* 1:99 is no clock */"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2422,
+  "title": "Round 2 issue 931: A season read without a wished number still reads",
+  "was": "It stopped before the first season and gave nothing.",
+  "now": "It reads the seasons it may.",
+  "file": "index.html",
+  "has": [
+   "if (minValidRows <= 0) return false; /* no wish given"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2423,
+  "title": "Round 2 issue 447: The finished copy of a game counts",
+  "was": "The first copy won, also when it was not finished and a later one was.",
+  "now": "The finished copy takes its place.",
+  "file": "index.html",
+  "has": [
+   "if (isValidCompletedGame(out[had]) || !isValidCompletedGame(g)) return;"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2424,
+  "title": "Round 2 issue 448: One game counts at home or away, not both",
+  "was": "A game whose two names both fitted was counted twice.",
+  "now": "It counts once.",
+  "file": "index.html",
+  "has": [
+   "else if (away) targetVenueCounts[name].away++; /* one game, one place */"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2425,
+  "title": "Round 2 issue 449: An overtime in which one team scored nothing is kept",
+  "was": "It was thrown away, and half points were accepted.",
+  "now": "It is kept, with a 0 for that team; only whole points count.",
+  "file": "index.html",
+  "has": [
+   "oH >= regH && oA >= regA && (oH > regH || oA > regA)) {"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2426,
+  "title": "Round 2 issue 450: An overtime can not explain any gap",
+  "was": "With the overtime mark, quarters that miss 120 points were accepted.",
+  "now": "Up to 60 points for one team can be overtime; more is a broken score.",
+  "file": "index.html",
+  "has": [
+   "return gap === 0 || gap <= 60 &&"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2427,
+  "title": "Round 2 issue 932: A broken store of quarters is started anew",
+  "was": "A list in its place grew huge and could wipe the store.",
+  "now": "Only a proper store is used.",
+  "file": "index.html",
+  "has": [
+   "!Array.isArray(o) ? o : {}; /* a list is no store of games */"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2428,
+  "title": "Round 2 issue 451: An unknown team fits no game",
+  "was": "An empty number fitted every game whose teams have no number.",
+  "now": "It fits none.",
+  "file": "index.html",
+  "has": [
+   "/* an unknown team fits no game */"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2429,
+  "title": "Round 2 issue 99: Quarters that fail the check are taken off the game",
+  "was": "They stayed on the game, and the wrong saved copy was used again each time.",
+  "now": "The game gets back what it had, and the wrong copy is thrown away.",
+  "file": "index.html",
+  "has": [
+   "g.home.quarters = had[0] || null;"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2430,
+  "title": "Round 2 issue 100: A finished game stays finished when an older copy comes in",
+  "was": "The later copy won, also when it was the plan of the same game.",
+  "now": "The finished copy's status, date and hall stay.",
+  "file": "index.html",
+  "has": [
+   "const done = prior.isEnded === 1 && incoming.isEnded !== 1 ?"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2431,
+  "title": "Round 2 issue 452: When a team has too few games, more are really asked for",
+  "was": "The same question for five games was asked again, which could bring nothing new.",
+  "now": "Below ten games, the last twenty are asked for.",
+  "file": "index.html",
+  "has": [
+   "srGet(\"stats_team_lastx/\" + id + \"/20\","
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2432,
+  "title": "Round 2 issue 453: The last games of a team are read again after an hour",
+  "was": "Looking at a game of tomorrow kept the team's list until that game was over, so a result in between was missing.",
+  "now": "No copy is used for longer than an hour.",
+  "file": "index.html",
+  "has": [
+   "Math.min(Number(hit.until), hit.at + 36e5)"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2433,
+  "title": "Round 2 issue 929: An empty answer of Sportradar gives a reason",
+  "was": "The fault had no text at all.",
+  "now": "It says that Sportradar had no data.",
+  "file": "index.html",
+  "has": [
+   "if (d.data == null) throw new Error(\"Sportradar: no data\");"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2434,
+  "title": "Round 2 issue 928: A step of the Sportradar read that changed nothing is gone",
+  "was": "It sorted and copied sixty games and then used the full list anyway.",
+  "now": "It is taken out; the numbers are the same.",
+  "file": "index.html",
+  "has": [
+   "const allGames = allGames0 || []; /* every game the source gave */"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2435,
+  "title": "Round 2 issue 436: Leagues with more than one number at Sportradar count their games",
+  "was": "Games under two numbers of the same league were counted as 0 proven games.",
+  "now": "Every number of the league counts.",
+  "file": "index.html",
+  "has": [
+   "sideData.teamCompetitionIds = rowCompetitionIds;"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2436,
+  "title": "Round 2 issue 933: One broken row does not lose the meetings of two teams",
+  "was": "An empty row stopped the whole list, and a team could meet itself.",
+  "now": "Broken rows are left out.",
+  "file": "index.html",
+  "has": [
+   "if (!tA || !tB || tA === tB) { /* a team does not meet itself */"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2437,
+  "title": "Round 2 issue 305: A steal is not counted as a turnover of the team that stole",
+  "was": "The word \"turnover\" in the text of a steal gave the turnover to the wrong team, and the whole count was refused.",
+  "now": "Steals are left out before the count.",
+  "file": "index.html",
+  "has": [
+   "const _plays = Array.isArray(data && data.plays) ? data.plays.filter("
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2438,
+  "title": "Round 2 issue 887: Each quarter says how many events it holds itself",
+  "was": "Every quarter and half carried the number of the whole game.",
+  "now": "Each carries its own.",
+  "file": "index.html",
+  "has": [
+   "reduce((n, c) => n + c.fga + c.fta + c.oreb + c.tov, 0)"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2439,
+  "title": "Round 2 issue 396: Asking for a fresh list does not fail with an older fault",
+  "was": "When a list was being read and failed, the wish for a new one failed with it.",
+  "now": "The new one is asked for anyway.",
+  "file": "index.html",
+  "has": [
+   "force ? _bbSpListInflight.catch("
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2440,
+  "title": "Round 2 issue 398: One game with zeros in front of its number is one game",
+  "was": "00123 and 123 were loaded as two games.",
+  "now": "Zeros in front do not count.",
+  "file": "index.html",
+  "has": [
+   "m = /^(?:sr:match:)?0*(\\d{1,12})$/.exec(raw);\nif (!m || seen[m[1]]) return;"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2441,
+  "title": "Round 2 issue 399: A start time in thousandths of a second is read right",
+  "was": "It was taken for a date far in the future, and the lines of that game were not loaded ahead.",
+  "now": "Both ways of writing the time are read.",
+  "file": "index.html",
+  "has": [
+   "ts = (ts0 > 1e11 ? ts0 : ts0 * 1e3) ||"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2442,
+  "title": "Round 2 issue 400: Only games that were stored are counted as stored",
+  "was": "A game that another question had taken over was counted too.",
+  "now": "It is not.",
+  "file": "index.html",
+  "has": [
+   "Number(_bbSpEventCache[k].order) > _order) { failed++; return; }\nstored++;"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2443,
+  "title": "Round 2 issue 401: Each question waits as long as its own asker allows",
+  "was": "A second asker of the same address was given the patience of the first.",
+  "now": "The address is still asked once, but each asker keeps its own time.",
+  "file": "index.html",
+  "has": [
+   "const mine = Date.now() + (Number(timeoutMs) || 12e3), ends = Number(hit.__bbEnds) || mine;"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2444,
+  "title": "Round 2 issue 402: A question ends within the time it was given",
+  "was": "The direct way and the way through the server each took the full time.",
+  "now": "They share it; a part is kept for the second way.",
+  "file": "index.html",
+  "has": [
+   "_left = () => Math.max(1, _until - Date.now());"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2445,
+  "title": "Round 2 issue 407: A game without home and away is not saved the wrong way round",
+  "was": "The team that was looked at was taken for the home team.",
+  "now": "Without both places the game is not saved for the quarter picks.",
+  "file": "index.html",
+  "has": [
+   "if (_hh && _aa) bbQxIngestEspnGame({"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2446,
+  "title": "Round 2 issue 408: The home and away boxes use every game with a proven final score",
+  "was": "A game whose quarters were missing was left out of the full-game numbers as well.",
+  "now": "The full-game boxes need only the final score; the half and quarter boxes still need their own.",
+  "file": "index.html",
+  "has": [
+   "const homeGameRows5 = _homeVenue.slice(0, 10);"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2447,
+  "title": "Round 2 issue 431: One empty row does not lose the Korean team list",
+  "was": "The whole list came back empty.",
+  "now": "Only the empty row is left out.",
+  "file": "index.html",
+  "has": [
+   "t?.code || \"\"); /* an empty row is left out"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2448,
+  "title": "Round 2 issue 432: An empty answer of the Korean league is not remembered",
+  "was": "It was served again until its time was over.",
+  "now": "Only good answers are kept.",
+  "file": "index.html",
+  "has": [
+   "if (rows.length) _kblCache.set(cacheKey, {"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2449,
+  "title": "Round 2 issue 435: Both Korean teams get their games read",
+  "was": "The fifty newest games of both teams together were read, so a team with older games could get none.",
+  "now": "Each team gets its own thirty, and older ones until twenty are complete.",
+  "file": "index.html",
+  "has": [
+   "await _details(_ofTeam[0].slice(0, 30).concat("
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2450,
+  "title": "Round 2 issue 455: The chosen game goes before a later one of the same two teams",
+  "was": "Tomorrow's game of the same teams was taken for the one that is on now.",
+  "now": "With a known start the nearest game counts; without one, the next to be played.",
+  "file": "index.html",
+  "has": [
+   "_refKnown ? a.proximity - b.proximity ||"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2451,
+  "title": "Round 2 issue 580: The saved list of waiting games comes back after a reload",
+  "was": "It was saved, but nothing ever showed it again.",
+  "now": "The page looks for it once after loading. A cleared list stays cleared.",
+  "file": "index.html",
+  "has": [
+   "!bbWaitingGamesCache && !bbWaitingGamesLoadTried) {"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2452,
+  "title": "Round 2 issue 845: A background page writes only to the engine's own server",
+  "was": "Any address with the right ending was allowed.",
+  "now": "The server must be the engine's own.",
+  "file": "index.html",
+  "has": [
+   "new URL(u, location.href).origin === new URL(window.BB_WORKER_BASE_URL).origin"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2453,
+  "title": "Round 2 issue 846: The limit of a background page has a ceiling",
+  "was": "The page address could switch the limit off.",
+  "now": "It is 6000 at most.",
+  "file": "index.html",
+  "has": [
+   "Math.min(6000, Math.max(50, Number(capM[1])))"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2454,
+  "title": "Round 2 issue 919: A question that ends twice is counted once",
+  "was": "The second end took another question out of the count.",
+  "now": "It counts once.",
+  "file": "index.html",
+  "has": [
+   "if (!mark || mark.finished) return;"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2455,
+  "title": "Round 2 issue 920: After the clock was set back, a live line is asked again",
+  "was": "A copy with a time in the future was used until the clock had caught up.",
+  "now": "It counts as old.",
+  "file": "index.html",
+  "has": [
+   "bbYounger(hit.at, BB_SP_LIVE_CHECK_TTL) && hit.js"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2456,
+  "title": "Round 2 issue 934: The match list stands in the order the games start",
+  "was": "Games that only Cloudbet lists were put at the end.",
+  "now": "They stand at their time.",
+  "file": "index.html",
+  "has": [
+   "forEach(function (x) { sel.appendChild(x[2]); });"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2457,
+  "title": "Round 2 issue 936: A box in a hidden part of the page is not called missing",
+  "was": "The look went only up to its own part and not whether that was hidden.",
+  "now": "The part itself and all around it are looked at too.",
+  "file": "index.html",
+  "has": [
+   "if (n.classList && n.classList.contains(\"section-body\")) continue;\nif (n.hidden || getComputedStyle(n).display === \"none\") return false;"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2458,
+  "title": "Round 2 issue 672: A turn at SportyBet that comes too late is given back",
+  "was": "The server had stopped waiting, but the turn stayed taken for a minute and everybody else was told to wait.",
+  "now": "It is given back at once.",
+  "file": "new-worker.js",
+  "has": [
+   "if (jj && jj.status === \"granted\") await ask({ op: \"report\""
   ],
   "test": "tests/order2.test.mjs"
  }

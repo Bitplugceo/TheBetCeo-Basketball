@@ -13697,3 +13697,369 @@ Before: Without prices a closed handicap could be taken while an open one stood 
 Now: Closed lines only count when no open one is there.  
 Where: `index.html`  
 Behaviour test: `tests/order2.test.mjs`
+
+**#2398 Round 2 issue 411: A EuroLeague game that is being played is never taken as finished**  
+Before: "in progress" or "Live " with a space was not known, and the score then made it a finished game.  
+Now: The status is read as one plain word, however it is written.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2399 Round 2 issue 415: All shooting numbers of a EuroLeague boxscore are used**  
+Before: The first list that was not empty was taken, also when it had no shooting numbers and the next one did.  
+Now: The lists are put together, the first one first.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2400 Round 2 issue 416: A boxscore with more goals than shots is refused**  
+Before: It was checked for threes and free throws, not for the goals of the whole team.  
+Now: It is checked for them too, and the boxscore is not used.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2401 Round 2 issue 417: A EuroLeague game is asked for under the same number as it is saved**  
+Before: A space or an empty number made the engine miss its own saved copy, or refuse the game.  
+Now: Both use one rule.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2402 Round 2 issue 89: A saved boxscore only counts for its own two clubs**  
+Before: A saved boxscore was used for a game without comparing the clubs.  
+Now: The clubs, the season and the number of the game are compared; a wrong copy is thrown away and asked for again.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2403 Round 2 issue 418: A boxscore without a proven overtime is asked for again**  
+Before: Such a copy was kept for ever and could never be put right.  
+Now: After seven days it is asked for again.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2404 Round 2 issue 419: A boxscore that can not be used is counted as failed**  
+Before: It was called waiting for ever, though nobody asked for it again.  
+Now: It counts as failed; only games in the row count as waiting.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2405 Round 2 issue 420: Two EuroLeague games with the same number both get their boxscore**  
+Before: The later one took the place of the first.  
+Now: Season, number, clubs and date together make the game.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2406 Round 2 issue 93: The women's and second teams of a club are not its men's team**  
+Before: "Real Madrid Women" was accepted for the code of Real Madrid, because one name stands inside the other. The name of a sponsor counted as a team name too.  
+Now: Women, B, II and youth teams must say so on both sides, and a sponsor alone is no team name.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2407 Round 2 issue 427: A refresh that finds no games for a side empties that side**  
+Before: The old numbers stayed in the boxes and looked new.  
+Now: The boxes and the stored numbers of that side are emptied.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2408 Round 2 issue 428: An older EuroLeague question that ends late empties nothing**  
+Before: It emptied the boxes first and only then looked whether another game had been chosen.  
+Now: It looks first.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2409 Round 2 issue 923: EuroCup numbers are labelled as EuroCup**  
+Before: They were labelled as EuroLeague.  
+Now: They carry their own name.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2410 Round 2 issue 924: An empty step after the EuroLeague read is gone**  
+Before: The code asked a question and did nothing with the answer.  
+Now: It is taken out; the note itself is shown as before.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2411 Round 2 issue 425: The page says why the matches could not be loaded**  
+Before: It always said "Unable to load matches", whatever was wrong.  
+Now: It says whether the PIN, the feed or the connection is the cause, and what to do.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2412 Round 2 issue 97: A named winner alone does not end a game**  
+Before: A game without a status counted as finished when a winner was named, also with a tie or the other team ahead.  
+Now: The winner must have the higher score and the start must be three hours ago.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2413 Round 2 issue 443: Half points in a quarter do not prove a finished game**  
+Before: Quarters like 20.5 were added up and accepted.  
+Now: Only whole points count.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2414 Round 2 issue 444: "No result" is not a finished game**  
+Before: The word "result" was enough.  
+Now: A "no", "not" or "never" before it is read too.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2415 Round 2 issue 445: Known quarters stay when an overtime can not be checked**  
+Before: Without a final score all quarters were thrown away.  
+Now: The regulation quarters stay, only the overtime is left out.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2416 Round 2 issue 98: Quarters that do not add up to the final score are left out**  
+Before: They stayed on the game as if they were right.  
+Now: They are left out, unless the game had an overtime.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2417 Round 2 issue 446: A start time of 0 is no start time**  
+Before: It became 1 January 1970, and a number far too big stopped the read.  
+Now: The date of the answer is used then.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2418 Round 2 issue 439: An interrupted game is shown as live**  
+Before: It was shown as postponed.  
+Now: It is live, as it goes on.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2419 Round 2 issue 440: Broken quarter scores are not shown**  
+Before: Text, minus and half points went through as quarter scores.  
+Now: Then no quarters are shown.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2420 Round 2 issue 441: A team without a number has an empty number**  
+Before: Both teams got the number "undefined" and were the same team.  
+Now: It stays empty.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2421 Round 2 issue 930: An impossible clock is not shown**  
+Before: 1:99 was turned into 2:39.  
+Now: No clock is shown then.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2422 Round 2 issue 931: A season read without a wished number still reads**  
+Before: It stopped before the first season and gave nothing.  
+Now: It reads the seasons it may.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2423 Round 2 issue 447: The finished copy of a game counts**  
+Before: The first copy won, also when it was not finished and a later one was.  
+Now: The finished copy takes its place.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2424 Round 2 issue 448: One game counts at home or away, not both**  
+Before: A game whose two names both fitted was counted twice.  
+Now: It counts once.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2425 Round 2 issue 449: An overtime in which one team scored nothing is kept**  
+Before: It was thrown away, and half points were accepted.  
+Now: It is kept, with a 0 for that team; only whole points count.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2426 Round 2 issue 450: An overtime can not explain any gap**  
+Before: With the overtime mark, quarters that miss 120 points were accepted.  
+Now: Up to 60 points for one team can be overtime; more is a broken score.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2427 Round 2 issue 932: A broken store of quarters is started anew**  
+Before: A list in its place grew huge and could wipe the store.  
+Now: Only a proper store is used.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2428 Round 2 issue 451: An unknown team fits no game**  
+Before: An empty number fitted every game whose teams have no number.  
+Now: It fits none.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2429 Round 2 issue 99: Quarters that fail the check are taken off the game**  
+Before: They stayed on the game, and the wrong saved copy was used again each time.  
+Now: The game gets back what it had, and the wrong copy is thrown away.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2430 Round 2 issue 100: A finished game stays finished when an older copy comes in**  
+Before: The later copy won, also when it was the plan of the same game.  
+Now: The finished copy's status, date and hall stay.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2431 Round 2 issue 452: When a team has too few games, more are really asked for**  
+Before: The same question for five games was asked again, which could bring nothing new.  
+Now: Below ten games, the last twenty are asked for.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2432 Round 2 issue 453: The last games of a team are read again after an hour**  
+Before: Looking at a game of tomorrow kept the team's list until that game was over, so a result in between was missing.  
+Now: No copy is used for longer than an hour.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2433 Round 2 issue 929: An empty answer of Sportradar gives a reason**  
+Before: The fault had no text at all.  
+Now: It says that Sportradar had no data.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2434 Round 2 issue 928: A step of the Sportradar read that changed nothing is gone**  
+Before: It sorted and copied sixty games and then used the full list anyway.  
+Now: It is taken out; the numbers are the same.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2435 Round 2 issue 436: Leagues with more than one number at Sportradar count their games**  
+Before: Games under two numbers of the same league were counted as 0 proven games.  
+Now: Every number of the league counts.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2436 Round 2 issue 933: One broken row does not lose the meetings of two teams**  
+Before: An empty row stopped the whole list, and a team could meet itself.  
+Now: Broken rows are left out.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2437 Round 2 issue 305: A steal is not counted as a turnover of the team that stole**  
+Before: The word "turnover" in the text of a steal gave the turnover to the wrong team, and the whole count was refused.  
+Now: Steals are left out before the count.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2438 Round 2 issue 887: Each quarter says how many events it holds itself**  
+Before: Every quarter and half carried the number of the whole game.  
+Now: Each carries its own.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2439 Round 2 issue 396: Asking for a fresh list does not fail with an older fault**  
+Before: When a list was being read and failed, the wish for a new one failed with it.  
+Now: The new one is asked for anyway.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2440 Round 2 issue 398: One game with zeros in front of its number is one game**  
+Before: 00123 and 123 were loaded as two games.  
+Now: Zeros in front do not count.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2441 Round 2 issue 399: A start time in thousandths of a second is read right**  
+Before: It was taken for a date far in the future, and the lines of that game were not loaded ahead.  
+Now: Both ways of writing the time are read.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2442 Round 2 issue 400: Only games that were stored are counted as stored**  
+Before: A game that another question had taken over was counted too.  
+Now: It is not.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2443 Round 2 issue 401: Each question waits as long as its own asker allows**  
+Before: A second asker of the same address was given the patience of the first.  
+Now: The address is still asked once, but each asker keeps its own time.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2444 Round 2 issue 402: A question ends within the time it was given**  
+Before: The direct way and the way through the server each took the full time.  
+Now: They share it; a part is kept for the second way.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2445 Round 2 issue 407: A game without home and away is not saved the wrong way round**  
+Before: The team that was looked at was taken for the home team.  
+Now: Without both places the game is not saved for the quarter picks.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2446 Round 2 issue 408: The home and away boxes use every game with a proven final score**  
+Before: A game whose quarters were missing was left out of the full-game numbers as well.  
+Now: The full-game boxes need only the final score; the half and quarter boxes still need their own.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2447 Round 2 issue 431: One empty row does not lose the Korean team list**  
+Before: The whole list came back empty.  
+Now: Only the empty row is left out.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2448 Round 2 issue 432: An empty answer of the Korean league is not remembered**  
+Before: It was served again until its time was over.  
+Now: Only good answers are kept.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2449 Round 2 issue 435: Both Korean teams get their games read**  
+Before: The fifty newest games of both teams together were read, so a team with older games could get none.  
+Now: Each team gets its own thirty, and older ones until twenty are complete.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2450 Round 2 issue 455: The chosen game goes before a later one of the same two teams**  
+Before: Tomorrow's game of the same teams was taken for the one that is on now.  
+Now: With a known start the nearest game counts; without one, the next to be played.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2451 Round 2 issue 580: The saved list of waiting games comes back after a reload**  
+Before: It was saved, but nothing ever showed it again.  
+Now: The page looks for it once after loading. A cleared list stays cleared.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2452 Round 2 issue 845: A background page writes only to the engine's own server**  
+Before: Any address with the right ending was allowed.  
+Now: The server must be the engine's own.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2453 Round 2 issue 846: The limit of a background page has a ceiling**  
+Before: The page address could switch the limit off.  
+Now: It is 6000 at most.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2454 Round 2 issue 919: A question that ends twice is counted once**  
+Before: The second end took another question out of the count.  
+Now: It counts once.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2455 Round 2 issue 920: After the clock was set back, a live line is asked again**  
+Before: A copy with a time in the future was used until the clock had caught up.  
+Now: It counts as old.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2456 Round 2 issue 934: The match list stands in the order the games start**  
+Before: Games that only Cloudbet lists were put at the end.  
+Now: They stand at their time.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2457 Round 2 issue 936: A box in a hidden part of the page is not called missing**  
+Before: The look went only up to its own part and not whether that was hidden.  
+Now: The part itself and all around it are looked at too.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2458 Round 2 issue 672: A turn at SportyBet that comes too late is given back**  
+Before: The server had stopped waiting, but the turn stayed taken for a minute and everybody else was told to wait.  
+Now: It is given back at once.  
+Where: `new-worker.js`  
+Behaviour test: `tests/order2.test.mjs`

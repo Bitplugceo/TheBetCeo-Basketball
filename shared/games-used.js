@@ -35,7 +35,7 @@
   function html(x) {
     return "<summary>Games used</summary>" + (x.about ? '<div class="gamesUsedNote">' + esc(x.about) + "</div>" : "") + x.sides.map(function (s) { return part(s.name, s.rows || [], s.notes, s.rest == null ? "" : s.rest === 0 ? "Played the day before." : "Rest: " + s.rest + (s.rest === 1 ? " day." : " days.")); }).join("") + (x.h2h ? part("Meetings", x.h2h.rows || [], x.h2h.notes) : "");
   }
-/* LOCKED NOTE #2351: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   /* Design choice of the owner: no list "Games used" on the page, in no engine. What stood in it is kept here for the engine; null forgets it */
   function show(under, x) { MARKS = x && x.marks || null; LAST = under && x ? x : null; var el = root.document && root.document.getElementById("gamesUsed"); if (el) el.remove(); return null; }
   function known() { return LAST ? html(LAST) : ""; }

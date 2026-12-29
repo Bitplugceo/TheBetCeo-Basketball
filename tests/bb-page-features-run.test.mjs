@@ -99,9 +99,9 @@ const f = await page.evaluate(async () => {
   bbSportyGetList = real;
   return { r, old, opts: [...sel.options].slice(1).map((x) => ({ v: x.value, h: x.dataset.home, sporty: x.dataset.sbEventId || null, c: x.dataset.cloudbetEventId, comp: x.dataset.competitionId })) };
 });
-ok("the game both sides know gets Cloudbet's number, the new game is added once, others stay out", f.r.added === 1 && f.r.available === 2 && f.opts.length === 2 && f.opts[0].c === "cb1" && f.opts[1].h === "Baskonia" && f.opts[1].comp === "264", f);
+ok("the game both sides know gets Cloudbet's number, the new game is added once, others stay out", f.r.added === 1 && f.r.available === 2 && f.opts.length === 2 && f.opts.find((o) => o.v === "555").c === "cb1" && f.opts.find((o) => o.h === "Baskonia").comp === "264", f);
 /* LOCKED NOTE #2331: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-ok("a partial list says so, and only a game with a number of SportyBet carries one", f.r.partial === true && f.opts[0].v === "555" && f.opts[0].sporty === "sr:match:555" && !f.opts[1].sporty, f);
+ok("a partial list says so, and only a game with a number of SportyBet carries one", f.r.partial === true && f.opts.find((o) => o.v === "555").sporty === "sr:match:555" && !f.opts.find((o) => o.h === "Baskonia").sporty, f);
 ok("the answer for a league that is no longer chosen adds nothing", f.old.added === 0, f.old);
 
 /* 5. ready predictions fill the table without any request */

@@ -213,7 +213,7 @@ window.DATA_QUALITY_CFG = { full: "5 or more for each", thin: "few" };
   function html(x) {
     return "<summary>Games used</summary>" + (x.about ? '<div class="gamesUsedNote">' + esc(x.about) + "</div>" : "") + x.sides.map(function (s) { return part(s.name, s.rows || [], s.notes, s.rest == null ? "" : s.rest === 0 ? "Played the day before." : "Rest: " + s.rest + (s.rest === 1 ? " day." : " days.")); }).join("") + (x.h2h ? part("Meetings", x.h2h.rows || [], x.h2h.notes) : "");
   }
-/* LOCKED NOTE #2351: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   /* Design choice of the owner: no list "Games used" on the page, in no engine. What stood in it is kept here for the engine; null forgets it */
   function show(under, x) { MARKS = x && x.marks || null; LAST = under && x ? x : null; var el = root.document && root.document.getElementById("gamesUsed"); if (el) el.remove(); return null; }
   function known() { return LAST ? html(LAST) : ""; }
@@ -381,6 +381,10 @@ function allowed(url, method, init) {
   var m = String(method || "GET").toUpperCase();
   if (m === "GET" || m === "HEAD" || m === "OPTIONS") return true;
   var u = String(url || "");
+/* LOCKED NOTE #2452: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  /* only the engine's own server may be written to */
+  var own = false; try { own = !!window.BB_WORKER_BASE_URL && new URL(u, location.href).origin === new URL(window.BB_WORKER_BASE_URL).origin; } catch (_o) {}
+  if (!own) return false;
   if (/\/learn-sync\/v1\/batches(?:\?|$)/.test(u) && m === "POST") return !verifyingOnly && markedUpload(init);
   if (/\/bb\/packs(?:\?|$)/.test(u) || /\/bb\/pack(?:\?|$)/.test(u)) return true;
   return false;
@@ -388,7 +392,8 @@ function allowed(url, method, init) {
 /* Design: A shadow page's worker requests are capped, so background runs never use up the requests the live app needs. */
 var qsS = String(location.search || "");
 var capM = qsS.match(/[?&]workerCap=(\d+)/);
-var workerCap = capM ? Math.max(50, Number(capM[1])) : 3000;
+/* LOCKED NOTE #2453: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+var workerCap = capM ? Math.min(6000, Math.max(50, Number(capM[1]))) : 3000; /* never more than 6000 */
 var verifying = /[?&]verifyFast=1(?:&|$)/.test(qsS);
 var W = window.__bbWorkerBudget = { cap: workerCap, sent: 0, refusedUnneeded: 0, refusedOverCap: 0, byRoute: {}, direct: {} };
 function workerRoute(u) {
@@ -28188,7 +28193,8 @@ pointsFor: pointsFor,
 pointsAgainst: pointsAgainst,
 durationMinutes: typeof bbPaceAuditPeriodDurationMinutes === "function" ? bbPaceAuditPeriodDurationMinutes(o.league, key) : NaN,
 source: "espn_summary_plays_reconciled_to_full_game_boxscore",
-eventCount: result.statEvents
+/* LOCKED NOTE #2438: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+eventCount: [ teamCounts, oppCounts ].reduce((n, c) => n + c.fga + c.fta + c.oreb + c.tov, 0) /* the events of this part of the game */
 });
 if (regPeriods === 4) {
 for (let p = 1; p <= 4; p++) {
@@ -40461,7 +40467,9 @@ return mark;
 /* END LOCKED INPUT */
 /* LOCKED INPUT bbSportyTimingFinish: owner order, do not change. */
 function bbSportyTimingFinish(mark, response, error) {
-if (!mark) return;
+/* LOCKED NOTE #2454: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (!mark || mark.finished) return; /* a question ends once */
+mark.finished = true;
 var state = window.__bbSportyReqTiming = window.__bbSportyReqTiming || { seq: 0, lastStartAt: 0, lastDoneAt: 0, inFlight: 0 };
 var now = Date.now(), status = response && Number(response.status) || 0, headers = response && response.headers;
 state.inFlight = Math.max(0, Number(state.inFlight || 1) - 1);
@@ -40616,7 +40624,9 @@ bbLinesLog("FETCH", "fixture list served from early-stop cache — this game is 
 return _bbSpListCache;
 }
 if (_bbSpListInflight) {
-var _joined = await _bbSpListInflight;
+/* LOCKED NOTE #2439: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* a wish for a fresh list does not fail with the fault of an older question */
+var _joined = await (force ? _bbSpListInflight.catch(function() { return null; }) : _bbSpListInflight);
 /* LOCKED NOTE #480: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 if (!force && _joined && (_joined.early ? typeof stopWhen === "function" && stopWhen(_joined.events) : _joined.complete || Number(_joined.pages) >= maxPages)) return _joined;
 }
@@ -40887,7 +40897,8 @@ var eventKey = String(eventId || "").trim();
 if (!eventKey) throw new Error("Line feed event identity is missing; no detail request was sent");
 var key = String(baseUrl || "") + "|" + eventKey;
 var hit = _bbSpLiveCheckCache[key];
-if (hit && Date.now() - Number(hit.at || 0) < BB_SP_LIVE_CHECK_TTL && hit.js) return hit.js;
+/* LOCKED NOTE #2455: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (hit && bbYounger(hit.at, BB_SP_LIVE_CHECK_TTL) && hit.js) return hit.js; /* a copy from the future is old */
 var running = _bbSpLiveCheckInflight[key];
 if (running) return running;
 var task = bbSportyJson(String(baseUrl || "") + "/sporty/event?id=" + encodeURIComponent(eventKey), opts).then(function(js) {
@@ -40924,9 +40935,11 @@ function bbSportySlateIds(sel) {
 var out = [], seen = {}, now = Date.now();
 Array.prototype.forEach.call(sel && sel.options || [], function(o) {
 if (!o || !o.value || !o.dataset) return;
-var raw = String(o.dataset.cloudbetEventId || o.dataset.srMatchId || o.dataset.sportyEventId || ""), m = /^(?:sr:match:)?(\d{1,12})$/.exec(raw);
+/* LOCKED NOTE #2440: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+var raw = String(o.dataset.cloudbetEventId || o.dataset.srMatchId || o.dataset.sportyEventId || ""), m = /^(?:sr:match:)?0*(\d{1,12})$/.exec(raw);
 if (!m || seen[m[1]]) return;
-var ts = Number(o.dataset.eventTimestamp) * 1e3 || Date.parse(o.dataset.eventDate || "");
+/* LOCKED NOTE #2441: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+var ts0 = Number(o.dataset.eventTimestamp), ts = (ts0 > 1e11 ? ts0 : ts0 * 1e3) || Date.parse(o.dataset.eventDate || "");
 if (Number.isFinite(ts) && (ts < now - 3e5 || ts - now > BB_SLATE_PREFETCH_HORIZON_MS)) return;
 seen[m[1]] = 1;
 out.push("sr:match:" + m[1]);
@@ -40986,8 +40999,10 @@ chunk.forEach(function(k) {
 var env = evs[k];
 /* LOCKED NOTE #489: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 if (!env || !env.data || !Array.isArray(env.data.markets) || bbSportyEventFlags(env).unavailable) { failed++; return; }
+/* LOCKED NOTE #2442: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* what another question is fetching, or has fetched later, is not stored here and is not counted as stored */
+if (_bbSpEventInflight[k] || _bbSpEventCache[k] && Number(_bbSpEventCache[k].order) > _order) { failed++; return; }
 stored++;
-if (_bbSpEventInflight[k] || _bbSpEventCache[k] && Number(_bbSpEventCache[k].order) > _order) return;
 bbSpEventStore(k, {
 at: Date.now(),
 js: env,
@@ -41161,11 +41176,24 @@ const _pn = typeof bbPackNetGet === "function" ? bbPackNetGet(url) : null;
 if (_pn) return Promise.resolve(_pn.d);
 } catch (_pn0) {}
 const hit = key && _bbRdInflight.get(key);
-if (hit && !(hit.__bbSig && hit.__bbSig.aborted)) return hit;
+if (hit && !(hit.__bbSig && hit.__bbSig.aborted)) {
+/* LOCKED NOTE #2443: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* the same question is asked once, but each asker keeps its own patience */
+const mine = Date.now() + (Number(timeoutMs) || 12e3), ends = Number(hit.__bbEnds) || mine;
+if (Math.abs(ends - mine) < 1e3) return hit;
+if (ends < mine) return hit.catch(e => {
+const rest = mine - Date.now();
+if (rest < 250 || !/timeout|abort/i.test(String(e && e.name) + " " + String(e && e.message)) || window.__abortSignal && window.__abortSignal.aborted) throw e;
+return proxyFetch(url, rest);
+});
+let t = null;
+return Promise.race([ hit, new Promise((_, no) => { t = setTimeout(() => { const late = new Error("proxy fetch Timeout after " + (Number(timeoutMs) || 12e3) / 1e3 + "s"); late.name = "TimeoutError"; no(late); }, Number(timeoutMs) || 12e3); }) ]).finally(() => clearTimeout(t));
+}
 const p = _bbRdProxyFetchNet(url, timeoutMs);
 if (!key) return p;
 try {
 p.__bbSig = window.__abortSignal || null;
+p.__bbEnds = Date.now() + (Number(timeoutMs) || 12e3);
 } catch (_e) {}
 _bbRdInflight.set(key, p);
 const clear = () => {
@@ -41203,6 +41231,10 @@ request: String(url)
 throw err;
 }
 const fetchLabel = getEngineFetchLabel(url);
+/* LOCKED NOTE #2444: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* all ways together get the time that was allowed; a part of it is kept for the way through the server */
+const _allowed = Math.max(1, Number(timeoutMs) || 12e3), _until = Date.now() + _allowed, _left = () => Math.max(1, _until - Date.now());
+const _keep = /feeds\.incrowdsports\.com.*\/(games|clubs)/i.test(String(url)) ? _allowed / 2 : Math.min(4e3, _allowed * .3);
 const cacheKey = url;
 function proxyFetchCacheTtlMs(requestUrl) {
 const s = String(requestUrl || "");
@@ -41333,7 +41365,7 @@ lang: "ko",
 } : undefined;
 if (/^(?:site\.api\.espn\.com|site\.web\.api\.espn\.com|sports\.core\.api\.espn\.com)$/i.test(_host) && bbWorkerCacheOn()) {
 try {
-const _wc = await fetchJson(WORKER_BASE_URL + "/bb/c?url=" + encodeURIComponent(url), "WorkerCache", undefined, 1500);
+const _wc = await fetchJson(WORKER_BASE_URL + "/bb/c?url=" + encodeURIComponent(url), "WorkerCache", undefined, Math.min(1500, _allowed / 2));
 if (_wc && typeof _wc === "object") {
 __bbCacheFails = 0;
 if (bbRdCacheable(url, _wc)) _proxyFetchCache.set(cacheKey, {
@@ -41359,7 +41391,7 @@ const _sk = new TypeError("direct skipped (CORS-blocked earlier this session)");
 _sk.bbRdSkip = true;
 throw _sk;
 }
-const directData = await fetchJson(url, _directLabel, _kblHeaders);
+const directData = await fetchJson(url, _directLabel, _kblHeaders, Math.max(1, _left() - _keep));
 if (String(url).includes("/summary?event=")) {
 trackerDebug("summary fetch ok via direct", {
 event: String(url).split("event=")[1]?.split("&")[0] || "",
@@ -41388,7 +41420,7 @@ workerTimeoutMs: workerTimeoutMs
 if (typeof reportSoftFailure === "function") reportSoftFailure("empty-catch", _noteErr);
 }
 try {
-const workerData = await fetchJson(WORKER_URL + "?url=" + encodeURIComponent(url), "Worker", undefined, workerTimeoutMs);
+const workerData = await fetchJson(WORKER_URL + "?url=" + encodeURIComponent(url), "Worker", undefined, Math.min(workerTimeoutMs, _left()));
 try {
 if (directErr && directErr.name === "TypeError" && !directErr.bbRdSkip) _bbRdDirectBlocked.set(_host, Date.now());
 } catch (_rd4) {}
@@ -43593,8 +43625,10 @@ const opp = competitors.find(c => !matchesTeam(c, tId));
 if (mine && opp) {
 isHome = bbResolveTeamVenueIsHome(mine, ref, competitors, tId);
 try {
-const _hh = competitors.find(c => c.homeAway === "home") || mine, _aa = competitors.find(c => c.homeAway === "away") || opp;
-bbQxIngestEspnGame({
+/* LOCKED NOTE #2445: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* only with both places known: a guess could turn the two teams round */
+const _hh = competitors.find(c => c.homeAway === "home"), _aa = competitors.find(c => c.homeAway === "away");
+if (_hh && _aa) bbQxIngestEspnGame({
 id: ref.id,
 date: ref.date,
 league: leagueKey,
@@ -43689,7 +43723,10 @@ sMapOpp = _mergeOpp.map;
 _playerFallbackMapsComplete = _mergeMine.fallbackComplete && _mergeOpp.fallbackComplete;
 }
 const _regMins = getLeagueRegulationMinutes(leagueKey);
-const _periodPbp = bbEspnReconstructPeriodBoxscoresFromPlays(data, {
+/* LOCKED NOTE #2437: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* a steal is none of the four things that are counted; its text often names the turnover of the other team */
+const _plays = Array.isArray(data && data.plays) ? data.plays.filter(pl => !(/steal/i.test(String(pl?.type?.text || pl?.type || "")) && pl?.scoringPlay !== true)) : data && data.plays;
+const _periodPbp = bbEspnReconstructPeriodBoxscoresFromPlays({ ...data, plays: _plays }, {
 teamId: tId,
 opponentId: String(opp?.team?.id || opp?.id || ref.oppId || ""),
 league: leagueKey,
@@ -44025,15 +44062,18 @@ oppQ3: Array.isArray(game.qOpp) && game.qOpp.length === 4 ? game.qOpp[2] : null,
 oppQ4: Array.isArray(game.qOpp) && game.qOpp.length === 4 ? game.qOpp[3] : null
 });
 /* Design: Home and away rows are not restored from the ledger. */
-const _venueCompleteSummaries = _validSummaries.filter(_isCompleteGame).sort(_newestFirst);
-const homeGameRows5 = _venueCompleteSummaries.filter(game => game.isHome === true).slice(0, 10).map(_mapSummaryToLedgerRow);
-const awayGameRows5 = _venueCompleteSummaries.filter(game => game.isHome === false).slice(0, 10).map(_mapSummaryToLedgerRow);
-const homeH1GameRows5 = homeGameRows5.filter(row => Number.isSafeInteger(row.h1) && Number.isSafeInteger(row.oh1));
-const awayH1GameRows5 = awayGameRows5.filter(row => Number.isSafeInteger(row.h1) && Number.isSafeInteger(row.oh1));
-const homeH2GameRows5 = homeGameRows5.filter(row => Number.isSafeInteger(row.h2) && Number.isSafeInteger(row.oh2));
-const awayH2GameRows5 = awayGameRows5.filter(row => Number.isSafeInteger(row.h2) && Number.isSafeInteger(row.oh2));
-const homeQRows5 = homeGameRows5.filter(row => [ row.q1, row.q2, row.q3, row.q4, row.oppQ1, row.oppQ2, row.oppQ3, row.oppQ4 ].every(Number.isSafeInteger));
-const awayQRows5 = awayGameRows5.filter(row => [ row.q1, row.q2, row.q3, row.q4, row.oppQ1, row.oppQ2, row.oppQ3, row.oppQ4 ].every(Number.isSafeInteger));
+/* LOCKED NOTE #2446: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* the final score of a game counts at home and away also when its quarters are missing; halves and quarters are looked for among all games */
+const _homeVenue = _validSummaries.slice().sort(_newestFirst).filter(g => _validFtGame(g) && g.isHome === true).map(_mapSummaryToLedgerRow);
+const _awayVenue = _validSummaries.slice().sort(_newestFirst).filter(g => _validFtGame(g) && g.isHome === false).map(_mapSummaryToLedgerRow);
+const homeGameRows5 = _homeVenue.slice(0, 10);
+const awayGameRows5 = _awayVenue.slice(0, 10);
+const homeH1GameRows5 = _homeVenue.filter(row => Number.isSafeInteger(row.h1) && Number.isSafeInteger(row.oh1)).slice(0, 10);
+const awayH1GameRows5 = _awayVenue.filter(row => Number.isSafeInteger(row.h1) && Number.isSafeInteger(row.oh1)).slice(0, 10);
+const homeH2GameRows5 = _homeVenue.filter(row => Number.isSafeInteger(row.h2) && Number.isSafeInteger(row.oh2)).slice(0, 10);
+const awayH2GameRows5 = _awayVenue.filter(row => Number.isSafeInteger(row.h2) && Number.isSafeInteger(row.oh2)).slice(0, 10);
+const homeQRows5 = _homeVenue.filter(row => [ row.q1, row.q2, row.q3, row.q4, row.oppQ1, row.oppQ2, row.oppQ3, row.oppQ4 ].every(Number.isSafeInteger)).slice(0, 10);
+const awayQRows5 = _awayVenue.filter(row => [ row.q1, row.q2, row.q3, row.q4, row.oppQ1, row.oppQ2, row.oppQ3, row.oppQ4 ].every(Number.isSafeInteger)).slice(0, 10);
 const h1Scored5Dates = [];
 summaries.filter(Boolean).forEach(game => {
 if (!(bbStrictFinite(game.ms) && bbStrictFinite(game.os) && Number.isSafeInteger(game.ms) && Number.isSafeInteger(game.os) && game.ms > 0 && game.os > 0)) return;
@@ -44317,6 +44357,7 @@ h1Aligned: _h1Aligned && _periodLedgerAligned,
 quartersAligned: _quartersAligned,
 completeOverall: overallGameRows.length,
 completeOverall5: overallGameRows.length,
+venueScanCutShort: _poolCursor >= _VENUE_HISTORY_SCAN_CAP && _summaryPool.length > _VENUE_HISTORY_SCAN_CAP && (homeGameRows5.length < 10 || awayGameRows5.length < 10),
 completeHome: homeGameRows5.length,
 completeAway: awayGameRows5.length,
 overallGameRows: overallGameRows.slice(0, 20),
@@ -44848,14 +44889,20 @@ away: away && typeof away === "object" ? away : null
 };
 }
 /* END LOCKED INPUT */
+/* LOCKED NOTE #2398: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* the status of a EuroLeague game as one plain word: spaces, lines and capitals do not count */
+function euroleagueStatus(g) {
+const s = g && g.status, v = s && typeof s === "object" ? s.type || s.name || s.description || "" : s;
+return String(v || "").toLowerCase().replace(/[\s_-]+/g, " ").trim();
+}
 /* LOCKED INPUT euroleagueGameIsPlayed: owner order, do not change. */
 function euroleagueGameIsPlayed(g) {
 if (!g || bbH2HHasInvalidSettlementStatus(g)) return false;
 if (typeof g.played === "boolean") return g.played;
-const st = String(g?.status || "").toLowerCase();
+const st = euroleagueStatus(g);
 if (st === "result" || st === "played" || st === "closed" || st === "final") return true;
 if (st === "confirmed" || st === "scheduled" || st === "fixture") return false;
-if (st === "playing" || st === "live" || st === "inprogress" || st === "in_progress" || st === "in play" || st === "running" || st === "active" || st === "postponed" || st === "cancelled" || st === "canceled" || st === "suspended") return false;
+if (st === "playing" || st === "live" || st === "inprogress" || st === "in progress" || st === "in play" || st === "running" || st === "active" || st === "postponed" || st === "cancelled" || st === "canceled" || st === "suspended") return false;
 const sides = euroleagueGameSides(g);
 const hs = Number(sides.home?.score);
 const as = Number(sides.away?.score);
@@ -44864,7 +44911,7 @@ return Number.isFinite(hs) && Number.isFinite(as) && hs > 0 && as > 0;
 /* END LOCKED INPUT */
 /* LOCKED INPUT euroleagueGameIsUpcoming: owner order, do not change. */
 function euroleagueGameIsUpcoming(g) {
-const st = String(g?.status || "").toLowerCase();
+const st = euroleagueStatus(g);
 if (st === "result" || st === "played" || st === "closed" || st === "final") return false;
 if (euroleagueGameIsPlayed(g)) return false;
 return st === "confirmed" || st === "scheduled" || st === "fixture" || !st;
@@ -44873,8 +44920,8 @@ return st === "confirmed" || st === "scheduled" || st === "fixture" || !st;
 /* LOCKED INPUT euroleagueGameIsLive: owner order, do not change. */
 function euroleagueGameIsLive(g) {
 if (!g || euroleagueGameIsPlayed(g)) return false;
-const st = String(g?.status || "").toLowerCase();
-if ([ "playing", "live", "inprogress", "in_progress", "in play", "running", "active" ].includes(st)) return true;
+const st = euroleagueStatus(g);
+if ([ "playing", "live", "inprogress", "in progress", "in play", "running", "active" ].includes(st)) return true;
 if (st === "confirmed" || st === "scheduled" || st === "fixture" || !st) {
 const sides = euroleagueGameSides(g);
 const hs = Number(sides.home?.score);
@@ -44972,7 +45019,7 @@ reason: "overtime_periods_do_not_reconcile"
 };
 }
 const explicitOT = eventOvertime === true || side && side.overtime === true;
-if (gap > 0 && !otValues.length && !explicitOT) {
+if (gap > 0 && !otValues.length && (!explicitOT || gap > 60)) {
 window.__bbRegImplausibleCount++;
 return {
 v: NaN,
@@ -45226,9 +45273,18 @@ return out;
 /* LOCKED INPUT bbEuroLeagueStatsMap: owner order, do not change. */
 function bbEuroLeagueStatsMap(side) {
 /* LOCKED NOTE #508: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-const src = side && ([ side.total, side.teamStats, side.stats, side.team ].find(x => x && typeof x === "object" && Object.keys(x).length) || side);
-const flat = bbEuroFlattenStats(src || {});
+/* LOCKED NOTE #2399: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* total goes first; what it does not have comes from the next one, and an empty value never covers a good one */
 const norm = v => String(v || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+const sources = side ? [ side.total, side.teamStats, side.stats, side.team ].filter(x => x && typeof x === "object" && Object.keys(x).length) : [];
+const flat = {};
+if (!sources.length) Object.assign(flat, bbEuroFlattenStats(side || {}));
+for (const src of [ ...sources ].reverse()) for (const [ k, v ] of Object.entries(bbEuroFlattenStats(src))) {
+const same = Object.keys(flat).filter(x => norm(x) === norm(k));
+if (same.length && !Number.isFinite(bbEuroStatNumber(v))) continue;
+same.forEach(x => delete flat[x]);
+flat[k] = v;
+}
 const get = aliases => {
 const keys = Object.keys(flat);
 for (const a of aliases) {
@@ -45255,7 +45311,8 @@ const oreb = get([ "offensiveRebounds", "offensiveRebound", "reboundsOffensive",
 const dreb = get([ "defensiveRebounds", "defensiveRebound", "reboundsDefensive", "dreb", "DR" ]);
 const tov = get([ "turnovers", "turnover", "totalTurnovers", "tov", "TO" ]);
 const out = Object.assign({}, flat);
-if (Number.isFinite(fgm) && Number.isFinite(fga)) out["fieldGoalsMade-fieldGoalsAttempted"] = fgm + "-" + fga; else {
+/* LOCKED NOTE #2400: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (fgm > fga) ; else if (Number.isFinite(fgm) && Number.isFinite(fga)) out["fieldGoalsMade-fieldGoalsAttempted"] = fgm + "-" + fga; else {
 if (Number.isFinite(fgm)) out.fieldGoalsMade = fgm;
 if (Number.isFinite(fga)) out.fieldGoalsAttempted = fga;
 }
@@ -45404,22 +45461,39 @@ const raw = localStorage.getItem(BB_EURO_BOXSCORE_CACHE_KEY);
 const obj = raw ? JSON.parse(raw) : {};
 Object.keys(obj || {}).forEach(k => {
 const v = obj[k];
-if (v && v.ok === true && v.home && v.away && typeof v.overtimeVerified === "boolean") map.set(k, v);
+const part = k.split("|");
+if (v && v.ok === true && v.home && v.away && typeof v.overtimeVerified === "boolean" && String(v.seasonCode || "").toUpperCase() === part[1] && String(v.gameCode ?? "") === part[2]) map.set(k, v);
 });
 } catch (_e) {}
 window.__bbEuroPersistentBoxscoreCache = map;
 return map;
 }
 /* END LOCKED INPUT */
+/* LOCKED NOTE #2402: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* the two clubs of a boxscore are the two of the game, home first */
+function bbEuroBoxscoreIsGame(box, game) {
+const up = v => String(v || "").trim().toUpperCase();
+return up(box.homeCode) === up(bbEuroGameSideCode(game.home || game.local)) && up(box.awayCode) === up(bbEuroGameSideCode(game.away || game.road));
+}
 /* LOCKED INPUT bbEuroReadCachedGameBoxscore: owner order, do not change. */
 function bbEuroReadCachedGameBoxscore(game, competition) {
 const key = bbEuroBoxscoreCacheKey(game, competition);
 if (!key) return null;
 const memory = window.__bbEuroGameBoxscoreCache || (window.__bbEuroGameBoxscoreCache = new Map);
+const saved = bbEuroPersistentBoxscoreCache();
+/* LOCKED NOTE #2403: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* a copy whose overtime could not be proven is asked for again after seven days */
+const fresh = r => r.overtimeVerified !== false || Date.now() - (Number(r.cachedAt) || 0) < 7 * 24 * 60 * 60 * 1e3;
 const direct = memory.get(key);
-if (direct && typeof direct.then !== "function" && direct.ok === true) return direct;
-const hit = bbEuroPersistentBoxscoreCache().get(key);
-if (hit) {
+if (direct && typeof direct.then !== "function" && direct.ok === true) {
+if (!bbEuroBoxscoreIsGame(direct, game)) memory.delete(key); else if (fresh(direct)) return direct;
+}
+const hit = saved.get(key);
+if (hit && !bbEuroBoxscoreIsGame(hit, game)) {
+saved.delete(key);
+return null;
+}
+if (hit && fresh(hit)) {
 memory.set(key, hit);
 return hit;
 }
@@ -45450,15 +45524,14 @@ if (typeof engineDebug === "function") engineDebug("EuroLeague boxscore cache pe
 /* END LOCKED INPUT */
 /* LOCKED INPUT bbEuroFetchGameBoxscore: owner order, do not change. */
 async function bbEuroFetchGameBoxscore(game, competition) {
-const season = String(game && (game.__bbSeasonCode || game.seasonCode || game.season?.code || String(game.identifier || "").split("_")[0]) || "").toUpperCase();
-const gameCode = String(game && (game.gameCode ?? game.code ?? String(game.identifier || "").split("_")[1]) || "");
+/* LOCKED NOTE #2401: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* the same numbers as the saved copy is kept under */
+const key = bbEuroBoxscoreCacheKey(game, competition), [ comp = "", season = "", gameCode = "" ] = key.split("|");
 if (!season || !gameCode) return {
 ok: false,
 reason: "EuroLeague seasonCode/gameCode missing; UUID is not a valid boxscore key."
 };
-const comp = String(competition || season.charAt(0) || "E").toUpperCase();
 const cache = window.__bbEuroGameBoxscoreCache || (window.__bbEuroGameBoxscoreCache = new Map);
-const key = comp + "|" + season + "|" + gameCode;
 const hit = bbEuroReadCachedGameBoxscore(game, comp);
 if (hit) return hit;
 const pending = cache.get(key);
@@ -45510,7 +45583,7 @@ function bbEuroApplyHistoryBoxscore(game, box, league) {
 if (!game || !box || box.ok !== true) return false;
 const overtime = typeof box.overtimeValue === "boolean" ? box.overtimeValue : null;
 const homeCode = bbEuroGameSideCode(game.home || game.local), awayCode = bbEuroGameSideCode(game.away || game.road);
-if (!homeCode || !awayCode || homeCode === awayCode) return false;
+if (!homeCode || !awayCode || homeCode === awayCode || !bbEuroBoxscoreIsGame(box, game)) return false;
 const hInputs = bbPaceAuditReadInputs(box.home), aInputs = bbPaceAuditReadInputs(box.away);
 const hm = Number(game.home?.score ?? game.local?.score), am = Number(game.away?.score ?? game.road?.score), regMinutes = getLeagueRegulationMinutes(league);
 const euroCompetitionId = bbH2HEventCompetitionId(game) || null;
@@ -45718,7 +45791,8 @@ const dt = bbParseEventTimeMs(g.date);
 if (!Number.isFinite(dt) || dt <= 0 || dt >= cutoff) continue;
 const hc = bbEuroGameSideCode(g.home || g.local), ac = bbEuroGameSideCode(g.away || g.road);
 if (!wanted.has(hc) && !wanted.has(ac)) continue;
-byId.set(id, g);
+/* LOCKED NOTE #2405: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+byId.set([ g.__bbSeasonCode || g.seasonCode || "", g.gameCode ?? g.code ?? "", id, hc, ac, g.date || "" ].join("|"), g); /* two games with one number stay two */
 }
 const candidates = [];
 for (const code of wanted) {
@@ -45728,22 +45802,27 @@ if (!candidates.includes(g)) candidates.push(g);
 });
 }
 const competition = String(league || "").toLowerCase().includes("cup") ? "U" : "E";
-let attached = 0;
+let attached = 0, failed = 0;
 const jobs = [];
 for (const game of candidates) {
 const cached = bbEuroReadCachedGameBoxscore(game, competition);
-if (cached && bbEuroApplyHistoryBoxscore(game, cached, league)) attached++; else jobs.push({
+if (cached) {
+if (bbEuroApplyHistoryBoxscore(game, cached, league)) attached++; else failed++;
+} else jobs.push({
 game: game,
 competition: competition,
 league: league
 });
 }
-bbEuroScheduleHistoryBoxscores(jobs, onSettled);
+/* LOCKED NOTE #2404: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* only games that really wait in the row are called waiting */
+const row = bbEuroScheduleHistoryBoxscores(jobs, onSettled), waiting = jobs.filter(j => row.keys.has(bbEuroBoxscoreCacheKey(j.game, j.competition))).length;
+failed += jobs.length - waiting;
 return {
 requested: candidates.length,
 attached: attached,
-failed: 0,
-queued: jobs.length,
+failed: failed,
+queued: waiting,
 source: "persistent cached verified EuroLeague per-game boxscores; uncached history enriched sequentially in background",
 doesNotDelayScoreFetch: true,
 cacheKey: "competition|seasonCode|gameCode",
@@ -46450,15 +46529,16 @@ oppQ2: Array.isArray(g.qo) && g.qo.length === 4 ? g.qo[1] : null,
 oppQ3: Array.isArray(g.qo) && g.qo.length === 4 ? g.qo[2] : null,
 oppQ4: Array.isArray(g.qo) && g.qo.length === 4 ? g.qo[3] : null
 });
-const _venueEligibleEuro = eligiblePool.filter(_sameEventComplete);
-const homeGameRows5 = _venueEligibleEuro.filter(g => g.isHome === true).slice(0, 10).map(_mapEuroVenueRow);
-const awayGameRows5 = _venueEligibleEuro.filter(g => g.isHome === false).slice(0, 10).map(_mapEuroVenueRow);
-const homeH1GameRows5 = homeGameRows5.filter(r => Number.isInteger(r.h1) && Number.isInteger(r.oh1));
-const awayH1GameRows5 = awayGameRows5.filter(r => Number.isInteger(r.h1) && Number.isInteger(r.oh1));
-const homeH2GameRows5 = homeGameRows5.filter(r => Number.isInteger(r.h2) && Number.isInteger(r.oh2));
-const awayH2GameRows5 = awayGameRows5.filter(r => Number.isInteger(r.h2) && Number.isInteger(r.oh2));
-const homeQGameRows5 = homeGameRows5.filter(r => [ r.q1, r.q2, r.q3, r.q4, r.oppQ1, r.oppQ2, r.oppQ3, r.oppQ4 ].every(Number.isInteger));
-const awayQGameRows5 = awayGameRows5.filter(r => [ r.q1, r.q2, r.q3, r.q4, r.oppQ1, r.oppQ2, r.oppQ3, r.oppQ4 ].every(Number.isInteger));
+const _homeVenue = eligiblePool.filter(g => g.regulationVerified === true && Number(g.ms) > 0 && Number(g.os) > 0 && g.isHome === true).map(_mapEuroVenueRow);
+const _awayVenue = eligiblePool.filter(g => g.regulationVerified === true && Number(g.ms) > 0 && Number(g.os) > 0 && g.isHome === false).map(_mapEuroVenueRow);
+const homeGameRows5 = _homeVenue.slice(0, 10);
+const awayGameRows5 = _awayVenue.slice(0, 10);
+const homeH1GameRows5 = _homeVenue.filter(r => Number.isInteger(r.h1) && Number.isInteger(r.oh1)).slice(0, 10);
+const awayH1GameRows5 = _awayVenue.filter(r => Number.isInteger(r.h1) && Number.isInteger(r.oh1)).slice(0, 10);
+const homeH2GameRows5 = _homeVenue.filter(r => Number.isInteger(r.h2) && Number.isInteger(r.oh2)).slice(0, 10);
+const awayH2GameRows5 = _awayVenue.filter(r => Number.isInteger(r.h2) && Number.isInteger(r.oh2)).slice(0, 10);
+const homeQGameRows5 = _homeVenue.filter(r => [ r.q1, r.q2, r.q3, r.q4, r.oppQ1, r.oppQ2, r.oppQ3, r.oppQ4 ].every(Number.isInteger)).slice(0, 10);
+const awayQGameRows5 = _awayVenue.filter(r => [ r.q1, r.q2, r.q3, r.q4, r.oppQ1, r.oppQ2, r.oppQ3, r.oppQ4 ].every(Number.isInteger)).slice(0, 10);
 return {
 scored: scored.slice(0, 20),
 allowed: allowed.slice(0, 20),
@@ -46653,7 +46733,7 @@ depth: current.depth + 1
 return out;
 }
 function _euroSideNames(side) {
-const fields = [ "name", "fullName", "displayName", "abbreviatedName", "shortName", "editorialName", "clubPermanentName", "clubPermanentAlias", "sponsor", "tla", "tvCode", "nickname" ];
+const fields = [ "name", "fullName", "displayName", "abbreviatedName", "shortName", "editorialName", "clubPermanentName", "clubPermanentAlias", "tla", "tvCode", "nickname" ];
 const names = [];
 _euroSideIdentityNodes(side).forEach(node => {
 fields.forEach(field => {
@@ -46694,6 +46774,7 @@ add(g && (g.away || g.road));
 });
 return map;
 }
+const BB_EURO_TEAM_MARKS = new Set([ "B", "II", "III", "U16", "U17", "U18", "U19", "U20", "U21", "U22", "U23", "W", "WOMEN", "WOMENS", "YOUTH", "RESERVES", "JUNIORS" ]);
 /* LOCKED INPUT euroleagueCodeMatchesName: owner order, do not change. */
 function euroleagueCodeMatchesName(code, name, clubs, allGames) {
 const c = String(code || "").toUpperCase();
@@ -46703,9 +46784,13 @@ const entries = _euroCollectClubEntries(clubs, allGames);
 const names = entries.get(c);
 if (!names || !names.size) return false;
 if (n === c) return true;
+const parts = v => bbEuroNameTokens(v).filter(t => BB_EURO_TEAM_MARKS.has(t)).sort().join(" "), own = parts(name);
 for (const x of names) {
 const xn = _euroNormName(x);
 if (xn === n) return true;
+/* LOCKED NOTE #2406: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* the women, the second and the youth team of a club are other teams */
+if (x === xn && Array.from(names).some(y => y !== x && _euroNormName(y) === x) || parts(x) !== own) continue;
 if (xn.length >= 5 && n.length >= 5 && (xn.includes(n) || n.includes(xn))) return true;
 if (bbEuroAliasMatch(name, x)) return true;
 }
@@ -46742,6 +46827,12 @@ score: score
 }
 ranked.sort((a, b) => b.score - a.score);
 return ranked.length && ranked[0].score >= .92 && (!ranked[1] || ranked[0].score - ranked[1].score >= .12) ? ranked[0].code : null;
+}
+/* LOCKED NOTE #2411: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* why the matches could not be loaded, and what to do about it */
+function bbFixtureFailMsg(e) {
+const m = String(e && e.message || e || ""), s = Number(e && (e.status ?? e.statusCode)) || Number((/\b([45]\d\d)\b/.exec(m) || [])[1]) || 0;
+return "Unable to load matches: " + (s === 401 || s === 403 ? "enter the PIN again, then tap the league again" : s === 429 ? "asked too often, wait a minute and tap the league again" : s >= 500 ? "the feed is down, tap the league again later" : /json|unexpected token|not valid|unexpected response/i.test(m) ? "bad answer from the feed, tap the league again" : "no connection, check it and tap the league again");
 }
 /* LOCKED INPUT loadFixturesEuroleague: owner order, do not change. */
 async function loadFixturesEuroleague(league, offset, myToken, absoluteDateKey) {
@@ -46815,7 +46906,7 @@ sel.appendChild(opt);
 } catch (e) {
 if (myToken !== _fixtureLoadToken) return;
 logDebug("loadFixturesEuroleague failed", e);
-sel.innerHTML = '<option value="">Unable to load matches</option>';
+sel.innerHTML = '<option value="">' + bbFixtureFailMsg(e) + "</option>";
 }
 }
 /* END LOCKED INPUT */
@@ -46981,7 +47072,13 @@ const _a2 = buildEuroleagueTeamStats(teamAId, allGames, _asOfFixture, _fixtureGa
 const _b2 = buildEuroleagueTeamStats(teamBId, allGames, _asOfFixture, _fixtureGameId, _ledgerCompetitionId, league);
 if (!_a2 && !_b2) return;
 const _bind = function(side, stats) {
-if (!stats) return;
+/* LOCKED NOTE #2407: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* a side without games any more keeps no old numbers */
+if (!stats) {
+root[side].overall = null;
+root[side].lastGameDate = "";
+return;
+}
 root[side].overall = {
 ...stats,
 ftScored5: stats.scored5 || stats.scored || [],
@@ -47004,7 +47101,10 @@ root[side].lastGameDate = stats.lastGameDate || "";
 _bind("A", _a2);
 _bind("B", _b2);
 const _write = function(prefix, stats) {
-if (!(stats && Array.isArray(stats.scored) && stats.scored.length > 0)) return;
+if (!(stats && Array.isArray(stats.scored) && stats.scored.length > 0)) {
+[ "FTScored", "FTAllowed", "1HScored", "1HAllowed" ].forEach(function(suffix) { const el = document.getElementById(prefix + suffix); if (el) el.value = ""; });
+return;
+}
 const _set = function(suffix, arr) {
 const el = document.getElementById(prefix + suffix);
 if (el && Array.isArray(arr) && arr.length) el.value = arr.slice(0, 20).join(",");
@@ -47060,6 +47160,9 @@ if (bStats?.ftScoredDates?.length) stashSeriesDates("B", "ft", bStats.ftScoredDa
 if (aStats?.h1ScoredDates?.length) stashSeriesDates("A", "h1", aStats.h1ScoredDates, "scored");
 if (bStats?.h1ScoredDates?.length) stashSeriesDates("B", "h1", bStats.h1ScoredDates, "scored");
 if (!aStats && !bStats) throw new Error("No recent " + _euroLabel + " games found for " + _nameA + " (" + teamAId + ": " + _playedCount(teamAId) + " played) or " + _nameB + " (" + teamBId + ": " + _playedCount(teamBId) + " played)." + (_failedSeasons.length ? " Season feeds failed: " + _failedSeasons.join(", ") + "." : ""));
+/* LOCKED NOTE #2408: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* an older question that ends late touches nothing */
+if (!_stillValid(teamAId, teamBId)) return;
 AppState.injuries.A = defaultInjuryMeta();
 AppState.injuries.B = defaultInjuryMeta();
 g_fetchMeta = defaultFetchMeta();
@@ -47233,10 +47336,11 @@ feedScopeVerified: _euroTargetVerified,
 source: "incrowd-euro"
 };
 sideData.p3HistoryIdentityStatus = _euroTargetVerified ? "VERIFIED_SOURCE_COMPETITION" : "COMPETITION_ID_UNAVAILABLE";
-sideData.dataSource = "euroleague";
+/* LOCKED NOTE #2409: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+sideData.dataSource = _euroMeta.source || "euroleague"; /* EuroCup says EuroCup */
 sideData.dataSourceByMarket = Object.assign({}, sideData.dataSourceByMarket || {}, {
-ft: "euroleague",
-h1: "euroleague"
+ft: _euroMeta.source || "euroleague",
+h1: _euroMeta.source || "euroleague"
 });
 };
 _bindEuroSide("A", teamAId);
@@ -47277,9 +47381,8 @@ bbQxSetDirect("B", teamBId, bStats);
 try {
 if (typeof bbQxFillQuarterInputs === "function") bbQxFillQuarterInputs();
 } catch (_qfe) {}
-const _last5Issues = applyLast5SeriesAlert();
-if (_last5Issues.length) {
-}
+/* LOCKED NOTE #2410: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+applyLast5SeriesAlert(); /* it shows its own note */
 } catch (e) {
 logDebug("fetchEuroleagueCore failed", e);
 const _failLabel = typeof getIncrowdEuroCompetition === "function" ? getIncrowdEuroCompetition(league).label : "EuroLeague";
@@ -47488,7 +47591,8 @@ try {
 const data = await kblProxyGet("/common/teamList", 2e4);
 const rows = Array.isArray(data) ? data : Array.isArray(data?.data) ? data.data : [];
 const teams = rows.map(t => {
-const code = String(t.teamCode || t.tcode || t.code || "");
+/* LOCKED NOTE #2447: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const code = String(t?.teamCode || t?.tcode || t?.code || ""); /* an empty row is left out, the others stay */
 if (!code) return null;
 const nameEn = String(t.teamNameFullEn || t.teamNameEn || "").trim();
 const nameKo = String(t.teamNameFull || t.teamName || "").trim();
@@ -47501,7 +47605,7 @@ nameFull: nameKo,
 nameKo: String(t.teamName || "").trim()
 };
 }).filter(Boolean);
-_kblCache.set(cacheKey, {
+if (teams.length) _kblCache.set(cacheKey, {
 ts: Date.now(),
 teams: teams
 });
@@ -47537,7 +47641,7 @@ if (hit && Date.now() - (hit.ts || 0) < maxAgeMs) return hit.games || [];
 const qs = "/match/list?fromDate=" + encodeURIComponent(from) + "&toDate=" + encodeURIComponent(to) + "&tcodeList=" + encodeURIComponent(tcode) + "&seasonGrade=" + encodeURIComponent(String(grade));
 const data = await kblProxyGet(qs, 45e3);
 const rows = Array.isArray(data) ? data : Array.isArray(data?.data) ? data.data : [];
-_kblCache.set(cacheKey, {
+if (rows.length) _kblCache.set(cacheKey, { /* nothing is not remembered, it is asked again */
 ts: Date.now(),
 games: rows
 });
@@ -47554,7 +47658,7 @@ if (hit && Date.now() - (hit.ts || 0) < maxAgeMs) return hit.games || [];
 }
 const data = await kblProxyGet("/match/list/today", 15e3);
 const rows = Array.isArray(data) ? data : Array.isArray(data?.data) ? data.data : [];
-_kblCache.set(cacheKey, {
+if (rows.length) _kblCache.set(cacheKey, { /* nothing is not remembered, it is asked again */
 ts: Date.now(),
 games: rows
 });
@@ -47594,7 +47698,8 @@ gmkey: id,
 error: String(_tcErr && _tcErr.message || _tcErr)
 });
 }
-_kblCache.set(cacheKey, {
+/* LOCKED NOTE #2448: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (data && (data.game || data.teamrecords || data.teamRecords)) _kblCache.set(cacheKey, {
 ts: Date.now(),
 detail: data
 });
@@ -48005,15 +48110,16 @@ oppQ2: _qOk(g) ? g.qo[1] : null,
 oppQ3: _qOk(g) ? g.qo[2] : null,
 oppQ4: _qOk(g) ? g.qo[3] : null
 });
-const _venueEligibleKbl = eligiblePool.filter(_sameEventComplete);
-const homeGameRows5 = _venueEligibleKbl.filter(g => g.isHome === true).slice(0, 10).map(_mapKblVenueRow);
-const awayGameRows5 = _venueEligibleKbl.filter(g => g.isHome === false).slice(0, 10).map(_mapKblVenueRow);
-const homeH1GameRows5 = homeGameRows5.filter(r => Number.isInteger(r.h1) && Number.isInteger(r.oh1));
-const awayH1GameRows5 = awayGameRows5.filter(r => Number.isInteger(r.h1) && Number.isInteger(r.oh1));
-const homeH2GameRows5 = homeGameRows5.filter(r => Number.isInteger(r.h2) && Number.isInteger(r.oh2));
-const awayH2GameRows5 = awayGameRows5.filter(r => Number.isInteger(r.h2) && Number.isInteger(r.oh2));
-const homeQGameRows5 = homeGameRows5.filter(r => [ r.q1, r.q2, r.q3, r.q4, r.oppQ1, r.oppQ2, r.oppQ3, r.oppQ4 ].every(Number.isInteger));
-const awayQGameRows5 = awayGameRows5.filter(r => [ r.q1, r.q2, r.q3, r.q4, r.oppQ1, r.oppQ2, r.oppQ3, r.oppQ4 ].every(Number.isInteger));
+const _homeVenue = eligiblePool.filter(g => g.regulationVerified === true && Number(g.ms) > 0 && Number(g.os) > 0 && g.isHome === true).map(_mapKblVenueRow);
+const _awayVenue = eligiblePool.filter(g => g.regulationVerified === true && Number(g.ms) > 0 && Number(g.os) > 0 && g.isHome === false).map(_mapKblVenueRow);
+const homeGameRows5 = _homeVenue.slice(0, 10);
+const awayGameRows5 = _awayVenue.slice(0, 10);
+const homeH1GameRows5 = _homeVenue.filter(r => Number.isInteger(r.h1) && Number.isInteger(r.oh1)).slice(0, 10);
+const awayH1GameRows5 = _awayVenue.filter(r => Number.isInteger(r.h1) && Number.isInteger(r.oh1)).slice(0, 10);
+const homeH2GameRows5 = _homeVenue.filter(r => Number.isInteger(r.h2) && Number.isInteger(r.oh2)).slice(0, 10);
+const awayH2GameRows5 = _awayVenue.filter(r => Number.isInteger(r.h2) && Number.isInteger(r.oh2)).slice(0, 10);
+const homeQGameRows5 = _homeVenue.filter(r => [ r.q1, r.q2, r.q3, r.q4, r.oppQ1, r.oppQ2, r.oppQ3, r.oppQ4 ].every(Number.isInteger)).slice(0, 10);
+const awayQGameRows5 = _awayVenue.filter(r => [ r.q1, r.q2, r.q3, r.q4, r.oppQ1, r.oppQ2, r.oppQ3, r.oppQ4 ].every(Number.isInteger)).slice(0, 10);
 return {
 scored: scored.slice(0, 20),
 allowed: allowed.slice(0, 20),
@@ -48412,7 +48518,7 @@ sel.appendChild(opt);
 } catch (e) {
 if (myToken !== _fixtureLoadToken) return;
 logDebug("loadFixturesKbl failed", e);
-sel.innerHTML = '<option value="">Unable to load matches</option>';
+sel.innerHTML = '<option value="">' + bbFixtureFailMsg(e) + "</option>";
 }
 }
 /* END LOCKED INPUT */
@@ -48456,23 +48562,18 @@ selectedTeamIds.A = String(teamAId);
 selectedTeamIds.B = String(teamBId);
 (allGames0 || []).forEach(g => bbKnowBoth(league, g, g.home, g.away, kblGameIsPlayed(g) || String(g.status || "").toLowerCase() === "result", false));
 setStatusHTML('<span class="spinner"></span>Building recent games for Last-10 form from KBL match list...', "loading");
-const teamGames = (allGames0 || []).filter(g => {
-const hc = String(g?.home?.code || "");
-const ac = String(g?.away?.code || "");
-return (hc === String(teamAId) || ac === String(teamAId) || hc === String(teamBId) || ac === String(teamBId)) && (kblGameIsPlayed(g) || String(g?.status || "").toLowerCase() === "result");
-}).sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0)).slice(0, 50);
-const _kblH2hIds = new Set(teamGames.map(g => String(g.id)));
-(allGames0 || []).filter(g => {
-const codes = new Set([ String(g?.home?.code || ""), String(g?.away?.code || "") ]);
-return codes.has(String(teamAId)) && codes.has(String(teamBId)) && (kblGameIsPlayed(g) || String(g?.status || "").toLowerCase() === "result");
-}).sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0)).slice(0, 20).forEach(g => {
-if (!_kblH2hIds.has(String(g.id))) {
-_kblH2hIds.add(String(g.id));
-teamGames.push(g);
+/* LOCKED NOTE #2449: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* every team gets its own thirty newest games, and older ones as long as fewer than twenty are complete */
+const _played = (allGames0 || []).filter(g => g && (kblGameIsPlayed(g) || String(g?.status || "").toLowerCase() === "result")).sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
+const _has = (g, id) => String(g?.home?.code || "") === String(id) || String(g?.away?.code || "") === String(id);
+const _ofTeam = [ teamAId, teamBId ].map(id => _played.filter(g => _has(g, id))), enrichById = new Map;
+const _details = async list => { const fresh = Array.from(new Map(list.map(g => [ String(g.id), g ])).values()).filter(g => !enrichById.has(String(g.id))); (await enrichKblGamesWithDetails(fresh, fresh.length)).forEach(g => enrichById.set(String(g.id), g)); };
+await _details(_ofTeam[0].slice(0, 30).concat(_ofTeam[1].slice(0, 30), _played.filter(g => _has(g, teamAId) && _has(g, teamBId)).slice(0, 20)));
+for (let from = 30; from < 90 && _stillValid(teamAId, teamBId); from += 10) {
+const more = _ofTeam.filter(list => list.length > from && list.filter(g => { const x = enrichById.get(String(g.id)); return !!(x && bbQuartersOf(x.home) && bbQuartersOf(x.away)); }).length < 20);
+if (!more.length) break;
+await _details(more.flatMap(list => list.slice(from, from + 10)));
 }
-});
-const enrichedSlice = await enrichKblGamesWithDetails(teamGames, teamGames.length);
-const enrichById = new Map(enrichedSlice.map(g => [ String(g.id), g ]));
 const allGames = (allGames0 || []).map(g => enrichById.get(String(g.id)) || g);
 if (!_stillValid(teamAId, teamBId)) return;
 const selectedFixture = getSelectedFixtureOption();
@@ -48679,24 +48780,8 @@ if (!_stillValid()) return;
 selectedTeamIds.A = String(teamAId);
 selectedTeamIds.B = String(teamBId);
 setStatusHTML('<span class="spinner"></span>Building recent games for Last-10 form from Sportradar results...', "loading");
-const teamGames = (allGames0 || []).filter(g => {
-const hc = String(g?.home?.code || "");
-const ac = String(g?.away?.code || "");
-return (hc === String(teamAId) || ac === String(teamAId) || hc === String(teamBId) || ac === String(teamBId)) && (kblGameIsPlayed(g) || String(g?.status || "").toLowerCase() === "result");
-}).sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0)).slice(0, 60);
-const _kblH2hIds = new Set(teamGames.map(g => String(g.id)));
-(allGames0 || []).filter(g => {
-const codes = new Set([ String(g?.home?.code || ""), String(g?.away?.code || "") ]);
-return codes.has(String(teamAId)) && codes.has(String(teamBId)) && (kblGameIsPlayed(g) || String(g?.status || "").toLowerCase() === "result");
-}).sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0)).slice(0, 20).forEach(g => {
-if (!_kblH2hIds.has(String(g.id))) {
-_kblH2hIds.add(String(g.id));
-teamGames.push(g);
-}
-});
-const enrichedSlice = teamGames;
-const enrichById = new Map(enrichedSlice.map(g => [ String(g.id), g ]));
-const allGames = (allGames0 || []).map(g => enrichById.get(String(g.id)) || g);
+/* LOCKED NOTE #2434: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const allGames = allGames0 || []; /* every game the source gave */
 if (!_stillValid(teamAId, teamBId)) return;
 const selectedFixture = getSelectedFixtureOption();
 const _srStatUts = new Set(((SR_LEAGUES[normalizeLeagueKey(league)] || {}).ut || []).map(String));
@@ -48836,6 +48921,8 @@ const rows = stats && (stats.overallGameRows5 || stats.overallGameRows) || [];
 const rowCompetitionIds = Array.from(new Set(rows.map(r => String(r && r.competitionId || "").trim()).filter(Boolean).filter(cid => typeof bbLedgerCompetitionMatchesLeague === "function" ? bbLedgerCompetitionMatchesLeague(cid, league) === true : true)));
 sideData.teamId = String(teamId || "") || null;
 sideData.teamCompetitionId = rowCompetitionIds.length === 1 ? rowCompetitionIds[0] : null;
+/* LOCKED NOTE #2435: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+sideData.teamCompetitionIds = rowCompetitionIds; /* some leagues have two or three numbers of their own; all of them are this league */
 sideData.p3HistoryIdentityStatus = rowCompetitionIds.length > 1 ? "AMBIGUOUS_COMPETITION" : rowCompetitionIds.length === 1 && sideData.teamId ? "VERIFIED_SOURCE_COMPETITION" : "COMPETITION_ID_UNAVAILABLE";
 };
 _srBindIdentity("A", teamAId, aStats);
@@ -48870,15 +48957,15 @@ return _nowEnd.getTime();
 const _verifiedHistoryCount = (side, teamId, stats) => {
 const rows = stats && (stats.overallGameRows5 || stats.overallGameRows) || [];
 const sideData = AppState.context.data && AppState.context.data[side] || {};
-const expectedComp = String(sideData.teamCompetitionId || "");
-if (!expectedComp || !teamId || !Number.isFinite(_historyCutoff)) return 0;
+const expectedComp = new Set((sideData.teamCompetitionIds || [ sideData.teamCompetitionId ]).map(v => String(v || "")).filter(Boolean));
+if (!expectedComp.size || !teamId || !Number.isFinite(_historyCutoff)) return 0;
 const seen = new Set;
 rows.forEach(row => {
 if (!row || row.completed !== true || !String(row.eventId || row.id || "").trim()) return;
 const dateMs = bbParseEventTimeMs(row.date);
 if (!Number.isFinite(dateMs) || dateMs >= _historyCutoff) return;
 if (String(row.teamId || "") !== String(teamId) || !String(row.opponentId || "") || String(row.opponentId) === String(teamId)) return;
-if (String(row.competitionId || "") !== expectedComp || String(row.provider || "").toLowerCase() !== "sportradar") return;
+if (!expectedComp.has(String(row.competitionId || "")) || String(row.provider || "").toLowerCase() !== "sportradar") return;
 if (!bbStrictFinite(row.myFT) || !bbStrictFinite(row.oppFT) || Number(row.myFT) <= 0 || Number(row.oppFT) <= 0) return;
 seen.add(String(row.eventId || row.id));
 });
@@ -48915,9 +49002,7 @@ bbQxSetDirect("B", teamBId, bStats);
 try {
 if (typeof bbQxFillQuarterInputs === "function") bbQxFillQuarterInputs();
 } catch (_qfe) {}
-const _last5Issues = applyLast5SeriesAlert();
-if (_last5Issues.length) {
-}
+applyLast5SeriesAlert();
 } catch (e) {
 logDebug("fetchSportradarCore failed", e);
 setStatusText("❌ Sportradar fetch failed: " + (e?.message || String(e)), "err");
@@ -49934,10 +50019,14 @@ const _srCache = new Map;
 /* LOCKED INPUT srGet: owner order, do not change. */
 async function srGet(path, maxAgeMs, untilMs) {
 const hit = _srCache.get(path);
-if (hit && Date.now() < (Number(hit.until) > 0 ? Number(hit.until) : hit.at + (maxAgeMs || 12e4))) return hit.data;
+/* LOCKED NOTE #2432: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* a copy may live until the end of the game, but never longer than an hour */
+if (hit && Date.now() < (Number(hit.until) > 0 ? Math.min(Number(hit.until), hit.at + 36e5) : hit.at + (maxAgeMs || 12e4))) return hit.data;
 const _srParse = j => {
 const d = j && j.doc && j.doc[0];
 if (!d || d.event === "exception") throw new Error("Sportradar: " + (d && d.data && d.data.message || "no data"));
+/* LOCKED NOTE #2433: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (d.data == null) throw new Error("Sportradar: no data"); /* a reason, never an empty fault */
 return d.data;
 };
 const _srAttempt = async (url, timeoutMs) => {
@@ -49968,12 +50057,12 @@ until: Number(untilMs) || 0
 return data;
 }
 const _wb = typeof bbWorkerBase === "function" ? bbWorkerBase() : "";
-if (!_wb) throw lastErr;
+if (!_wb) throw lastErr || new Error("Sportradar: no data");
 for (let i = 0; i < 2 && data == null; i++) {
 if (i) await new Promise(r => setTimeout(r, 800));
 try { data = await _srAttempt(_wb.replace(/\/+$/, "") + "/?url=" + encodeURIComponent(SR_GISMO_BASE + path), 15e3); } catch (e2) { lastErr = e2; }
 }
-if (data == null) throw lastErr;
+if (data == null) throw lastErr || new Error("Sportradar: no data");
 _srCache.set(path, {
 at: Date.now(),
 data: data,
@@ -49988,7 +50077,8 @@ function srMatchToEspnCompetition(m, league) {
 if (!m || !m.teams || !m.teams.home || !m.teams.away) return null;
 const st = m.status || {}, sid = Number(st._id), sname = String(st.name || "");
 const res = m.result || {}, per = m.periods || {};
-const notPlayed = !!(m.postponed || m.cancelled || m.canceled || m.abandoned || m.walkover) || /postpon|cancel|abandon|interrupt|delay/i.test(sname);
+/* LOCKED NOTE #2418: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const notPlayed = !!(m.postponed || m.cancelled || m.canceled || m.abandoned || m.walkover) || /postpon|cancel|abandon|delay/i.test(sname) /* an interrupted game goes on */;
 const _srNum = v => v === null || v === undefined || v === "" || !bbStrictFinite(v) ? null : Number(v);
 const _srQSum = k => {
 let t = 0, n = 0;
@@ -50032,7 +50122,8 @@ if (v === null || v === undefined || v === "") return NaN;
 if (typeof v === "number") return Number.isFinite(v) ? v : NaN;
 const t = String(v).trim();
 if (/^\d+(\.\d+)?$/.test(t)) return Number(t);
-const mm = t.match(/^(\d+):(\d{1,2})(?:\.\d+)?$/);
+/* LOCKED NOTE #2421: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const mm = t.match(/^(\d+):([0-5]?\d)(?:\.\d+)?$/); /* 1:99 is no clock */
 return mm ? Number(mm[1]) * 60 + Number(mm[2]) : NaN;
 };
 const regN = nper || 4;
@@ -50053,6 +50144,8 @@ const out = [];
 /* LOCKED NOTE #521: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 const _has = [ "p1", "p2", "p3", "p4" ].map(k => !!(per[k] && per[k][side] != null)), _last = _has.lastIndexOf(true);
 if (_has.slice(0, _last + 1).includes(false)) return out;
+/* LOCKED NOTE #2419: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if ([ "p1", "p2", "p3", "p4" ].some((k, i) => _has[i] && !(String(per[k][side]).trim() !== "" && Number.isInteger(Number(per[k][side])) && Number(per[k][side]) >= 0))) return out; /* points are whole numbers from 0 up */
 [ "p1", "p2", "p3", "p4" ].forEach((k, i) => {
 if (_has[i]) out.push({
 value: Number(per[k][side])
@@ -50089,10 +50182,11 @@ const side = k => {
 const t = m.teams[k];
 return {
 homeAway: k,
-id: String(t.uid || t._id),
+/* LOCKED NOTE #2420: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+id: String(t.uid || t._id || ""),
 score: _srScore(k) != null ? String(_srScore(k)) : null,
 team: {
-id: String(t.uid || t._id),
+id: String(t.uid || t._id || ""),
 displayName: t.mediumname || t.name || "",
 shortDisplayName: t.name || ""
 },
@@ -50270,7 +50364,11 @@ if (!(Number.isFinite(h) && Number.isFinite(a) && h > 0 && a > 0 && Number.isInt
 const _winner = res.winner;
 if (_winner === "home" || _winner === "away" || _winner === 1 || _winner === 2) {
 if (m.timeinfo && m.timeinfo.running === true) return false;
-return true;
+/* LOCKED NOTE #2412: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* the named winner has the higher score, and the game is old enough to be over */
+const homeWon = _winner === "home" || _winner === 1, began = Number(m.time && m.time.uts) * 1e3;
+if (!(homeWon ? h > a : a > h)) return false;
+return !(Number.isFinite(began) && began > 0 && Date.now() - began < 3 * 3600 * 1e3);
 }
 const sumSide = side => {
 let s = 0, n = 0;
@@ -50278,7 +50376,8 @@ for (let i = 1; i <= 8; i++) {
 const v = per["p" + i] && per["p" + i][side];
 if (v == null || String(v).trim() === "") break;
 const nV = Number(v);
-if (!Number.isFinite(nV) || nV < 0) return null;
+/* LOCKED NOTE #2413: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (!Number.isInteger(nV) || nV < 0) return null; /* only whole points prove a final score */
 s += nV;
 n++;
 }
@@ -50304,6 +50403,9 @@ _regPn = null;
 if ((_regPn === 2 || _regPn === 4) && _nP < _regPn) return false;
 return true;
 }
+/* LOCKED NOTE #2414: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* "no result" and "not final" say the opposite */
+if (/\b(no|not|never)\b[^.]*\b(ended|closed|complete|completed|finished|final|result)\b/.test(text)) return false;
 return /\b(ended|closed|complete|completed|finished|final|result|after extra time|after overtime|after ot|aet|aot|match after penalties)\b/.test(text);
 }
 /* END LOCKED INPUT */
@@ -50362,6 +50464,7 @@ _utid: eventUtid
 const _regP = eventUtid == null ? null : srRegPeriodsForUtid(eventUtid);
 const homeScore = res.home ?? (m.home && m.home.score) ?? null;
 const awayScore = res.away ?? (m.away && m.away.score) ?? null;
+const _otKnown = /\b(after extra time|after overtime|after ot|aet|aot)\b/.test(srMatchStatusText(payload)) || String(res.period || "") === "ot";
 const q = side => {
 const o = {};
 if (_regP !== 2 && _regP !== 4) return null;
@@ -50375,9 +50478,12 @@ vals.push(n);
 }
 if (vals.length < _regP) return null;
 for (let i = 0; i < _regP; i++) o["q" + (i + 1)] = vals[i];
-const extra = vals.slice(_regP);
+const extra = vals.slice(_regP), finRaw = side === "home" ? homeScore : awayScore;
 if (extra.length) {
-const fin = Number(side === "home" ? homeScore : awayScore);
+/* LOCKED NOTE #2415: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* without a final score the overtime can not be checked, the four quarters stay */
+if (finRaw == null || String(finRaw).trim() === "") return o;
+const fin = Number(finRaw);
 if (!Number.isSafeInteger(fin) || vals.reduce((a, b) => a + b, 0) !== fin) return null;
 extra.forEach((x, i) => {
 o["ot" + (i + 1)] = x;
@@ -50391,6 +50497,9 @@ const gap = fin - vals.reduce((a, b) => a + b, 0);
 if (Number.isInteger(gap) && gap > 0 && (Number(otRaw) === fin || Number(otRaw) === gap)) o.ot1 = gap;
 }
 }
+/* LOCKED NOTE #2416: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* quarters that do not make the final score are wrong, unless there was an overtime */
+if (!o.ot1 && !_otKnown && finRaw != null && String(finRaw).trim() !== "" && vals.reduce((a, b) => a + b, 0) !== Number(finRaw)) return null;
 }
 return o;
 };
@@ -50401,7 +50510,8 @@ const _resultOvertime = String(res.period || "") === "ot";
 const _periodOvertime = !![ _homePeriods, _awayPeriods ].some(x => x && Object.keys(x).some(k => /^ot\d+$/.test(k)));
 const _venueMeta = bbFixtureVenueMeta(m);
 const played = srIsCompletedMatchPayload(payload) && bbStrictFinite(homeScore) && bbStrictFinite(awayScore) && Number.isInteger(Number(homeScore)) && Number.isInteger(Number(awayScore)) && Number(homeScore) > 0 && Number(awayScore) > 0;
-const uts = Number(m.time && m.time.uts);
+/* LOCKED NOTE #2417: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const _utsN = Number(m.time && m.time.uts), uts = _utsN > 0 && Number.isFinite(new Date(_utsN * 1e3).getTime()) ? _utsN : NaN; /* 0 is no start time */
 const id = m._id ?? m.id ?? m.eventId ?? m.matchId;
 if (id == null || String(id).trim() === "") return null;
 return {
@@ -50459,7 +50569,7 @@ const preferred = preferredSeasonId == null ? "" : String(preferredSeasonId).tri
 const selectedIds = preferred && allIds.includes(preferred) ? [ preferred ].concat(allIds.filter(id => id !== preferred)) : allIds;
 const targetNames = Array.from(new Set((Array.isArray(o.targetTeamNames) ? o.targetTeamNames : []).map(v => String(v || "").trim()).filter(Boolean).map(v => typeof normalizeTeamName === "function" ? normalizeTeamName(v) : v.toLowerCase())));
 const targetCounts = Object.create(null);
-const seenSeasonGameIds = new Set;
+const seenSeasonGameIds = new Map;
 targetNames.forEach(name => {
 targetCounts[name] = 0;
 });
@@ -50470,7 +50580,8 @@ targetVenueCounts[name] = { home: 0, away: 0 };
 });
 const isValidCompletedGame = g => !!(g && g.isEnded === 1 && Number.isSafeInteger(Number(g.home && g.home.score)) && Number.isSafeInteger(Number(g.away && g.away.score)) && Number(g.home.score) > 0 && Number(g.away.score) > 0);
 const targetDepthReached = () => {
-if (minValidRows <= 0) return true;
+/* LOCKED NOTE #2422: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (minValidRows <= 0) return false; /* no wish given: all asked seasons are read */
 if (!targetNames.length) return false;
 if (!targetNames.every(name => targetCounts[name] >= minValidRows)) return false;
 if (minPerVenue > 0 && !targetNames.every(name => targetVenueCounts[name].home >= minPerVenue && targetVenueCounts[name].away >= minPerVenue)) return false;
@@ -50489,16 +50600,24 @@ matches.forEach(m => {
 const g = srNormalizeMatch(m, league, sid);
 if (!g) return;
 const gid = String(g.id || g.srMatchId || "");
-if (!gid || seenSeasonGameIds.has(gid)) return;
-seenSeasonGameIds.add(gid);
+if (!gid) return;
+/* LOCKED NOTE #2423: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* a later copy of a game takes the place of the first one when only the later one is finished */
+const had = seenSeasonGameIds.get(gid);
+if (had !== undefined) {
+if (isValidCompletedGame(out[had]) || !isValidCompletedGame(g)) return;
+out[had] = g;
+} else {
+seenSeasonGameIds.set(gid, out.length);
 out.push(g);
+}
 if (targetNames.length && isValidCompletedGame(g)) {
 targetNames.forEach(name => {
 const home = [ g.home && g.home.name, g.home && g.home.shortName ].filter(Boolean).some(v => (typeof normalizeTeamName === "function" ? normalizeTeamName(v) : String(v).toLowerCase()) === name);
 const away = [ g.away && g.away.name, g.away && g.away.shortName ].filter(Boolean).some(v => (typeof normalizeTeamName === "function" ? normalizeTeamName(v) : String(v).toLowerCase()) === name);
 if (home || away) targetCounts[name]++;
-if (home) targetVenueCounts[name].home++;
-if (away) targetVenueCounts[name].away++;
+/* LOCKED NOTE #2424: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (home) targetVenueCounts[name].home++; else if (away) targetVenueCounts[name].away++; /* one game, one place */
 });
 }
 });
@@ -50581,7 +50700,8 @@ return !!(c && c.none && Number.isFinite(c.at) && now - c.at >= 0 && now - c.at 
 function srPeriodsLoad() {
 try {
 var o = JSON.parse(localStorage.getItem(BB_SR_PERIODS_KEY) || "{}");
-return o && typeof o === "object" ? o : {};
+/* LOCKED NOTE #2427: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+return o && typeof o === "object" && !Array.isArray(o) ? o : {}; /* a list is no store of games */
 } catch (_e) {
 return {};
 }
@@ -50663,7 +50783,9 @@ return x + y;
 }, 0);
 if (per.ot && bbStrictFinite(per.ot.home) && bbStrictFinite(per.ot.away)) {
 var oH = Number(per.ot.home), oA = Number(per.ot.away);
-if (hot.length === 0 && oH > regH && oA > regA) {
+/* LOCKED NOTE #2425: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* a team may score nothing in an overtime; half points are none */
+if (hot.length === 0 && Number.isSafeInteger(oH) && Number.isSafeInteger(oA) && oH >= regH && oA >= regA && (oH > regH || oA > regA)) {
 hot.push(oH - regH);
 aot.push(oA - regA);
 }
@@ -50715,7 +50837,8 @@ extras.push(v);
 if (extras.length) return extras.reduce(function(a, b) {
 return a + b;
 }, 0) === gap;
-return gap === 0 || game && game.overtime === true || side.overtime === true;
+/* LOCKED NOTE #2426: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+return gap === 0 || gap <= 60 && (game && game.overtime === true || side.overtime === true); /* no overtime brings a team more than 60 points */
 }
 /* END LOCKED INPUT */
 /* LOCKED INPUT srGameRegulationPeriodsVerified: owner order, do not change. */
@@ -50735,7 +50858,8 @@ none: 0
 };
 try {
 if (typeof getLeagueRegulationPeriods === "function" && getLeagueRegulationPeriods(league) !== 4) return stats;
-var A = String(idA || ""), B = String(idB || "");
+/* LOCKED NOTE #2428: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+var A = String(idA || "") || null, B = String(idB || "") || null; /* an unknown team fits no game */
 var played = (games || []).filter(function(g) {
 return g && g.isEnded && g.home && g.away && (g.home.code === A || g.away.code === A || g.home.code === B || g.away.code === B);
 }).sort(function(x, y) {
@@ -50764,6 +50888,9 @@ if (srGameRegulationPeriodsVerified(g)) return;
 stats.need++;
 var c = cache[String(g.id)];
 if (c && c.h && c.a) {
+/* LOCKED NOTE #2429: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* quarters that do not fit the game are taken off again, and a wrong copy is thrown away */
+var had = [ g.home.quarters, g.away.quarters ];
 srSetQuarterDetail(g.home, c.h, c.hot || []);
 srSetQuarterDetail(g.away, c.a, c.aot || []);
 if (srGameRegulationPeriodsVerified(g)) {
@@ -50771,6 +50898,11 @@ stats.cached++;
 stats.filled++;
 return;
 }
+g.home.quarters = had[0] || null;
+g.away.quarters = had[1] || null;
+delete cache[String(g.id)];
+c = null;
+dirty = true;
 }
 if (srNegCacheActive(c, now)) {
 stats.none++;
@@ -50788,6 +50920,7 @@ var d = await srGet("match_info/" + encodeURIComponent(String(g.id)), 6e5);
 var m = d && (d.match || d), qs = srQuartersFromPeriods(m && m.periods);
 stats.fetched++;
 if (qs) {
+var before = [ g.home.quarters, g.away.quarters ];
 srSetQuarterDetail(g.home, qs.h, qs.hot || []);
 srSetQuarterDetail(g.away, qs.a, qs.aot || []);
 if (srGameRegulationPeriodsVerified(g)) {
@@ -50802,6 +50935,8 @@ at: Date.now()
 dirty = true;
 stats.filled++;
 } else {
+g.home.quarters = before[0] || null;
+g.away.quarters = before[1] || null;
 cache[String(g.id)] = {
 none: 1,
 at: Date.now()
@@ -50866,6 +51001,10 @@ if (b.score == null && a.score != null) out.score = a.score;
 if (!b.quarters && a.quarters) out.quarters = a.quarters;
 return out;
 };
+/* LOCKED NOTE #2430: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* a finished copy is not turned back into a planned one, and a known hall is not lost */
+const done = prior.isEnded === 1 && incoming.isEnded !== 1 ? { status: prior.status, isStarted: prior.isStarted, isEnded: prior.isEnded, overtime: prior.overtime, date: prior.date || incoming.date || "" } : {};
+[ "venueId", "venue", "venueName", "venueCity", "venueCountry", "neutralSite" ].forEach(k => { if (incoming[k] == null && prior[k] != null) done[k] = prior[k]; });
 return Object.assign({}, prior, incoming, {
 id: String(prior.id || incoming.id),
 srMatchId: String(prior.srMatchId || incoming.srMatchId || prior.id || incoming.id),
@@ -50874,7 +51013,7 @@ seasonId: incoming.seasonId || prior.seasonId || null,
 date: incoming.date || prior.date || "",
 home: mergeSide(prior.home, incoming.home),
 away: mergeSide(prior.away, incoming.away)
-});
+}, done);
 };
 const put = g => {
 if (!g || !g.id) return;
@@ -51091,11 +51230,13 @@ const h = Number(g.home && g.home.score), a = Number(g.away && g.away.score);
 return isTarget && Number.isInteger(h) && Number.isInteger(a) && h > 0 && a > 0;
 }).length;
 const needMore = [];
-if (idA && countFor(idA) < 5) needMore.push([ "A", idA ]);
-if (idB && countFor(idB) < 5) needMore.push([ "B", idB ]);
+/* LOCKED NOTE #2431: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* the first question brings five games; when ten are not there, twenty are asked for */
+if (idA && countFor(idA) < 10) needMore.push([ "A", idA ]);
+if (idB && countFor(idB) < 10) needMore.push([ "B", idB ]);
 let _deepAdded = 0;
 if (needMore.length) {
-const deeper = await Promise.all(needMore.map(([side, id]) => srGet("stats_team_lastx/" + id + "/5", 36e5, _srGameEndFor(id)).then(d => ({
+const deeper = await Promise.all(needMore.map(([side, id]) => srGet("stats_team_lastx/" + id + "/20", 36e5, _srGameEndFor(id)).then(d => ({
 side: side,
 id: id,
 matches: d && d.matches || []
@@ -51139,7 +51280,8 @@ return games;
 /* LOCKED INPUT srBuildH2H: owner order, do not change. */
 function srBuildH2H(teamACode, teamBCode, allGames, league) {
 const tA = String(teamACode || ""), tB = String(teamBCode || "");
-if (!tA || !tB) {
+/* LOCKED NOTE #2436: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (!tA || !tB || tA === tB) { /* a team does not meet itself */
 const empty = [];
 try {
 const coverage = window.__bbSrH2HExtra;
@@ -51166,12 +51308,12 @@ configurable: true
 } catch (_emptyMeta) {}
 return empty;
 }
-let _pool = (allGames || []).slice();
+let _pool = (allGames || []).filter(g => g && g.home && g.away);
 try {
 const _ex = window.__bbSrH2HExtra;
 if (_ex && String(_ex.A) === tA && String(_ex.B) === tB) {
 const _seen = new Set(_pool.map(g => String(g.id)));
-(_ex.games || []).forEach(g => {
+(_ex.games || []).filter(g => g && g.home && g.away).forEach(g => {
 if (!_seen.has(String(g.id))) _pool.push(g);
 });
 }
@@ -51360,7 +51502,7 @@ srPrefetchFormForEvents(events, league);
 } catch (e) {
 if (myToken !== _fixtureLoadToken) return;
 logDebug("loadFixturesSportradar failed", e);
-sel.innerHTML = '<option value="">Unable to load matches</option>';
+sel.innerHTML = '<option value="">' + bbFixtureFailMsg(e) + "</option>";
 }
 }
 /* END LOCKED INPUT */
@@ -51444,6 +51586,13 @@ async function bbAppendCloudbetFixtures(league, targetLocalKey, myToken, sel) {
     });
     const head = sel.options[0];
     if (added && head && !head.value) head.textContent = "— Select match —";
+/* LOCKED NOTE #2456: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    /* the list stands in the order the games start, and what was chosen stays chosen */
+    if (added) {
+      const chosen = sel.value, at = function (o) { const t = Number(o.dataset.eventTimestamp) * 1000 || Date.parse(o.dataset.eventDate || ""); return t > 0 ? t : Infinity; }, first = head && !head.value ? head : null;
+      Array.from(sel.options).filter(function (o) { return o !== first; }).map(function (o, i) { return [at(o), i, o]; }).sort(function (x, y) { return x[0] === y[0] ? x[1] - y[1] : x[0] - y[0]; }).forEach(function (x) { sel.appendChild(x[2]); });
+      if (chosen) sel.value = chosen;
+    }
     if (list.partial || (list.failedPages || []).length) {
       try { engineDebug("Cloudbet fixture coverage is partial; retaining returned games", { league: league, available: matched.length, added: added, failedPages: list.failedPages || [] }); } catch (_d) {}
     }
@@ -51680,7 +51829,7 @@ sel.appendChild(opt);
 } catch (e) {
 if (myToken !== _fixtureLoadToken) return;
 logDebug("loadFixturesESPN failed", e);
-sel.innerHTML = '<option value="">Unable to load matches</option>';
+sel.innerHTML = '<option value="">' + bbFixtureFailMsg(e) + "</option>";
 }
 }
 /* END LOCKED INPUT */
@@ -52174,8 +52323,8 @@ ids: ids
 function bbAutoFieldShown(el) {
 try {
 if (!el || el.disabled || el.readOnly) return false;
+/* LOCKED NOTE #2457: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 for (let n = el; n && n.nodeType === 1; n = n.parentElement) {
-if (n.classList && n.classList.contains("section")) return true;
 if (n.classList && n.classList.contains("section-body")) continue;
 if (n.hidden || getComputedStyle(n).display === "none") return false;
 }
@@ -52946,12 +53095,14 @@ try {
 const queryDates = [ getLocalDateKey(-1), getLocalDateKey(0), getLocalDateKey(1) ];
 const payloadResults = await Promise.allSettled(queryDates.map(dateStr => proxyFetch(bbEspnScoreboardUrl(espnBase, dateStr)).catch(() => null)));
 const payloads = payloadResults.filter(r => r.status === "fulfilled" && r.value).map(r => r.value);
+let _refKnown = false; /* whether the start of the chosen game is known */
 const _refMs = (() => {
 try {
 const f = typeof getCurrentFixtureMeta === "function" ? getCurrentFixtureMeta() || {} : {};
 const v = f.startTime || f.tipoff || f.gameDateTime || f.commenceTime || f.eventDate || f.predictionDate || "";
 const ms = Date.parse(v);
-return Number.isFinite(ms) ? ms : Date.now();
+_refKnown = Number.isFinite(ms);
+return _refKnown ? ms : Date.now();
 } catch (_e) {
 return Date.now();
 }
@@ -52995,7 +53146,8 @@ competitionName: String(ev?.league?.name || ev?.league?.abbreviation || comp?.ty
 }
 }
 if (!candidates.length) return null;
-candidates.sort((a, b) => a.stateRank - b.stateRank || a.proximity - b.proximity);
+/* LOCKED NOTE #2450: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+candidates.sort((a, b) => _refKnown ? a.proximity - b.proximity || a.stateRank - b.stateRank : a.stateRank - b.stateRank || a.proximity - b.proximity);
 return candidates[0].meta;
 } catch (e) {
 logDebug("resolveAutoFetchEventMeta failed", e);
@@ -65098,7 +65250,7 @@ return a.length === b.length && a.every(function(x, i) { return x.every(function
 async function validateLegs(candidates, skipped) {
 Object.keys(_bbSpLiveCheckCache).forEach(function(k) {
 /* LOCKED NOTE #119: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-if (Date.now() - _bbSpLiveCheckCache[k].at >= BB_SP_LIVE_CHECK_TTL) delete _bbSpLiveCheckCache[k];
+if (!bbYounger(_bbSpLiveCheckCache[k] && _bbSpLiveCheckCache[k].at, BB_SP_LIVE_CHECK_TTL)) delete _bbSpLiveCheckCache[k];
 });
 var base = bookBaseUrl();
 var listed = await legData(base, candidates.map(function(g) { return g.best.book.eventId; }));
@@ -76750,7 +76902,7 @@ bbWaitingGamesEnabled = true;
 try { if (typeof alReady === "function" && !alReady()) return "the records are not loaded yet; the list stays as it is"; } catch (_eR) {}
 const snap = bbWaitingGamesCapture();
 if (!snap) {
-bbWaitingGamesCache = { v: 1, at: nowMs(), games: [], cleared: true };
+bbWaitingGamesCache = { v: 3, at: nowMs(), games: [], cleared: true };
 await bbWaitingGamesSave(bbWaitingGamesCache);
 bbRenderWaitingGames(true);
 return "nothing waiting right now";
@@ -76766,7 +76918,7 @@ return "capture failed: " + String(e && e.message || e);
 window.bbWaitingGamesClear = async function() {
 try {
 bbWaitingGamesEnabled = false;
-bbWaitingGamesCache = { v: 1, at: nowMs(), games: [], cleared: true };
+bbWaitingGamesCache = { v: 3, at: nowMs(), games: [], cleared: true };
 await bbWaitingGamesSave(bbWaitingGamesCache);
 bbRenderWaitingGames(true);
 return "cleared";
@@ -76800,10 +76952,20 @@ lq: "Lowest Quarter O/U"
 const k = String(mk || "").toLowerCase().trim();
 return labels[k] || (mk && !/^(?:nan%?|[—–-]+|--:--|\?)$/i.test(String(mk).trim()) ? String(mk).toUpperCase() : "NaN");
 }
-let bbWaitingGamesEnabled = false;
+let bbWaitingGamesEnabled = false, bbWaitingGamesLoadTried = false;
 async function bbRenderWaitingGames(force) {
 const body = document.getElementById("waitingGamesBody");
 if (!body) return;
+/* LOCKED NOTE #2451: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* a saved list is looked for once after the page has loaded */
+if (!bbWaitingGamesEnabled && !bbWaitingGamesCache && !bbWaitingGamesLoadTried) {
+bbWaitingGamesLoadTried = true;
+const saved = await bbWaitingGamesLoad();
+if (saved && saved.games.length && !bbWaitingGamesCache) {
+bbWaitingGamesEnabled = true;
+bbWaitingGamesCache = saved;
+}
+}
 if (!bbWaitingGamesEnabled) {
 if (bbWaitingGamesRowsKey !== "off") {
 bbWaitingGamesRowsKey = "off";
