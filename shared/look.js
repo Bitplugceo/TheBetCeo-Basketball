@@ -83,7 +83,14 @@
 
   /* ---- 2. the home page ---- */
   var H = { day: 0, find: "", leagues: false, shown: 30, drawn: "", first: 0 };
-  function games() { try { return root.ResultsView ? root.ResultsView._build(new Date().setHours(0, 0, 0, 0)) : null; } catch (_e) { return null; } }
+  /* a league's name is remembered: until the list of leagues is there (or when it does not load) the engine only knows its number */
+  var LG = null, NOLG = "League name not loaded yet"; function kept() { if (!LG) try { LG = JSON.parse(root.localStorage.getItem("LOOK_LEAGUES")) || {}; } catch (_e) { LG = {}; } return LG; }
+  function told(label) { var k = String(label || "").trim().toLowerCase().replace(/ /g, "_"); if (!/^[a-z]+_\d{2,}$/.test(k)) return label; var n = kept()[k]; return typeof n === "string" ? n : NOLG; }
+  function named(all) {
+    if (!all) return all; var m = kept(), more1 = false; all.forEach(function (g) { var k = String(g.league || "").toLowerCase(), l = String(g.leagueLabel || k); if (!/^[a-z]+_\d{2,}$/.test(k)) return; g.leagueLabel = told(l); if (g.leagueLabel === l && m[k] !== l) { m[k] = l; more1 = true; } });
+    if (more1) try { root.localStorage.setItem("LOOK_LEAGUES", JSON.stringify(m)); } catch (_e) { /* a full phone: the name is asked again next time */ } return all;
+  }
+  function games() { try { return root.ResultsView ? named(root.ResultsView._build(new Date().setHours(0, 0, 0, 0))) : null; } catch (_e) { return null; } }
   function card(g) {
     var p = g.picks[0] || {}, cut = String(p.pick || "").lastIndexOf(" · "), mk = cut > 0 ? p.pick.slice(0, cut) : "Pick", tx = cut > 0 ? p.pick.slice(cut + 3) : p.pick, names = String(g.match).split(" vs "), x = { league: String(g.league || ""), id: String(g.key || ""), home: names[0] || "", away: names.slice(1).join(" vs "), start: g.t }, st = p.status, more1 = g.picks.length - 1;
     var tag = st === "live" ? '<span class="lk-x a">LIVE</span>' : st === "win" ? '<span class="lk-x w">WON</span>' : st === "loss" ? '<span class="lk-x l">LOST</span>' : /^(push|void)$/.test(st) ? '<span class="lk-x n">' + st.toUpperCase() + "</span>" : '<span class="lk-x n">' + (H.day === 2 ? esc(dayWord(g.t)) + " " : "") + esc(clock(g.t)) + "</span>";
@@ -121,14 +128,14 @@
       var said = why ? why.textContent : "", w = /this pick ([\d.]+)\s*%/i.exec(said) || /(?:win chance|chance to win|win probability|chance)[^0-9%]{0,24}([\d.]+)\s*%/i.exec(said.replace(/Required:[^\n]*/, "")), /* the chance of the pick itself, never the one that is asked for */ text = own.textContent.replace(/\s+/g, " ").trim(), g = grade(c[3].textContent), n = w ? Number(w[1]) : NaN;
       r.style.setProperty("--w", (n >= 0 && n <= 100 ? n : 0) + "%"); r.classList.toggle("lk-bar", n >= 0 && n <= 100); r.classList.toggle("lk-play", g !== "NaN" && !/NO PLAY/i.test(text));
       if (g === "NaN" || /NO PLAY/i.test(text)) continue;
-      var o = { mk: c[0].textContent.replace(/\s+/g, " ").trim(), tx: text.replace(/[🔒ⓘ]/gu, "").trim(), g: g, w: n }; if (!first) first = o; if (/🔒/.test(text)) pick = o;
+      var o = { mk: c[0].textContent.replace(/\s+/g, " ").trim(), tx: text.replace(/[🔒ⓘ]/gu, "").replace(/\s*\bSHADOW\b\s*/, " ").trim(), g: g, w: n, sh: /\bSHADOW\b/.test(text) }; if (!first || first.sh && !o.sh) first = o; if (/🔒/.test(text)) pick = o;
     }
-    pick = pick || first; var any = rows.length > 1 && !!t.querySelector("td:nth-child(5)"), out = "", kept = null;
-    if (!pick && any && M && M.id) { var own = (games() || []).filter(function (g) { return String(g.key) === String(M.id); })[0]; kept = own && own.picks[0]; }
-    if (pick) out = '<div class="lk-lea">BEST PICK</div><div class="lk-fl"><span class="lk-big">' + esc(pick.tx) + "</span>" + chip(pick.g) + '</div><div class="lk-note">' + esc(pick.mk) + (pick.w >= 0 ? " · win chance " + (Math.round(pick.w * 10) / 10) + "%" : "") + "</div>";
-    else if (kept) { var cut = String(kept.pick).lastIndexOf(" · "); out = '<div class="lk-lea">THE PICK THAT WAS KEPT</div><div class="lk-fl"><span class="lk-big">' + esc(cut > 0 ? kept.pick.slice(cut + 3) : kept.pick) + "</span>" + chip(kept.grade) + '</div><div class="lk-note">' + (cut > 0 ? esc(kept.pick.slice(0, cut)) + ". " : "") + "The look of this moment plays nothing: the reason stands at each market.</div>"; pick = kept; }
+    pick = pick || first; var any = rows.length > 1 && !!t.querySelector("td:nth-child(5)"), out = "", own1 = null;
+    if (!pick && any && M && M.id) { var own = (games() || []).filter(function (g) { return String(g.key) === String(M.id); })[0]; own1 = own && own.picks[0]; }
+    if (pick) out = '<div class="lk-lea">' + (pick.sh ? "ONLY A TEST (SHADOW)" : "BEST PICK") + '</div><div class="lk-fl"><span class="lk-big">' + esc(pick.tx) + "</span>" + chip(pick.g) + '</div><div class="lk-note">' + esc(pick.mk) + (pick.w >= 0 ? " · win chance " + (Math.round(pick.w * 10) / 10) + "%" : "") + (pick.sh ? ". This market is not proven yet, so the engine does not play it." : "") + "</div>";
+    else if (own1) { var cut = String(own1.pick).lastIndexOf(" · "); out = '<div class="lk-lea">THE PICK THAT WAS KEPT</div><div class="lk-fl"><span class="lk-big">' + esc(cut > 0 ? own1.pick.slice(cut + 3) : own1.pick) + "</span>" + chip(own1.grade) + '</div><div class="lk-note">' + (cut > 0 ? esc(own1.pick.slice(0, cut)) + ". " : "") + "The look of this moment plays nothing: the reason stands at each market.</div>"; pick = own1; }
     else if (any) out = '<div class="lk-lea">NO PICK</div><div class="lk-note">The engine plays nothing in this match. Every market and its reason stand below.</div>';
-    b.className = "lk-c lk-best" + (pick ? "" : " none"); if (b.innerHTML !== out) b.innerHTML = out; b.hidden = !out; html.classList.toggle("lk-has", any);
+    b.className = "lk-c lk-best" + (pick && !pick.sh ? "" : " none"); if (b.innerHTML !== out) b.innerHTML = out; b.hidden = !out; html.classList.toggle("lk-has", any);
   }
   function openMatch(x) { M = x || {}; if (!M.start || !M.label) { var g = (games() || []).filter(function (q) { return M.id ? String(q.key).split(/[:|]/).pop() === String(M.id).split(/[:|]/).pop() || String(q.key) === String(M.id) : q.match === M.home + " vs " + M.away; })[0]; if (g) { M.start = M.start || g.t; var d = doc.createElement("i"); d.innerHTML = league(g.leagueLabel); M.label = M.label || d.textContent; } } matchHead(); view("match"); waiting(""); listen(); root.setTimeout(function () { fold(""); tabs(); }, 0); try { root.scrollTo(0, 0); } catch (_e) {} }
   /* while the match is worked out its shape stands there; when the engine says why it can not, that stands there, with a way to try again */
@@ -192,7 +199,7 @@
   /* the pick that was tapped stays open when the list is drawn again (each tap on a settle button and each live score draws it anew) */
   var openPick = ""; function pickKey(r) { return [0, 2, 3].map(function (i) { return r.cells[i].textContent; }).join("|"); }
   function rowsOf(body) {
-    var last = ""; Array.prototype.forEach.call(body.rows, function (r) { if (r.cells.length < 8) { last = ""; return; } var k = r.cells[0].textContent + "|" + r.cells[2].textContent; r.classList.toggle("lk-next", k === last); last = k; r.classList.toggle("lk-on", !!openPick && pickKey(r) === openPick); if (!r.hasAttribute("data-lk-in")) { r.setAttribute("data-lk-in", "1"); var c = r.cells[1], nm = nameOf(c.textContent); if (nm) c.setAttribute("data-lg", flag(nm) + nm.replace(/\s[-–]\s/, " · ")); r.classList.toggle("lk-wait", /^\s*(pending|upcoming)?\s*$/i.test((r.cells[7].querySelector(".tracker-disp-toggle") || r.cells[7]).textContent.split("\n")[0].trim())); r.cells[6].setAttribute("data-g", grade(r.cells[6].firstChild && r.cells[6].firstChild.nodeValue)); } });
+    var last = ""; Array.prototype.forEach.call(body.rows, function (r) { if (r.cells.length < 8) { last = ""; return; } var k = r.cells[0].textContent + "|" + r.cells[2].textContent; r.classList.toggle("lk-next", k === last); last = k; r.classList.toggle("lk-on", !!openPick && pickKey(r) === openPick); if (!r.hasAttribute("data-lk-in")) { r.setAttribute("data-lk-in", "1"); var c = r.cells[1], nm = told(nameOf(c.textContent)); if (nm === NOLG) r.removeAttribute("data-lk-in"); if (nm) c.setAttribute("data-lg", flag(nm) + nm.replace(/\s[-–]\s/, " · ")); r.classList.toggle("lk-wait", /^\s*(pending|upcoming)?\s*$/i.test((r.cells[7].querySelector(".tracker-disp-toggle") || r.cells[7]).textContent.split("\n")[0].trim())); r.cells[6].setAttribute("data-g", grade(r.cells[6].firstChild && r.cells[6].firstChild.nodeValue)); } });
   }
   function counts() {
     var s = $("trackerSummaryCounts"), o = $("lkCounts"); if (!s || !s.parentNode) return; if (!o || o.parentNode !== s.parentNode) { o = doc.createElement("div"); o.id = "lkCounts"; s.parentNode.insertBefore(o, s); }
@@ -205,7 +212,7 @@
   function results() {
     var b = $("rvBody"); if (!b) return; var cards = b.querySelector(".rv-cards"), sub = b.querySelector(".rv-sub"), m = sub && /(\d+)% won/.exec(sub.textContent);
     if (cards && !cards.querySelector(".lk-pct")) cards.insertAdjacentHTML("beforeend", '<div class="rv-card lk-pct"><span>Won today</span><strong>' + (m ? m[1] + "%" : "NaN") + "</strong></div>");
-    Array.prototype.forEach.call(b.querySelectorAll("tbody tr"), function (r) { if (r.hasAttribute("data-lk-in")) return; r.setAttribute("data-lk-in", "1"); var n = r.cells[0] && r.cells[0].firstChild, l = r.querySelector(".rv-lg"); if (n && n.nodeType === 3) n.nodeValue = n.nodeValue.replace(/^#\d+ /, ""); if (l) { l.setAttribute("title", l.textContent); l.textContent = (flag(l.textContent) + l.textContent).replace(/\s[-–]\s/, " · "); } });
+    Array.prototype.forEach.call(b.querySelectorAll("tbody tr"), function (r) { if (r.hasAttribute("data-lk-in")) return; r.setAttribute("data-lk-in", "1"); var n = r.cells[0] && r.cells[0].firstChild, l = r.querySelector(".rv-lg"); if (n && n.nodeType === 3) n.nodeValue = n.nodeValue.replace(/^#\d+ /, ""); if (l) { l.setAttribute("title", l.textContent); var lt = told(l.textContent); l.textContent = (flag(lt) + lt).replace(/\s[-–]\s/, " · "); } });
   }
 
   /* ---- 5. the picks of Auto Parlay as cards: each cell is named after the head of its column ---- */
@@ -214,7 +221,7 @@
       if (t.hasAttribute("data-lk-in") || !t.tHead || !t.tHead.rows[0]) return; t.setAttribute("data-lk-in", "1"); var names = Array.prototype.map.call(t.tHead.rows[0].cells, function (c) { return c.textContent.trim().toLowerCase().replace(/[^a-z]/g, ""); }); if (names.indexOf("match") < 0 || names.indexOf("pick") < 0) return; t.classList.add("lk-slips");
       Array.prototype.forEach.call(t.tBodies[0] ? t.tBodies[0].rows : [], function (r) {
         var o = {}, i = 0; Array.prototype.forEach.call(r.cells, function (c) { var n = names[i] || "x"; if (c.colSpan > 1) n = "said"; c.setAttribute("data-c", n); o[n] = c; i += c.colSpan; }); if (!o.match) return;
-        var tx = function (c) { return c ? c.textContent.replace(/\s+/g, " ").trim() : ""; }, sub = r.classList.contains("apSub"), when = o.time ? Array.prototype.map.call(o.time.childNodes, function (n) { return n.nodeName === "B" ? "" : n.textContent; }).join(" ").replace(/↳|Backup/g, "").replace(/\s+/g, " ").trim() : "", lg = tx(o.league), at = [sub ? "" : when, sub ? "" : (flag(lg) + lg).replace(/\s[-–]\s/, " · "), tx(o.market)].filter(Boolean).join(" · ");
+        var tx = function (c) { return c ? c.textContent.replace(/\s+/g, " ").trim() : ""; }, sub = r.classList.contains("apSub"), when = o.time ? Array.prototype.map.call(o.time.childNodes, function (n) { return n.nodeName === "B" ? "" : n.textContent; }).join(" ").replace(/↳|Backup/g, "").replace(/\s+/g, " ").trim() : "", lg = tx(o.league), at = [sub ? "" : when, sub ? "" : (flag(told(lg)) + told(lg)).replace(/\s[-–]\s/, " · "), tx(o.market)].filter(Boolean).join(" · ");
         o.match.setAttribute("data-at", at); if (o.grade) o.grade.setAttribute("data-g", grade(o.grade.firstChild && o.grade.firstChild.nodeType === 3 ? o.grade.firstChild.nodeValue : tx(o.grade)));
       });
     });
