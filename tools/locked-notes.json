@@ -24730,5 +24730,283 @@
    "if (a > b || a === b && (hand(pick) > hand(existing) || hand(pick) === hand(existing) && done(pick) && !done(existing))) {"
   ],
   "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2219,
+  "title": "Round 2 issue 690: A tracker state that is too long loses the oldest picks, not the newest",
+  "was": "The list was cut before it was sorted, so the newest picks could go.",
+  "now": "A list over the limit is sorted by date first.",
+  "file": "new-worker.js",
+  "has": [
+   "const newest = (list, max) => Array.isArray(list)"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2220,
+  "title": "Round 2 issue 691: A damaged parcel of picks is refused as a whole",
+  "was": "A parcel with a wrong list or a deletion without a proper name was accepted, and a deletion of nonsense was kept for good.",
+  "now": "Such a parcel is refused before anything is written.",
+  "file": "new-worker.js",
+  "has": [
+   "const badList = (v, ok) =>"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2221,
+  "title": "Round 2 issue 693: A saved answer of the scores source is only given for the same question",
+  "was": "Language, time zone and extra words of the address were left out of the name of the saved answer.",
+  "now": "They are part of the name; the usual question keeps its name.",
+  "file": "new-worker.js",
+  "has": [
+   "const usual = u.pathname ==="
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2222,
+  "title": "Round 2 issue 694: A damaged evidence report on the server is said to be damaged",
+  "was": "It was sent on as a good answer that nobody can read.",
+  "now": "The server says evidence_unreadable and the caller tries again.",
+  "file": "new-worker.js",
+  "has": [
+   "if (!tk3Whole(ptext, false)) return"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2223,
+  "title": "Round 2 issue 695: Two evidence reports of the same moment are both kept, and one from the future is refused",
+  "was": "The second one was missing in the past reports, and a report with a clock that runs ahead became the newest.",
+  "now": "The second gets its own name; a report more than an hour ahead is refused before anything is stored.",
+  "file": "new-worker.js",
+  "has": [
+   "if (Number(report.generatedAtMs) > Date.now() + 36e5) return"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2224,
+  "title": "Round 2 issue 696: The list of backup versions says when it is not complete",
+  "was": "When the store cut the list, the number of versions was given as if it were whole, and one page could be counted many times.",
+  "now": "The answer carries truncated, and a list that can not go on stops.",
+  "file": "new-worker.js",
+  "has": [
+   "if (!r.cursor) { truncated = true; break; }"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2225,
+  "title": "Round 2 issue 697: A stored record whose entry in the list fails is sent again",
+  "was": "The record was there but could not be found, and the request ended in a crash.",
+  "now": "The server says index_write_failed and the next try puts it right.",
+  "file": "new-worker.js",
+  "has": [
+   "error: \"index_write_failed\", retryable: true"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2226,
+  "title": "Round 2 issue 698: A backup in parts is only closed when all parts belong together",
+  "was": "Parts of two different uploads under one name were closed as one backup.",
+  "now": "Number, date and fingerprint of every part must be the same.",
+  "file": "new-worker.js",
+  "has": [
+   "const partOf = (b) => JSON.stringify("
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2227,
+  "title": "Round 2 issue 699: The archive points only to a backup that was really closed",
+  "was": "When two uploads closed the same backup at once, the loser still moved the pointer to its own list.",
+  "now": "The one that lost only goes on when both lists are the same.",
+  "file": "new-worker.js",
+  "has": [
+   "if (!mf || mark(mf) !== mark({ total, savedAt, fingerprint, parts })) return"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2228,
+  "title": "Round 2 issue 700: A damaged list of a closed backup is said by name",
+  "was": "The server answered with a general crash.",
+  "now": "The answer is manifest_corrupt.",
+  "file": "new-worker.js",
+  "has": [
+   "error: \"manifest_corrupt\" }, 500); throw e; }"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2229,
+  "title": "Round 2 issue 701: A stored part of a backup is checked before it is given back",
+  "was": "It was sent without a look at its number or its checksum.",
+  "now": "A part that is not what was stored is refused; parts stored earlier are checked as far as they can be.",
+  "file": "new-worker.js",
+  "has": [
+   "if (!whole) return histJson({ ok: false, v: 1, error: \"stored_corrupt\" }, 500);"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2230,
+  "title": "Round 2 issue 702: A backup is only fetched from the allowed places, also after a redirect",
+  "was": "The first address was checked, but not where it led to.",
+  "now": "Every step is checked, three at most; the file store of GitHub is allowed as a step.",
+  "file": "new-worker.js",
+  "has": [
+   "if (hop >= 3 || !(HIST_INGEST_SOURCE_RE.test(at)"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2231,
+  "title": "Round 2 issue 703: Only the engine's own jobs can add to the count of the day",
+  "was": "Anyone who was let in with the PIN could use up the day's allowance of the background jobs.",
+  "now": "Adding needs the admin key, when one is set; the hourly job sends it.",
+  "file": "new-worker.js",
+  "has": [
+   "const auth = bbAdminAuth(request, env); if (!auth.ok && auth.reason !=="
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2232,
+  "title": "Round 2 issue 705: The retired clearing of the store does not come back by accident",
+  "was": "Any word in its switch, also the word false, turned it on again.",
+  "now": "Only one exact phrase does.",
+  "file": "new-worker.js",
+  "has": [
+   "if (env.BB_PURGE_REENABLE_ONCE !== \"yes-really-once\")"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2233,
+  "title": "Round 2 issue 706: The clearing of the store says what is really gone",
+  "was": "It said ok and counted the same records several times when a deletion failed.",
+  "now": "It counts before and after, and says when something is left.",
+  "file": "new-worker.js",
+  "has": [
+   "const deleted = {}, remaining = {}; let clean = true;"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2234,
+  "title": "Round 2 issue 707: A deleted learner record stays deleted",
+  "was": "Only the last 20,000 deletions were kept; older ones came back.",
+  "now": "All are kept and sent to the devices.",
+  "file": "new-worker.js",
+  "has": [
+   "tombs: Array.from(tombs) }, extra)"
+  ],
+  "gone": [
+   "LEARN_TOMB_CAP"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2235,
+  "title": "Round 2 issue 708: A damaged list of retired records is not taken for an empty one",
+  "was": "Records that were put to rest came back.",
+  "now": "The request fails and is tried again.",
+  "file": "new-worker.js",
+  "has": [
+   "throw new Error(\"retired_unreadable\")"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2236,
+  "title": "Round 2 issue 709: A list of learner records never holds more than was asked for",
+  "was": "Strange names in the store made the pages uneven and the list too long.",
+  "now": "It stops at the limit and says that there is more.",
+  "file": "new-worker.js",
+  "has": [
+   "if (ids.length >= cap) { ids.truncated = true; break; }"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2237,
+  "title": "Round 2 issue 710: A learner record is only given back under its own name",
+  "was": "A record that stood at the wrong place was handed out for another one.",
+  "now": "It counts as missing.",
+  "file": "new-worker.js",
+  "has": [
+   "String(row.id) === String(part[k])"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2238,
+  "title": "Round 2 issue 711: One record that can not be read does not cut off the others",
+  "was": "The whole answer broke in the middle.",
+  "now": "It is tried once more and then left out.",
+  "file": "new-worker.js",
+  "has": [
+   "await ahead.shift().catch(() => null); fill();"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2239,
+  "title": "Round 2 issue 712: A day with too many games for one look says so",
+  "was": "The list of a day stopped after eight pages without a word.",
+  "now": "The answer carries truncated.",
+  "file": "new-worker.js",
+  "has": [
+   "if (!page.cursor || pages >= 8) { cut = true; break; }"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2240,
+  "title": "Round 2 issue 713: An entry of the list of games is checked before it is used",
+  "was": "An entry without a proper date, league or two teams was taken as it stood.",
+  "now": "It follows the same rules as when it is written.",
+  "file": "new-worker.js",
+  "has": [
+   "function learnShadowEntryOk(e, day) {"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2241,
+  "title": "Round 2 issue 714: A game asked for by league really is of that league",
+  "was": "Only the entry in the list was looked at, not the record itself.",
+  "now": "The record's own league is looked at too.",
+  "file": "new-worker.js",
+  "has": [
+   "const ofLeague = !wantedLeagues ||"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2242,
+  "title": "Round 2 issue 715: One damaged record does not stop the list of repaired records",
+  "was": "A record whose markets were no list stopped the whole answer.",
+  "now": "It is given with an empty list.",
+  "file": "new-worker.js",
+  "has": [
+   "markets: (Array.isArray(r.markets) ? r.markets : []).filter("
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2243,
+  "title": "Round 2 issue 716: Of two savings of what was learnt, the newer one stays",
+  "was": "When two came in at once, the older one could land last.",
+  "now": "The server looks again when another one was faster.",
+  "file": "new-worker.js",
+  "has": [
+   "for (let turn = 0; turn < 5; turn++) {"
+  ],
+  "test": "tests/round2.test.mjs"
  }
 ]

@@ -12624,3 +12624,153 @@ Before: The one that was there first stayed.
 Now: The later settling by hand counts, and a settled one before an open one.  
 Where: `new-worker.js`  
 Behaviour test: `tests/round2.test.mjs`
+
+**#2219 Round 2 issue 690: A tracker state that is too long loses the oldest picks, not the newest**  
+Before: The list was cut before it was sorted, so the newest picks could go.  
+Now: A list over the limit is sorted by date first.  
+Where: `new-worker.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2220 Round 2 issue 691: A damaged parcel of picks is refused as a whole**  
+Before: A parcel with a wrong list or a deletion without a proper name was accepted, and a deletion of nonsense was kept for good.  
+Now: Such a parcel is refused before anything is written.  
+Where: `new-worker.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2221 Round 2 issue 693: A saved answer of the scores source is only given for the same question**  
+Before: Language, time zone and extra words of the address were left out of the name of the saved answer.  
+Now: They are part of the name; the usual question keeps its name.  
+Where: `new-worker.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2222 Round 2 issue 694: A damaged evidence report on the server is said to be damaged**  
+Before: It was sent on as a good answer that nobody can read.  
+Now: The server says evidence_unreadable and the caller tries again.  
+Where: `new-worker.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2223 Round 2 issue 695: Two evidence reports of the same moment are both kept, and one from the future is refused**  
+Before: The second one was missing in the past reports, and a report with a clock that runs ahead became the newest.  
+Now: The second gets its own name; a report more than an hour ahead is refused before anything is stored.  
+Where: `new-worker.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2224 Round 2 issue 696: The list of backup versions says when it is not complete**  
+Before: When the store cut the list, the number of versions was given as if it were whole, and one page could be counted many times.  
+Now: The answer carries truncated, and a list that can not go on stops.  
+Where: `new-worker.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2225 Round 2 issue 697: A stored record whose entry in the list fails is sent again**  
+Before: The record was there but could not be found, and the request ended in a crash.  
+Now: The server says index_write_failed and the next try puts it right.  
+Where: `new-worker.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2226 Round 2 issue 698: A backup in parts is only closed when all parts belong together**  
+Before: Parts of two different uploads under one name were closed as one backup.  
+Now: Number, date and fingerprint of every part must be the same.  
+Where: `new-worker.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2227 Round 2 issue 699: The archive points only to a backup that was really closed**  
+Before: When two uploads closed the same backup at once, the loser still moved the pointer to its own list.  
+Now: The one that lost only goes on when both lists are the same.  
+Where: `new-worker.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2228 Round 2 issue 700: A damaged list of a closed backup is said by name**  
+Before: The server answered with a general crash.  
+Now: The answer is manifest_corrupt.  
+Where: `new-worker.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2229 Round 2 issue 701: A stored part of a backup is checked before it is given back**  
+Before: It was sent without a look at its number or its checksum.  
+Now: A part that is not what was stored is refused; parts stored earlier are checked as far as they can be.  
+Where: `new-worker.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2230 Round 2 issue 702: A backup is only fetched from the allowed places, also after a redirect**  
+Before: The first address was checked, but not where it led to.  
+Now: Every step is checked, three at most; the file store of GitHub is allowed as a step.  
+Where: `new-worker.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2231 Round 2 issue 703: Only the engine's own jobs can add to the count of the day**  
+Before: Anyone who was let in with the PIN could use up the day's allowance of the background jobs.  
+Now: Adding needs the admin key, when one is set; the hourly job sends it.  
+Where: `new-worker.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2232 Round 2 issue 705: The retired clearing of the store does not come back by accident**  
+Before: Any word in its switch, also the word false, turned it on again.  
+Now: Only one exact phrase does.  
+Where: `new-worker.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2233 Round 2 issue 706: The clearing of the store says what is really gone**  
+Before: It said ok and counted the same records several times when a deletion failed.  
+Now: It counts before and after, and says when something is left.  
+Where: `new-worker.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2234 Round 2 issue 707: A deleted learner record stays deleted**  
+Before: Only the last 20,000 deletions were kept; older ones came back.  
+Now: All are kept and sent to the devices.  
+Where: `new-worker.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2235 Round 2 issue 708: A damaged list of retired records is not taken for an empty one**  
+Before: Records that were put to rest came back.  
+Now: The request fails and is tried again.  
+Where: `new-worker.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2236 Round 2 issue 709: A list of learner records never holds more than was asked for**  
+Before: Strange names in the store made the pages uneven and the list too long.  
+Now: It stops at the limit and says that there is more.  
+Where: `new-worker.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2237 Round 2 issue 710: A learner record is only given back under its own name**  
+Before: A record that stood at the wrong place was handed out for another one.  
+Now: It counts as missing.  
+Where: `new-worker.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2238 Round 2 issue 711: One record that can not be read does not cut off the others**  
+Before: The whole answer broke in the middle.  
+Now: It is tried once more and then left out.  
+Where: `new-worker.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2239 Round 2 issue 712: A day with too many games for one look says so**  
+Before: The list of a day stopped after eight pages without a word.  
+Now: The answer carries truncated.  
+Where: `new-worker.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2240 Round 2 issue 713: An entry of the list of games is checked before it is used**  
+Before: An entry without a proper date, league or two teams was taken as it stood.  
+Now: It follows the same rules as when it is written.  
+Where: `new-worker.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2241 Round 2 issue 714: A game asked for by league really is of that league**  
+Before: Only the entry in the list was looked at, not the record itself.  
+Now: The record's own league is looked at too.  
+Where: `new-worker.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2242 Round 2 issue 715: One damaged record does not stop the list of repaired records**  
+Before: A record whose markets were no list stopped the whole answer.  
+Now: It is given with an empty list.  
+Where: `new-worker.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2243 Round 2 issue 716: Of two savings of what was learnt, the newer one stays**  
+Before: When two came in at once, the older one could land last.  
+Now: The server looks again when another one was faster.  
+Where: `new-worker.js`  
+Behaviour test: `tests/round2.test.mjs`

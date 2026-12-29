@@ -65,7 +65,7 @@ async function main() {
   const jobName = process.env.BB_SHADOW_RECONSTRUCT === "1" ? "rebuild" : "slate";
   const budgetFetch = async (method, body) => {
     ownCalls++;
-    const h = Object.assign({ Accept: "application/json" }, method === "POST" ? { "Content-Type": "application/json" } : {}, LOCK && LOCK.token ? { "X-Engine-Proxy-Token": LOCK.token } : {});
+    const h = Object.assign({ Accept: "application/json" }, method === "POST" ? { "Content-Type": "application/json" } : {}, LOCK && LOCK.token ? { "X-Engine-Proxy-Token": LOCK.token } : {}, method === "POST" && process.env.BB_ADMIN_TOKEN ? { "X-Admin-Token": process.env.BB_ADMIN_TOKEN } : {});
     const r = await fetch(workerBaseUrl() + "/budget/v1/automation", { method, headers: h, body: body ? JSON.stringify(body) : undefined });
     const j = await r.json().catch(() => null); if (!r.ok || !j || !j.ok) throw new Error("budget route HTTP " + r.status); return j;
   };
