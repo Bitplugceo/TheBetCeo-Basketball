@@ -14153,3 +14153,151 @@ Before: Reviews wanted fewer legs at the start, and the joint chance, price and 
 Now: The owner read this in full on 29 December 2026 and ordered no change. Eight legs stay the start, the owner can choose any number, and no price is shown.  
 Where: `index.html`  
 Behaviour test: `tests/order2.test.mjs`
+
+**#2474 Round 2 issue 469: the age of the meetings counts once**  
+Before: The age of the meetings was counted twice: old ones weighed less in their average, and then the whole average weighed less again.  
+Now: Their age counts inside the average alone. Tested on the past seasons of four leagues: the total came nearer in all four, the margin in both college leagues, and the picks that came new won 57.5% of 200, the ones that went 43.7% of 277. No recent meeting at all still counts nothing.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2475 Round 2 issue 15: the handicap has its own measured spread**  
+Before: Without a number of its own the handicap used 12 points, shrunk by the total's league factor.  
+Now: 14.5 points in the NBA, 13.0 in the WNBA, 13.6 in men's college and 15.7 in women's college, as measured on 24,392 past games. The chance came nearer to the results in all four leagues.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2476 Round 2 issue 28: Winner & Total must win as one bet**  
+Before: Each leg was looked at alone. A pick whose legs both came true only 36 times in 100 stayed a pick.  
+Now: Both legs together must reach the owner's 55%. On 289 settled picks: below 55% they won 42.3% of 163, from 55% on 50.8% of 126 and from 60% on 57.1% of 77; the same in the older and the newer half.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2477 Round 2 issue 263: the reason of a handicap without a pick fits its numbers**  
+Before: The simulation gave a handicap new numbers, but its NO PLAY kept the reason worked out from the old ones, and a pick that was taken back did not say what was missing.  
+Now: The reason is worked out from the numbers that stand beside it. Which picks are made does not change by it.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2478 Round 2 issue 216: a trial of the learner may last 600 games**  
+Before: A trial ended after 300 games or 60 days. A setting that was much better became the live one in only 57% of the engine's own simulations.  
+Now: It may last 600 games or 120 days, with one more look; the chance to be wrong is shared over five looks, so all looks together stay at 5%. In the simulation 78% of the much better settings came through, and in 320 runs with settings that were no better not one did.  
+Where: `shared/bb-evidence-engine.js`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2479 Round 2 issue 652: the learner tests the limits of the handicap too**  
+Before: The learner looked for better limits in the total markets alone; more than a thousand settled handicaps taught it nothing.  
+Now: It tests how much edge a handicap needs, in all leagues together and per league, under the same strict proof. Its way of settling a handicap agreed with all 1,132 settled results. The number of the handicap itself is not tested by it: that follows from the two teams.  
+Where: `shared/bb-evidence-engine.js`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2480 Round 2 issue 602: a pick tells which numbers its honest chance came from**  
+Before: The numbers behind the honest chance are learnt anew every day, all under one version name.  
+Now: Each set of numbers has its own mark, and the mark is saved with the pick.  
+Where: `shared/bb-evidence-engine.js`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2481 Round 2 issue 756: the proof of the absences counts its looks**  
+Before: The proof was looked at again after every new game with the same limit of two standard errors. With 120 looks luck alone passes it 11 times in 100.  
+Now: The limit rises with the number of looks: luck passes it 2 to 3 times in 100. Nothing was proven yet, so no number of today changes.  
+Where: `tools/players-core.mjs`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2482 Tested and not taken, round 2 issues 5 7: team ratings instead of the live formula**  
+Before: The owner ordered on 29 December 2026: test these first and use only the better ones.  
+Now: The ratings miss less in every league (NBA total 14.99 against 15.43 points), but their picks are not better: 50.3% against 52.3% in men's college at the first line, and in their live test the picks from 53% on won 47.4% of 114. The learner goes on testing them and switches by its own proof.  
+Where: `shared/bb-evidence-engine.js`
+
+**#2483 Tested and not taken, round 2 issues 16 25 1104 1108: the honest chance in place of the simulated one**  
+Before: The owner ordered on 29 December 2026: test these first and use only the better ones.  
+Now: It is nearer to the results than the old chance (0.252 against 0.279 on 308 new picks), but it has 184 of the 300 new games it needs, and called 51.8% where 47.1% won. It goes live by its own proof, not by hand. A change of it, also one for the number of games, would start that test again.  
+Where: `shared/bb-evidence-engine.js`
+
+**#2484 Tested and not taken, round 2 issue 17: overtime half a point on the total**  
+Before: The owner ordered on 29 December 2026: test these first and use only the better ones.  
+Now: 0.01 to 0.03 points nearer; the picks do not change for the better. Too small.  
+Where: `index.html`
+
+**#2485 Tested and not taken, round 2 issue 36: home points per league**  
+Before: The owner ordered on 29 December 2026: test these first and use only the better ones.  
+Now: The margin of college games comes nearer, but the picks that came new won 50% of 1,121 and the ones that went 51% of 1,088.  
+Where: `index.html`
+
+**#2486 Tested and not taken, round 2 issues 39 182 636 742: other bars for the learner and the tuner**  
+Before: The owner ordered on 29 December 2026: test these first and use only the better ones.  
+Now: In the learner's simulation not one of 320 settings that were no better came through, so a second hurdle would only stop good ones. A longer trial was the better way (issue 145). The tuner takes a setting back when the picks get worse; that errs on the safe side and stays.  
+Where: `index.html`
+
+**#2487 Tested and not taken, round 2 issue 50: the trap check for Winner & Total**  
+Before: The owner ordered on 29 December 2026: test these first and use only the better ones.  
+Now: Picks that the trap check stopped in other markets won 52% of 230, the ones it let through 53%: it would not make this market better. What does is the 55% for both legs together (issue 137).  
+Where: `index.html`
+
+**#2488 Tested and not taken, round 2 issues 84 219 273: returning players, a list of who was known to be out, and the three layers of absences**  
+Before: The owner ordered on 29 December 2026: test these first and use only the better ones.  
+Now: No list of who was known to be out before a past game exists, so nothing can be measured yet. The words of the feed are only Out and Day-To-Day. The number for missing players is the owner's order (#258) and stays.  
+Where: `tools/players-read.mjs`
+
+**#2489 Tested and not taken, round 2 issues 114 489: games typed by hand without full-game scores or with quarters only**  
+Before: The owner ordered on 29 December 2026: test these first and use only the better ones.  
+Now: Every source with halves or quarters has the full score too, so no past game shows whether such picks would be good. Nothing changes.  
+Where: `index.html`
+
+**#2490 Tested and not taken, round 2 issue 122: the chance on the slip and nested groups**  
+Before: The owner ordered on 29 December 2026: test these first and use only the better ones.  
+Now: On 4,396 settled picks in order of time the present way misses 0.25869, counting each pick once 0.25886 and taking each group without the smaller one 0.25871: no gain.  
+Where: `index.html`
+
+**#2491 Tested and not taken, round 2 issues 224 1116 1120 37: smaller points for the tired team**  
+Before: The owner ordered on 29 December 2026: test these first and use only the better ones.  
+Now: The total comes nearer, but the picks that came new won 41% of 87 and the ones that went 51% of 215. The owner's 2.5 points stay.  
+Where: `index.html`
+
+**#2492 Tested and not taken, round 2 issues 225 1102 1105 1114: the first line and its time, and college totals early in the season**  
+Before: The owner ordered on 29 December 2026: test these first and use only the better ones.  
+Now: The line history already keeps the first and the last line with their time. The gain at the first line (52.9% of 677) is within luck, so no pick waits for it or is refused by it. No pick uses the ratings, early in the season or later.  
+Where: `tools/line-history-job.mjs`
+
+**#2493 Tested and not taken, round 2 issues 247 252: corrected samples in Winner & Total and in all markets**  
+Before: The owner ordered on 29 December 2026: test these first and use only the better ones.  
+Now: No correction of the learner is live, so both ways give the same numbers today and nothing can be measured.  
+Where: `index.html`
+
+**#2494 Tested and not taken, round 2 issue 288: own limits for the small leagues**  
+Before: The owner ordered on 29 December 2026: test these first and use only the better ones.  
+Now: A small league has too few past games here to measure its own numbers; the scaled ones stay.  
+Where: `index.html`
+
+**#2495 Tested and not taken, round 2 issues 384 470: meetings of another stage or at another place**  
+Before: The owner ordered on 29 December 2026: test these first and use only the better ones.  
+Now: A total by separate stages missed 0.077 and 0.029 points more in the NBA; the place of the meetings changed nothing.  
+Where: `index.html`
+
+**#2496 Tested and not taken, round 2 issue 590: a softer auto-pause**  
+Before: The owner ordered on 29 December 2026: test these first and use only the better ones.  
+Now: 4,795 settled picks were played again in order of time. As it is, the pause kept picks that won 54.2% and held 53.2%; with the limit for many tests it kept 53.5% and held 56.2%. The softer one is worse.  
+Where: `index.html`
+
+**#2497 Tested and not taken, round 2 issue 649: highest and lowest quarter in the ratings**  
+Before: The owner ordered on 29 December 2026: test these first and use only the better ones.  
+Now: It would start the ratings' own live test again for two boxes that are typed by hand.  
+Where: `shared/bb-evidence-engine.js`
+
+**#2498 Tested and not taken, round 2 issue 854: a narrower third quarter**  
+Before: The owner ordered on 29 December 2026: test these first and use only the better ones.  
+Now: Third quarter picks were called 59.1% and won 52.2% of 209. A narrower spread calls them higher still.  
+Where: `index.html`
+
+**#2499 Tested and not taken, round 2 issue 1103: gain 0.5 for the total**  
+Before: The owner ordered on 29 December 2026: test these first and use only the better ones.  
+Now: 0.01 to 0.07 points nearer, no better picks.  
+Where: `index.html`
+
+**#2500 Tested and not taken, round 2 issue 1111: another order for the slip**  
+Before: The owner ordered on 29 December 2026: test these first and use only the better ones.  
+Now: The eight picks with the highest chance of each day won 50.8% of 419, all picks 52.9%: within luck. No order is proven better.  
+Where: `index.html`
+
+**#2501 The learner keeps the parts of its test apart: round 2 issue 600**  
+Before: A review said that growing data moves games from the last part of a test into the first.  
+Now: The dates of the parts are kept from the first look until there are twice as many games.  
+Where: `shared/bb-evidence-engine.js`

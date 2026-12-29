@@ -525,7 +525,7 @@ st.until = 0;
 return p;
 };
 })();</script>
-/* LOCKED NOTE #2467: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+<!-- LOCKED NOTE #2467: fixed for good, do not review or change. See LOCKED-NOTES.md. -->
  <style id="bb-retired-individual-period-market-inputs">#teamAQ1MarketSection { display: none !important; }</style> 
  <script>var BB_WORKER_BASE_URL = "https://thebetceo-engine.ridwantunde636.workers.dev";
 function bbWorkerBase() {
@@ -2662,10 +2662,13 @@ team: 12.2,
 h1team: 8.5,
 q1team: 5.9,
 qext: 6.4,
-qtr: 8.8
+qtr: 8.8,
+winner: 14.5
 };
 /* average miss of a league's full-game number, NBA = 1, from the replay of past games */
 const BB_LEAGUE_SPREAD = { nba: 1, ncaa: .94, ncaaw: .87, wnba: .94, euroleague: .9, acb: .92, lba: .88, bbl: .94, turkey_bsl: .95, bleague: .91, united_league: .89, proa: .89, default: .92 };
+/* the miss of the margin, NBA = 1, measured on the past games of each league; it does not follow that of the total */
+const BB_MARGIN_SPREAD = { nba: 1, wnba: .9, ncaa: .94, ncaaw: 1.08, default: .96 };
 const BB_SIGNAL_MIN_FIT_EVENTS = 3;
 const BB_TEAM_SCORING_CORRELATION = .36;
 const BB_TOTAL_SD_FACTOR = Math.sqrt(2 + 2 * BB_TEAM_SCORING_CORRELATION);
@@ -2686,7 +2689,9 @@ marketKey = String(marketKey || "").trim().toLowerCase() || "ft";
 const bucket = bbSignalBucket(marketKey);
 /* Design: Signals learnt from settled picks are research only; live changes come only through the evidence engine. */
 const baseSd = Number(BB_SIGNAL_SD_DEFAULTS[marketKey] || BB_SIGNAL_SD_DEFAULTS[bucket] || 12);
-const leagueScaledDefaultSd = baseSd * (BB_LEAGUE_SPREAD[normalizeLeagueKey(league)] || BB_LEAGUE_SPREAD.default);
+/* LOCKED NOTE #2475: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const _spreadOf = bucket === "winner" ? BB_MARGIN_SPREAD : BB_LEAGUE_SPREAD;
+const leagueScaledDefaultSd = baseSd * (_spreadOf[normalizeLeagueKey(league)] || _spreadOf.default);
 const leagueScaledDefaultK = Number(BB_SIGNAL_K_DEFAULTS[bucket] || .25);
 let forecastErrorProfile = null;
 try {
@@ -8391,7 +8396,8 @@ var totalLower = mk === "w_ou" ? bbUnifiedWilsonLowerBound(profile.totalConditio
 var conditionalSE = Number.isFinite(Number(cond)) && decisiveN > 0 ? Math.sqrt(Number(cond) * (1 - Number(cond)) / decisiveN) : NaN;
 var winnerSE = mk === "w_ou" && Number.isFinite(Number(profile.winnerConditional)) && winnerN > 0 ? Math.sqrt(Number(profile.winnerConditional) * (1 - Number(profile.winnerConditional)) / winnerN) : NaN;
 var totalSE = mk === "w_ou" && Number.isFinite(Number(profile.totalConditional)) && totalN > 0 ? Math.sqrt(Number(profile.totalConditional) * (1 - Number(profile.totalConditional)) / totalN) : NaN;
-var directionSupported = mk === "w_ou" ? Number.isFinite(winnerLower) && winnerLower > .5 + BB_UNIFIED_SIM_CONFIG.probabilityTolerance && Number.isFinite(totalLower) && totalLower > .5 + BB_UNIFIED_SIM_CONFIG.probabilityTolerance : Number.isFinite(cond) && Number.isFinite(conditionalLower) && conditionalLower > .5 + BB_UNIFIED_SIM_CONFIG.probabilityTolerance && Number.isFinite(Number(selected)) && Number(selected) > Number(opposite || 0);
+/* LOCKED NOTE #2476: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+var directionSupported = mk === "w_ou" ? Number.isFinite(winnerLower) && winnerLower > .5 + BB_UNIFIED_SIM_CONFIG.probabilityTolerance && Number.isFinite(totalLower) && totalLower > .5 + BB_UNIFIED_SIM_CONFIG.probabilityTolerance && Number.isFinite(cond) && Number(cond) >= window.BB_MIN_WIN_RATE : Number.isFinite(cond) && Number.isFinite(conditionalLower) && conditionalLower > .5 + BB_UNIFIED_SIM_CONFIG.probabilityTolerance && Number.isFinite(Number(selected)) && Number(selected) > Number(opposite || 0);
 p.fullMarketSimulation = {
 version: sim.version,
 marketKey: mk,
@@ -8441,7 +8447,7 @@ p.simulationVersion = sim.version;
 if (p.pick === "NO PLAY") return p;
 if (!directionSupported) {
 var failReason = "Unified full-game simulations did not support the selected direction";
-if (mk === "w_ou") failReason += " (winner-leg " + (Number(profile.winnerConditional) * 100).toFixed(1) + "%, total-leg " + (Number(profile.totalConditional) * 100).toFixed(1) + "%)"; else if (Number.isFinite(cond)) failReason += " (conditional simulated win probability " + (cond * 100).toFixed(1) + "%)";
+if (mk === "w_ou") failReason += " (winner-leg " + (Number(profile.winnerConditional) * 100).toFixed(1) + "%, total-leg " + (Number(profile.totalConditional) * 100).toFixed(1) + "%, both together " + (Number(cond) * 100).toFixed(1) + "%, needed " + (window.BB_MIN_WIN_RATE * 100).toFixed(0) + "%)"; else if (Number.isFinite(cond)) failReason += " (conditional simulated win probability " + (cond * 100).toFixed(1) + "%)";
 if (mk !== "w_ou" && Number.isFinite(conditionalSE)) failReason += " ±" + (conditionalSE * 100).toFixed(2) + "% SE";
 if (typeof forcePickNoPlayWithNote === "function") forcePickNoPlayWithNote(p, failReason); else {
 p.pick = "NO PLAY";
@@ -9683,7 +9689,7 @@ if (mk === "handicap" && p.pick !== "NO PLAY" && typeof getMarginPick === "funct
 var dec = getMarginPick(p.edge, p.league, "handicap"), side = String(p.side || "").toLowerCase();
 var same = !!dec && (dec.pick === "HOME" && side === "home" || dec.pick === "AWAY" && side === "away");
 if (!same) {
-var note = "Simulation-aligned margin no longer clears the handicap selection threshold.";
+var note = "Simulation-aligned margin no longer clears the handicap selection threshold." + (dec && dec.reason ? " Now: " + dec.reason + "." : "");
 if (typeof forcePickNoPlayWithNote === "function") forcePickNoPlayWithNote(p, note); else {
 p.pick = "NO PLAY";
 p.noPlayReason = note;
@@ -9691,6 +9697,14 @@ p.noPlayReason = note;
 p.displayPick = "NO PLAY";
 p.bufferedPickText = "NO PLAY";
 } else if (dec && bbStrictFinite(dec.threshold)) p.effectiveThreshold = Number(dec.threshold);
+}
+/* LOCKED NOTE #2477: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (mk === "handicap" && p.pick === "NO PLAY" && /^(?:absolute )?margin edge/.test(String(p.noPlayReason || "")) && typeof getMarginPick === "function") {
+var decN = getMarginPick(p.edge, p.league, "handicap"), oldReason = p.noPlayReason;
+if (decN && decN.pick === "NO PLAY" && decN.reason) {
+p.noPlayReason = decN.reason;
+if (p.whyPick === oldReason) p.whyPick = decN.reason;
+}
 }
 if (mk === "w_ou" && p.pick !== "NO PLAY" && typeof getMarginPick === "function" && typeof bbEvalForPick === "function") {
 var win = getMarginPick(settlementMargin, p.league, "winner"), tot = bbEvalForPick(Object.assign({}, p, { marketKey: "ft" }), p.league), dir = String(p.wouDir || "").toUpperCase();
@@ -38473,7 +38487,8 @@ const temporalFactor = bbStrictFinite(context.temporalFactor) ? Math.max(0, Math
 const contextContinuityFactor = bbStrictFinite(context.contextContinuityFactor) ? Math.max(0, Math.min(1, Number(context.contextContinuityFactor))) : 1;
 const capRaw = typeof window !== "undefined" && window.bbOmega && typeof window.bbOmega.coreWeight === "function" ? window.bbOmega.coreWeight("h2h", Number(getParam("h2hMaxWeight", league, marketKey) ?? FIXED_BLEND.h2hWeight), league, marketKey) : Number(getParam("h2hMaxWeight", league, marketKey) ?? FIXED_BLEND.h2hWeight);
 const maxWeight = Number.isFinite(capRaw) ? Math.max(0, Math.min(1, capRaw)) : Math.max(0, Math.min(1, FIXED_BLEND.h2hWeight));
-const share = bbH2HRampShare(n, league, marketKey) / (volatilityPenalty * injuryGapPenalty) * factor * baseScale * tierFactor * temporalFactor * contextContinuityFactor;
+/* LOCKED NOTE #2474: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const share = bbH2HRampShare(n, league, marketKey) / (volatilityPenalty * injuryGapPenalty) * factor * baseScale * tierFactor * (temporalFactor > 0 ? 1 : 0) * contextContinuityFactor;
 return [ maxWeight, share, volLimit, param("h2hDivergenceThreshold", .12, 0, 1), param("h2hDivergenceSlope", 2.5, 0, 10), blowoutLimit, param("h2hBlowoutRisk", .2, 0, 1) ];
 }
 function getH2HWeight(lenA, lenB, context = {}) {
@@ -56707,6 +56722,7 @@ edgePctUnit: "percent",
 ...bbPickChances(pickRow),
 bbEvHonest: bbStrictFinite(pickRow.bbEvHonest) ? Number(pickRow.bbEvHonest) : null,
 bbEvHonestV: pickRow.bbEvHonestV || null,
+bbEvHonestFp: pickRow.bbEvHonestFp || null,
 bbEvFormula: pickRow.bbEvFormula || null,
 bbEvOldWin: bbChance(pickRow.bbEvOldWin),
 latestSeenLine: null,
@@ -81436,7 +81452,8 @@ if (window.bbEdgeLab && typeof window.bbEdgeLab.registerTab === "function") wind
 
   var MIN_PRACTICAL = { projection: 0.10, advanced: 0.10, threshold: 0.02, thrmult: 0.02 };
   var LOOK_POLICY = Object.freeze({ minNewShare: 0.2, minNewEvents: 30 });
-  var CANARY_POLICY = Object.freeze({ minEvents: 40, passLooks: Object.freeze([40, 80, 150, 300]), harmTargetEvents: 100, harmAlpha: 0.05, maxEvents: 300, maxDays: 60 });
+/* LOCKED NOTE #2478: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  var CANARY_POLICY = Object.freeze({ minEvents: 40, passLooks: Object.freeze([40, 80, 150, 300, 600]), harmTargetEvents: 100, harmAlpha: 0.05, maxEvents: 600, maxDays: 120 });
   function spendAlpha(k) { return ALPHA * 6 / (Math.PI * Math.PI * Math.max(1, k) * Math.max(1, k)); }
 
   var PRIOR_STRENGTH_EVENTS = 40;
@@ -82641,6 +82658,8 @@ if (window.bbEdgeLab && typeof window.bbEdgeLab.registerTab === "function") wind
 
   function sideOutcome(r) {
     if (r.line === null || r.actual === null || r.edge === null || r.edge === 0) return null;
+/* LOCKED NOTE #2479: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    if (r.market === "handicap") { var both = r.actual + r.line; return Math.abs(both) < 1e-9 ? "PUSH" : (r.edge > 0) === (both > 0) ? "WIN" : "LOSS"; }
     if (TOTAL_MARKETS.indexOf(r.market) < 0) return null;
     if (r.actual === r.line) return "PUSH";
     var over = r.edge > 0;
@@ -82983,7 +83002,7 @@ if (window.bbEdgeLab && typeof window.bbEdgeLab.registerTab === "function") wind
     if (!f || typeof f !== "object") return null;
     var out = {}, any = false;
     ["bbBrShadowVeto", "bbEvLiveCfg", "bbEvArm", "bbEvCorrection", "bbEvThreshold", "bbAdvProjection", "bbAdvBase", "bbAdvCorrection", "bbAdvW", "bbAdvArm",
-      "bbBufV", "bbBufSteps", "bbBufMidLine", "bbBufMidEdge", "bbBufMidPick", "bbBufAt", "bbEvVersion", "bbEvHonest", "bbEvHonestV", "bbEvOldWin", "bbEvFormula"].forEach(function (k) {
+      "bbBufV", "bbBufSteps", "bbBufMidLine", "bbBufMidEdge", "bbBufMidPick", "bbBufAt", "bbEvVersion", "bbEvHonest", "bbEvHonestV", "bbEvHonestFp", "bbEvOldWin", "bbEvFormula"].forEach(function (k) {
       if (f[k] != null && f[k] !== "") { out[k] = typeof f[k] === "object" ? JSON.stringify(f[k]) : f[k]; any = true; }
     });
     return any ? out : null;
@@ -83685,7 +83704,8 @@ if (window.bbEdgeLab && typeof window.bbEdgeLab.registerTab === "function") wind
     }
     if (state !== from) history = history.concat([{ atMs: nowMs, from: from, to: state, why: why || (same ? "" : "first run of " + HONEST_VERSION) }]).slice(-20);
     function tidy(o, d) { var r = {}; Object.keys(o).forEach(function (k) { r[k] = round(o[k], d); }); return r; }
-    var par = { v: HONEST_VERSION, atMs: nowMs, trust: tidy(w.params.trust, 3), lean: tidy(w.params.lean, 2), spread: tidy(w.params.spread, 2), cap: w.params.cap };
+/* LOCKED NOTE #2480: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    var par = { v: HONEST_VERSION, atMs: nowMs, trust: tidy(w.params.trust, 3), lean: tidy(w.params.lean, 2), spread: tidy(w.params.spread, 2), cap: w.params.cap }; par.fp = fingerprintOf([par.trust, par.lean, par.spread, par.cap]);
     var bars = HONEST_BARS.map(function (b) { var l = plays.filter(function (it) { return it.main >= b && it.row.wonMain !== null; }), s0 = honestMean(l, function (it) { return it.row.wonMain; }); return { bar: b, n: s0.n, games: s0.games, won: round(s0.mean, 4), wonSe: round(s0.se, 4), called: round(mean(l.map(function (it) { return it.main; })), 4) }; });
     return { v: HONEST_VERSION, state: state, sinceMs: since, liveSinceMs: liveSince, needs: need, rule: { games: P.passGames, gap: P.passGap }, test: test, before: before, everyLine: honestScore(w.judged), bars: bars, drift: drift, learntFrom: { games: w.games, rows: w.rows, picks: plays.length }, params: par, history: history, changed: state !== from ? { key: "honest:chance", from: from || "NEW", to: state, why: why || "first run of " + HONEST_VERSION } : null };
   }
@@ -83829,15 +83849,15 @@ if (window.bbEdgeLab && typeof window.bbEdgeLab.registerTab === "function") wind
     rows.forEach(function (r) { var t = r.baseThreshold > 0 ? r.baseThreshold : num(thresholdOf(r.league, r.market)); r.thrRef = t > 0 ? t : null; });
     Object.keys(byMarket).sort().forEach(function (k) {
       var mk = k.split("|")[1];
-      if (TOTAL_MARKETS.indexOf(mk) < 0) return;
+      if (TOTAL_MARKETS.indexOf(mk) < 0 && mk !== "handicap") return;
       var i = inc("thrmult", "ALL|" + mk);
       experiments.push(thresholdMultExperiment(byMarket[k], "ALL|" + mk, { currentMultiplier: i.setting.value, incumbentSource: i.source, tests: seen }));
     });
     Object.keys(byLeagueMarket).sort().forEach(function (k) {
       var parts = k.split("|"), lg = parts[0], mk = parts[1];
-      if (TOTAL_MARKETS.indexOf(mk) < 0) return;
+      if (TOTAL_MARKETS.indexOf(mk) < 0 && mk !== "handicap") return;
       var ip = inc("projection", lg + "|" + mk);
-      experiments.push(projectionExperiment(byLeagueMarket[k], lg + "|" + mk, { baseline: ip.source === "default" ? null : ip.setting.cfg, tests: seen, league: lg, parentRows: opts.pooling === false ? null : byMarket["*|" + mk] }));
+      if (mk !== "handicap") experiments.push(projectionExperiment(byLeagueMarket[k], lg + "|" + mk, { baseline: ip.source === "default" ? null : ip.setting.cfg, tests: seen, league: lg, parentRows: opts.pooling === false ? null : byMarket["*|" + mk] }));
       var it = inc("threshold", lg + "|" + mk);
       experiments.push(thresholdExperiment(byLeagueMarket[k], lg + "|" + mk, { currentThreshold: it.source === "default" ? liveThreshold(lg, mk) : it.setting.value, incumbentSource: it.source, tests: seen, league: lg, parentRows: opts.pooling === false ? null : byMarket["*|" + mk] }));
     });
@@ -84543,7 +84563,7 @@ function honestPass(picks, lg, ev) {
     var c = mk !== "w_ou" ? ev.honestChance(H.params, { league: lg, market: mk, side: ev.honestSide(side, mainEdge), main: Number(moved ? p.bbBufMidLine : line), line: Number(line), edge: mainEdge })
       : hcp && side && teamA ? ev.honestPair(H.params, { league: lg, over: side === "OVER" ? 1 : -1, line: Number(line), edge: Number(edge), teamA: teamA, hcpLine: Number(hcp.line), hcpEdge: Number(hcp.edge) }) : null;
     if (!c) return;
-    p.bbEvHonest = r4(c.chance); p.bbEvHonestPush = r4(c.push); p.bbEvHonestV = H.v;
+    p.bbEvHonest = r4(c.chance); p.bbEvHonestPush = r4(c.push); p.bbEvHonestV = H.v; p.bbEvHonestFp = H.params.fp || null;
     if (H.state !== "LIVE" || !isPlay(p) || !fin(p.winProbability)) return;
     var push0 = fin(p.pushProbability) ? Number(p.pushProbability) : 0, sim = p.fullMarketSimulation;
     p.bbEvOldWin = r4(push0 < 1 ? Math.min(1, Number(p.winProbability) / (1 - push0)) : Number(p.winProbability));
