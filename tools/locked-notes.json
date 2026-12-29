@@ -16165,7 +16165,7 @@
   "n": 1443,
   "title": "Round 2 issue 48: Team Q1 lines that are too wide or not a number",
   "was": "A too wide or badly typed line for Team A Q1 or Team B Q1 did not stop the pick, unlike in every other market.",
-  "now": "Both markets are looked at like the others.",
+  "now": "Both markets are looked at like the others: what is no number stops them. Since the owner's order of 29 December 2026 a wide range stops no market.",
   "file": "index.html",
   "has": [
    "const keys = [ \"ft\", \"winner\", \"h1\", \"h2\", \"team_a\", \"team_b\", \"h1_team_a\", \"h1_team_b\", \"hq\", \"lq\", \"q1\", \"q2\", \"q3\", \"q4\", \"q1_team_a\", \"q1_team_b\" ];"
@@ -21220,10 +21220,10 @@
   "n": 1902,
   "title": "Round 2 issue 313: A range typed as a line is refused with the reason",
   "was": "\"220-224\" gave NO PLAY without a word.",
-  "now": "It says that one exact line is needed.",
+  "now": "It said that one exact line is needed. Since the owner's order of 29 December 2026 a range is taken: its middle is the line.",
   "file": "index.html",
   "has": [
-   "const reason = \"Type one exact line; the middle of a range is not a line.\";"
+   "/* a range counts with its middle, to the half */"
   ],
   "test": "tests/round2.test.mjs"
  },
@@ -21234,7 +21234,7 @@
   "now": "Only its own state counts.",
   "file": "index.html",
   "has": [
-   "if (wideRangeState && wideRangeState.marketKey !== String(pickRow.marketKey || \"\")) wideRangeState = null;"
+   "if (rangeState && rangeState.marketKey !== String(pickRow.marketKey || \"\")) rangeState = null;"
   ],
   "test": "tests/round2.test.mjs"
  },
@@ -27431,6 +27431,21 @@
   "file": "shared/price-rule.js",
   "has": [
    "return p === null || !(c > 0 && c <= 1) || c * p >= 1 - 1e-9;"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2464,
+  "title": "Wide line ranges: no block any more",
+  "was": "A line typed as a range, such as 160.5-200.5, always became NO PLAY.",
+  "now": "Owner's order of 29 December 2026: a range, however wide, is no reason for NO PLAY. The middle of it is the line, and the projection and the needed edge decide. The bookmakers' own lines come in as one number, so this is about typed lines only.",
+  "file": "index.html",
+  "has": [
+   "function rangeStateOf(rawMarketInput, marketKey) {"
+  ],
+  "gone": [
+   "wideRangeBlocked",
+   "Type one exact line"
   ],
   "test": "tests/order2.test.mjs"
  }

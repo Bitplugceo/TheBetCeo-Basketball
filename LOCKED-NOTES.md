@@ -7976,7 +7976,7 @@ Behaviour test: `tests/round2.test.mjs`
 
 **#1443 Round 2 issue 48: Team Q1 lines that are too wide or not a number**  
 Before: A too wide or badly typed line for Team A Q1 or Team B Q1 did not stop the pick, unlike in every other market.  
-Now: Both markets are looked at like the others.  
+Now: Both markets are looked at like the others: what is no number stops them. Since the owner's order of 29 December 2026 a wide range stops no market.  
 Where: `index.html`  
 Behaviour test: `tests/round2.test.mjs`
 
@@ -10724,7 +10724,7 @@ Behaviour test: `tests/round2.test.mjs`
 
 **#1902 Round 2 issue 313: A range typed as a line is refused with the reason**  
 Before: "220-224" gave NO PLAY without a word.  
-Now: It says that one exact line is needed.  
+Now: It said that one exact line is needed. Since the owner's order of 29 December 2026 a range is taken: its middle is the line.  
 Where: `index.html`  
 Behaviour test: `tests/round2.test.mjs`
 
@@ -14092,4 +14092,10 @@ Behaviour test: `tests/order2.test.mjs`
 Before: Nothing asked whether the price pays for the win chance: a pick of 62% was played at 1.45 too, where it loses money by its own number.  
 Now: Owner's order of 29 December 2026: "if price is available use it, if not then let it work like that". After all other rules, a pick with a known price stays only when the win chance it is played on, times that price, is at least 1; else it is NO PLAY with the reason in words, without the number. No price, a suspended line or a line typed by hand: made as always. The stricter form, with the learned honest chance or a margin on top, is NOT used: it is measured every day by the money job (chance times price, kept against dropped, 300 games needed) and tells when it is proven. The learner goes on judging the line alone.  
 Where: `shared/price-rule.js`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2464 Wide line ranges: no block any more**  
+Before: A line typed as a range, such as 160.5-200.5, always became NO PLAY.  
+Now: Owner's order of 29 December 2026: a range, however wide, is no reason for NO PLAY. The middle of it is the line, and the projection and the needed edge decide. The bookmakers' own lines come in as one number, so this is about typed lines only.  
+Where: `index.html`  
 Behaviour test: `tests/order2.test.mjs`

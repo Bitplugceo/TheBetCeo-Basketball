@@ -28742,17 +28742,17 @@ if (locking) lockSection(id);
 }
 function parseMarketLine(val) {
 const meta = parseMarketRangeMeta(val);
-if (!meta || meta.invalid || meta.isRange) return null;
+if (!meta || meta.invalid) return null; /* a range counts with its middle, to the half */
 if (!Number.isFinite(meta.mid) || meta.mid <= 0) return null;
-return meta.mid;
+return meta.isRange ? Math.round(meta.mid * 2) / 2 : meta.mid;
 }
-function applySmartLineToPick(pickRow, rawInput, league, wideRangeState = null) {
+function applySmartLineToPick(pickRow, rawInput, league, rangeState = null) {
 if (!pickRow) return pickRow;
 /* LOCKED NOTE #1903: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-if (wideRangeState && wideRangeState.marketKey !== String(pickRow.marketKey || "")) wideRangeState = null;
+if (rangeState && rangeState.marketKey !== String(pickRow.marketKey || "")) rangeState = null;
 /* LOCKED NOTE #1904: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 if (/handicap|hcp/.test(String(pickRow.marketKey || ""))) rawInput = null;
-const meta = wideRangeState && wideRangeState.marketKey === String(pickRow.marketKey || "") ? wideRangeState.rangeMeta || null : typeof parseMarketRangeMeta === "function" ? parseMarketRangeMeta(rawInput) : null;
+const meta = rangeState && rangeState.marketKey === String(pickRow.marketKey || "") ? rangeState.rangeMeta || null : typeof parseMarketRangeMeta === "function" ? parseMarketRangeMeta(rawInput) : null;
 let next = {
 ...pickRow,
 decisionLine: pickRow.line,
@@ -28763,28 +28763,25 @@ displayPick: pickRow.pick,
 bufferedPickText: pickRow.pick,
 smartLineMeta: meta
 };
-if (wideRangeState) {
+if (rangeState) {
 Object.assign(next, {
-rangeInput: wideRangeState.rangeInput ?? null,
-rangeLow: wideRangeState.rangeLow ?? null,
-rangeHigh: wideRangeState.rangeHigh ?? null,
-rangeMidpoint: wideRangeState.rangeMidpoint ?? null,
-rangeWidth: wideRangeState.rangeWidth ?? null,
-wideRangeThreshold: wideRangeState.wideRangeThreshold ?? null,
-wideRangeBlocked: !!wideRangeState.wideRangeBlocked,
-wideRangeReason: wideRangeState.wideRangeReason ?? null,
-marketInputInvalid: !!wideRangeState.marketInputInvalid,
-marketInputInvalidReason: wideRangeState.marketInputInvalidReason ?? null,
+rangeInput: rangeState.rangeInput ?? null,
+rangeLow: rangeState.rangeLow ?? null,
+rangeHigh: rangeState.rangeHigh ?? null,
+rangeMidpoint: rangeState.rangeMidpoint ?? null,
+rangeWidth: rangeState.rangeWidth ?? null,
+marketInputInvalid: !!rangeState.marketInputInvalid,
+marketInputInvalidReason: rangeState.marketInputInvalidReason ?? null,
 
 });
-if (wideRangeState.marketInputInvalid) {
+if (rangeState.marketInputInvalid) {
 next.pick = "NO PLAY";
 next.displayPick = "NO PLAY";
 next.bufferedPickText = "NO PLAY";
 next.confidence = null;
 next.isLock = false;
 next.lockRestricted = true;
-next.noPlayReason = wideRangeState.marketInputInvalidReason || next.noPlayReason || null;
+next.noPlayReason = rangeState.marketInputInvalidReason || next.noPlayReason || null;
 next.note = null;
 }
 }
@@ -28873,14 +28870,6 @@ invalid: true,
 invalidReason: looksRangeLike ? "Malformed market range: both endpoints must be numeric" : "Malformed market line: expected a numeric line or numeric range"
 };
 }
-function getWideRangeThreshold(marketKey) {
-const key = String(marketKey || "").toLowerCase().trim();
-if (key === "ft" || key === "winner") return 8;
-if (key === "h1" || key === "h2" || key === "team_a" || key === "team_b" || key === "h1_team_a" || key === "h1_team_b") return 6;
-if (key === "hq" || key === "lq" || /^q[1-4](?:_team_[ab])?$/.test(key)) return 4;
-if (key === "handicap" || key === "h1_handicap") return 3;
-return null;
-}
 function forcePickNoPlayWithNote(pickRow, noteText) {
 if (!pickRow) return pickRow;
 pickRow.pick = "NO PLAY";
@@ -28903,114 +28892,33 @@ pickRow.intelligenceNote = null;
 pickRow.reconNote = null;
 return pickRow;
 }
-function applyWideRangeGate(pickRow, rawMarketInput, marketKey) {
-const row = pickRow && typeof pickRow === "object" ? pickRow : {};
-const key = String(marketKey || row.marketKey || "").trim().toLowerCase();
-const meta = typeof parseMarketRangeMeta === "function" ? parseMarketRangeMeta(rawMarketInput) : null;
-const threshold = getWideRangeThreshold(key);
-if (meta === null) {
+/* Owner's order of 29 December 2026: a range is no reason to refuse a line, however wide it is. The middle of it is the line, and the projection and the needed edge decide. Only what is no number at all stops the market. Team Q1 goes the same way as every other market. */
+/* LOCKED NOTE #2464: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+function rangeStateOf(rawMarketInput, marketKey) {
+const key = String(marketKey || "").trim().toLowerCase(), meta = parseMarketRangeMeta(rawMarketInput), bad = !!(meta && meta.invalid), use = meta && !bad ? meta : null;
 return {
-...row,
-marketKey: key,
-rangeMeta: null,
-rangeInput: null,
-rangeLow: null,
-rangeHigh: null,
-rangeMidpoint: null,
-rangeWidth: null,
-wideRangeThreshold: threshold,
-wideRangeBlocked: false,
-wideRangeReason: null,
-marketInputInvalid: false,
-marketInputInvalidReason: null,
-gateApplied: true,
-gateVersion: "v1"
-};
-}
-if (meta.invalid) {
-const reason = meta.invalidReason || "Invalid market input";
-return forcePickNoPlayWithNote({
-...row,
 marketKey: key,
 rangeMeta: meta,
-rangeInput: meta.raw,
-rangeLow: null,
-rangeHigh: null,
-rangeMidpoint: null,
-rangeWidth: null,
-wideRangeThreshold: threshold,
-wideRangeBlocked: false,
-wideRangeReason: null,
-marketInputInvalid: true,
-marketInputInvalidReason: reason,
-gateApplied: true,
-gateVersion: "v1"
-}, reason);
-}
-/* LOCKED NOTE #1902: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-if (meta.isRange) {
-const reason = "Type one exact line; the middle of a range is not a line.";
-return forcePickNoPlayWithNote({ ...row, marketKey: key, rangeMeta: meta, rangeInput: meta.raw, rangeLow: meta.low ?? null, rangeHigh: meta.high ?? null, rangeMidpoint: null, rangeWidth: meta.width ?? null, wideRangeThreshold: threshold, wideRangeBlocked: Number(meta.width) > Number(threshold), wideRangeReason: null, marketInputInvalid: true, marketInputInvalidReason: reason, gateApplied: true, gateVersion: "v1" }, reason);
-}
-if (!meta.isRange) {
-return {
-...row,
-marketKey: key,
-rangeMeta: meta,
-rangeInput: meta.raw,
-rangeLow: meta.low,
-rangeHigh: meta.high,
-rangeMidpoint: meta.mid,
-rangeWidth: 0,
-wideRangeThreshold: threshold,
-wideRangeBlocked: false,
-wideRangeReason: null,
-marketInputInvalid: false,
-marketInputInvalidReason: null,
-gateApplied: true,
-gateVersion: "v1"
+rangeInput: meta ? meta.raw : null,
+rangeLow: use ? use.low : null,
+rangeHigh: use ? use.high : null,
+rangeMidpoint: use ? use.mid : null,
+rangeWidth: use ? use.width : null,
+marketInputInvalid: bad,
+marketInputInvalidReason: bad ? meta.invalidReason || "Invalid market input" : null
 };
 }
-const width = Number(meta.width);
-const blocked = Number.isFinite(threshold) && Number.isFinite(width) && width > threshold;
-const reason = blocked ? `Market range width ${width} exceeds the maximum ${threshold} points for ${key}; enter a precise line.` : null;
-const result = {
-...row,
-marketKey: key,
-rangeMeta: meta,
-rangeInput: meta.raw,
-rangeLow: meta.low,
-rangeHigh: meta.high,
-rangeMidpoint: meta.mid,
-rangeWidth: width,
-wideRangeThreshold: threshold,
-wideRangeBlocked: blocked,
-wideRangeReason: reason,
-marketInputInvalid: false,
-marketInputInvalidReason: null,
-gateApplied: true,
-gateVersion: "v1"
-};
-if (blocked) return forcePickNoPlayWithNote(result, reason);
-return result;
-}
-function buildWideRangeGateState(rawMarketInputs, league = "") {
+function buildRangeState(rawMarketInputs) {
 const raw = rawMarketInputs || {};
 /* LOCKED NOTE #1443: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 const keys = [ "ft", "winner", "h1", "h2", "team_a", "team_b", "h1_team_a", "h1_team_b", "hq", "lq", "q1", "q2", "q3", "q4", "q1_team_a", "q1_team_b" ];
 const state = {};
-keys.forEach(key => {
-const probe = {
-marketKey: key,
-league: league
-};
-state[key] = applyWideRangeGate(probe, raw[key] || "", key);
-});
+keys.forEach(key => { state[key] = rangeStateOf(raw[key] || "", key); });
 return state;
 }
-function isMarketRangePlayBlocked(gateState, marketKey) {
-const state = gateState && gateState[String(marketKey || "").toLowerCase()];
-return !!(state && (state.marketInputInvalid || state.wideRangeBlocked));
+function isMarketInputBad(states, marketKey) {
+const state = states && states[String(marketKey || "").toLowerCase()];
+return !!(state && state.marketInputInvalid);
 }
 function applySiblingMarketContradictionGate(picks, rawMarketInputs) {
 if (!Array.isArray(picks) || !picks.length) return picks;
@@ -29819,7 +29727,7 @@ if (side === "OVER" && S.max <= L) add("T1", "BLOCK", "team never scored above "
 const bk = [ .45, .55 ];
 if (win < bk[0]) add("T2", "BLOCK", side + " hit-rate " + (win * 100).toFixed(0) + "% at line " + L); else if (win < bk[1]) add("T2", "WARN", side + " hit-rate " + (win * 100).toFixed(0) + "% at line " + L);
 const meta = typeof parseMarketRangeMeta === "function" ? parseMarketRangeMeta((rawMarketInputs || {})[p.marketKey] || "") : null;
-const t3 = bbT3Bounds(meta, L);
+const t3 = bbT3Bounds(meta && meta.isRange ? null : meta, L); /* a range is judged at its middle, like any line */
 if (t3) {
 const pBelowLow = S.share(x => x < t3.low ? 1 : 0), pAboveHigh = S.share(x => x > t3.high ? 1 : 0);
 const pAboveMid = S.share(x => x > L ? 1 : 0), pBelowMid = 1 - pAboveMid;
@@ -54171,9 +54079,6 @@ if (_gap) return "Not enough past games, so nothing was computed. " + (_gap[2] ?
 if (/^edge /i.test(raw) && raw.indexOf("< threshold") >= 0) {
 return "Blocked by the point-threshold gate: " + raw + ".";
 }
-if (/range width|market range gate/i.test(raw)) {
-return "Blocked by the wide-range line gate: " + raw + ".";
-}
 if (/insufficient/i.test(raw)) {
 return "Blocked by sample-size: " + raw + ".";
 }
@@ -56775,9 +56680,6 @@ rangeLow: bbStrictFinite(pickRow.rangeLow) ? Number(pickRow.rangeLow) : null,
 rangeHigh: bbStrictFinite(pickRow.rangeHigh) ? Number(pickRow.rangeHigh) : null,
 rangeMidpoint: bbStrictFinite(pickRow.rangeMidpoint) ? Number(pickRow.rangeMidpoint) : null,
 rangeWidth: bbStrictFinite(pickRow.rangeWidth) ? Number(pickRow.rangeWidth) : null,
-wideRangeThreshold: bbStrictFinite(pickRow.wideRangeThreshold) ? Number(pickRow.wideRangeThreshold) : null,
-wideRangeBlocked: !!pickRow.wideRangeBlocked,
-wideRangeReason: pickRow.wideRangeReason ?? null,
 marketInputInvalid: !!pickRow.marketInputInvalid,
 marketInputInvalidReason: pickRow.marketInputInvalidReason ?? null,
 smartLineApplied: false,
@@ -58120,7 +58022,7 @@ const _runMinValidGames = Math.max(1, Number(BB_PROTECTED_EDGE_POLICY?.recentFor
 const _policyNoPlayReason = (marketKey, existingReason = "") => {
 const mk = String(marketKey || "").toLowerCase();
 if (!marketAllowedForLeague(mk)) return "Market is not allowed for this league.";
-if (typeof rangeBlocks === "function" && rangeBlocks(mk)) return "Market range gate blocked the " + mk + " line.";
+if (typeof rangeBlocks === "function" && rangeBlocks(mk)) return "What was typed as the " + mk + " line is no number.";
 const isH1Market = mk === "h1" || mk === "h1_team_a" || mk === "h1_team_b";
 if (isH1Market) {
 if (typeof h1Calc !== "undefined" && h1Calc?.volatilityError) return "1H projection/volatility computation failed; see engine diagnostics.";
@@ -58248,7 +58150,7 @@ q3Line: lines.q3Line,
 q4Line: lines.q4Line
 });
 const rawMarketInputs = _runSnapshot && _runSnapshot.rawMarketInputs ? _runSnapshot.rawMarketInputs : getRawMarketInputMap();
-const wideRangeGateState = buildWideRangeGateState(rawMarketInputs, league);
+const rangeStates = buildRangeState(rawMarketInputs);
 try {
 const _fmLine = typeof getCurrentFixtureMeta === "function" ? getCurrentFixtureMeta() : null;
 const _lineEventId = _fmLine && _fmLine.eventId ? String(_fmLine.eventId) : "";
@@ -58281,7 +58183,7 @@ if (typeof engineDebug === "function") engineDebug("first-seen line recording sk
 error: _lineRecordError?.message || String(_lineRecordError)
 });
 }
-const rangeBlocks = marketKey => isMarketRangePlayBlocked(wideRangeGateState, marketKey);
+const rangeBlocks = marketKey => isMarketInputBad(rangeStates, marketKey);
 const _appliedCfg = o => ({
 h2hFactor: bbStrictFinite(o && o.h2hFactor) ? Number(o.h2hFactor) : null,
 injuryMult: bbStrictFinite(o && o.injuryMult) ? Number(o.injuryMult) : null
@@ -59795,7 +59697,7 @@ if (pick.marketKey === "ft" || pick.marketKey === "team_a" || pick.marketKey ===
 pick.rawEdge = bbStrictFinite(pick.edge) ? Number(pick.edge) - (Number.isFinite(otAllowance) ? otAllowance : 0) : null;
 });
 finalPicks.sort((a, b) => (mktOrderMap[a.marketKey] || 99) - (mktOrderMap[b.marketKey] || 99));
-const finalPicksForDisplay = finalPicks.map(p => applySmartLineToPick(p, rawMarketInputs[p.marketKey], league, wideRangeGateState[p.marketKey])).map(p => {
+const finalPicksForDisplay = finalPicks.map(p => applySmartLineToPick(p, rawMarketInputs[p.marketKey], league, rangeStates[p.marketKey])).map(p => {
 if (p && p.pick === "NO PLAY") {
 p.noPlayReason = p.noPlayReason || _liveNoPlayReasons[p.marketKey] || p.whyPick || (p.proj != null && bbStrictFinite(p.proj) ? typeof bbEvalForPick === "function" && bbEvalForPick(p, league).reason || "did not clear the edge/threshold gate" : "no projection (missing inputs)");
 p.note = null;
