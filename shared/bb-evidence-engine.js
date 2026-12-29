@@ -144,12 +144,23 @@
     return z >= 0 ? 0.5 * (1 + y) : 0.5 * (1 - y);
   }
 
+  /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  /* the t curve with df degrees of freedom: chance of a value of t or less */
+  function tCdf(t, df) {
+    if (!isFinite(t) || !(df > 0)) return NaN;
+    var lg = function (x) { var c = [76.18009172947146, -86.50532032941677, 24.01409824083091, -1.231739572450155, 0.001208650973866179, -0.000005395239384953], y = x, s = 1.000000000190015, g = x + 5.5; g -= (x + 0.5) * Math.log(g); for (var j = 0; j < 6; j++) s += c[j] / ++y; return -g + Math.log(2.5066282746310005 * s / x); };
+    var frac = function (x, a, b) { var tiny = 1e-300, c = 1, d = 1 - (a + b) * x / (a + 1); d = 1 / (Math.abs(d) < tiny ? tiny : d); var h = d; for (var m = 1; m <= 300; m++) { var u = m * (b - m) * x / ((a + 2 * m - 1) * (a + 2 * m)); d = 1 + u * d; d = 1 / (Math.abs(d) < tiny ? tiny : d); c = 1 + u / c; if (Math.abs(c) < tiny) c = tiny; h *= d * c; u = -(a + m) * (a + b + m) * x / ((a + 2 * m) * (a + 2 * m + 1)); d = 1 + u * d; d = 1 / (Math.abs(d) < tiny ? tiny : d); c = 1 + u / c; if (Math.abs(c) < tiny) c = tiny; var q = d * c; h *= q; if (Math.abs(q - 1) < 1e-12) break; } return h; };
+    var a = df / 2, b = 0.5, x = df / (df + t * t), front = x > 0 && x < 1 ? Math.exp(lg(a + b) - lg(a) - lg(b) + a * Math.log(x) + b * Math.log(1 - x)) : 0;
+    var tail = x <= 0 ? 0 : x >= 1 ? 1 : x < (a + 1) / (a + b + 2) ? front * frac(x, a, b) / a : 1 - front * frac(1 - x, b, a) / b;
+    return t > 0 ? 1 - tail / 2 : tail / 2;
+  }
+
   function pNotBetter(values) {
     var v = values.filter(function (x) { return isFinite(x); });
     if (v.length < 3) return 1;
     var s = sd(v);
-    if (!(s > 0)) return mean(v) < 0 ? 0 : 1;
-    return normCdf(mean(v) / (s / Math.sqrt(v.length)));
+    if (!(s > 0)) return 1;
+    return tCdf(mean(v) / (s / Math.sqrt(v.length)), v.length - 1);
   }
 
   function clusteredBootstrap(values, opts) {
@@ -957,15 +968,18 @@
   }
 
 
-  function chronoSplit(rows) {
+  /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  /* frozen: the dates of the parts from an earlier look at the same question; they hold until there are twice as many games */
+  function chronoSplit(rows, frozen) {
     var evMs = {};
     rows.forEach(function (r) { if (!(r.eventKey in evMs) || r.eventMs < evMs[r.eventKey]) evMs[r.eventKey] = r.eventMs; });
     var events = Object.keys(evMs).sort(function (a, b) { return evMs[a] - evMs[b] || (a < b ? -1 : 1); });
     var n = events.length, c1 = Math.floor(n * SPLIT.train), c2 = Math.floor(n * (SPLIT.train + SPLIT.validation));
-    var part = {};
+    var part = {}, held = !!frozen && frozen.trainEndMs > 0 && frozen.validationEndMs > frozen.trainEndMs && n < 2 * frozen.events;
     /* games that began at the same moment stay together: nobody knew the one result before the other game */
     /* LOCKED NOTE #926: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     events.forEach(function (e, i) { part[e] = i && evMs[e] === evMs[events[i - 1]] ? part[events[i - 1]] : i < c1 ? "train" : i < c2 ? "validation" : "forward"; });
+    if (held) events.forEach(function (e) { part[e] = evMs[e] <= frozen.trainEndMs ? "train" : evMs[e] <= frozen.validationEndMs ? "validation" : "forward"; });
     var lastOf = function (names) { var m = null; events.forEach(function (e) { if (names.indexOf(part[e]) >= 0) m = evMs[e]; }); return m; };
     var out = { train: [], validation: [], forward: [], boundaries: { trainEndMs: lastOf(["train"]), validationEndMs: lastOf(["train", "validation"]) }, events: n };
     rows.forEach(function (r) { out[part[r.eventKey]].push(r); });
@@ -1071,7 +1085,7 @@
   function stampExperiment(res, kind, used, incumbent, split) {
     res.kind = kind;
     res.engine = VERSION;
-    res.hypothesisId = kind + ":" + res.scope + ":" + fingerprintOf(incumbent);
+    res.hypothesisId = hypothesisOf(kind, res.scope, incumbent);
     res.incumbentFingerprint = fingerprintOf(incumbent);
     res.dataFingerprint = dataFingerprint(used);
     res.cutoff = split ? { trainEndMs: split.boundaries.trainEndMs, validationEndMs: split.boundaries.validationEndMs, lastEventMs: used.reduce(function (a, r) { return Math.max(a, r.eventMs || 0); }, 0) } : null;
@@ -1080,6 +1094,9 @@
     res.experimentId = kind + ":" + res.scope + ":" + res.dataFingerprint + ":" + res.incumbentFingerprint;
     return res;
   }
+
+  function frozenOf(opts, kind, scope, incumbent) { var t = opts && opts.tests && opts.tests[hypothesisOf(kind, scope, incumbent)]; return t && t.split || null; }
+  function hypothesisOf(kind, scope, incumbent) { return kind + ":" + scope + ":" + fingerprintOf(incumbent); }
 
   function projectionExperiment(rows, scopeLabel, opts) {
     opts = opts || {};
@@ -1097,7 +1114,7 @@
     var nEvents = uniqEvents(usable);
     var result = { scope: scopeLabel, experiment: "projection_blend", events: nEvents, rows: usable.length, baseline: cfgId(champion), incumbentSource: opts.baseline ? "champion" : "default", status: PROMOTION.INSUFFICIENT_EVIDENCE, reasons: [], exclusions: ex.out() };
     if (nEvents < TIERS.research) { result.reasons.push("needs >= " + TIERS.research + " gate-verified settled events with captured inputs (has " + nEvents + ")"); return stampExperiment(result, "projection", usable, incumbentKey("projection", { cfg: champion }), null); }
-    var split = chronoSplit(usable);
+    var split = chronoSplit(usable, frozenOf(opts, "projection", scopeLabel, incumbentKey("projection", { cfg: champion })));
     var grid = (opts.grid || candidateGrid()).filter(function (c) { return !sameCfg(c, champion); });
     var needs10 = split.train.filter(function (r) { return r.seriesDepth >= 10; }).length;
     function absErr(r, c) { return absErrCached(r, c); }
@@ -1284,7 +1301,7 @@
     var res = { scope: scopeLabel, experiment: opts.experiment || "edge_threshold", events: nEvents, currentThreshold: inc, incumbentSource: opts.incumbentSource || "default", minWinRate: MIN_WIN_RATE, status: PROMOTION.INSUFFICIENT_EVIDENCE, reasons: [], exclusions: ex.out(), decisionTypes: types };
     if (inc === null) { res.reasons.push("no incumbent threshold is known for this scope, so no candidate can be compared with it"); return stampExperiment(res, kind, pop, incumbentKey(kind, { value: null }), null); }
     if (nEvents < TIERS.research) { res.reasons.push("needs >= " + TIERS.research + " gate-verified settled events with line, edge and final (has " + nEvents + ")"); return stampExperiment(res, kind, pop, incumbentKey(kind, { value: inc }), null); }
-    var split = chronoSplit(pop);
+    var split = chronoSplit(pop, frozenOf(opts, kind, scopeLabel, incumbentKey(kind, { value: inc })));
     stampExperiment(res, kind, pop, incumbentKey(kind, { value: inc }), split);
     var minPlays = Math.max(25, Math.floor(split.train.length * 0.05)), GRID = (opts.grid || THRESHOLD_GRID).slice();
     if (GRID.indexOf(inc) < 0) GRID.push(inc);
@@ -1358,7 +1375,7 @@
     var nEvents = uniqEvents(usable);
     var result = { scope: scopeLabel, experiment: "advanced_blend", events: nEvents, rows: usable.length, currentW: cur, incumbentSource: opts.currentW ? "champion" : "default", status: PROMOTION.INSUFFICIENT_EVIDENCE, reasons: [], exclusions: ex.out() };
     if (nEvents < TIERS.research) { result.reasons.push("needs >= " + TIERS.research + " gate-verified settled games with an advanced projection (has " + nEvents + ")"); return stampExperiment(result, "advanced", usable, incumbentKey("advanced", { value: cur }), null); }
-    var split = chronoSplit(usable);
+    var split = chronoSplit(usable, frozenOf(opts, "advanced", scopeLabel, incumbentKey("advanced", { value: cur })));
     stampExperiment(result, "advanced", usable, incumbentKey("advanced", { value: cur }), split);
     function err(r, w) { var p = advReplay(r, w); return isFinite(p) ? Math.abs(p - r.actual) : NaN; }
     function diffs(part, w) { return perEvent(part, function (r) { var a = err(r, w), b = err(r, cur); return isFinite(a) && isFinite(b) ? a - b : NaN; }); }
@@ -1394,7 +1411,7 @@
   var MULT_GRID = [0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.4, 1.5, 1.75, 2, 2.5];
   function thresholdMultExperiment(rows, scopeLabel, opts) {
     opts = opts || {};
-    return thresholdExperiment(rows, scopeLabel, { currentThreshold: opts.currentMultiplier == null ? 1 : opts.currentMultiplier, incumbentSource: opts.incumbentSource, grid: MULT_GRID, experiment: "edge_threshold_mult", kind: "thrmult", relative: true });
+    return thresholdExperiment(rows, scopeLabel, { currentThreshold: opts.currentMultiplier == null ? 1 : opts.currentMultiplier, incumbentSource: opts.incumbentSource, tests: opts.tests, grid: MULT_GRID, experiment: "edge_threshold_mult", kind: "thrmult", relative: true });
   }
 
 
@@ -2032,6 +2049,7 @@
         t.looks = k; t.lastEvents = e.events; t.lastLookMs = nowMs;
         t.history = (t.history || []).concat([{ atMs: nowMs, events: e.events, p: round(e.test.p, 6), pRunHolm: round(adj[i], 6), alpha: round(a, 6), status: e.status }]).slice(-12);
       }
+      if (e.cutoff && e.events >= TIERS.validation && (!t.split || e.events >= 2 * t.split.events)) t.split = { frozenAt: nowMs, events: e.events, trainEndMs: e.cutoff.trainEndMs, validationEndMs: e.cutoff.validationEndMs };
       tests[hk] = t;
     });
     var keys = Object.keys(tests);
@@ -2336,32 +2354,33 @@
     /* LOCKED NOTE #352: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     /* the limit a league really plays with today: a factor proven for all leagues is on it */
     function liveThreshold(lg, mk) { var t = thresholdOf(lg, mk), m = inc("thrmult", "ALL|" + mk); return t > 0 && m.source === "champion" ? Math.round(t * m.setting.value * 100) / 100 : t; }
+    var seen = prevReg && prevReg.tests || null;
     Object.keys(byMarket).sort().forEach(function (k) {
       var mk = k.split("|")[1];
       if (TOTAL_MARKETS.indexOf(mk) < 0) return;
       var i = inc("projection", "ALL|" + mk);
-      experiments.push(projectionExperiment(byMarket[k], "ALL|" + mk, { baseline: i.source === "default" ? null : i.setting.cfg }));
+      experiments.push(projectionExperiment(byMarket[k], "ALL|" + mk, { baseline: i.source === "default" ? null : i.setting.cfg, tests: seen }));
     });
     rows.forEach(function (r) { var t = r.baseThreshold > 0 ? r.baseThreshold : num(thresholdOf(r.league, r.market)); r.thrRef = t > 0 ? t : null; });
     Object.keys(byMarket).sort().forEach(function (k) {
       var mk = k.split("|")[1];
       if (TOTAL_MARKETS.indexOf(mk) < 0) return;
       var i = inc("thrmult", "ALL|" + mk);
-      experiments.push(thresholdMultExperiment(byMarket[k], "ALL|" + mk, { currentMultiplier: i.setting.value, incumbentSource: i.source }));
+      experiments.push(thresholdMultExperiment(byMarket[k], "ALL|" + mk, { currentMultiplier: i.setting.value, incumbentSource: i.source, tests: seen }));
     });
     Object.keys(byLeagueMarket).sort().forEach(function (k) {
       var parts = k.split("|"), lg = parts[0], mk = parts[1];
       if (TOTAL_MARKETS.indexOf(mk) < 0) return;
       var ip = inc("projection", lg + "|" + mk);
-      experiments.push(projectionExperiment(byLeagueMarket[k], lg + "|" + mk, { baseline: ip.source === "default" ? null : ip.setting.cfg, league: lg, parentRows: opts.pooling === false ? null : byMarket["*|" + mk] }));
+      experiments.push(projectionExperiment(byLeagueMarket[k], lg + "|" + mk, { baseline: ip.source === "default" ? null : ip.setting.cfg, tests: seen, league: lg, parentRows: opts.pooling === false ? null : byMarket["*|" + mk] }));
       var it = inc("threshold", lg + "|" + mk);
-      experiments.push(thresholdExperiment(byLeagueMarket[k], lg + "|" + mk, { currentThreshold: it.source === "default" ? liveThreshold(lg, mk) : it.setting.value, incumbentSource: it.source, league: lg, parentRows: opts.pooling === false ? null : byMarket["*|" + mk] }));
+      experiments.push(thresholdExperiment(byLeagueMarket[k], lg + "|" + mk, { currentThreshold: it.source === "default" ? liveThreshold(lg, mk) : it.setting.value, incumbentSource: it.source, tests: seen, league: lg, parentRows: opts.pooling === false ? null : byMarket["*|" + mk] }));
     });
     ADV_MARKETS.forEach(function (mk) {
       var mr = byMarket["*|" + mk];
       if (!mr) return;
       var ia = inc("advanced", "ALL|" + mk);
-      experiments.push(advancedExperiment(mr, "ALL|" + mk, { currentW: ia.setting.value }));
+      experiments.push(advancedExperiment(mr, "ALL|" + mk, { currentW: ia.setting.value, tests: seen }));
     });
     if (opts.past) experiments.forEach(function (ex) { if (ex.experiment === "projection_blend" && ex.candidateCfg) ex.past = pastVerdict(opts.past, ex.scope, cfgId(ex.candidateCfg), ex.baseline); });
     var tests = controlRepeatedTesting(experiments, prevReg && prevReg.tests, nowMs);
@@ -2458,7 +2477,7 @@
     classifyRecord: classifyRecord, flatten: flatten, coverageMatrix: coverageMatrix, eventKeyOf: eventKeyOf,
     coreProjection: coreProjection, recencyBlendMean: recencyBlendMean, deltaReplay: deltaReplay, replayParity: replayParity,
     teamPoints: teamPoints, h2hWeight: h2hWeight, fitGame: fitGame, withShift: withShift, marketNumber: marketNumber, rawNumbers: rawNumbers, formOfRun: formOfRun, finishRunForm: finishRunForm, settingShift: settingShift, formulaReport: formulaReport,
-    chronoSplit: chronoSplit, candidateGrid: candidateGrid, projectionExperiment: projectionExperiment,
+    chronoSplit: chronoSplit, tCdf: tCdf, pNotBetter: pNotBetter, candidateGrid: candidateGrid, projectionExperiment: projectionExperiment,
     advancedExperiment: advancedExperiment, advReplay: advReplay, ADV_GRID: ADV_GRID, ADV_MARKETS: ADV_MARKETS,
     sideOutcome: sideOutcome, policyStats: policyStats, thresholdExperiment: thresholdExperiment, thresholdMultExperiment: thresholdMultExperiment, MULT_GRID: MULT_GRID, SLIM_VERSION: SLIM_VERSION,
     calibrationLab: calibrationLab,

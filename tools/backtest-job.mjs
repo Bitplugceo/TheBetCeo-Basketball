@@ -10,7 +10,7 @@ const arg = (n, none) => { const a = process.argv.find((x) => x.startsWith("--" 
 
 /* the app's own league list: competition -> its league names and the seasons written there; the college leagues have another source in the app */
 export function appLeagues(html) {
-  const a = html.indexOf("const SR_LEAGUES = {"), b = html.indexOf("\n};", a), text = html.slice(a, b), out = new Map(), add = (ut, key, sids) => { const x = out.get(ut) || { keys: [], sids: [] }; x.keys.push(key); x.sids.push(...sids); out.set(ut, x); };
+  const a = html.indexOf("const SR_LEAGUES = {"), b = html.indexOf("\n};", a), text = html.slice(a, b), out = new Map(), add = (ut, key, sids) => { const x = out.get(ut) || { keys: [], sids: [] }; if (!x.keys.includes(key)) x.keys.push(key); for (const s of sids) if (!x.sids.includes(s)) x.sids.push(s); out.set(ut, x); };
   for (const m of text.matchAll(/\n([a-z0-9_]+): \{\s*ut: \[([^\]]*)\],\s*sids: \[([^\]]*)\]/g)) for (const ut of m[2].split(",").map(Number).filter(Boolean)) add(ut, m[1], m[3].split(",").map(Number).filter(Boolean));
   if (out.size < 200) throw new Error("the app's league list was not found"); add(648, "ncaa", []); add(21384, "ncaaw", []); return out;
 }
@@ -82,7 +82,8 @@ async function runReplay() {
     const w = new Worker(fileURLToPath(import.meta.url), { workerData: { replay: list.filter((_x, k) => k % N === i), older } });
     w.on("message", (m) => {
       if (m.why) { bad.push(m.ut + ": " + m.why); return; } const { r } = m; addCells(all, r.cells); games += r.judged; early += r.early; stored += r.games; if (r.judged) { first = Math.min(first, r.first); last = Math.max(last, r.last); } join(facts, m.facts); by[m.ut] = m;
-      for (const k of m.keys) { per[k] = per[k] ? addCells(per[k], r.cells) : addCells(newCells(S), r.cells); own[k] = join(own[k] || {}, m.facts); }
+      /* LOCKED NOTE #1461: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+      for (const k of new Set(m.keys)) { per[k] = per[k] ? addCells(per[k], r.cells) : addCells(newCells(S), r.cells); own[k] = join(own[k] || {}, m.facts); }
     });
     w.on("error", stop); w.on("exit", (c) => (c ? stop(new Error("a replay stopped")) : done()));
   })));

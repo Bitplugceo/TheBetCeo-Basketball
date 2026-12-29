@@ -37,7 +37,7 @@ export function espnGames(json, slug, into = new Map()) {
 }
 
 /* ---------- learning ---------- */
-export const emptyState = () => ({ v: 1, at: 0, teams: {}, games: {}, comps: {}, recs: {}, recsAt: 0 });
+export const emptyState = () => ({ v: 1, at: 0, teams: {}, games: {}, comps: {}, recs: {}, recsAt: 0, final: {} });
 const vote = (o, k, n) => { o[k] = (o[k] || 0) + n; }, best = (o) => Object.entries(o || {}).sort((x, y) => y[1] - x[1])[0];
 /* the competitions of the source that belong to one competition of Cloudbet: seen in at least two games; one game is enough when it is the only one seen (not for ESPN, which has few leagues) */
 export function accepted(votes, least = 1) { const b = best(votes); return b ? Object.entries(votes).filter(([, n]) => (n >= 2 && n * 10 >= b[1]) || (n >= least && Object.keys(votes).length === 1)).map(([k]) => k) : []; }
@@ -89,12 +89,27 @@ export function publicNames(state, now) {
 /* what a saved record still waits for, or null: [game number, league, start, one team, other team] */
 export function openRow(rec, now) {
   if (!rec || rec.eventId == null || !rec.league) return null; const t = Number(rec.eventDateMs), id = String(rec.eventId), h = rec.homeTeam || rec.teamAName, a = rec.awayTeam || rec.teamBName;
-  if (!(t > now - KEEP_GAMES_MS) || !h || !a || /^manual-/i.test(id) || !(rec.markets || []).some((m) => m && !m.result)) return null;
-  return [id, low(rec.league).trim(), t, String(h), String(a)];
+  if (!(t > now - KEEP_GAMES_MS) || !h || !a || /^manual-/i.test(id)) return null;
+  const row = [id, low(rec.league).trim(), t, String(h), String(a)], ms = (rec.markets || []).filter(Boolean); if (ms.some((m) => !m.result)) return row;
+  /* LOCKED NOTE #1459: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  /* settled in the last 72 hours: the score is asked for again, because a source can correct it */
+  const last = Math.max(0, ...ms.map((m) => Date.parse(m.settledAt) || 0)); return last > now - RECHECK_MS ? [...row, last] : null;
 }
+export const RECHECK_MS = 72 * HOUR, RECHECK_GAP_MS = 12 * HOUR;
+/* the settled games of the last 72 hours that were not asked for in the last 12 */
+export function again(recs, state, now) {
+  const open = new Set(Object.values(recs).filter((r) => !r[5]).map((r) => r[0])), out = new Map(); for (const r of Object.values(recs)) if (r[5] > now - RECHECK_MS && !open.has(r[0]) && now - Math.max(r[5], ((state.final || {})[r[0]] || [])[2] || 0) >= RECHECK_GAP_MS) out.set(r[0], { id: r[0], league: r[1], t: r[2], h: r[3], a: r[4], again: true }); return [...out.values()];
+}
+/* the score as text, the same way for both sources: total, then the periods */
+export function scoreText(source, p) {
+  if (!p) return ""; if (source === "espn") { const c = p.competitors || [], s = (x) => c.find((y) => y.homeAway === x) || {}, l = (x) => (s(x).linescores || []).map((v) => Number(v && typeof v === "object" ? v.value ?? v.displayValue : v)), h = l("home"), a = l("away"); return Number(s("home").score) + "-" + Number(s("away").score) + "|" + h.slice(0, 4).map((v, i) => v + "-" + a[i]).join(","); }
+  const r = p.result || {}; return Number(r.home) + "-" + Number(r.away) + "|" + ["p1", "p2", "p3", "p4"].filter((k) => p.periods && p.periods[k]).map((k) => Number(p.periods[k].home) + "-" + Number(p.periods[k].away)).join(",");
+}
+/* another score than before? Where one of the two has no periods, or the source is another one, only the total counts */
+export const corrected = (was, now_) => { const [a, x] = String(was).split("|"), [b, y] = String(now_).split("|"); return a !== b || !!x && !!y && x !== y; };
 /* one entry for each game: the records of one game share its result file */
 export function waiting(recs, now) {
-  const out = new Map(); for (const r of Object.values(recs)) if (r[2] <= now - RESULT_AFTER_MS && r[2] > now - KEEP_GAMES_MS && !out.has(r[0])) out.set(r[0], { id: r[0], league: r[1], t: r[2], h: r[3], a: r[4] }); return [...out.values()].sort((x, y) => x.t - y.t);
+  const out = new Map(); for (const r of Object.values(recs)) if (!r[5] && r[2] <= now - RESULT_AFTER_MS && r[2] > now - KEEP_GAMES_MS && !out.has(r[0])) out.set(r[0], { id: r[0], league: r[1], t: r[2], h: r[3], a: r[4] }); return [...out.values()].sort((x, y) => x.t - y.t);
 }
 /* the numbers to try for one game, best first: [source, number] */
 export function numbersFor(g, state, lists, uts) {
@@ -108,13 +123,16 @@ export function numbersFor(g, state, lists, uts) {
   if (!own && src !== "espn") add("sportradar", n);
   return out;
 }
+/* LOCKED NOTE #1454: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* the words of the page (bbNotPlayedKind in index.html): never played, or perhaps later */
+const NEVER = /cancel|abandon|walkover|forfeit|\bvoid|no[ _-]?contest|not[ _-]?played|retired|disqualif/i, LATER = /postpon|suspend|delay|interrupt/i;
 const whole = (v) => v !== null && v !== undefined && v !== "" && Number.isFinite(Number(v)) && Number(v) >= 0;
 /* the answer of the source: { ok, payload } when it is final (or will never be played), else why not; the teams and the start must be those of the saved game */
 export function readSportradar(doc, g, now) {
   const d = doc && doc.data, m = d && (d.match || d), s = m && m.teams; if (!s || !s.home || !s.away) return { why: "not at the source" };
   const names = (x) => [x.mediumname, x.name].filter(Boolean), t = Number(m._dt && m._dt.uts) * 1000, side = T.sides(g.h, g.a, g.t, names(s.home), names(s.away), t); if (!side || !(Math.abs(t - g.t) < 36 * HOUR)) return { why: "another game", other: true };
-  const name = String((m.status && m.status.name) || ""), id = Number(m.status && m.status._id), r = m.result || {}, off = !!(m.cancelled || m.canceled || m.abandoned || m.walkover) || /cancel|abandon/i.test(name), late = !!m.postponed || /postpon/i.test(name);
-  if (off || (late && now - g.t > POSTPONED_VOID_MS)) return { ok: true, off: true, payload: m }; if (late) return { why: "postponed" };
+  const name = String((m.status && m.status.name) || ""), id = Number(m.status && m.status._id), r = m.result || {}, off = !!(m.cancelled || m.canceled || m.abandoned || m.walkover) || NEVER.test(name), late = !!m.postponed || LATER.test(name);
+  if (off || (late && now - g.t > POSTPONED_VOID_MS)) return { ok: true, off: true, payload: m }; if (late) return { why: /postpon/i.test(name) || m.postponed ? "postponed" : "stopped" };
   if (!(String(m.matchstatus) === "result" || [100, 110, 120].includes(id))) return { why: "not final" }; if (!whole(r.home) || !whole(r.away)) return { why: "final without a score", part: m };
   const noPeriods = !["p1", "p2"].every((p) => m.periods && m.periods[p] && whole(m.periods[p].home)); return { ok: true, payload: m, noPeriods, part: noPeriods ? m : null };
 }
@@ -127,8 +145,8 @@ export function withSeason(m, rows) {
 export function readEspn(json, g, now) {
   const q = json && json.header && json.header.competitions && json.header.competitions[0], cs = (q && q.competitors) || [], side = (x) => cs.find((c) => c.homeAway === x) || {}, h = side("home"), a = side("away"); if (!h.team || !a.team) return { why: "not at the source" };
   const t = Date.parse(q.date), names = (x) => [x.team.displayName, x.team.shortDisplayName].filter(Boolean), same = T.sides(g.h, g.a, g.t, names(h), names(a), t); if (!same || !(Math.abs(t - g.t) < 36 * HOUR)) return { why: "another game", other: true };
-  const st = (q.status && q.status.type) || {}, text = [st.name, st.description].join(" "), off = /cancel|abandon|forfeit/i.test(text), late = /postpon/i.test(text);
-  if (off || (late && now - g.t > POSTPONED_VOID_MS)) return { ok: true, off: true, payload: q }; if (late) return { why: "postponed" };
+  const st = (q.status && q.status.type) || {}, text = [st.name, st.description].join(" "), off = NEVER.test(text), late = LATER.test(text);
+  if (off || (late && now - g.t > POSTPONED_VOID_MS)) return { ok: true, off: true, payload: q }; if (late) return { why: /postpon/i.test(text) ? "postponed" : "stopped" };
   if (!(st.completed || st.state === "post")) return { why: "not final" }; if (!whole(h.score) || !whole(a.score)) return { why: "final without a score" };
   return { ok: true, payload: q };
 }

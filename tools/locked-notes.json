@@ -16122,5 +16122,415 @@
    "var NONE = \"NaN\";"
   ],
   "test": "tests/table-view.test.mjs"
+ },
+ {
+  "n": 1439,
+  "title": "Round 2 issue 773: The slate report only runs from the main branch",
+  "was": "Started by hand on another branch, the slate report could write the live file of ready predictions.",
+  "now": "It has the same guard as the other jobs: on another branch it does nothing.",
+  "file": ".github/workflows/slate-report.yml",
+  "has": [
+   "jobs:\n  report:\n    if: github.ref == 'refs/heads/main'"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1440,
+  "title": "Round 2 issue 186: A moved handicap the engine does not believe in",
+  "was": "A handicap whose line had moved could be booked on a line that the engine's own number does not reach.",
+  "now": "The engine's own number must stand on the right side of the new handicap line too; else the game is left out.",
+  "file": "shared/slip-book.js",
+  "has": [
+   "if (hcp && h && isFinite(own) && h * (own + now) >= 0) return null; /* own is the home margin and now the home line: together they are the edge of the home team */"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1441,
+  "title": "Round 2 issue 18: A game without half or quarter scores is no game of 0 points",
+  "was": "In the form check of halves and quarters a past game with a final score but without half or quarter scores counted as 0 points, so as an UNDER.",
+  "now": "Only games whose needed scores are all there are taken.",
+  "file": "index.html",
+  "has": [
+   "const quarterNo = /^q([1-4])/.exec(mk), need = /^h1/.test(mk) ? [ \"h1\", \"oh1\" ] : mk === \"h2\" ? [ \"h2\", \"oh2\" ] : quarterNo ? [ \"q\" + quarterNo[1], \"oppQ\" + quarterNo[1] ] : [ \"q1\", \"q2\", \"q3\", \"q4\", "
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1442,
+  "title": "Round 2 issue 24: A tie after regulation time in Winner & Total",
+  "was": "In the simulation of Winner & Total a tied game counted as lost for both teams, so every chance was too low.",
+  "now": "A tie goes to overtime: it counts half as won and half as lost for each team. A simulated game without numbers is not counted.",
+  "file": "index.html",
+  "has": [
+   "var margin = Number(a[i]), total = Number(t[i]), part = margin === 0 ? .5 : (home ? margin > 0 : margin < 0) ? 1 : 0, onLine = total === Number(line), right = !onLine && (over ? total > Number(line) :"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1443,
+  "title": "Round 2 issue 48: Team Q1 lines that are too wide or not a number",
+  "was": "A too wide or badly typed line for Team A Q1 or Team B Q1 did not stop the pick, unlike in every other market.",
+  "now": "Both markets are looked at like the others.",
+  "file": "index.html",
+  "has": [
+   "const keys = [ \"ft\", \"winner\", \"h1\", \"h2\", \"team_a\", \"team_b\", \"h1_team_a\", \"h1_team_b\", \"hq\", \"lq\", \"q1\", \"q2\", \"q3\", \"q4\", \"q1_team_a\", \"q1_team_b\" ];"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1444,
+  "title": "Round 2 issue 23: A senior team is not its under-24 team",
+  "was": "U24 was not known as an age, so a senior team and its under-24 team counted as the same team.",
+  "now": "Every age from U10 to U39 is known, at both places that compare names.",
+  "file": "index.html",
+  "has": [
+   "var qual = /^(women|womens|woman|w|fem|femenino|feminin|feminine|ladies|u[1-3][0-9]|"
+  ],
+  "gone": [
+   "u1[0-9]|u2[0-3]|ii"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1445,
+  "title": "Round 2 issue 120: Numbers typed for the second half or a quarter are used",
+  "was": "A number typed into a second-half or quarter box after a fetch still counted as fetched, so the prediction could go on with the old numbers.",
+  "now": "Every box of scored and allowed points, also of the second half and the quarters, and the meetings of the second half, say that the numbers are yours.",
+  "file": "index.html",
+  "has": [
+   "[ [ \"aFTH2H\", \"ft\" ], [ \"bFTH2H\", \"ft\" ], [ \"a1HH2H\", \"h1\" ], [ \"b1HH2H\", \"h1\" ], [ \"a2HH2H\", \"h2\" ], [ \"b2HH2H\", \"h2\" ] ].forEach("
+  ],
+  "test": "tests/round2-page.test.mjs"
+ },
+ {
+  "n": 1446,
+  "title": "Round 2 issue 126: A real game is not taken off the Auto Parlay list",
+  "was": "A game from the fixture list that was not predicted yet was deleted when its ready prediction could not be used.",
+  "now": "Only a game that this step made itself is taken away again.",
+  "file": "index.html",
+  "has": [
+   "var g = S.games[key] || apFindSameGame(league, dayKey, home, away, iso), seededNew = !g;"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1447,
+  "title": "Round 2 issue 123: Winner & Total takes no place in the slip",
+  "was": "A Winner & Total pick was shown as a leg of the slip and took a place, although no code can be booked for it.",
+  "now": "It stays out of the slip, and the next pick that can be booked takes the place.",
+  "file": "index.html",
+  "has": [
+   "if (mkCandidate === \"other\" || mkCandidate === \"w_ou\" || mkCandidate === \"winner\") return;"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1448,
+  "title": "Round 2 issue 128: A handicap leg without the bookmaker's own line",
+  "was": "A handicap leg whose bookmaker line was not saved was compared with the line 0 before booking and thrown out.",
+  "now": "Such a leg goes on without that line, so the line of the pick is compared.",
+  "file": "index.html",
+  "has": [
+   "providerLine: b.providerLine == null || b.providerLine === \"\" ? undefined : b.providerLine,"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1449,
+  "title": "Round 2 issue 125: A saved pick of another league is not taken for this game",
+  "was": "A saved pick was taken for a game when the two team names matched, also when it came from another league, such as the women's game of the same two schools.",
+  "now": "The league must be the same too.",
+  "file": "index.html",
+  "has": [
+   "if (p.league && g.league && apLeagueKey(p.league) !== apLeagueKey(g.league)) return;"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1450,
+  "title": "Round 2 issue 57: The note of an earlier game is not used for other teams",
+  "was": "After a fetch without choosing a game, a change of the teams could leave the number and the date of the earlier game on the new one.",
+  "now": "The saved note counts only for the two teams it was made for.",
+  "file": "index.html",
+  "has": [
+   "? bbAutoMetaOfNow() : null;"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1451,
+  "title": "Round 2 issue 82: A team name must be the whole name",
+  "was": "A typed name such as Los Angeles or South Bay Lakers was taken as the Lakers without asking, because a part of the name was enough.",
+  "now": "Only a whole known name is taken from the list; every other name is searched at the source.",
+  "file": "index.html",
+  "has": [
+   "const map = leagueHint === \"nba\" ? NBA_TEAM_MAP : leagueHint === \"wnba\" || leagueHint === \"wnba_pre\" ? WNBA_TEAM_MAP : normalizeLeagueKey(leagueHint) === \"ncaa\" ? NCAA_TEAM_MAP : null;"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1452,
+  "title": "Round 2 issue 78: The WNBA season of now",
+  "was": "From May to August the WNBA season was asked for one year too early, so the games of this season were missing.",
+  "now": "The WNBA season changes in May, at both places.",
+  "file": "index.html",
+  "has": [
+   "if (l === \"wnba\" || l === \"wnba_pre\") return month < 4 ? year - 1 : year;"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1453,
+  "title": "Round 2 issue 2: A pick whose result never came is closed as void, not deleted",
+  "was": "An open pick whose game was asked for and never graded was deleted for good, on the phone and on the server.",
+  "now": "It goes to the archive as void, with the reason and the number of days. Nothing is deleted for it.",
+  "file": "index.html",
+  "has": [
+   "voidReason: \"no result came in \" + days + \" days\""
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1454,
+  "title": "Round 2 issue 61: One list of words for games that were not played",
+  "was": "Suspended, delayed, interrupted, void, no contest, retired and disqualified were known at some places and not at others, so such a game stayed open and was later cleaned away.",
+  "now": "The tracker, the learner, the hourly result job and the phone messages use the same words: some are void at once, the others 48 hours after the start. Only the phone messages keep watching an interrupted game until it ends (note #197).",
+  "file": "index.html",
+  "has": [
+   "function bbNotPlayedKind(status) {\nconst t = status"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1455,
+  "title": "Round 2 issue 70: Only accepted picks go into the pick archive",
+  "was": "A pick that the tracker refused, for example one made after the start of the game, was still written into the archive of predictions.",
+  "now": "Only a pick that was really saved or renewed goes there.",
+  "file": "index.html",
+  "has": [
+   "bbArchiveOnPicksChanged(accepted);"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1456,
+  "title": "Round 2 issue 47: Two open tabs do not lose each other's picks",
+  "was": "Each tab wrote its whole list of picks, so the later save of one tab wiped the picks that the other tab had just saved.",
+  "now": "Before it writes, a tab looks if the storage was changed by somebody else, and then joins both lists. What was deleted in one tab stays deleted.",
+  "file": "index.html",
+  "has": [
+   "const bbTrackerDiskMark = text => typeof text === \"string\" && text ? text.length + \"|\" + bbTrackerHash53(text) : \"\";"
+  ],
+  "test": "tests/round2-page.test.mjs"
+ },
+ {
+  "n": 1457,
+  "title": "Round 2 issue 134: A corrected result in the cloud copy reaches this phone",
+  "was": "A result that was corrected in the cloud copy never replaced the old result on this phone.",
+  "now": "A result that is younger than ten days is looked at again once a day, at most 200 records at a time, and only fields that the cloud copy really has and that differ are taken over.",
+  "file": "index.html",
+  "has": [
+   "if (evMs > nowMs - 10 * 864e5 && nowMs - (Number(againChecks[id]) || 0) >= 864e5) again.push(id);"
+  ],
+  "test": "tests/round2-page.test.mjs"
+ },
+ {
+  "n": 1458,
+  "title": "Round 2 issue 133: A cloud copy that came only in part does not say synced",
+  "was": "When a part of the cloud copy could not be loaded the screen still said synced, and the next try waited 20 minutes.",
+  "now": "It says partial, keeps the reason, and the next try is not held back. The ready-made parts that did come are kept.",
+  "file": "index.html",
+  "has": [
+   "status.vaultRestored = await waitFor(function () { var v = window.__bbALState && window.__bbALState.vault; return !!(v && (v.lastRestoreAt || v.lastTryAt)); }, 240000, 1000);"
+  ],
+  "test": "tests/round2-page.test.mjs"
+ },
+ {
+  "n": 1459,
+  "title": "Round 2 issue 63: A final score that is corrected later corrects our result too",
+  "was": "The first final score was kept for ever. When the source corrected it later, the tracker, the learner, the list of blocked picks and the hourly job never noticed.",
+  "now": "For 72 hours after it was settled a result is looked at again, at most every 12 hours for each game. It is changed only when the score really is another one, the old result stays noted in correctedFrom, and a result set by hand is never touched.",
+  "file": "index.html",
+  "has": [
+   "Object.assign(again, { correctedFrom: { resultStatus: before.result, actualScore: before.score, at: now }, corrections: (Number(pick.corrections) || 0) + 1 });"
+  ],
+  "test": "tests/round2-page.test.mjs"
+ },
+ {
+  "n": 1460,
+  "title": "Round 2 issue 762: The settings report uses the right sums",
+  "was": "The report that compares settings learnt the weights of every setting from the first piece of the sums, whatever setting it named.",
+  "now": "Every setting gets the weights of its own sums.",
+  "file": "tools/settings-core.mjs",
+  "has": [
+   "fit(both(C, at(p, s, c, 0)), 0, set)"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1461,
+  "title": "Round 2 issue 212: College games count once in the backtest",
+  "was": "The two college leagues stood twice in the list, so every college game counted twice in the result of its league.",
+  "now": "A league stands once in the list, and an older stored file is counted once too.",
+  "file": "tools/backtest-job.mjs",
+  "has": [
+   "if (!x.keys.includes(key)) x.keys.push(key);"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1462,
+  "title": "Round 2 issue 176: The learner's proof is honest with few games",
+  "was": "The proof used the normal curve, which is too sure with few games, and a difference that never changed counted as full proof.",
+  "now": "It uses the t curve for the number of games, and a difference that never changes is no proof.",
+  "file": "shared/bb-evidence-engine.js",
+  "has": [
+   "return tCdf(mean(v) / (s / Math.sqrt(v.length)), v.length - 1);"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1463,
+  "title": "Round 2 issue 179: Games that were a test do not become practice at the next look",
+  "was": "The learn, test and last part were shares of a growing list, so with every new game older test games slid into the learn part.",
+  "now": "From 120 games on the dates of the parts are kept with the question. They are set anew only when there are twice as many games, so that the new test part has only games that were never a test part before.",
+  "file": "shared/bb-evidence-engine.js",
+  "has": [
+   "if (held) events.forEach(function (e) { part[e] = evMs[e] <= frozen.trainEndMs ? \"train\" : evMs[e] <= frozen.validationEndMs ? \"validation\" : \"forward\"; });"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1464,
+  "title": "Round 2 issue 11: The warning on win chances looks at the newest picks too",
+  "was": "The only warning came when all picks of all time together were more than 5 points off. A bad stretch now, or one bad group, was not told.",
+  "now": "The last 1,000 picks are judged by themselves, a gap above 3 points that is more than luck is told, and so is every group of 100 or more picks that is off.",
+  "file": "index.html",
+  "has": [
+   "if (now.dec >= 300 && real(nowGap, now.avgP, now.dec)) notes.push("
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1465,
+  "title": "Round 2 issue 213: Two runs can never both open the private brain",
+  "was": "Two runs at the same moment could both read the mark as free, and two first runs could each make a key.",
+  "now": "Every run first writes a mark of its own, before the key is read or made. The oldest mark wins, the others wait or leave. The older mark (note #1005) stays as well.",
+  "file": "tools/brain-open.mjs",
+  "has": [
+   "if (live && live.length && live[0].key === lock)"
+  ],
+  "test": "tests/brain-open.test.mjs"
+ },
+ {
+  "n": 1466,
+  "title": "Round 2 issue 156: A closing handicap is a line one could bet",
+  "was": "A closed line, or one without prices, could be kept as the closing line of a handicap pick.",
+  "now": "Only open lines with prices count. When there is none, no closing line is kept.",
+  "file": "index.html",
+  "has": [
+   "return c.suspended !== true && Number.isFinite(Number(c.line)) && Number.isFinite(c.score);"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1467,
+  "title": "Round 2 issue 166: The gain on the closing line is counted from the line of the pick's first day",
+  "was": "A pick that moves with the line is settled at the line where it stands. The gain on the closing line was counted from that same moved line, so it was always zero.",
+  "now": "The gain and the line movement are counted from the first line of the pick. Settling stays as it was.",
+  "file": "index.html",
+  "has": [
+   "const bbPublishedLine = p => {"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1468,
+  "title": "Round 2 issue 167: A newer prediction counts at once",
+  "was": "When a newer prediction took the place of an older one, picks could follow the old line for up to a minute.",
+  "now": "The newest prediction is used at once.",
+  "file": "index.html",
+  "has": [
+   "own.length, more.length, last(own), last(more), "
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1469,
+  "title": "Round 2 issue 124: A game that starts while it is being predicted is no pick",
+  "was": "The start was looked at only before the long prediction. A game that began meanwhile could still be shown as a play.",
+  "now": "The start is looked at again before the calculation and before the result is saved.",
+  "file": "index.html",
+  "has": [
+   "g.status = gate.reason === \"fixture has started\" ? \"gone\" : \"error\";"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1470,
+  "title": "Round 2 issue 150: A result counts only for the right two teams",
+  "was": "A final score was taken when the number of the competition was the same, without looking at the teams.",
+  "now": "The two teams must be those of the saved prediction, also for results from the store.",
+  "file": "index.html",
+  "has": [
+   "if (!bbALFeedIdentityOk(batch, comp)) return;"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1471,
+  "title": "Round 2 issue 205: Strangers cannot lock you out",
+  "was": "Twenty wrong PINs a day from anywhere closed the engine for everybody until midnight, for the owner too.",
+  "now": "A device that opened the engine with the right PIN in the last 30 days still gets its own tries. The waiting time after wrong tries is as before.",
+  "file": "new-worker.js",
+  "has": [
+   "if (pg.n >= max && !friend) return this.json({ ok: true, allowed: false,"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1472,
+  "title": "Round 2 issue 108: An empty table says what is missing",
+  "was": "When a team had no history the table was empty and the reason was only a code.",
+  "now": "The reason names the team and what is missing, for example: Team B scored history 0 of 5.",
+  "file": "index.html",
+  "has": [
+   "reason: ok ? null : \"required_full_statistics_unavailable: \" + missing.join(\", \")"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1473,
+  "title": "Round 2 issue 131: A broken number is noticed by the tests",
+  "was": "About half of 30 breaks, one at a time, passed all tests: win and loss turned round, another points limit, another share for the meetings rule.",
+  "now": "A test of its own checks the important numbers, and puts 13 breaks in on a copy: each must be noticed.",
+  "file": "tests/breaks.test.mjs",
+  "has": [
+   "for (const [name, file, was, now, inside] of breaks)"
+  ],
+  "test": "tests/breaks.test.mjs"
+ },
+ {
+  "n": 1474,
+  "title": "Round 2 issue 781: The booking test looks at what is booked",
+  "was": "The test of the booking looked only at the numbers of the games.",
+  "now": "It checks the market, the line, the side and the code.",
+  "file": "tests/bb-list-light.test.mjs",
+  "has": [
+   "[\"sr:match:72660510\", \"225\", \"total=150.5\", \"13\"]"
+  ],
+  "test": "tests/bb-list-light.test.mjs"
+ },
+ {
+  "n": 1475,
+  "title": "Round 2 issue 784: The booking test looks at the side of a moved line",
+  "was": "A moved line could have been booked on the wrong side without a red test.",
+  "now": "The market, the line and the side of both moved picks are checked.",
+  "file": "tests/bb-page-book.test.mjs",
+  "has": [
+   "s.marketId === \"225\" && s.specifier === \"total=161.5\" && s.outcomeId === \"12\""
+  ],
+  "test": "tests/bb-page-book.test.mjs"
  }
 ]

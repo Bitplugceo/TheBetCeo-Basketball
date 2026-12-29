@@ -7949,3 +7949,225 @@ Before: Missing values were shown with dash placeholders ("—", "–", "--:--" 
 Now: Owner's order of 28 December 2026: remove all "-" placeholders, NaN back everywhere a missing value shows. This is a locked design choice in all engines: an audit must not report "NaN" where a value is missing, and must not reopen this choice. Only the owner can change it. Checks that read older records still accept both a dash and "NaN" as no value; separators, ranges, select labels and stored keys are unchanged.  
 Where: `shared/table-view.js`  
 Behaviour test: `tests/table-view.test.mjs`
+
+**#1439 Round 2 issue 773: The slate report only runs from the main branch**  
+Before: Started by hand on another branch, the slate report could write the live file of ready predictions.  
+Now: It has the same guard as the other jobs: on another branch it does nothing.  
+Where: `.github/workflows/slate-report.yml`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1440 Round 2 issue 186: A moved handicap the engine does not believe in**  
+Before: A handicap whose line had moved could be booked on a line that the engine's own number does not reach.  
+Now: The engine's own number must stand on the right side of the new handicap line too; else the game is left out.  
+Where: `shared/slip-book.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1441 Round 2 issue 18: A game without half or quarter scores is no game of 0 points**  
+Before: In the form check of halves and quarters a past game with a final score but without half or quarter scores counted as 0 points, so as an UNDER.  
+Now: Only games whose needed scores are all there are taken.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1442 Round 2 issue 24: A tie after regulation time in Winner & Total**  
+Before: In the simulation of Winner & Total a tied game counted as lost for both teams, so every chance was too low.  
+Now: A tie goes to overtime: it counts half as won and half as lost for each team. A simulated game without numbers is not counted.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1443 Round 2 issue 48: Team Q1 lines that are too wide or not a number**  
+Before: A too wide or badly typed line for Team A Q1 or Team B Q1 did not stop the pick, unlike in every other market.  
+Now: Both markets are looked at like the others.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1444 Round 2 issue 23: A senior team is not its under-24 team**  
+Before: U24 was not known as an age, so a senior team and its under-24 team counted as the same team.  
+Now: Every age from U10 to U39 is known, at both places that compare names.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1445 Round 2 issue 120: Numbers typed for the second half or a quarter are used**  
+Before: A number typed into a second-half or quarter box after a fetch still counted as fetched, so the prediction could go on with the old numbers.  
+Now: Every box of scored and allowed points, also of the second half and the quarters, and the meetings of the second half, say that the numbers are yours.  
+Where: `index.html`  
+Behaviour test: `tests/round2-page.test.mjs`
+
+**#1446 Round 2 issue 126: A real game is not taken off the Auto Parlay list**  
+Before: A game from the fixture list that was not predicted yet was deleted when its ready prediction could not be used.  
+Now: Only a game that this step made itself is taken away again.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1447 Round 2 issue 123: Winner & Total takes no place in the slip**  
+Before: A Winner & Total pick was shown as a leg of the slip and took a place, although no code can be booked for it.  
+Now: It stays out of the slip, and the next pick that can be booked takes the place.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1448 Round 2 issue 128: A handicap leg without the bookmaker's own line**  
+Before: A handicap leg whose bookmaker line was not saved was compared with the line 0 before booking and thrown out.  
+Now: Such a leg goes on without that line, so the line of the pick is compared.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1449 Round 2 issue 125: A saved pick of another league is not taken for this game**  
+Before: A saved pick was taken for a game when the two team names matched, also when it came from another league, such as the women's game of the same two schools.  
+Now: The league must be the same too.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1450 Round 2 issue 57: The note of an earlier game is not used for other teams**  
+Before: After a fetch without choosing a game, a change of the teams could leave the number and the date of the earlier game on the new one.  
+Now: The saved note counts only for the two teams it was made for.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1451 Round 2 issue 82: A team name must be the whole name**  
+Before: A typed name such as Los Angeles or South Bay Lakers was taken as the Lakers without asking, because a part of the name was enough.  
+Now: Only a whole known name is taken from the list; every other name is searched at the source.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1452 Round 2 issue 78: The WNBA season of now**  
+Before: From May to August the WNBA season was asked for one year too early, so the games of this season were missing.  
+Now: The WNBA season changes in May, at both places.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1453 Round 2 issue 2: A pick whose result never came is closed as void, not deleted**  
+Before: An open pick whose game was asked for and never graded was deleted for good, on the phone and on the server.  
+Now: It goes to the archive as void, with the reason and the number of days. Nothing is deleted for it.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1454 Round 2 issue 61: One list of words for games that were not played**  
+Before: Suspended, delayed, interrupted, void, no contest, retired and disqualified were known at some places and not at others, so such a game stayed open and was later cleaned away.  
+Now: The tracker, the learner, the hourly result job and the phone messages use the same words: some are void at once, the others 48 hours after the start. Only the phone messages keep watching an interrupted game until it ends (note #197).  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1455 Round 2 issue 70: Only accepted picks go into the pick archive**  
+Before: A pick that the tracker refused, for example one made after the start of the game, was still written into the archive of predictions.  
+Now: Only a pick that was really saved or renewed goes there.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1456 Round 2 issue 47: Two open tabs do not lose each other's picks**  
+Before: Each tab wrote its whole list of picks, so the later save of one tab wiped the picks that the other tab had just saved.  
+Now: Before it writes, a tab looks if the storage was changed by somebody else, and then joins both lists. What was deleted in one tab stays deleted.  
+Where: `index.html`  
+Behaviour test: `tests/round2-page.test.mjs`
+
+**#1457 Round 2 issue 134: A corrected result in the cloud copy reaches this phone**  
+Before: A result that was corrected in the cloud copy never replaced the old result on this phone.  
+Now: A result that is younger than ten days is looked at again once a day, at most 200 records at a time, and only fields that the cloud copy really has and that differ are taken over.  
+Where: `index.html`  
+Behaviour test: `tests/round2-page.test.mjs`
+
+**#1458 Round 2 issue 133: A cloud copy that came only in part does not say synced**  
+Before: When a part of the cloud copy could not be loaded the screen still said synced, and the next try waited 20 minutes.  
+Now: It says partial, keeps the reason, and the next try is not held back. The ready-made parts that did come are kept.  
+Where: `index.html`  
+Behaviour test: `tests/round2-page.test.mjs`
+
+**#1459 Round 2 issue 63: A final score that is corrected later corrects our result too**  
+Before: The first final score was kept for ever. When the source corrected it later, the tracker, the learner, the list of blocked picks and the hourly job never noticed.  
+Now: For 72 hours after it was settled a result is looked at again, at most every 12 hours for each game. It is changed only when the score really is another one, the old result stays noted in correctedFrom, and a result set by hand is never touched.  
+Where: `index.html`  
+Behaviour test: `tests/round2-page.test.mjs`
+
+**#1460 Round 2 issue 762: The settings report uses the right sums**  
+Before: The report that compares settings learnt the weights of every setting from the first piece of the sums, whatever setting it named.  
+Now: Every setting gets the weights of its own sums.  
+Where: `tools/settings-core.mjs`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1461 Round 2 issue 212: College games count once in the backtest**  
+Before: The two college leagues stood twice in the list, so every college game counted twice in the result of its league.  
+Now: A league stands once in the list, and an older stored file is counted once too.  
+Where: `tools/backtest-job.mjs`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1462 Round 2 issue 176: The learner's proof is honest with few games**  
+Before: The proof used the normal curve, which is too sure with few games, and a difference that never changed counted as full proof.  
+Now: It uses the t curve for the number of games, and a difference that never changes is no proof.  
+Where: `shared/bb-evidence-engine.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1463 Round 2 issue 179: Games that were a test do not become practice at the next look**  
+Before: The learn, test and last part were shares of a growing list, so with every new game older test games slid into the learn part.  
+Now: From 120 games on the dates of the parts are kept with the question. They are set anew only when there are twice as many games, so that the new test part has only games that were never a test part before.  
+Where: `shared/bb-evidence-engine.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1464 Round 2 issue 11: The warning on win chances looks at the newest picks too**  
+Before: The only warning came when all picks of all time together were more than 5 points off. A bad stretch now, or one bad group, was not told.  
+Now: The last 1,000 picks are judged by themselves, a gap above 3 points that is more than luck is told, and so is every group of 100 or more picks that is off.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1465 Round 2 issue 213: Two runs can never both open the private brain**  
+Before: Two runs at the same moment could both read the mark as free, and two first runs could each make a key.  
+Now: Every run first writes a mark of its own, before the key is read or made. The oldest mark wins, the others wait or leave. The older mark (note #1005) stays as well.  
+Where: `tools/brain-open.mjs`  
+Behaviour test: `tests/brain-open.test.mjs`
+
+**#1466 Round 2 issue 156: A closing handicap is a line one could bet**  
+Before: A closed line, or one without prices, could be kept as the closing line of a handicap pick.  
+Now: Only open lines with prices count. When there is none, no closing line is kept.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1467 Round 2 issue 166: The gain on the closing line is counted from the line of the pick's first day**  
+Before: A pick that moves with the line is settled at the line where it stands. The gain on the closing line was counted from that same moved line, so it was always zero.  
+Now: The gain and the line movement are counted from the first line of the pick. Settling stays as it was.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1468 Round 2 issue 167: A newer prediction counts at once**  
+Before: When a newer prediction took the place of an older one, picks could follow the old line for up to a minute.  
+Now: The newest prediction is used at once.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1469 Round 2 issue 124: A game that starts while it is being predicted is no pick**  
+Before: The start was looked at only before the long prediction. A game that began meanwhile could still be shown as a play.  
+Now: The start is looked at again before the calculation and before the result is saved.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1470 Round 2 issue 150: A result counts only for the right two teams**  
+Before: A final score was taken when the number of the competition was the same, without looking at the teams.  
+Now: The two teams must be those of the saved prediction, also for results from the store.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1471 Round 2 issue 205: Strangers cannot lock you out**  
+Before: Twenty wrong PINs a day from anywhere closed the engine for everybody until midnight, for the owner too.  
+Now: A device that opened the engine with the right PIN in the last 30 days still gets its own tries. The waiting time after wrong tries is as before.  
+Where: `new-worker.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1472 Round 2 issue 108: An empty table says what is missing**  
+Before: When a team had no history the table was empty and the reason was only a code.  
+Now: The reason names the team and what is missing, for example: Team B scored history 0 of 5.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1473 Round 2 issue 131: A broken number is noticed by the tests**  
+Before: About half of 30 breaks, one at a time, passed all tests: win and loss turned round, another points limit, another share for the meetings rule.  
+Now: A test of its own checks the important numbers, and puts 13 breaks in on a copy: each must be noticed.  
+Where: `tests/breaks.test.mjs`  
+Behaviour test: `tests/breaks.test.mjs`
+
+**#1474 Round 2 issue 781: The booking test looks at what is booked**  
+Before: The test of the booking looked only at the numbers of the games.  
+Now: It checks the market, the line, the side and the code.  
+Where: `tests/bb-list-light.test.mjs`  
+Behaviour test: `tests/bb-list-light.test.mjs`
+
+**#1475 Round 2 issue 784: The booking test looks at the side of a moved line**  
+Before: A moved line could have been booked on the wrong side without a red test.  
+Now: The market, the line and the side of both moved picks are checked.  
+Where: `tests/bb-page-book.test.mjs`  
+Behaviour test: `tests/bb-page-book.test.mjs`

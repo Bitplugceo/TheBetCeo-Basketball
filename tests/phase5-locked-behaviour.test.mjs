@@ -72,6 +72,7 @@ const run = (code, ctx = {}) => { const c = vm.createContext(Object.assign({ con
       bbTrackerLedgerMerge: (a) => a, bbTrackerLedgerPurgeDeleted: (a) => a,
       writeAsyncStorage: async (k, v) => { writes.push([k, v]); return true; },
       purgeZombieTrackerStorageKeys: async (k) => { purges.push(k); },
+      bbTrackerDiskMark: (t) => String(t || "").length + "",
     });
     return { c, writes, purges };
   };

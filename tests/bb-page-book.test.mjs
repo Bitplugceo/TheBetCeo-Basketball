@@ -1,3 +1,4 @@
+/* LOCKED NOTES of the second round: LOCKED #1475 (issue 784) */
 /* Booking a slip: all games are read in one question (15 a time), once, and one game that does not answer is left out instead of stopping the whole slip. Synthetic data only. */
 import { createRequire } from "module"; const require = createRequire(import.meta.url); const { chromium } = require("playwright");
 import path from "path"; import { fileURLToPath } from "url";
@@ -25,7 +26,7 @@ const R = await page.evaluate(async (start) => {
 ok("20 games are read in two questions of 15 and 5", seen.batch.length === 2 && seen.batch[0].length === 15 && seen.batch[1].length === 5, JSON.stringify(seen.batch.map((x) => x.length)));
 ok("only the two games the big question did not bring are asked for on their own, once", seen.one.sort().join() === "9018,9019", seen.one.join());
 ok("19 games are booked in one go: the moved line goes to the line of now, only the silent game is left out and named", R.n === 19 && R.code === "ABC123" && seen.book.length === 1 && seen.book[0].length === 19 && R.skipped.length === 1 && /9019/.test(R.skipped.join()) && R.moved.join() === "Home 9003 OVER 160.5>OVER 161.5", JSON.stringify(R));
-ok("the booking carries the line of now and the names of the teams", seen.book[0].some((s) => s.eventId === "sr:match:9003" && s.specifier === "total=161.5" && s.home === "Home 9003" && s.away === "Away 9003" && s.start === start), JSON.stringify(seen.book[0][3]));
+ok("the booking carries the line of now and the names of the teams", seen.book[0].some((s) => s.eventId === "sr:match:9003" && s.marketId === "225" && s.specifier === "total=161.5" && s.outcomeId === "12" && s.home === "Home 9003" && s.away === "Away 9003" && s.start === start), JSON.stringify(seen.book[0][3]));
 
 /* the owner's slip of 23 Dec: one leg SportyBet refuses, and games whose prediction carries another service's number */
 odd = [["9101", "Real Madrid", "Valencia"], ["9102", "Baskonia", "Unicaja"]].map((x) => Object.assign(ev(x[0], 160.5), { homeTeamName: x[1], awayTeamName: x[2], homeTeamId: "h" + x[0], awayTeamId: "a" + x[0], status: 0, sbEventId: "sr:match:" + x[0], provider: "sportybet-snapshot" })); bad = "9005"; seen.book.length = 0;
@@ -35,7 +36,7 @@ await page.unroute("**/*").catch(() => {}); await page.route("**/*", async (r) =
   if (u.includes("/sporty/events?")) { const out = {}; u.split("ids=")[1].split("&")[0].split(",").forEach((i) => { if (E(i)) out["sr:match:" + i] = wrap(i); }); return json({ ok: true, events: out }); }
   if (u.includes("/sporty/event?")) { const i = u.match(/match:(\d+)/)[1]; return E(i) ? json(wrap(i)) : json({ ok: false, error: "event_not_available" }, 404); }
   if (u.includes("/sporty/list")) return json({ ok: true, bizCode: 10000, provider: "cloudbet", page: 1, pageSize: 100, totalNum: odd.length, eventCount: odd.length, hasMore: false, endOfData: true, builtAt: Date.now(), data: { totalNum: odd.length, tournaments: [{ id: "1", name: "Liga ACB", categoryName: "Spain", events: odd }] } });
-  if (u.includes("/sporty/book")) { const S = JSON.parse(r.request().postData()).selections; seen.book.push(S.map((x) => x.eventId.slice(9))); return S.some((x) => x.eventId.endsWith(bad)) ? json({ ok: false, error: "booking_failed", bizCode: 19000, message: "invalid event data, no market there" }, 502) : json({ ok: true, data: { shareCode: "OWNER1" } }); }
+  if (u.includes("/sporty/book")) { const S = JSON.parse(r.request().postData()).selections; seen.book.push(S.map((x) => x.eventId.slice(9))); seen.full = S; return S.some((x) => x.eventId.endsWith(bad)) ? json({ ok: false, error: "booking_failed", bizCode: 19000, message: "invalid event data, no market there" }, 502) : json({ ok: true, data: { shareCode: "OWNER1" } }); }
   return r.abort();
 });
 const Q = await page.evaluate(async (start) => {
@@ -46,7 +47,7 @@ const Q = await page.evaluate(async (start) => {
 }, start);
 ok("a prediction with another service's number is found by its teams and its start, and booked", Q.got && Q.got.eventId === "sr:match:9101" && Q.legs.includes("Real Madrid"), JSON.stringify(Q));
 ok("one refused leg does not stop the slip: the other games are booked and it is named", Q.code === "OWNER1" && Q.n === 12 && Q.legs.length === 11 && !Q.legs.includes("Home 9005") && Q.skipped.some((t) => /Home 9005/.test(t)), JSON.stringify([Q, seen.book.map((x) => x.length)]));
-ok("a line that is gone when Book is tapped follows the line of now", Q.legs.includes("Baskonia") && Q.moved.join() === "Baskonia vs Unicaja: OVER 170.5 → OVER 160.5", JSON.stringify(Q));
+ok("a line that is gone when Book is tapped follows the line of now", Q.legs.includes("Baskonia") && Q.moved.join() === "Baskonia vs Unicaja: OVER 170.5 → OVER 160.5" && seen.full.some((s) => s.eventId === "sr:match:9102" && s.marketId === "225" && s.specifier === "total=160.5" && s.outcomeId === "12"), JSON.stringify(Q));
 ok("each game that stays out says why", Q.skipped.some((t) => /Joventut.*does not have this game/.test(t)), JSON.stringify(Q.skipped));
 ok("a selection found in the meantime is no changed slip, another pick is", Q.same.join() === "true,false,false", Q.same.join());
 await browser.close(); console.log(`booking: ${pass} passed, ${fail} failed`); if (fail) process.exit(1);

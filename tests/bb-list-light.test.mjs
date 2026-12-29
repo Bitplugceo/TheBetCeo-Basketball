@@ -1,3 +1,4 @@
+/* LOCKED NOTES of the second round: LOCKED #1474 (issue 781) */
 /* BB-LIST-LIGHT-V1: the Cloudbet-fallback list page is built once and then served as stored text (no re-matching,
    no Cloudflare CPU spike); every Cloudbet game's SportyBet id is remembered in one map; a SportyBet id of a Cloudbet
    game reads back that game (/sporty/event, /sporty/events) and books unchanged. Everything outside is faked.
@@ -52,13 +53,13 @@ ok(l2.h.get("X-List-Store") === "memory" && cb.length === cbBefore && sr.length 
 ok(JSON.stringify(l2.js.events) === JSON.stringify(l1.js.events), "stored page is the same answer");
 const e1 = await get("/sporty/event?id=sr:match:72660510");
 ok(e1.status === 200 && e1.js.ok !== false && e1.js.data && /37779383/.test(e1.js.data.eventId) && e1.js.data.sbEventId === "sr:match:72660510", "the SportyBet id reads back the Cloudbet game: " + JSON.stringify(e1.js).slice(0, 160));
-ok(Array.isArray(e1.js.data.markets) && e1.js.data.markets.length > 0, "with its lines");
+ok(e1.js.data.markets.length === 1 && e1.js.data.markets[0].id === "225" && e1.js.data.markets[0].specifier === "total=150.5" && JSON.stringify(e1.js.data.markets[0].outcomes.map((o) => [o.id, o.odds])) === JSON.stringify([["12", 1.9], ["13", 1.9]]), "with its lines: " + JSON.stringify(e1.js.data.markets));
 const e2 = await get("/sporty/events?ids=sr:match:72660054,sr:match:37770001");
 ok(e2.js.events && e2.js.events["sr:match:72660054"] && e2.js.events["sr:match:72660054"].data.sbEventId === "sr:match:72660054" && e2.js.events["sr:match:37770001"], "batch read handles a mapped SportyBet ID and an unmapped Cloudbet ID: " + Object.keys(e2.js.events || {}).join(","));
 ok((e2.js.missing || []).length === 0, "nothing missing in the batch");
 const bk = async (sels) => { const r = await W.fetch(new Request("https://bb.local/sporty/book", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ selections: sels }) }), env, ctx); return { status: r.status, js: await r.json() }; };
 const srB = sr.length;
 const b1 = await bk([{ eventId: "sr:match:72660510", marketId: "225", specifier: "total=150.5", outcomeId: "13" }, { eventId: "sr:match:37779062", marketId: "225", specifier: "total=150.5", outcomeId: "12" }]);
-ok(b1.status === 200 && books.length === 1 && books[0].selections.map((s) => s.eventId).join(",") === "sr:match:72660510,sr:match:72660054", "booking: SportyBet id kept, Cloudbet id turned into its SportyBet id from the map: " + JSON.stringify(books[0] && books[0].selections.map((s) => s.eventId)));
+ok(b1.status === 200 && books.length === 1 && JSON.stringify(books[0].selections.map((s) => [s.eventId, s.marketId, s.specifier, s.outcomeId])) === JSON.stringify([["sr:match:72660510", "225", "total=150.5", "13"], ["sr:match:72660054", "225", "total=150.5", "12"]]) && b1.js.data.shareCode === "T1", "booking: SportyBet id kept, Cloudbet id turned into its SportyBet id from the map: " + JSON.stringify(books[0] && books[0].selections.map((s) => s.eventId)));
 ok(sr.length === srB, "booking used the map (no new Sportradar read)");
 console.log("bb list-light tests: " + pass + " passed, " + fail + " failed"); if (fail) process.exit(1);

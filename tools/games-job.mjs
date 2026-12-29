@@ -16,10 +16,14 @@ const files = (await store.list("learn/" + user + "/b/", true)).map((o) => ({ id
 if (!since) { const base = await store.json("evidence/v1/" + user + "/base.json.gz"); for (const [id, b] of Object.entries((base && base.batches) || {})) { const r = G.openRow(b, now); if (r) state.recs[id] = r; } since = Number(base && base.savedAt) || 0; }
 const fresh = files.filter((f) => f.at >= since - 10 * 60e3 || (state.recs[f.id] && f.at >= since - 60 * 60e3)); let unread = 0;
 await pool(fresh, 8, async (f) => { const b = await store.json(f.key).catch(() => null); if (!b) { unread++; return; } const r = G.openRow(b, now); if (r) state.recs[f.id] = r; else delete state.recs[f.id]; });
-for (const id of Object.keys(state.recs)) if (!exist.has(id) || !(state.recs[id][2] > now - G.KEEP_GAMES_MS)) delete state.recs[id];
+for (const id of Object.keys(state.recs)) if (!exist.has(id) || !(state.recs[id][2] > now - G.KEEP_GAMES_MS) || state.recs[id][5] <= now - G.RECHECK_MS) delete state.recs[id];
 if (!unread) state.recsAt = now;
-const done = new Map((await store.list("learn/" + user + "/settle/", true)).map((o) => [o.key.split("/settle/")[1], o.at])), all = G.waiting(state.recs, now), ask = all.filter((g) => !done.has(g.id));
-console.log("Saved records " + files.length + ", read now " + fresh.length + (unread ? " (" + unread + " unread)" : "") + ", still open " + Object.keys(state.recs).length + ". Finished games without a result " + all.length + ", of these with a result file already waiting for the app " + (all.length - ask.length) + ".");
+const done = new Map((await store.list("learn/" + user + "/settle/", true)).map((o) => [o.key.split("/settle/")[1], o.at])), all = G.waiting(state.recs, now), first = all.filter((g) => !done.has(g.id));
+/* LOCKED NOTE #1459: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* a source can correct a final score: games of the last 72 hours are asked for again every 12 hours, and their file is written only when the score is another one */
+state.final = state.final || {}; for (const id of Object.keys(state.final)) if (!(state.final[id][3] > now - G.KEEP_GAMES_MS)) delete state.final[id];
+const again = [...G.again(state.recs, state, now), ...all.filter((g) => done.has(g.id) && now - done.get(g.id) < G.RECHECK_MS && now - Math.max(done.get(g.id), (state.final[g.id] || [])[2] || 0) >= G.RECHECK_GAP_MS).map((g) => ({ ...g, again: true }))], ask = [...first, ...again];
+console.log("Saved records " + files.length + ", read now " + fresh.length + (unread ? " (" + unread + " unread)" : "") + ", still open " + Object.values(state.recs).filter((r) => !r[5]).length + ". Finished games without a result " + all.length + ", of these with a result file already waiting for the app " + (all.length - first.length) + ". Looked at again for a corrected score: " + again.length + ".");
 
 /* 2. the lists: Cloudbet's own answers in the storage, the day lists of Sportradar and ESPN */
 for (let d = -1; d <= 2; d++) G.cloudbetGames(await store.json("cloudbet/v1/fx/" + G.dayOf(now + d * G.DAY) + ".json").catch(() => null), lists.cb);
@@ -36,7 +40,7 @@ const by = new Map(); for (const e of L.open) by.set(e.c, [...(by.get(e.c) || []
 const leagues = appLeagues(fs.readFileSync(new URL("../index.html", import.meta.url), "utf8")), uts = new Map(); for (const [ut, x] of leagues) for (const k of x.keys) uts.set(k, [...(uts.get(k) || []), ut]);
 /* a game whose number is not known, or a league with a source of its own, is looked up in the day lists by its names */
 const search = ask.filter((g) => !/^\d+$/.test(g.id) || G.sourceOf(g.league) === "own"); await pool(new Set(search.flatMap((g) => [G.dayOf(g.t - 3 * G.HOUR), G.dayOf(g.t + 3 * G.HOUR)])), 3, srDay); await pool(search.filter((g) => G.ESPN_SLUGS[g.league]).flatMap((g) => G.espnDays(g.t).map((d) => [G.ESPN_SLUGS[g.league], d])), 4, ([s, d]) => esDay(s, d));
-const n = { stored: 0, off: 0, noPeriods: 0, season: 0 }, left = [], seasons = new Map();
+const n = { corrected: 0, stored: 0, off: 0, noPeriods: 0, season: 0 }, left = [], seasons = new Map();
 /* the season list, page by page, until the game is found; every page is read once, one game after the other */
 let turn = Promise.resolve(); const inSeason = (m) => (turn = turn.then(() => seasonGame(m), () => seasonGame(m)));
 const seasonGame = async (m) => {
@@ -57,13 +61,18 @@ await pool(ask, 4, async (g) => {
   await attempt();
   /* the number led nowhere: once more by the names in the lists of that day */
   if (!hit && !wait) { for (const d of [G.dayOf(g.t - 3 * G.HOUR), G.dayOf(g.t + 3 * G.HOUR)]) await srDay(d); if (G.ESPN_SLUGS[g.league]) for (const d of G.espnDays(g.t)) await esDay(G.ESPN_SLUGS[g.league], d); await attempt(); }
+  const before = state.final[g.id] || ["", "", 0, g.t]; if (g.again && !hit) { state.final[g.id] = [before[0], before[1], now, g.t]; return; }
   if (!hit) { left.push([g, why, tried.size]); return; }
+  const score = G.scoreText(hit.s, hit.payload); if (g.again) {
+    let was = before[1]; if (done.has(g.id)) { const f = await store.json("learn/" + user + "/settle/" + g.id).catch(() => null); if (f) was = G.scoreText(f.source, f.payload); }
+    state.final[g.id] = [hit.s, score, now, g.t]; if (hit.off || (was && !G.corrected(was, score))) return; if (was) n.corrected++;
+  } else state.final[g.id] = [hit.s, score, now, g.t];
   const body = { v: 1, at: new Date(now).toISOString(), source: hit.s, league: g.league, eventId: g.id, payload: hit.payload }; if (JSON.stringify(body).length > MAX_BYTES) { left.push([g, "answer too large", tried.size]); return; }
   /* a pick saved under Cloudbet's number finds its score by the same number later */
   const own = /^sr:match:(\d+)$/.exec(g.id); if (own) { const k = state.games[own[1]] || (state.games[own[1]] = { s: "", e: "", t: g.t }); k[hit.s === "espn" ? "e" : "s"] = hit.id; }
   if (WRITE) await store.save("learn/" + user + "/settle/" + g.id, body); n.stored++; if (hit.off) n.off++; if (hit.noPeriods) n.noPeriods++;
 });
-console.log((WRITE ? "Final scores stored: " : "Final scores that would be stored: ") + n.stored + (n.off ? " (" + n.off + " not played)" : "") + (n.season ? " (" + n.season + " completed from the season list)" : "") + (n.noPeriods ? " (" + n.noPeriods + " without period scores)" : "") + ". Still without a result: " + left.length + ".");
+console.log((WRITE ? "Final scores stored: " : "Final scores that would be stored: ") + n.stored + (n.off ? " (" + n.off + " not played)" : "") + (n.corrected ? " (" + n.corrected + " corrected)" : "") + (n.season ? " (" + n.season + " completed from the season list)" : "") + (n.noPeriods ? " (" + n.noPeriods + " without period scores)" : "") + ". Still without a result: " + left.length + ".");
 for (const [g, why, tried] of left.slice(0, 40)) console.log("  " + g.league + " ; " + stamp(g.t) + " ; " + g.h + " - " + g.a + " ; number " + g.id + " ; " + why + " (" + tried + " tried)");
 const old = all.filter((g) => done.has(g.id) && now - done.get(g.id) > 6 * G.HOUR); if (old.length) console.log("Result files older than 6 hours that no app has used: " + old.length + " (" + old.slice(0, 12).map((g) => g.league + " " + g.id).join(", ") + ")");
 

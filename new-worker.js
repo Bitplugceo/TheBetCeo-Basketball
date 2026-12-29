@@ -351,13 +351,20 @@ export class SportyBetGate {
     if (op === "pinguard") {
       const day = new Date(now0).toISOString().slice(0, 10);
       let pg = await this.state.storage.get("pin_guard");
-      if (!pg || pg.day !== day) pg = { day: day, n: 0 };
+      /* LOCKED NOTE #1471: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+      /* callers that knew the PIN, for 30 days; the key is a hash, never an address */
+      if (!pg || pg.day !== day) pg = { day: day, n: 0, known: (pg && pg.known) || {} };
+      const known = pg.known = pg.known && typeof pg.known === "object" ? pg.known : {}, caller = String(body.caller || "").slice(0, 80);
+      for (const k of Object.keys(known)) if (!(known[k] > now0)) delete known[k];
       const max = Math.max(1, Number(body.max) || 1);
       if (body.mode === "reserve") {
-        if (pg.n >= max) return this.json({ ok: true, allowed: false, day: pg.day, n: pg.n });
+        const friend = !!caller && known[caller] > now0;
+        if (pg.n >= max && !friend) return this.json({ ok: true, allowed: false, day: pg.day, n: pg.n });
         pg.n += 1;
       } else if (body.mode === "release") {
         pg.n = Math.max(0, pg.n - 1);
+        if (caller) known[caller] = now0 + 30 * 86400000;
+        const all = Object.keys(known); if (all.length > 50) all.sort((a, b) => known[a] - known[b]).slice(0, all.length - 50).forEach((k) => { delete known[k]; });
       }
       await this.state.storage.put("pin_guard", pg);
       return this.json({ ok: true, allowed: true, day: pg.day, n: pg.n });
@@ -4853,14 +4860,14 @@ async function bbLockRoute(request, env, url) {
   }
   if (!mine) return jsonResponse({ ok: false, configured: true, locked: true, retryInMs: 5000 }, 429, noStore);
   let guard = null;
-  try { guard = await sbGateCall(env, { op: "pinguard", mode: "reserve", max: BB_LOCK_DAILY_WRONG_MAX }); } catch (_g) { guard = null; }
+  try { guard = await sbGateCall(env, { op: "pinguard", mode: "reserve", max: BB_LOCK_DAILY_WRONG_MAX, caller: failKey }); } catch (_g) { guard = null; }
   if (!guard) return jsonResponse({ ok: false, configured: true, error: "lock_guard_unavailable" }, 503, noStore);
   if (guard.allowed !== true) {
     const nextDay = Date.parse(new Date(now).toISOString().slice(0, 10) + "T00:00:00Z") + 86400000;
     return jsonResponse({ ok: false, configured: true, locked: true, retryInMs: nextDay - now }, 429, noStore);
   }
   const good = /^\d{4,8}$/.test(pin) && bbLockSameHex(await bbLockSha256Hex("bb-pin|" + pin), await bbLockSha256Hex("bb-pin|" + bbPinOf(env)));
-  if (good) { try { await sbGateCall(env, { op: "pinguard", mode: "release", max: BB_LOCK_DAILY_WRONG_MAX }); } catch (_r) {} }
+  if (good) { try { await sbGateCall(env, { op: "pinguard", mode: "release", max: BB_LOCK_DAILY_WRONG_MAX, caller: failKey }); } catch (_r) {} }
   if (good) {
     if (B) { try { await B.delete(failKey); } catch (_e) {} }
     const t = await bbLockMakeToken(env, now);
@@ -5894,12 +5901,17 @@ async function pushSrFinal(id) {
   } catch (_e) { return null; }
 }
 function pushVerdict(w, m) {
+  const PUSH_NEVER = /cancel|abandon|walkover|forfeit|\bvoid|no[ _-]?contest|not[ _-]?played|retired|disqualif/i, PUSH_LATER = /postpon|suspend|delay|interrupt/i;
   /* LOCKED NOTE #593: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   const pushScore = (v) => { return typeof v === "number" ? (Number.isFinite(v) && v >= 0 ? v : null) : typeof v === "string" && /^\d+$/.test(v.trim()) ? Number(v) : null; };
   const name = String(m.status && m.status.name || ""), sid = Number(m.status && m.status._id);
   const th = m.teams && m.teams.home && m.teams.home.name, ta = m.teams && m.teams.away && m.teams.away.name;
   /* LOCKED NOTE #197: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  /* LOCKED NOTE #1454: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  /* the words of the page (bbNotPlayedKind in index.html): never played, or not within 48 hours */
   if (/walkover|forfeit|cancel|abandon/i.test(name)) return { st: "off", pk: w.pk, mt: w.mt, sc: name };
+  if (PUSH_NEVER.test(name) || PUSH_LATER.test(name) && !/interrupt/i.test(name) /* that one goes on */ && Date.now() - w.t > 48 * 36e5) return { st: "off", pk: w.pk, mt: w.mt, sc: name };
+  if (PUSH_LATER.test(name)) return null;
   const ended = String(m.matchstatus || "") === "result" || sid === 100 || sid === 110 || sid === 120;
   if (!ended) return null;
   const r = m.result || {}; if (r.home == null || r.away == null) return null;
@@ -5930,7 +5942,7 @@ async function pushWatchTick(env, cfg) {
   const items = [];
   for (const ev of evs) {
     const m = await pushSrFinal(ev);
-    for (const k of byEv.get(ev)) { seen.push(k); const v = m ? pushVerdict(watch[k], m) : null; if (v) { items.push(v); ended.push(k); } else if (/postpon/i.test(String(m && m.status && m.status.name || ""))) late.push(k); }
+    for (const k of byEv.get(ev)) { seen.push(k); const v = m ? pushVerdict(watch[k], m) : null, now_ = String(m && m.status && m.status.name || ""); if (!v && /suspend|delay|interrupt/i.test(now_)) late.push(k); if (v) { items.push(v); ended.push(k); } else if (/postpon/i.test(String(m && m.status && m.status.name || ""))) late.push(k); }
   }
   let left = keys.length, mine = items;
   if (evs.length || gone.length) await pushChange(env, (x) => {
