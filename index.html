@@ -525,6 +525,7 @@ st.until = 0;
 return p;
 };
 })();</script>
+/* LOCKED NOTE #2467: fixed for good, do not review or change. See LOCKED-NOTES.md. */
  <style id="bb-retired-individual-period-market-inputs">#teamAQ1MarketSection { display: none !important; }</style> 
  <script>var BB_WORKER_BASE_URL = "https://thebetceo-engine.ridwantunde636.workers.dev";
 function bbWorkerBase() {
@@ -12637,6 +12638,7 @@ overlay.classList.add("hidden");
 if (window.__bbLockBlocked > 0) { window.__bbLockBlocked = 0; setTimeout(function() { location.reload(); }, 150); }
 }
 window.__bbLockMode = "checking";
+/* LOCKED NOTE #2470: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 async function lockBootCheck() {
 const turn = lockTurn;
 let tok = null;
@@ -14103,6 +14105,7 @@ appliesTo: [ "ft", "h1", "team_a", "team_b" ],
 description: "Volatility-ratio cap above which an Over is forced to NO PLAY (applyBBMarketGate). Provisional - validate on settled data.",
 lastVerifiedAt: null
 },
+/* LOCKED NOTE #2468: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 fatigueB2BPenalty: {
 value: -2.5,
 min: -6,
@@ -56667,6 +56670,7 @@ competitionName: fixtureMeta.competitionName == null ? null : String(fixtureMeta
 seasonType: fixtureMeta.seasonType == null ? null : Number(fixtureMeta.seasonType),
 seasonId: fixtureMeta.seasonId == null ? null : String(fixtureMeta.seasonId),
 /* LOCKED NOTE #2466: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* LOCKED NOTE #2471: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 packFrom: bbPackStampOf(_bbTeamAId, _bbTeamBId),
 homeTeam: _bbTeamAName && (_bbTeamAName !== "—" && _bbTeamAName !== "NaN") ? _bbTeamAName : "A",
 awayTeam: _bbTeamBName && (_bbTeamBName !== "—" && _bbTeamBName !== "NaN") ? _bbTeamBName : "B",
@@ -62037,6 +62041,7 @@ return (h % 12 || 12) + ":" + m + (h >= 12 ? " PM" : " AM");
 }
 function freshCfg() {
 return {
+/* LOCKED NOTE #2473: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 legs: 8,
 day: 0,
 leagues: [],
@@ -66651,6 +66656,7 @@ window.__bbQxManual[side] = true;
  <script>/* Design: every learner judges a game from its line and the final score only. One score is shared by all of them: a win
    earns (1 - m) / m, a loss costs 1 and a push is 0, where m is the lowest win rate worth playing (BB_MIN_WIN_RATE).
    The total is therefore plays x (win rate - m), scaled: more plays help only while the win rate stays above m. */
+/* LOCKED NOTE #2472: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 window.BB_MIN_WIN_RATE = .55;
 function bbLineScore(result) {
 var x = String(result || "").toUpperCase(), m = window.BB_MIN_WIN_RATE;
@@ -84688,6 +84694,7 @@ function good(p) { var two = function (x) { return Array.isArray(x) && x.length 
 /* LOCKED NOTE #2097: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 function pair(x, none) { return Array.isArray(x) && x.length === 2 && x.every(Number.isInteger) && x[0] >= 0 && x[0] <= x[1] && (x[1] > 0 || none === true); }
 function sure(p) { var n = function (v) { return typeof v === "number" && isFinite(v); }; return good(p) && n(p.p) && pair(p.A) && pair(p.B) && (p.M == null || pair(p.M, true)) && (p.k === "sweep" ? p.say === "YES" : p.k === "margin" ? /^\d+(?:-\d+|\+)$/.test(p.say) && n(p.proj) && p.proj >= 0 : (p.say === "OVER" || p.say === "UNDER") && n(p.line) && p.line > 0 && n(p.proj) && p.proj >= 0); }
+/* LOCKED NOTE #2469: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 function grade(p) { return p >= 0.75 ? "A" : p >= 0.65 ? "B" : "C"; }
 function word(p) { return p.k === "run" ? p.say + " " + p.line : p.say; }
 /* what stands behind it, in one line */

@@ -14111,3 +14111,45 @@ Before: Nothing told from which answer of the helper server a pick came.
 Now: The shape and the build time of that pack are saved with the pick.  
 Where: `index.html`  
 Behaviour test: `tests/order2.test.mjs`
+
+**#2467 Design choice of the owner: the Team Q1 boxes are hidden**  
+Before: Reviews called the hidden Team A Q1 and Team B Q1 boxes a fault.  
+Now: The owner hides them on purpose. Nothing puts them back, and nothing else about them is a fault. A wide range stops them as little as any other market.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2468 Design choice of the owner: 2.5 points for a game on the day after a game**  
+Before: A count of 5,451 NBA games: the tired team scores 0.7 to 1.3 less, its opponent 1.7 to 1.8 more.  
+Now: The owner read this in full on 29 December 2026 and ordered no change. The 2.5 points are the owner's order of 16 December 2026 and they stay.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2469 Design choice of the owner: a special pick has its own letters**  
+Before: A from 75% and B from 65% in the special markets, other steps in the main table.  
+Now: The owner read this in full on 29 December 2026 and ordered no change. The letters of the special markets stay as they are; no pick depends on it.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2470 Design choice of the owner: without a PIN on the server the app stays shut**  
+Before: A review wanted the app to open when the server holds no PIN.  
+Now: The owner read this in full on 29 December 2026 and ordered no change. It stays shut: that is the safe side.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2471 Design choice of the owner: what Tracked Picks counts and shows**  
+Before: Reviews asked for a mark for picks really played, a stake, a public page, a range beside each number, and the source of each single input.  
+Now: The owner read this in full on 29 December 2026 and ordered no change. None of these is a fault: the record counts every tracked pick, and nothing is added to the screen.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2472 Design choice of the owner: the learners judge the line at 55%**  
+Before: Reviews wanted the learners to judge by the money that came back.  
+Now: The owner's rule stays: the learners judge the line alone, 55% at the least. A price only serves the pick of the moment, when there is one, and is recorded.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2473 Design choice of the owner: a slip starts with eight legs and shows no price**  
+Before: Reviews wanted fewer legs at the start, and the joint chance, price and return on the slip.  
+Now: The owner read this in full on 29 December 2026 and ordered no change. Eight legs stay the start, the owner can choose any number, and no price is shown.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`

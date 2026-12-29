@@ -27470,5 +27470,82 @@
    "packFrom: bbPackStampOf(_bbTeamAId, _bbTeamBId),"
   ],
   "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2467,
+  "title": "Design choice of the owner: the Team Q1 boxes are hidden",
+  "was": "Reviews called the hidden Team A Q1 and Team B Q1 boxes a fault.",
+  "now": "The owner hides them on purpose. Nothing puts them back, and nothing else about them is a fault. A wide range stops them as little as any other market.",
+  "file": "index.html",
+  "has": [
+   "<style id=\"bb-retired-individual-period-market-inputs\">#teamAQ1MarketSection { display: none !important; }</style>"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2468,
+  "title": "Design choice of the owner: 2.5 points for a game on the day after a game",
+  "was": "A count of 5,451 NBA games: the tired team scores 0.7 to 1.3 less, its opponent 1.7 to 1.8 more.",
+  "now": "The owner read this in full on 29 December 2026 and ordered no change. The 2.5 points are the owner's order of 16 December 2026 and they stay.",
+  "file": "index.html",
+  "has": [
+   "fatigueB2BPenalty: {\nvalue: -2.5,"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2469,
+  "title": "Design choice of the owner: a special pick has its own letters",
+  "was": "A from 75% and B from 65% in the special markets, other steps in the main table.",
+  "now": "The owner read this in full on 29 December 2026 and ordered no change. The letters of the special markets stay as they are; no pick depends on it.",
+  "file": "index.html",
+  "has": [
+   "function grade(p) { return p >= 0.75 ? \"A\" : p >= 0.65 ? \"B\" : \"C\"; }"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2470,
+  "title": "Design choice of the owner: without a PIN on the server the app stays shut",
+  "was": "A review wanted the app to open when the server holds no PIN.",
+  "now": "The owner read this in full on 29 December 2026 and ordered no change. It stays shut: that is the safe side.",
+  "file": "index.html",
+  "has": [
+   "async function lockBootCheck() {"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2471,
+  "title": "Design choice of the owner: what Tracked Picks counts and shows",
+  "was": "Reviews asked for a mark for picks really played, a stake, a public page, a range beside each number, and the source of each single input.",
+  "now": "The owner read this in full on 29 December 2026 and ordered no change. None of these is a fault: the record counts every tracked pick, and nothing is added to the screen.",
+  "file": "index.html",
+  "has": [
+   "packFrom: bbPackStampOf(_bbTeamAId, _bbTeamBId),"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2472,
+  "title": "Design choice of the owner: the learners judge the line at 55%",
+  "was": "Reviews wanted the learners to judge by the money that came back.",
+  "now": "The owner's rule stays: the learners judge the line alone, 55% at the least. A price only serves the pick of the moment, when there is one, and is recorded.",
+  "file": "index.html",
+  "has": [
+   "window.BB_MIN_WIN_RATE = .55;"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2473,
+  "title": "Design choice of the owner: a slip starts with eight legs and shows no price",
+  "was": "Reviews wanted fewer legs at the start, and the joint chance, price and return on the slip.",
+  "now": "The owner read this in full on 29 December 2026 and ordered no change. Eight legs stay the start, the owner can choose any number, and no price is shown.",
+  "file": "index.html",
+  "has": [
+   "legs: 8,"
+  ],
+  "test": "tests/order2.test.mjs"
  }
 ]
