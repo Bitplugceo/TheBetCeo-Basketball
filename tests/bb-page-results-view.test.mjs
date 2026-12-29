@@ -31,7 +31,7 @@ await page.evaluate(() => {
 await page.evaluate(() => document.getElementById("trackerResultsBtn").click());
 const v = await page.evaluate(() => {
   const ov = document.getElementById("rvOverlay"); const rows = Array.from(ov.querySelectorAll("tbody tr")).map((tr) => Array.from(tr.cells).map((c) => c.textContent.trim()));
-  return { shown: getComputedStyle(ov).display !== "none", cards: Array.from(ov.querySelectorAll(".rv-card:not(.lk-pct) b")).map((b) => b.textContent), rows };
+  return { shown: getComputedStyle(ov).display !== "none", cards: Array.from(ov.querySelectorAll(".rv-card b")).map((b) => b.textContent), rows };
 });
 ok("tapping the icon opens the table", v.shown);
 ok("Won / Lost / Pending count one main pick per game (no-play left out)", JSON.stringify(v.cards) === '["1","1","1"]', JSON.stringify(v.cards));
@@ -39,7 +39,7 @@ const main = v.rows.find((r) => /Roma vs Trieste/.test(r[0])) || [];
 ok("main pick: Trieste over 85.5, actual Trieste 103, WON", /Trieste/.test(main[1]) && /85\.5/.test(main[1]) && /^Trieste : 103$/.test(main[2]) && main[3] === "WON", JSON.stringify(main));
 ok("main picks only by default (no backups); yesterday's game left out", !v.rows.some((r) => r[0] === "Backup") && !v.rows.some((r) => /Oldgame/.test(r[0])) && v.rows.length === 3, JSON.stringify(v.rows.map((r) => r[0])));
 await page.evaluate(() => document.querySelector('#rvOverlay [data-rv="mode"][data-m="all"]').click());
-const va = await page.evaluate(() => { const ov = document.getElementById("rvOverlay"); return { cards: Array.from(ov.querySelectorAll(".rv-card:not(.lk-pct) b")).map((b) => b.textContent), rows: Array.from(ov.querySelectorAll("tbody tr")).map((tr) => Array.from(tr.cells).map((c) => c.textContent.trim())) }; });
+const va = await page.evaluate(() => { const ov = document.getElementById("rvOverlay"); return { cards: Array.from(ov.querySelectorAll(".rv-card b")).map((b) => b.textContent), rows: Array.from(ov.querySelectorAll("tbody tr")).map((tr) => Array.from(tr.cells).map((c) => c.textContent.trim())) }; });
 ok("All picks: backups listed and every pick counted (3 won, 1 lost, 1 pending)", JSON.stringify(va.cards) === '["3","1","1"]', JSON.stringify(va.cards));
 const order = v.rows.map((r) => r[0]);
 ok("games run by start time, then by the main pick's Win% (Auto Parlay order)", /Unicaja/.test(order[0]) && /Roma/.test(order[1]) && /Real Madrid/.test(order[2]), JSON.stringify(order));
@@ -55,10 +55,10 @@ await page.evaluate(() => document.querySelector('#rvOverlay [data-rv="ftoggle"]
 const chips = await page.evaluate(() => Array.from(document.querySelectorAll("#rvOverlay .rv-chip")).map((c) => c.textContent));
 ok("league chips list every league with its game count", chips.length === 3 && chips[0] === "All leagues (3)" && chips.some((c) => /\(2\)$/.test(c)) && chips.some((c) => /\(1\)$/.test(c)), JSON.stringify(chips));
 await page.evaluate(() => document.querySelector('#rvOverlay [data-rv="lg"][data-lg="lba"]').click());
-const f = await page.evaluate(() => ({ cards: Array.from(document.querySelectorAll("#rvOverlay .rv-card:not(.lk-pct) b")).map((b) => b.textContent), games: document.querySelectorAll("#rvOverlay tr.rv-main").length, saved: localStorage.getItem("bb_results_leagues_v1") }));
+const f = await page.evaluate(() => ({ cards: Array.from(document.querySelectorAll("#rvOverlay .rv-card b")).map((b) => b.textContent), games: document.querySelectorAll("#rvOverlay tr.rv-main").length, saved: localStorage.getItem("bb_results_leagues_v1") }));
 ok("choosing one league shows only its games and counts", JSON.stringify(f.cards) === '["1","0","0"]' && f.games === 1 && f.saved === '["lba"]', JSON.stringify(f));
 await page.evaluate(() => document.querySelector('#rvOverlay [data-rv="lg"][data-lg="acb"]').click());
-const f2 = await page.evaluate(() => ({ cards: Array.from(document.querySelectorAll("#rvOverlay .rv-card:not(.lk-pct) b")).map((b) => b.textContent), games: document.querySelectorAll("#rvOverlay tr.rv-main").length }));
+const f2 = await page.evaluate(() => ({ cards: Array.from(document.querySelectorAll("#rvOverlay .rv-card b")).map((b) => b.textContent), games: document.querySelectorAll("#rvOverlay tr.rv-main").length }));
 ok("adding a second league shows both", JSON.stringify(f2.cards) === '["1","1","1"]' && f2.games === 3, JSON.stringify(f2));
 ok("the league list fills the page below the header", await page.evaluate(() => { const r = document.getElementById("rvLgPanel").getBoundingClientRect(); return r.bottom >= window.innerHeight - 2 && getComputedStyle(document.getElementById("rvLgPanel")).overflowY === "auto"; }));
 ok("header: plain Results title, 🏷️ in a round one like the refresh button", await page.evaluate(() => { const h = document.querySelector("#rvOverlay .rv-head"), t = h.querySelector(".rv-tag"), cs = getComputedStyle(t); return h.firstElementChild.textContent === "Results" && cs.borderTopWidth === "0px" && cs.borderTopLeftRadius === "50%"; }));
@@ -68,7 +68,7 @@ await page.evaluate(() => document.querySelector('#rvOverlay [data-rv="fclose"]'
 ok("✕ on the league list hides all the leagues", await page.evaluate(() => !document.querySelector("#rvLgPanel").classList.contains("open") && document.querySelectorAll("#rvOverlay .rv-chip").length === 0));
 await page.evaluate(() => document.querySelector('#rvOverlay [data-rv="ftoggle"]').click());
 await page.evaluate(() => document.querySelector('#rvOverlay [data-rv="all"]').click());
-const f3 = await page.evaluate(() => ({ cards: Array.from(document.querySelectorAll("#rvOverlay .rv-card:not(.lk-pct) b")).map((b) => b.textContent), games: document.querySelectorAll("#rvOverlay tr.rv-main").length, saved: localStorage.getItem("bb_results_leagues_v1") }));
+const f3 = await page.evaluate(() => ({ cards: Array.from(document.querySelectorAll("#rvOverlay .rv-card b")).map((b) => b.textContent), games: document.querySelectorAll("#rvOverlay tr.rv-main").length, saved: localStorage.getItem("bb_results_leagues_v1") }));
 ok("All leagues brings every game back and forgets the choice", JSON.stringify(f3.cards) === '["1","1","1"]' && f3.games === 3 && (f3.saved === "[]" || f3.saved === null), JSON.stringify(f3));
 await page.evaluate(() => document.querySelector('#rvOverlay [data-rv="close"]').click());
 ok("✕ closes it", await page.evaluate(() => getComputedStyle(document.getElementById("rvOverlay")).display === "none"));

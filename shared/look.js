@@ -117,8 +117,8 @@
     var t = $("results"), b = $("lkBest"); if (!t || !b) return; var pick = null, first = null, rows = t.rows || [];
     for (var i = 0; i < rows.length; i++) {
       var r = rows[i], c = r.cells; if (!c || c.length < 5 || c[0].tagName !== "TD") continue;
-      var why = r.querySelector("details"), own = c[4].cloneNode(true); Array.prototype.forEach.call(own.querySelectorAll("details"), function (d) { d.remove(); });
-      var w = /(?:win chance|chance to win|win probability|chance)[^0-9%]{0,24}([\d.]+)\s*%/i.exec(why ? why.textContent : ""), text = own.textContent.replace(/\s+/g, " ").trim(), g = grade(c[3].textContent), n = w ? Number(w[1]) : NaN;
+      var why = r.querySelector("details"), own = c[4].cloneNode(true); Array.prototype.forEach.call(own.querySelectorAll("details"), function (d) { d.remove(); }); Array.prototype.forEach.call(own.querySelectorAll("span,small,div"), function (d) { d.insertAdjacentText("beforebegin", " "); });
+      var said = why ? why.textContent : "", w = /this pick ([\d.]+)\s*%/i.exec(said) || /(?:win chance|chance to win|win probability|chance)[^0-9%]{0,24}([\d.]+)\s*%/i.exec(said.replace(/Required:[^\n]*/, "")), /* the chance of the pick itself, never the one that is asked for */ text = own.textContent.replace(/\s+/g, " ").trim(), g = grade(c[3].textContent), n = w ? Number(w[1]) : NaN;
       r.style.setProperty("--w", (n >= 0 && n <= 100 ? n : 0) + "%"); r.classList.toggle("lk-bar", n >= 0 && n <= 100); r.classList.toggle("lk-play", g !== "NaN" && !/NO PLAY/i.test(text));
       if (g === "NaN" || /NO PLAY/i.test(text)) continue;
       var o = { mk: c[0].textContent.replace(/\s+/g, " ").trim(), tx: text.replace(/[🔒ⓘ]/gu, "").trim(), g: g, w: n }; if (!first) first = o; if (/🔒/.test(text)) pick = o;
@@ -130,7 +130,7 @@
     else if (any) out = '<div class="lk-lea">NO PICK</div><div class="lk-note">The engine plays nothing in this match. Every market and its reason stand below.</div>';
     b.className = "lk-c lk-best" + (pick ? "" : " none"); if (b.innerHTML !== out) b.innerHTML = out; b.hidden = !out; html.classList.toggle("lk-has", any);
   }
-  function openMatch(x) { M = x || {}; matchHead(); view("match"); waiting(""); listen(); root.setTimeout(function () { fold(""); tabs(); }, 0); try { root.scrollTo(0, 0); } catch (_e) {} }
+  function openMatch(x) { M = x || {}; if (!M.start || !M.label) { var g = (games() || []).filter(function (q) { return M.id ? String(q.key).split(/[:|]/).pop() === String(M.id).split(/[:|]/).pop() || String(q.key) === String(M.id) : q.match === M.home + " vs " + M.away; })[0]; if (g) { M.start = M.start || g.t; var d = doc.createElement("i"); d.innerHTML = league(g.leagueLabel); M.label = M.label || d.textContent; } } matchHead(); view("match"); waiting(""); listen(); root.setTimeout(function () { fold(""); tabs(); }, 0); try { root.scrollTo(0, 0); } catch (_e) {} }
   /* while the match is worked out its shape stands there; when the engine says why it can not, that stands there, with a way to try again */
   var hear = 0; function waiting(t) { var w = $("lkWait"); if (w) w.innerHTML = t ? '<div class="lk-c lk-none"><b>Not ready yet</b><span>' + esc(t) + '</span></div><button type="button" class="lk-btn" data-lk-act="again">Try again</button>' : skeleton(); }
   function listen() { root.clearInterval(hear); var n = 0; hear = root.setInterval(function () { var e = $("matchOpenNote") || $("fbToast"), t = e && (e.offsetHeight ? e.textContent.trim() : ""); if (html.getAttribute("data-lk") !== "match" || html.classList.contains("lk-has") || ++n > 200) return root.clearInterval(hear); if (t && !/^Opening/.test(t)) { root.clearInterval(hear); waiting(t); } }, 400); }
@@ -192,7 +192,7 @@
   /* the pick that was tapped stays open when the list is drawn again (each tap on a settle button and each live score draws it anew) */
   var openPick = ""; function pickKey(r) { return [0, 2, 3].map(function (i) { return r.cells[i].textContent; }).join("|"); }
   function rowsOf(body) {
-    var last = ""; Array.prototype.forEach.call(body.rows, function (r) { if (r.cells.length < 8) { last = ""; return; } var k = r.cells[0].textContent + "|" + r.cells[2].textContent; r.classList.toggle("lk-next", k === last); last = k; r.classList.toggle("lk-on", !!openPick && pickKey(r) === openPick); if (!r.hasAttribute("data-lk-in")) { r.setAttribute("data-lk-in", "1"); var c = r.cells[1], nm = nameOf(c.textContent); if (nm) c.setAttribute("data-lg", flag(nm) + nm.replace(/\s[-–]\s/, " · ")); r.classList.toggle("lk-wait", /^\s*(pending|upcoming|waiting)?\s*$/i.test((r.cells[7].querySelector(".tracker-disp-toggle") || r.cells[7]).textContent.split("\n")[0].trim())); r.cells[6].setAttribute("data-g", grade(r.cells[6].firstChild && r.cells[6].firstChild.nodeValue)); } });
+    var last = ""; Array.prototype.forEach.call(body.rows, function (r) { if (r.cells.length < 8) { last = ""; return; } var k = r.cells[0].textContent + "|" + r.cells[2].textContent; r.classList.toggle("lk-next", k === last); last = k; r.classList.toggle("lk-on", !!openPick && pickKey(r) === openPick); if (!r.hasAttribute("data-lk-in")) { r.setAttribute("data-lk-in", "1"); var c = r.cells[1], nm = nameOf(c.textContent); if (nm) c.setAttribute("data-lg", flag(nm) + nm.replace(/\s[-–]\s/, " · ")); r.classList.toggle("lk-wait", /^\s*(pending|upcoming)?\s*$/i.test((r.cells[7].querySelector(".tracker-disp-toggle") || r.cells[7]).textContent.split("\n")[0].trim())); r.cells[6].setAttribute("data-g", grade(r.cells[6].firstChild && r.cells[6].firstChild.nodeValue)); } });
   }
   function counts() {
     var s = $("trackerSummaryCounts"), o = $("lkCounts"); if (!s || !s.parentNode) return; if (!o || o.parentNode !== s.parentNode) { o = doc.createElement("div"); o.id = "lkCounts"; s.parentNode.insertBefore(o, s); }
@@ -204,7 +204,7 @@
   /* ---- 4. Results: the flag, the match without its number, and how much of the settled ones came in ---- */
   function results() {
     var b = $("rvBody"); if (!b) return; var cards = b.querySelector(".rv-cards"), sub = b.querySelector(".rv-sub"), m = sub && /(\d+)% won/.exec(sub.textContent);
-    if (cards && !cards.querySelector(".lk-pct")) cards.insertAdjacentHTML("beforeend", '<div class="rv-card lk-pct"><span>Won today</span><b>' + (m ? m[1] + "%" : "NaN") + "</b></div>");
+    if (cards && !cards.querySelector(".lk-pct")) cards.insertAdjacentHTML("beforeend", '<div class="rv-card lk-pct"><span>Won today</span><strong>' + (m ? m[1] + "%" : "NaN") + "</strong></div>");
     Array.prototype.forEach.call(b.querySelectorAll("tbody tr"), function (r) { if (r.hasAttribute("data-lk-in")) return; r.setAttribute("data-lk-in", "1"); var n = r.cells[0] && r.cells[0].firstChild, l = r.querySelector(".rv-lg"); if (n && n.nodeType === 3) n.nodeValue = n.nodeValue.replace(/^#\d+ /, ""); if (l) { l.setAttribute("title", l.textContent); l.textContent = (flag(l.textContent) + l.textContent).replace(/\s[-–]\s/, " · "); } });
   }
 

@@ -14469,3 +14469,87 @@ Before: For each open pick all lists of predictions were weighed again.
 Now: They are weighed once per round (hold in shared/line-watch.js, the same text in five engines) and let go after it, also after a fault. Outside the round a newer prediction counts at once, as before. Names of leagues are remembered too.  
 Where: `index.html`  
 Behaviour test: `tests/fast-phone.test.mjs`
+
+**#2531 Design 1: five tabs at the bottom**  
+Before: The pages were reached with small buttons in the header, one inside the other.  
+Now: Home, Parlay, Picks, Results and More stand at the bottom of every page. The refresh button stands in the header, nothing floats over the page. The cross of a page is not seen any more, a keyboard and a screen reader still find it. The same text in all six engines (shared/look.js and shared/look.css).  
+Where: `index.html`  
+Behaviour test: `tests/look-page.test.mjs`
+
+**#2532 Design 2: today's games on the first page**  
+Before: The first page showed empty boxes, the games stood two taps away.  
+Now: The games of today, tomorrow or all days as cards, with the league, the start, both teams, the best pick and its grade. What starts first stands first, what runs stands last, what is over is gone. A league or a team can be searched. The boxes of the engine stand under "Predict by hand". The same text in all six engines (shared/look.js and shared/look.css).  
+Where: `index.html`  
+Behaviour test: `tests/look-page.test.mjs`
+
+**#2533 Design 3: Tracked Picks as cards**  
+Before: A table of eight small columns.  
+Now: Each match is a card with its picks. The first tap opens a pick, only the second reaches Won, Lost or Delete, so nothing is deleted by accident. The open pick stays open when the list is drawn again. The four numbers stand on top. The same text in all six engines (shared/look.js and shared/look.css).  
+Where: `index.html`  
+Behaviour test: `tests/look-page.test.mjs`
+
+**#2534 Design 4: Results as cards**  
+Before: A table with the number of the row before each match.  
+Now: The same rows as cards, with the league's flag and how much was won today. The counting is the engine's own, nothing was changed in it. The same text in all six engines (shared/look.js and shared/look.css).  
+Where: `index.html`  
+Behaviour test: `tests/look-page.test.mjs`
+
+**#2535 Design 5: Auto Parlay with one tap for the day**  
+Before: Eleven small buttons above the table.  
+Now: Today and Tomorrow are two buttons, the number of picks has a box of its own, what is seldom used stands under Settings, the picks are cards. The buttons are the engine's own, only their place is new. The same text in all six engines (shared/look.js and shared/look.css).  
+Where: `index.html`  
+Behaviour test: `tests/look-page.test.mjs`
+
+**#2536 Design 6: a page for one match, and the page More**  
+Before: A tap on a match filled the boxes and led to a long table.  
+Now: The match page shows the best pick with its win chance and then every market, each with a bar. A match that does not load says so and offers to try again. More holds Military Raid, the debug page, copy, backup, the reports, the notifications, the dark look and Lock now. The same text in all six engines (shared/look.js and shared/look.css).  
+Where: `index.html`  
+Behaviour test: `tests/look-page.test.mjs`
+
+**#2537 Design 7: the dark look has a switch**  
+Before: Only the phone decided whether the page was dark.  
+Now: A switch under More. Without a choice the phone decides, as before. The choice is kept on the phone. The same text in all six engines (shared/look.js and shared/look.css).  
+Where: `index.html`  
+Behaviour test: `tests/look-page.test.mjs`
+
+**#2538 Design 8: big keys for the PIN**  
+Before: A small box and the keyboard of the phone.  
+Now: Nine big keys, a dot for each digit, and the words of the lock above them. The engine's own lock does the work as before: a right PIN opens by itself, the key with the tick is the Unlock button, and the PIN is written nowhere. The same text in all six engines (shared/look.js and shared/look.css).  
+Where: `index.html`  
+Behaviour test: `tests/look-page.test.mjs`
+
+**#2539 Design 9: the ball in the header leads to all six sports**  
+Before: Each engine had only its own address.  
+Now: A tap on the ball shows the six balls, a tap on one changes the whole page to that sport. On basketball's address the five others stand in folders of it, so the app stays open; the app starts with basketball. Opened at its own address, an engine leads to the others at theirs. The same text in all six engines (shared/look.js and shared/look.css).  
+Where: `index.html`  
+Behaviour test: `tests/look-page.test.mjs`
+
+**#2540 One PIN opens all six on the shared address**  
+Before: Each sport would have asked for the PIN again.  
+Now: After an unlock on basketball's address the five others are unlocked too, each by its own server. A server that says no is asked once, and that sport asks for its PIN itself. Lock now locks all six. The PIN is not kept, only the unlock that each server gave. The same text in all six engines (shared/look.js and shared/look.css).  
+Where: `index.html`  
+Behaviour test: `tests/look-page.test.mjs`
+
+**#2541 The worker of the app leaves the other sports' folders alone**  
+Before: The worker of basketball's address would have answered a sport's folder with the page of basketball.  
+Now: Each folder has its own worker and its own copy. Without a connection a sport that was never opened on this phone says so and leads back to basketball.  
+Where: `sw-app.js`  
+Behaviour test: `tests/six-sports.test.mjs`
+
+**#2542 A match that two sources spell in two ways stands once in Results and on the first page**  
+Before: The same match could stand there twice, once under each spelling.  
+Now: The same league, a start within fifteen minutes and the same teams (every longer word of the shorter name is in the longer one): one match, with the picks of both. Nothing is changed in the stored picks or in the learning.  
+Where: `index.html`  
+Behaviour test: `tests/look-page.test.mjs`
+
+**#2543 The button of Auto Parlay is called Build my slip**  
+Before: It was called Predict, on a page where everything is predicted.  
+Now: The button and the messages that name it say Build my slip. What it does is the same. Football has no such button.  
+Where: `index.html`  
+Behaviour test: `tests/look-page.test.mjs`
+
+**#2544 The five other engines stand under basketball's address**  
+Before: A page at another address opens with a browser bar inside an app on the home screen.  
+Now: functions/_side.js fetches the page, the worker, the manifest and the icons of an engine from that engine's own address, and from its repository when that does not answer. Nothing is copied, so a new version stands there at once. No other file can be read this way. Where no function runs, a small page leads to the engine's own address. Only basketball has this part, because its address is the first one.  
+Where: `functions/_side.js`  
+Behaviour test: `tests/six-sports.test.mjs`

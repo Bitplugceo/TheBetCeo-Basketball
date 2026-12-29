@@ -28173,5 +28173,161 @@
    "if (c.hold) c.hold(true);"
   ],
   "test": "tests/fast-phone.test.mjs"
+ },
+ {
+  "n": 2531,
+  "title": "Design 1: five tabs at the bottom",
+  "was": "The pages were reached with small buttons in the header, one inside the other.",
+  "now": "Home, Parlay, Picks, Results and More stand at the bottom of every page. The refresh button stands in the header, nothing floats over the page. The cross of a page is not seen any more, a keyboard and a screen reader still find it. The same text in all six engines (shared/look.js and shared/look.css).",
+  "file": "index.html",
+  "has": [
+   "if (tab === \"parlay\") { if (open(\"apModal\")) return top(); fold(\"parlay\"); click(\"trackerAutoParlayBtn\"); }",
+   "html.lk .tracker-modal:not(.lk-sub) #trackerCloseBtn,html.lk #apClose,html.lk #rvOverlay .rv-head [data-rv=close]{position:absolute!important;"
+  ],
+  "test": "tests/look-page.test.mjs"
+ },
+ {
+  "n": 2532,
+  "title": "Design 2: today's games on the first page",
+  "was": "The first page showed empty boxes, the games stood two taps away.",
+  "now": "The games of today, tomorrow or all days as cards, with the league, the start, both teams, the best pick and its grade. What starts first stands first, what runs stands last, what is over is gone. A league or a team can be searched. The boxes of the engine stand under \"Predict by hand\". The same text in all six engines (shared/look.js and shared/look.css).",
+  "file": "index.html",
+  "has": [
+   "return d >= 0 && (H.day === 2 || d === H.day) && (st === \"live\" || st === \"pending\");"
+  ],
+  "test": "tests/look-page.test.mjs"
+ },
+ {
+  "n": 2533,
+  "title": "Design 3: Tracked Picks as cards",
+  "was": "A table of eight small columns.",
+  "now": "Each match is a card with its picks. The first tap opens a pick, only the second reaches Won, Lost or Delete, so nothing is deleted by accident. The open pick stays open when the list is drawn again. The four numbers stand on top. The same text in all six engines (shared/look.js and shared/look.css).",
+  "file": "index.html",
+  "has": [
+   "r.classList.toggle(\"lk-on\", !!openPick && pickKey(r) === openPick);"
+  ],
+  "test": "tests/look-page.test.mjs"
+ },
+ {
+  "n": 2534,
+  "title": "Design 4: Results as cards",
+  "was": "A table with the number of the row before each match.",
+  "now": "The same rows as cards, with the league's flag and how much was won today. The counting is the engine's own, nothing was changed in it. The same text in all six engines (shared/look.js and shared/look.css).",
+  "file": "index.html",
+  "has": [
+   "m = sub && /(\\d+)% won/.exec(sub.textContent);"
+  ],
+  "test": "tests/look-page.test.mjs"
+ },
+ {
+  "n": 2535,
+  "title": "Design 5: Auto Parlay with one tap for the day",
+  "was": "Eleven small buttons above the table.",
+  "now": "Today and Tomorrow are two buttons, the number of picks has a box of its own, what is seldom used stands under Settings, the picks are cards. The buttons are the engine's own, only their place is new. The same text in all six engines (shared/look.js and shared/look.css).",
+  "file": "index.html",
+  "has": [
+   "var i = doc.querySelector('#apDayMenu [data-d=\"' + n + '\"], #dayMenu [data-day=\"' + n + '\"]'); if (i) i.click(); days();"
+  ],
+  "test": "tests/look-page.test.mjs"
+ },
+ {
+  "n": 2536,
+  "title": "Design 6: a page for one match, and the page More",
+  "was": "A tap on a match filled the boxes and led to a long table.",
+  "now": "The match page shows the best pick with its win chance and then every market, each with a bar. A match that does not load says so and offers to try again. More holds Military Raid, the debug page, copy, backup, the reports, the notifications, the dark look and Lock now. The same text in all six engines (shared/look.js and shared/look.css).",
+  "file": "index.html",
+  "has": [
+   "<b>Not ready yet</b>",
+   "THE PICK THAT WAS KEPT"
+  ],
+  "test": "tests/look-page.test.mjs"
+ },
+ {
+  "n": 2537,
+  "title": "Design 7: the dark look has a switch",
+  "was": "Only the phone decided whether the page was dark.",
+  "now": "A switch under More. Without a choice the phone decides, as before. The choice is kept on the phone. The same text in all six engines (shared/look.js and shared/look.css).",
+  "file": "index.html",
+  "has": [
+   "html.classList.contains(\"lk-dark\") !== isDark()"
+  ],
+  "test": "tests/look-page.test.mjs"
+ },
+ {
+  "n": 2538,
+  "title": "Design 8: big keys for the PIN",
+  "was": "A small box and the keyboard of the phone.",
+  "now": "Nine big keys, a dot for each digit, and the words of the lock above them. The engine's own lock does the work as before: a right PIN opens by itself, the key with the tick is the Unlock button, and the PIN is written nowhere. The same text in all six engines (shared/look.js and shared/look.css).",
+  "file": "index.html",
+  "has": [
+   "if (x === \"✓\") { var u = c.querySelector(\".engine-lock-btn, #engineLockBtn\"); if (u) u.click(); return; }"
+  ],
+  "test": "tests/look-page.test.mjs"
+ },
+ {
+  "n": 2539,
+  "title": "Design 9: the ball in the header leads to all six sports",
+  "was": "Each engine had only its own address.",
+  "now": "A tap on the ball shows the six balls, a tap on one changes the whole page to that sport. On basketball's address the five others stand in folders of it, so the app stays open; the app starts with basketball. Opened at its own address, an engine leads to the others at theirs. The same text in all six engines (shared/look.js and shared/look.css).",
+  "file": "index.html",
+  "has": [
+   "return shared ? (e[0] === \"bb\" ? \"/\" : \"/\" + e[1] + \"/\") : \"https://thebetceo-\" + e[1] + \".pages.dev/\";"
+  ],
+  "test": "tests/look-page.test.mjs"
+ },
+ {
+  "n": 2540,
+  "title": "One PIN opens all six on the shared address",
+  "was": "Each sport would have asked for the PIN again.",
+  "now": "After an unlock on basketball's address the five others are unlocked too, each by its own server. A server that says no is asked once, and that sport asks for its PIN itself. Lock now locks all six. The PIN is not kept, only the unlock that each server gave. The same text in all six engines (shared/look.js and shared/look.css).",
+  "file": "index.html",
+  "has": [
+   "if (!shared || !/^\\d{4,8}$/.test(pin)) return Promise.resolve(0);"
+  ],
+  "test": "tests/look-page.test.mjs"
+ },
+ {
+  "n": 2541,
+  "title": "The worker of the app leaves the other sports' folders alone",
+  "was": "The worker of basketball's address would have answered a sport's folder with the page of basketball.",
+  "now": "Each folder has its own worker and its own copy. Without a connection a sport that was never opened on this phone says so and leads back to basketball.",
+  "file": "sw-app.js",
+  "has": [
+   "function mine(u) { return u.pathname.indexOf(SCOPE_PATH) === 0 && !(SCOPE_PATH === \"/\" && SIDES.test(u.pathname)); }"
+  ],
+  "test": "tests/six-sports.test.mjs"
+ },
+ {
+  "n": 2542,
+  "title": "A match that two sources spell in two ways stands once in Results and on the first page",
+  "was": "The same match could stand there twice, once under each spelling.",
+  "now": "The same league, a start within fifteen minutes and the same teams (every longer word of the shorter name is in the longer one): one match, with the picks of both. Nothing is changed in the stored picks or in the learning.",
+  "file": "index.html",
+  "has": [
+   "if (g.t > 0 && out[i].league === g.league && out[i].match !== g.match && n.length === 2 && m.length === 2 && twin(n[0], m[0]) && twin(n[1], m[1])) { same = out[i]; break; }"
+  ],
+  "test": "tests/look-page.test.mjs"
+ },
+ {
+  "n": 2543,
+  "title": "The button of Auto Parlay is called Build my slip",
+  "was": "It was called Predict, on a page where everything is predicted.",
+  "now": "The button and the messages that name it say Build my slip. What it does is the same. Football has no such button.",
+  "file": "index.html",
+  "has": [
+   "Build my slip"
+  ],
+  "test": "tests/look-page.test.mjs"
+ },
+ {
+  "n": 2544,
+  "title": "The five other engines stand under basketball's address",
+  "was": "A page at another address opens with a browser bar inside an app on the home screen.",
+  "now": "functions/_side.js fetches the page, the worker, the manifest and the icons of an engine from that engine's own address, and from its repository when that does not answer. Nothing is copied, so a new version stands there at once. No other file can be read this way. Where no function runs, a small page leads to the engine's own address. Only basketball has this part, because its address is the first one.",
+  "file": "functions/_side.js",
+  "has": [
+   "const FILES = /^(index\\.html|sw-app\\.js|manifest\\.json|apple-touch-icon\\.png|icons\\/[a-z0-9-]+\\.png)$/;"
+  ],
+  "test": "tests/six-sports.test.mjs"
  }
 ]

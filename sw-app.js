@@ -5,6 +5,7 @@ const MIRROR = "https://thebetceo-engine.ridwantunde636.workers.dev/app-mirror/"
 const SCOPE_PATH = new URL(self.registration ? self.registration.scope : "./", self.location.href).pathname;
 /* Design: under basketball's address the other sports stand in folders of their own, each with its own worker and its own copy: the worker of the whole address leaves them alone */
 const SIDES = /^\/(ice-hockey|american-football|tennis|baseball|football)(\/|$)/;
+/* LOCKED NOTE #2541: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 function mine(u) { return u.pathname.indexOf(SCOPE_PATH) === 0 && !(SCOPE_PATH === "/" && SIDES.test(u.pathname)); }
 
 /* Design: The page opens from the copy on this device; a small check asks whether it changed, and only a new version is downloaded. */
