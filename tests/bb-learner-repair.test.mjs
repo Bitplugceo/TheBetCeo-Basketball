@@ -77,8 +77,8 @@ function rec(i, o) {
   ok(seen(Array.from({ length: 30 }, (_, i) => rec(i + 9, { edge: 5, gateClass: i < 10 ? "PLAY" : "FORM_H2H_BLOCK" }))) === 10, "the trial counts only decisions a threshold could change");
   ok(r[2].decisionOk === true && r[3].decisionOk === true && !(r[3].buffer && r[3].buffer.moved), "pre-release records and unmoved picks keep their own line");
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
-  ok(/"bbBufV", "bbBufSteps", "bbBufAt", "bbBufMidLine", "bbBufMidEdge", "bbBufMidPick"/.test(html) && !/bbBufMidPrice|bbBufPrice/.test(html), "the page captures the buffer provenance fields, without prices");
-  ok(/bufMoved \? Number\(p\.bbBufMidEdge\) : Number\(p\.edge\)/.test(html), "the live evidence threshold uses the main-line edge of a buffered pick");
+  ok(/"bbBufV", "bbBufSteps", "bbBufAt", "bbBufMidLine", "bbBufMidEdge", "bbBufMidPick"/.test(html) && !/bbBufMidPrice|bbBufPrice/.test(html), "the page captures the buffer provenance fields, without prices (words of the code only)");
+  ok(/bufMoved \? Number\(p\.bbBufMidEdge\) : Number\(p\.edge\)/.test(html), "the live evidence threshold uses the main-line edge of a buffered pick (words of the code only)");
 }
 
 /* ---------- B2/B11: a candidate must beat the incumbent; 4 -> 4 is never a change ---------- */

@@ -25965,5 +25965,181 @@
    "async function main() { try { await fold(); } finally {"
   ],
   "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2331,
+  "title": "Round 2 issue 774: The games only Cloudbet lists are checked on the running page",
+  "was": "The check only looked for words in the code.",
+  "now": "The page is asked whether the list is marked as partial and which games carry a SportyBet number; checks of words say so in their name.",
+  "file": "tests/bb-page-features-run.test.mjs",
+  "has": [
+   "f.opts[0].sporty === \"sr:match:555\" && !f.opts[1].sporty, f);"
+  ],
+  "test": "tests/bb-page-features-run.test.mjs"
+ },
+ {
+  "n": 2332,
+  "title": "Round 2 issue 775: A saved pick keeps where its line came from: checked on the running page",
+  "was": "The check only looked for words in the code.",
+  "now": "A pick is saved on the page and read back.",
+  "file": "tests/bb-page-learner-repair.test.mjs",
+  "has": [
+   "&& !(\"bbBufMidPrice\" in buf) && !(\"bbBufPrice\" in buf)"
+  ],
+  "test": "tests/bb-page-learner-repair.test.mjs"
+ },
+ {
+  "n": 2333,
+  "title": "Round 2 issue 796: The honest chance is checked against numbers worked out by hand",
+  "was": "It was compared with the answer of the same function.",
+  "now": "The expected numbers stand in the test.",
+  "file": "tests/bb-page-honest.test.mjs",
+  "has": [
+   "const HAND = [[0.519335, 0, 0.519335], [0.683031, 0.033115, 0.706424]"
+  ],
+  "test": "tests/bb-page-honest.test.mjs"
+ },
+ {
+  "n": 2334,
+  "title": "Round 2 issue 797: No price anywhere in a saved prediction",
+  "was": "Only some names were looked at, and no values.",
+  "now": "Every name and every value of the whole record is looked at.",
+  "file": "tests/bb-page-honest.test.mjs",
+  "has": [
+   "out.batchAll = []; (function walk(o) {"
+  ],
+  "test": "tests/bb-page-honest.test.mjs"
+ },
+ {
+  "n": 2335,
+  "title": "Round 2 issue 798: The lines of a game are asked for once: the test counts exactly",
+  "was": "It let any number of questions pass.",
+  "now": "One plain question and at most one for newer lines are allowed.",
+  "file": "tests/bb-page-instant.test.mjs",
+  "has": [
+   "calls.filter(c => c === \"event sr:match:5000 fresh\").length <= 1 &&"
+  ],
+  "test": "tests/bb-page-instant.test.mjs"
+ },
+ {
+  "n": 2336,
+  "title": "Round 2 issue 799: Another game is really opened in the test of a waiting run",
+  "was": "The test only moved a counter.",
+  "now": "A second game is chosen in the list.",
+  "file": "tests/bb-page-instant.test.mjs",
+  "has": [
+   "dropped.moved && dropped.r === false && dropped.runs === 0, dropped"
+  ],
+  "test": "tests/bb-page-instant.test.mjs"
+ },
+ {
+  "n": 2337,
+  "title": "Round 2 issue 800: Two competitions of one league: the average is checked too",
+  "was": "Only the number of games was looked at.",
+  "now": "The second one scores differently, and all five numbers are checked.",
+  "file": "tests/bb-page-league-base.test.mjs",
+  "has": [
+   "near(two.x[1], 89) && near(two.x[2], 42.63, 0.01)"
+  ],
+  "test": "tests/bb-page-league-base.test.mjs"
+ },
+ {
+  "n": 2338,
+  "title": "Round 2 issue 827: Both teams' box scores reach the injury step",
+  "was": "The test looked at the second team only.",
+  "now": "Both are looked at; it still reads the words of the code, the sum itself is worked out in the tests before it.",
+  "file": "tests/injury-share.test.mjs",
+  "has": [
+   "/fetchInjuryMeta\\(espnBase, teamAId, aAvg, league, onCourtA\\)/.test(page)"
+  ],
+  "test": "tests/injury-share.test.mjs"
+ },
+ {
+  "n": 2339,
+  "title": "Round 2 issue 838: A game that was not over when the prediction was saved stays out: checked by running it",
+  "was": "The test did its own sum.",
+  "now": "The function itself is run on made-up games.",
+  "file": "tests/phase5-c.test.mjs",
+  "has": [
+   "r.aS.join() === \"100,101,102\" && r.bS.join() === \"110,111,112\""
+  ],
+  "test": "tests/phase5-c.test.mjs"
+ },
+ {
+  "n": 2340,
+  "title": "Round 2 issue 839: Exactly five wrong PINs are tried",
+  "was": "The test let six pass.",
+  "now": "Only five are right.",
+  "file": "tests/proven-fixes.test.mjs",
+  "has": [
+   "ok(\"five wrong PINs are tried, then there is a wait\", seq.join() === \"403,403,403,403,403,429,429,429\", seq)"
+  ],
+  "test": "tests/proven-fixes.test.mjs"
+ },
+ {
+  "n": 2341,
+  "title": "Round 2 issue 1054: The score of the meetings in the replay is checked exactly",
+  "was": "Any number between the smallest and the largest passed.",
+  "now": "It is worked out by hand, with the weight of each game's age.",
+  "file": "tests/bb-backtest.test.mjs",
+  "has": [
+   "!!f.h && near(f.h[0], x.hw) : !f.h"
+  ],
+  "test": "tests/bb-backtest.test.mjs"
+ },
+ {
+  "n": 2342,
+  "title": "Round 2 issue 1055: The times of the stored records are checked",
+  "was": "The made-up store had none, and the test passed all the same.",
+  "now": "The store gives them and the answer must carry them.",
+  "file": "tests/bb-learn-delete.test.mjs",
+  "has": [
+   "r.j.up.b3 === 1700000000000 && r.j.up.new9 === 1700000000000"
+  ],
+  "test": "tests/bb-learn-delete.test.mjs"
+ },
+ {
+  "n": 2343,
+  "title": "Round 2 issue 1083: The test of the clock looks at the very lines that decide",
+  "was": "Two words anywhere in the file were enough.",
+  "now": "The two filters themselves must be there.",
+  "file": "tests/list-fixes.test.mjs",
+  "has": [
+   "y.includes('select(.head_branch == \"main\")')"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 2344,
+  "title": "Round 2 issue 1087: The search for a game is really run in a test",
+  "was": "The test only looked for words in the code.",
+  "now": "A made-up game is searched on the running page and found, another one is not.",
+  "file": "tests/round2-page.test.mjs",
+  "has": [
+   "\"#1087 the search for a game\""
+  ],
+  "test": "tests/round2-page.test.mjs"
+ },
+ {
+  "n": 2345,
+  "title": "Round 2 issue 783: The queue of the archive, its reading back and the lists of leagues are really run in a test",
+  "was": "The test only looked for words in the code.",
+  "now": "They run with made-up storage and answers; checks of words say so in their name.",
+  "file": "tests/round2.test.mjs",
+  "has": [
+   "\"#783 the old queue is moved before it is removed\""
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2346,
+  "title": "Round 2 issue 1062: More parts of the page are really run in a test",
+  "was": "Many checks only looked for words in the code.",
+  "now": "The two cups, the games of a day, the side of a handicap, scores of the learner, lists of scores and a missing line are run; the other checks of words say so in their name.",
+  "file": "tests/round2.test.mjs",
+  "has": [
+   "\"#1062 the games of the wanted day\""
+  ],
+  "test": "tests/round2.test.mjs"
  }
 ]

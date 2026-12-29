@@ -13296,3 +13296,99 @@ Before: The clock and a start by hand could both write, and one undid the work o
 Now: The first one leaves a mark; the second one goes away.  
 Where: `tools/line-history-job.mjs`  
 Behaviour test: `tests/round2.test.mjs`
+
+**#2331 Round 2 issue 774: The games only Cloudbet lists are checked on the running page**  
+Before: The check only looked for words in the code.  
+Now: The page is asked whether the list is marked as partial and which games carry a SportyBet number; checks of words say so in their name.  
+Where: `tests/bb-page-features-run.test.mjs`  
+Behaviour test: `tests/bb-page-features-run.test.mjs`
+
+**#2332 Round 2 issue 775: A saved pick keeps where its line came from: checked on the running page**  
+Before: The check only looked for words in the code.  
+Now: A pick is saved on the page and read back.  
+Where: `tests/bb-page-learner-repair.test.mjs`  
+Behaviour test: `tests/bb-page-learner-repair.test.mjs`
+
+**#2333 Round 2 issue 796: The honest chance is checked against numbers worked out by hand**  
+Before: It was compared with the answer of the same function.  
+Now: The expected numbers stand in the test.  
+Where: `tests/bb-page-honest.test.mjs`  
+Behaviour test: `tests/bb-page-honest.test.mjs`
+
+**#2334 Round 2 issue 797: No price anywhere in a saved prediction**  
+Before: Only some names were looked at, and no values.  
+Now: Every name and every value of the whole record is looked at.  
+Where: `tests/bb-page-honest.test.mjs`  
+Behaviour test: `tests/bb-page-honest.test.mjs`
+
+**#2335 Round 2 issue 798: The lines of a game are asked for once: the test counts exactly**  
+Before: It let any number of questions pass.  
+Now: One plain question and at most one for newer lines are allowed.  
+Where: `tests/bb-page-instant.test.mjs`  
+Behaviour test: `tests/bb-page-instant.test.mjs`
+
+**#2336 Round 2 issue 799: Another game is really opened in the test of a waiting run**  
+Before: The test only moved a counter.  
+Now: A second game is chosen in the list.  
+Where: `tests/bb-page-instant.test.mjs`  
+Behaviour test: `tests/bb-page-instant.test.mjs`
+
+**#2337 Round 2 issue 800: Two competitions of one league: the average is checked too**  
+Before: Only the number of games was looked at.  
+Now: The second one scores differently, and all five numbers are checked.  
+Where: `tests/bb-page-league-base.test.mjs`  
+Behaviour test: `tests/bb-page-league-base.test.mjs`
+
+**#2338 Round 2 issue 827: Both teams' box scores reach the injury step**  
+Before: The test looked at the second team only.  
+Now: Both are looked at; it still reads the words of the code, the sum itself is worked out in the tests before it.  
+Where: `tests/injury-share.test.mjs`  
+Behaviour test: `tests/injury-share.test.mjs`
+
+**#2339 Round 2 issue 838: A game that was not over when the prediction was saved stays out: checked by running it**  
+Before: The test did its own sum.  
+Now: The function itself is run on made-up games.  
+Where: `tests/phase5-c.test.mjs`  
+Behaviour test: `tests/phase5-c.test.mjs`
+
+**#2340 Round 2 issue 839: Exactly five wrong PINs are tried**  
+Before: The test let six pass.  
+Now: Only five are right.  
+Where: `tests/proven-fixes.test.mjs`  
+Behaviour test: `tests/proven-fixes.test.mjs`
+
+**#2341 Round 2 issue 1054: The score of the meetings in the replay is checked exactly**  
+Before: Any number between the smallest and the largest passed.  
+Now: It is worked out by hand, with the weight of each game's age.  
+Where: `tests/bb-backtest.test.mjs`  
+Behaviour test: `tests/bb-backtest.test.mjs`
+
+**#2342 Round 2 issue 1055: The times of the stored records are checked**  
+Before: The made-up store had none, and the test passed all the same.  
+Now: The store gives them and the answer must carry them.  
+Where: `tests/bb-learn-delete.test.mjs`  
+Behaviour test: `tests/bb-learn-delete.test.mjs`
+
+**#2343 Round 2 issue 1083: The test of the clock looks at the very lines that decide**  
+Before: Two words anywhere in the file were enough.  
+Now: The two filters themselves must be there.  
+Where: `tests/list-fixes.test.mjs`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#2344 Round 2 issue 1087: The search for a game is really run in a test**  
+Before: The test only looked for words in the code.  
+Now: A made-up game is searched on the running page and found, another one is not.  
+Where: `tests/round2-page.test.mjs`  
+Behaviour test: `tests/round2-page.test.mjs`
+
+**#2345 Round 2 issue 783: The queue of the archive, its reading back and the lists of leagues are really run in a test**  
+Before: The test only looked for words in the code.  
+Now: They run with made-up storage and answers; checks of words say so in their name.  
+Where: `tests/round2.test.mjs`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2346 Round 2 issue 1062: More parts of the page are really run in a test**  
+Before: Many checks only looked for words in the code.  
+Now: The two cups, the games of a day, the side of a handicap, scores of the learner, lists of scores and a missing line are run; the other checks of words say so in their name.  
+Where: `tests/round2.test.mjs`  
+Behaviour test: `tests/round2.test.mjs`

@@ -37,7 +37,7 @@ let asked = [], refuse = () => false;
 const srv = http.createServer((req, res) => { const parts = []; req.on("data", (c) => parts.push(c)); req.on("end", async () => {
   const u = new URL(req.url, "http://w.test"), ids = u.pathname === "/learn-sync/v1/batches" && u.searchParams.get("ids") ? u.searchParams.get("ids").split(",") : null;
   if (ids) { asked.push(ids); if (refuse(ids)) { res.writeHead(503); return res.end("error code: 1102"); } }
-  if (u.pathname === "/lock/v1/unlock") { res.writeHead(200); return res.end('{"ok":true,"configured":false}'); }
+  if (/^\/lock\/v1\/(unlock|check)$/.test(u.pathname)) { res.writeHead(200); return res.end('{"ok":true,"configured":false}'); }
   const r = await W.fetch(new Request(u, { method: req.method, headers: req.headers, body: parts.length ? Buffer.concat(parts) : undefined }), env, { waitUntil() {} });
   res.writeHead(r.status, Object.fromEntries(r.headers)); res.end(Buffer.from(await r.arrayBuffer()));
 }); });

@@ -1,4 +1,4 @@
-/* LOCKED NOTES of the second round: LOCKED #1549 (issue 1069) */
+/* LOCKED NOTES of the second round: LOCKED #1549 (issue 1069), LOCKED #2335 (issue 798), LOCKED #2336 (issue 799) */
 /* Browser regression: nothing on the page waits for anything it does not need.
    Lines come from the fixture's own Cloudbet id while the stats are still loading, Run starts by itself when the stats land,
    list pages are asked for together, a refused line request fails at once, and Auto Parley fills a game from its saved
@@ -33,7 +33,7 @@ await page.route("**/*", async r => {
     return json(r, { bizCode: 10000, ok: true, provider: "cloudbet", page: pg, pageSize: 100, totalNum: 320, eventCount: evs.length, hasMore: pg < 4, endOfData: pg >= 4, data: { tournaments: [{ id: "basketball-usa-nba", name: "USA - NBA", category: { name: "USA" }, sport: { name: "Basketball" }, events: evs }] } });
   }
   if (u.includes("/sporty/event?")) {
-    const id = new URL(u).searchParams.get("id"); calls.push("event " + id);
+    const id = new URL(u).searchParams.get("id"); calls.push("event " + id + (new URL(u).searchParams.get("fresh") ? " fresh" : ""));
     if (id !== "sr:match:5000") return json(r, { ok: false, error: "event_unavailable" }, 404);
     const e = Object.assign(ev(0), { markets: [ou("225", 220.5), ou("68", 110.5), ou("227", 112.5), ou("228", 108.5)] });
     return json(r, { bizCode: 10000, ok: true, provider: "cloudbet", quoteAgeMs: 1000, quoteFetchedAt: Date.now() - 1000, data: e, markets: e.markets });
@@ -72,7 +72,8 @@ await page.evaluate(({ iso, KO }) => {
 await page.waitForFunction(() => document.getElementById("ftMarket").value !== "", { timeout: 8000 });
 const lines = await page.evaluate(() => ({ ms: performance.now() - window.__t0, busy: window.__bbFetchBusy, ft: document.getElementById("ftMarket").value }));
 ok("lines are in while the stats are still loading", lines.busy > 0 && lines.ms < 2500 && Number(lines.ft) === 220.5, lines);
-ok("one direct request by the fixture's Cloudbet id, no fixture list", calls.filter(c => c === "event sr:match:5000").length >= 1 && !calls.some(c => c.startsWith("list")), calls);
+/* LOCKED NOTE #2335: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+ok("one direct request by the fixture's Cloudbet id, no fixture list", calls.filter(c => c === "event sr:match:5000").length === 1 && calls.filter(c => c === "event sr:match:5000 fresh").length <= 1 && !calls.some(c => c.startsWith("list")), calls);
 
 /* 4. Run tapped early: queued, starts by itself, runs once however often it is tapped */
 await page.evaluate(() => { window.__p = Promise.all([runEngine(), runEngine(), runEngine()]).then(() => { window.__done = performance.now(); }); });
@@ -86,8 +87,9 @@ const add = await page.evaluate(async iso => { const sel = document.createElemen
 ok("Cloudbet fixtures are added to the match list with their Cloudbet id", add.r.added === 320 && add.n === 320 && add.id === "sr:match:5000", add);
 
 /* 5. another game opened first: the queued run is dropped */
-const dropped = await page.evaluate(async () => { window.__runs = 0; window.__bbFetchBusy = 1; const p = runEngine(); window.__bbMatchGen = (window.__bbMatchGen || 0) + 1; window.__bbFetchBusy = 0; bbRunReleaseQueued(); const r = await p; return { r, runs: window.__runs }; });
-ok("a queued run is dropped when another game is opened", dropped.r === false && dropped.runs === 0, dropped);
+const dropped = await page.evaluate(async () => { window.__runs = 0; window.__bbFetchBusy = 1; const p = runEngine(), at = window.__bbMatchGen || 0, iso = new Date(Date.now() + 5 * 36e5).toISOString(), fs = document.getElementById("fixtureSelect"), o = new Option("other", "402"); Object.assign(o.dataset, { home: "Chicago Bulls", away: "New York Knicks", eventDate: iso, eventTimestamp: String(Date.parse(iso) / 1000), cloudbetEventId: "sr:match:5000", source: "espn" }); fs.appendChild(o); fs.value = "402"; fs.dispatchEvent(new Event("change", { bubbles: true })); const moved = (window.__bbMatchGen || 0) > at; window.__bbFetchBusy = 0; bbRunReleaseQueued(); const r = await p; return { r, runs: window.__runs, moved }; });
+/* LOCKED NOTE #2336: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+ok("a queued run is dropped when another game is opened", dropped.moved && dropped.r === false && dropped.runs === 0, dropped);
 
 /* 6. Auto Parley: saved predictions fill the table */
 const ap = await page.evaluate(async () => {

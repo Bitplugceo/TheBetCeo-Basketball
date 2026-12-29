@@ -1,3 +1,4 @@
+/* LOCKED NOTES of the second round: LOCKED #2340 (issue 839) */
 /* The faults that the audit of American football proved and that basketball had too, in the server and the tools: each check here was red before its fix.
    Made-up data only, no network. Run: node tests/proven-fixes.test.mjs */
 import fs from "node:fs"; import vm from "node:vm"; import { webcrypto } from "node:crypto"; globalThis.crypto ??= webcrypto; process.env.CF_TOKEN ??= "x"; process.env.R2_BUCKET ??= "x";
@@ -23,7 +24,8 @@ const call = async (path, init, e = env) => { const r = await W.fetch(new Reques
 
 /* 2. the door, also when the counter of the gate can not be reached */
 { const e2 = { BRAIN_BUCKET: box, BB_ENGINE_PIN: "4071" /* a made-up number */, BB_LOCK_SIGNING_KEY: "k".repeat(64), SB_GATE: { idFromName: (n) => n, get: () => ({ fetch: async () => new Response('{"ok":true,"allowed":true}') }) } }, tryPin = async (p) => (await call("/lock/v1/unlock", { method: "POST", headers: { "CF-Connecting-IP": "1.1.1.1" }, body: JSON.stringify({ pin: p }) }, e2)).s;
-  const seq = []; for (let i = 0; i < 8; i++) seq.push(await tryPin("10" + (10 + i))); ok("five wrong PINs are tried, then there is a wait", seq.join() === "403,403,403,403,403,403,429,429" || seq.join() === "403,403,403,403,403,429,429,429", seq); const free = seq.filter((s) => s === 403).length; m.clear();
+  /* LOCKED NOTE #2340: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  const seq = []; for (let i = 0; i < 8; i++) seq.push(await tryPin("10" + (10 + i))); ok("five wrong PINs are tried, then there is a wait", seq.join() === "403,403,403,403,403,429,429,429", seq); const free = seq.filter((s) => s === 403).length; m.clear();
   lazy = true; const par = (await Promise.all(Array.from({ length: 50 }, (_, i) => tryPin(String(5030 + i))))).filter((s) => s === 403).length; lazy = false; ok("fifty at the same moment: no more than one after the other are looked at", par <= free, [par, free]); m.clear(); for (let i = 0; i < 3; i++) await tryPin("1111"); ok("the right PIN after three wrong ones opens and clears the count", await tryPin("4071") === 200 && ![...m.keys()].some((k) => /fails/.test(k)), [...m.keys()]); m.clear();
   const codes = {}; for (const p of ["/sporty/list", "/cloud-sync", "/push-v1/status"]) codes[p] = (await call(p, {}, e2)).s; ok("without a token every route is shut", Object.values(codes).every((s) => s === 401 || s === 403), codes); m.clear(); }
 

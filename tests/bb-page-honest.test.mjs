@@ -1,3 +1,4 @@
+/* LOCKED NOTES of the second round: LOCKED #2333 (issue 796), LOCKED #2334 (issue 797) */
 /* The honest win chance on the page: saved with every pick while it is tested, used for chance, grade and lock only once it
    is live, off with the emergency switch, and the same number the learner works out from the saved record. Test data
    only; the network is blocked. Run: node tests/bb-page-honest.test.mjs [folder for screenshots] */
@@ -22,7 +23,7 @@ const R = await page.evaluate(({ testing, live }) => {
   const sim = { ok: true, version: cfg.version, simulations: N, samples: { ft }, marketSamples: { ft }, markets: {}, meta: { validSimulations: N, uncertaintySource: "synthetic test spread", overtimeModel: { formatKnown: true } } };
   const mk = (marketKey, line, edge, pick, x) => Object.assign({ marketKey, name: marketKey, league: "acb", line, displayLineUsed: line, proj: line + edge, edge, rawEdge: edge, displayEdge: edge, pick, displayPick: pick, fullModel: true, winProbability: 0.7, pushProbability: 0, lossProbability: 0.3, confidence: "A", confidenceGrade: "A", finalConfidenceGrade: "A", confidenceFinalized: true, marketIntegrity: { status: "CLEAR" } }, x || {});
   const make = () => { const s = mk("ft", 160.5, 9, "OVER 160.5", { marketSettlementScope: "overtime_included", bbBufV: "BB-BUFFER-LINE-V1", bbBufSteps: 0 }); bbApplyUnifiedSimulationToPick(s, sim); bbSetFinalConfidenceGrade(s, "A");
-    return [s, mk("h1", 77, 8, "OVER 77", { bbBufV: "BB-BUFFER-LINE-V1", bbBufSteps: 3, bbBufMidLine: 80, bbBufMidEdge: 5 }), mk("q1", 40.5, -1, "NO PLAY", { bbBufV: "BB-BUFFER-LINE-V1", bbBufSteps: 0, winProbability: null, noPlayReason: "edge -1.0 pts below required", confidence: null }), mk("handicap", -4.5, -6, "AWAY", { proj: -1.5, marginProjection: -1.5 }), mk("winner", null, 5, "HOME", { winProbability: 0.8 }), mk("w_ou", 160.5, 9, "TEAM A & OVER", { winProbability: 0.78, side: "home", wouDir: "over" })]; };
+    return [s, mk("h1", 77, 8, "OVER 77", { bbBufV: "BB-BUFFER-LINE-V1", bbBufSteps: 3, bbBufMidLine: 80, bbBufMidEdge: 5 }), mk("q1", 40.5, -1, "NO PLAY", { bbBufV: "BB-BUFFER-LINE-V1", bbBufSteps: 0, winProbability: null, noPlayReason: "edge -1.0 pts below required", confidence: null }), mk("handicap", -4.5, -6, "AWAY", { proj: -1.5, marginProjection: -1.5 }), mk("winner", null, 5, "HOME", { winProbability: 0.8, odds: 1.91, marketPrice: 1.91 }), mk("w_ou", 160.5, 9, "TEAM A & OVER", { winProbability: 0.78, side: "home", wouDir: "over" })]; };
   const show = (p) => ({ w: p.winProbability, push: p.pushProbability, loss: p.lossProbability, dec: p.decisiveWinProbability, g: p.confidence, h: p.bbEvHonest, v: p.bbEvHonestV, old: p.bbEvOldWin, raw: p.winProbabilityRaw, pick: p.pick });
   const run = (r, off) => { P.state.fetchedAtMs = Date.now(); P.state.registry = r; if (off) P.kill(true); const l = make(), before = l.map(show); P.postSim(l, "acb", { eventId: "e1" }); if (off) P.kill(false); return { l, before, after: l.map(show) }; };
   const a = run(reg(testing)); out.testing = { before: a.before, after: a.after, live: P.state.honestLive };
@@ -43,13 +44,18 @@ const R = await page.evaluate(({ testing, live }) => {
   const batch = bbALCapturePredictionBatch({ finalPicks: b.l, fixtureMeta: meta, league: "acb" });
   out.batch = !!batch; const slim = B.slimBatch(JSON.parse(JSON.stringify(batch || {}))), rows = slim ? B.flatten([slim]) : [];
   out.parity = rows.map((r) => { r.gateOk = true; const q = B.honestRow(r); if (!q) return [r.market, null]; const c = B.honestChance(live.params, q), m = slim.markets.find((x) => x.marketKey === r.market); return [r.market, Math.round(c.chance * 1e4) / 1e4, m.features && m.features.bbEvHonest, q.old]; });
-  out.batchKeys = slim ? slim.markets.map((m) => Object.keys(m.features || {})).flat() : [];
+  /* LOCKED NOTE #2334: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  out.batchAll = []; (function walk(o) { if (o && typeof o === "object") Object.keys(o).forEach((k) => { if (o[k] !== null && o[k] !== undefined) out.batchAll.push([k, typeof o[k] === "object" ? null : o[k]]); walk(o[k]); }); })(slim);
   /* the Learning page */
   const text = (h) => { P.state.registry = reg(h); if (typeof setTrackerModalView === "function") setTrackerModalView("configs"); window.renderConfigsPanel(); const el = document.getElementById("bbEvidenceHost"); return el ? el.textContent : ""; };
   out.pageLive = text(live); out.pageTesting = text(testing); P.state.registry = null;
   return out;
 }, { testing: honest("TESTING"), live: honest("LIVE") });
 const same = (x, y) => JSON.stringify(x) === JSON.stringify(y), core = (l) => l.map((p) => [p.w, p.push, p.loss, p.dec, p.g, p.raw, p.pick]), near = (a, b) => Math.abs(a - b) < 1e-9, r4 = (v) => Math.round(v * 1e4) / 1e4;
+/* LOCKED NOTE #2333: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* by hand: mean and spread of the made-up settings, the chance above and on the line from the normal curve. A winner has no level score: 0.594570 / (1 - 0.032758) = 0.614706, times 0.519335 */
+const HAND = [[0.519335, 0, 0.519335], [0.683031, 0.033115, 0.706424], [0.522152, 0, 0.522152], [0.540846, 0, 0.540846], [0.319239, 0, 0.319239]];
+ok("the honest chances are the ones worked out by hand", R.expect.concat(R.pair).length === 5 && R.expect.concat(R.pair).every((e, i) => [e.win, e.push, e.chance].every((v, k) => Math.abs(v - HAND[i][k]) < 1e-6)), JSON.stringify([R.expect, R.pair]));
 ok("being tested: chance, grade and pick stay as they were", same(core(R.testing.before), core(R.testing.after)) && R.testing.live === 0, JSON.stringify(R.testing.after));
 ok("being tested: the honest chance is saved with every pick that has a line", R.expect.every((e, i) => R.testing.after[i].h === r4(e.chance) && R.testing.after[i].v === E.HONEST_VERSION) && R.testing.after[4].h === undefined && R.testing.after.every((p) => p.old === undefined), JSON.stringify([R.expect, R.testing.after]));
 ok("live: every played pick takes the honest chance, and it adds up to 1", [0, 1, 3].every((i) => near(R.live.after[i].w, R.expect[i].win) && near(R.live.after[i].push, R.expect[i].push) && near(R.live.after[i].w + R.live.after[i].push + R.live.after[i].loss, 1) && near(R.live.after[i].dec, R.expect[i].chance)) && R.live.live === 4, JSON.stringify(R.live.after));
@@ -64,7 +70,7 @@ ok("the lock's record never mixes old and honest chances", same(R.history, [[0.7
 ok("the lock takes the best honest chance", R.lock.li >= 0 && R.lock.key === R.lock.best, JSON.stringify(R.lock));
 ok("the learner works out the same chance from the saved record", R.batch && ["ft", "h1", "q1", "handicap"].every((k) => { const x = R.parity.find((y) => y[0] === k); return x && x[1] !== null && x[1] === x[2]; }), JSON.stringify(R.parity));
 ok("the learner keeps comparing with the old chance", R.parity.find((x) => x[0] === "h1")[3] === 0.7, JSON.stringify(R.parity));
-ok("no price field in the record", !R.batchKeys.some((k) => /odds|price|^ev$|expectedvalue|stake|roi/i.test(k)), R.batchKeys.join(" "));
+ok("no price field in the record", R.batchAll.length > 40 && !R.batchAll.some(([k, v]) => /odds|price|decimal|payout|stake|^roi$|^ev$|expectedvalue|bookmaker|bookvalue/i.test(k) || v === 1.91), JSON.stringify(R.batchAll.filter(([k, v]) => /odds|price|decimal|payout|stake|^roi$|^ev$|expectedvalue|bookmaker|bookvalue/i.test(k) || v === 1.91)));
 ok("Learning page while it is tested", /Honest win chance BEING TESTED/.test(R.pageTesting) && /640 picks in 212 games\): won 54\.1%\. The honest chance said 53\.1%, the old one 68\.7%/.test(R.pageTesting) && /Still missing: 212 of 300 new games/.test(R.pageTesting) && /Older games \(170 picks/.test(R.pageTesting) && /honest 0\.249, the bookmaker's own chance 0\.250, old 0\.268/.test(R.pageTesting) && /From 54%: 210 picks, won 57\.2%/.test(R.pageTesting) && !/From 56%/.test(R.pageTesting), R.pageTesting.slice(0, 1200));
 ok("Learning page once it is live", /Honest win chance LIVE/.test(R.pageLive) && /grades and lock use it since/.test(R.pageLive) && !/Still missing/.test(R.pageLive), R.pageLive.slice(0, 900));
 ok("no page errors", errors.length === 0, errors.join(" | "));

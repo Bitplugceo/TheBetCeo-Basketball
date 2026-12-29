@@ -1,3 +1,4 @@
+/* LOCKED NOTES of the second round: LOCKED #2339 (issue 838) */
 /* Phase 5 batch C: audit Issues 280-296. Made-up data only; real code extracted from index.html / new-worker.js where feasible, source checks where the function needs the whole page. */
 import fs from "node:fs";
 let pass = 0, fail = 0;
@@ -45,11 +46,14 @@ ok("281 settings limit has play", html.includes("Date.now() - st.fetchedAtMs < P
 }
 
 /* 283: labs only use games over when the prediction was saved */
-ok("283 policy lab ctx time capped at cap-3.5h", html.includes("t: Math.min(r.t, r.cap - 3.5 * MS_H),") && html.includes("fixtureUt(idA, idB, Math.min(r.t, r.cap - 3.5 * MS_H) - 1, r.competitionId)"));
-ok("283 core lab cutoff capped at cap-3.5h", html.includes("Math.min(evMs, capMs - 3.5 * MS_H)"));
+ok("283 policy lab ctx time capped at cap-3.5h (words of the code only)", html.includes("t: Math.min(r.t, r.cap - 3.5 * MS_H),") && html.includes("fixtureUt(idA, idB, Math.min(r.t, r.cap - 3.5 * MS_H) - 1, r.competitionId)"));
+ok("283 core lab cutoff capped at cap-3.5h (words of the code only)", html.includes("Math.min(evMs, capMs - 3.5 * MS_H)"));
 {
-  const cap = 1e12, H = 36e5, cutoff = cap - 3.5 * H;
-  ok("283 game started 3h29 before cap is not known, 3h31 is", cap - 3.4833 * H > cutoff && cap - 3.5167 * H < cutoff);
+  /* LOCKED NOTE #2339: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  const cap = 1e12, H = 36e5, g = (at, an, a, b) => ({ t: cap - at * H, hn: "alpha", an, lg: "nba", h: a, a: b }), games = [g(3.51, "x", 100, 1), g(30, "x", 101, 2), g(60, "x", 102, 3), g(3.49, "x", 999, 9), g(-5, "x", 998, 9)].concat([g(4, "", 110, 1), g(31, "", 111, 2), g(61, "", 112, 3), g(1, "", 997, 9)].map((v) => ({ ...v, hn: "beta", an: "y" })));
+  const run = new Function("MS_H", "bbOmegaNormTeamName", "bbOmegaQxSeriesIndex", "bbOmegaQxPeriodPts", between(html, "function bbOmegaQxSeriesFor(b, mk) {", "\nfunction extractSeries(b, mk, m) {") + "\nreturn bbOmegaQxSeriesFor;")(H, (v) => String(v).toLowerCase(), () => ({ games }), (e, s) => e[s]);
+  const r = run({ eventDateMs: cap + 24 * H, capturedAtMs: cap, teamAName: "Alpha", teamBName: "Beta", league: "nba" }, "ft");
+  ok("283 a game started 3h29 before the prediction is not known, one of 3h31 is", !!r && r.aS.join() === "100,101,102" && r.bS.join() === "110,111,112", r);
 }
 
 /* 284: markets of one game count as one game in the CI */
