@@ -14355,3 +14355,9 @@ Before: Nothing measured whether a line changes later at Cloudbet than at Sporty
 Now: The hourly job that folds the saved lines counts, for each game whose total moved at both, who moved first, and writes the numbers in its log. No request more, nothing changes in a pick.  
 Where: `tools/line-history-job.mjs`  
 Behaviour test: `tests/order2.test.mjs`
+
+**#2512 A due game that starts soon is predicted first**  
+Before: The run went league by league, the league with the fewest open games first. After a fix, when all games are due at once, a men's college game two hours before its start stood at the end of the line, with a prediction 39 hours old (seen live on 29 December 2026).  
+Now: After the NBA (the owner's order, #240) come the due games that start within four hours, the soonest first; then all others as before. Ice hockey, tennis and football already go by the start; American football and baseball have one short list a day.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
