@@ -53,9 +53,9 @@ function stream(n, mu, seed) { const r = rng(seed); return Array.from({ length: 
   const m2 = E.canaryMonitor(d.slice(0, 45), { practical: 0.005, looksUsed: m1.looksUsed });
   ok(JSON.stringify(m2.looksUsed) === "[40]" && m2.verdict === m1.verdict && !m2.lastLook, "the same evidence checked again spends no new look and gives the same verdict");
   const m3 = E.canaryMonitor(d.slice(0, 95), { practical: 0.005, looksUsed: [] });
-  ok(m3.verdict === "PASS" ? m3.alpha === 0.025 : (m3.lastLook && m3.lastLook.alpha === 0.025), "a delayed run reaching looks 40 and 80 at once tests once with their summed alpha 2 x 0.05/4");
-  const m4 = E.canaryMonitor(stream(120, 0, 12), { practical: 0.005, looksUsed: [40, 80], ageMs: 61 * DAY });
-  ok(m4.verdict === "EXPIRE" && JSON.stringify(m4.looksUsed) === "[40,80,150,300]", "an expiring canary spends its unused looks on one final test, then expires: " + m4.verdict + " " + JSON.stringify(m4.looksUsed));
+  ok(m3.verdict === "PASS" ? m3.alpha === 0.02 : (m3.lastLook && m3.lastLook.alpha === 0.02), "a delayed run reaching looks 40 and 80 at once tests once with their summed alpha 2 x 0.05/5");
+  const m4 = E.canaryMonitor(stream(120, 0, 12), { practical: 0.005, looksUsed: [40, 80], ageMs: 121 * DAY });
+  ok(m4.verdict === "EXPIRE" && JSON.stringify(m4.looksUsed) === "[40,80,150,300,600]", "an expiring canary spends its unused looks on one final test, then expires: " + m4.verdict + " " + JSON.stringify(m4.looksUsed));
   /* stateless call (no ledger) replays every planned look on its own prefix, as before */
   ok(E.canaryMonitor(stream(120, -0.4, 13), { practical: 0.005 }).verdict === "PASS", "stateless call still passes a clearly better canary");
 }
