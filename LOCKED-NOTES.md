@@ -8597,3 +8597,135 @@ Before: Today the part works, but if it broke, this test did not say so: the pag
 Now: The whole browser ends and starts again with the same storage.  
 Where: `tests/bb-page-full-phone.test.mjs`  
 Behaviour test: `tests/bb-page-full-phone.test.mjs`
+
+**#1547 Round 2 issue 1067: A case that breaks is reported, and the other cases are still checked**  
+Before: When one made-up game broke, the test itself fell over and said nothing about the rest.  
+Now: Every case first says whether it ran.  
+Where: `tests/bb-page-games-used.test.mjs`  
+Behaviour test: `tests/bb-page-games-used.test.mjs`
+
+**#1548 Round 2 issue 1068: A broken part is refused for the right reason**  
+Before: Today the part works, but if it broke, this test did not say so: any refusal passed, whatever its reason.  
+Now: The reason, the question that is sent and three more wrong answers are checked.  
+Where: `tests/bb-page-guards-run.test.mjs`  
+Behaviour test: `tests/bb-page-guards-run.test.mjs`
+
+**#1549 Round 2 issue 1069: The test waits until all three parts of the page are there**  
+Before: The test could start too early, because one of the three was enough.  
+Now: All three must be there.  
+Where: `tests/bb-page-instant.test.mjs`  
+Behaviour test: `tests/bb-page-instant.test.mjs`
+
+**#1550 Round 2 issue 1070: "Without any request" is really counted**  
+Before: Today the part works, but if it broke, this test did not say so: only one kind of question was counted.  
+Now: Every question that leaves the page is counted.  
+Where: `tests/bb-page-lock-ended.test.mjs`  
+Behaviour test: `tests/bb-page-lock-ended.test.mjs`
+
+**#1551 Round 2 issue 1071: A storage that does not answer fails the test instead of stopping it for ever**  
+Before: The test could wait without end.  
+Now: After ten seconds, or at an error, it says so.  
+Where: `tests/bb-page-ready.test.mjs`  
+Behaviour test: `tests/bb-page-ready.test.mjs`
+
+**#1552 Round 2 issue 1072: "All leagues" really brings every game back**  
+Before: Today the part works, but if it broke, this test did not say so: the button was pressed and nothing was looked at.  
+Now: The three numbers, the list and the saved choice are checked.  
+Where: `tests/bb-page-results-view.test.mjs`  
+Behaviour test: `tests/bb-page-results-view.test.mjs`
+
+**#1553 Round 2 issue 1073: A game that never loads is told by name**  
+Before: When the page did not load a game, the test waited, went on and complained about something else.  
+Now: It stops with the true reason.  
+Where: `tests/bb-page-saved-inputs.test.mjs`  
+Behaviour test: `tests/bb-page-saved-inputs.test.mjs`
+
+**#1554 Round 2 issue 1074: The clean-up is tried at its border**  
+Before: Today the part works, but if it broke, this test did not say so: the old record might never have been stored at all.  
+Now: It must be there before; a record a minute younger than seven days stays, one of seven days goes.  
+Where: `tests/bb-page-settle-clean.test.mjs`  
+Behaviour test: `tests/bb-page-settle-clean.test.mjs`
+
+**#1555 Round 2 issue 1075: The second half and the last quarter stay without overtime**  
+Before: Today the part works, but if it broke, this test did not say so: those two, and a game with two overtimes, were not looked at.  
+Now: They are checked with one and with two overtimes.  
+Where: `tests/bb-page-settle-ot.test.mjs`  
+Behaviour test: `tests/bb-page-settle-ot.test.mjs`
+
+**#1556 Round 2 issue 1076: Doubled records can not hide missing ones**  
+Before: Today the part works, but if it broke, this test did not say so: "at least 90" passed with doubles in it.  
+Now: Exactly 90 different records, and exactly one new answer.  
+Where: `tests/bb-page-slate-plan.test.mjs`  
+Behaviour test: `tests/bb-page-slate-plan.test.mjs`
+
+**#1557 Round 2 issue 1077: A wrong number of legs keeps the number that was there**  
+Before: Today the part works, but if it broke, this test did not say so: the wrong text was typed when the number already was the largest.  
+Now: It is typed after a 7, so only keeping the 7 is right.  
+Where: `tests/bb-page-slip-size.test.mjs`  
+Behaviour test: `tests/bb-page-slip-size.test.mjs`
+
+**#1558 Round 2 issue 1080: The learner's record arrives whole**  
+Before: Today the part works, but if it broke, this test did not say so: an empty record under the right name passed.  
+Now: Game, market and line are read back.  
+Where: `tests/bb-page-storage-closed.test.mjs`  
+Behaviour test: `tests/bb-page-storage-closed.test.mjs`
+
+**#1559 Round 2 issue 1081: The numbers behind each pick are read**  
+Before: Today the part works, but if it broke, this test did not say so: "4 of 10" stood only in the name of the check.  
+Now: The counted numbers are compared.  
+Where: `tests/bb-page-ten-meetings.test.mjs`  
+Behaviour test: `tests/bb-page-ten-meetings.test.mjs`
+
+**#1560 Round 2 issue 1082: The order of the teams is checked**  
+Before: Today the part works, but if it broke, this test did not say so: only the number of teams was looked at.  
+Now: Seven made-up games give one exact order.  
+Where: `tests/bb-season-store.test.mjs`  
+Behaviour test: `tests/bb-season-store.test.mjs`
+
+**#1561 Round 2 issue 1084: A function that stands twice is found, also behind spaces**  
+Before: The check only saw functions that begin at the start of a line.  
+Now: Spaces in front no longer hide one, and a made-up double is found.  
+Where: `tests/list-fixes.test.mjs`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1562 Round 2 issue 1078: Auto Parlay's own list of leagues is looked at**  
+Before: The test said it checked that list, but only looked at the main page.  
+Now: The list is opened for today and for tomorrow, and holds only the leagues with games that day.  
+Where: `tests/bb-page-snapshot.test.mjs`  
+Behaviour test: `tests/bb-page-snapshot.test.mjs`
+
+**#1563 Round 2 issue 1079: A game that has started is really not shown**  
+Before: The check with that name used a game of another day and expected its three rows.  
+Now: A game that began an hour ago gives no row; the old check now says what it does.  
+Where: `tests/bb-page-specials.test.mjs`  
+Behaviour test: `tests/bb-page-specials.test.mjs`
+
+**#1564 Round 2 issue 1085: The grey of the night view is measured too**  
+Before: Only the grey of the day view was measured.  
+Now: Every grey of both views must be readable.  
+Where: `tests/list-fixes.test.mjs`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1565 Round 2 issue 1086: The test of the locks writes no file into the app**  
+Before: It wrote a small file beside the tools and took it away again; a stopped test left it there.  
+Now: It writes into a folder of its own, outside.  
+Where: `tools/lock-inputs.mjs`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1566 Round 2 issue 1088: A guard of a locked note can not switch itself off**  
+Before: When a note got another name, the test that tries to break it was left out in silence.  
+Now: A missing name is told; names that only another engine has are written down.  
+Where: `tests/locked-notes.test.mjs`  
+Behaviour test: `tests/locked-notes.test.mjs`
+
+**#1567 Round 2 issue 1089: The quiet background work is really run**  
+Before: Today the part works, but if it broke, this test did not say so: only words of the code were searched.  
+Now: The two real parts are run: a hidden page does nothing, a finished search does not start again, and the store of the server is asked at most every 20 minutes.  
+Where: `tests/mobile-load-budget.test.mjs`  
+Behaviour test: `tests/mobile-load-budget.test.mjs`
+
+**#1568 Round 2 issue 1090: The owner's rules name all six engines**  
+Before: Today the part works, but if it broke, this test did not say so: the football engine was not looked for.  
+Now: It is.  
+Where: `tests/owner-rules.test.mjs`  
+Behaviour test: `tests/owner-rules.test.mjs`

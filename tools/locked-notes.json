@@ -17313,5 +17313,247 @@
    "const reopen = async () =>"
   ],
   "test": "tests/bb-page-full-phone.test.mjs"
+ },
+ {
+  "n": 1547,
+  "title": "Round 2 issue 1067: A case that breaks is reported, and the other cases are still checked",
+  "was": "When one made-up game broke, the test itself fell over and said nothing about the rest.",
+  "now": "Every case first says whether it ran.",
+  "file": "tests/bb-page-games-used.test.mjs",
+  "has": [
+   "for (const c of cases) ok(\"the case \" + c + \" ran\", !(R[c] || {}).error, (R[c] || {}).error);"
+  ],
+  "test": "tests/bb-page-games-used.test.mjs"
+ },
+ {
+  "n": 1548,
+  "title": "Round 2 issue 1068: A broken part is refused for the right reason",
+  "was": "Today the part works, but if it broke, this test did not say so: any refusal passed, whatever its reason.",
+  "now": "The reason, the question that is sent and three more wrong answers are checked.",
+  "file": "tests/bb-page-guards-run.test.mjs",
+  "has": [
+   "catch (e) { return \"refused: \" + e.message; } };"
+  ],
+  "test": "tests/bb-page-guards-run.test.mjs"
+ },
+ {
+  "n": 1549,
+  "title": "Round 2 issue 1069: The test waits until all three parts of the page are there",
+  "was": "The test could start too early, because one of the three was enough.",
+  "now": "All three must be there.",
+  "file": "tests/bb-page-instant.test.mjs",
+  "has": [
+   "ePredictionBatch && typeof bbSportyGetList === \"function\", {"
+  ],
+  "test": "tests/bb-page-instant.test.mjs"
+ },
+ {
+  "n": 1550,
+  "title": "Round 2 issue 1070: \"Without any request\" is really counted",
+  "was": "Today the part works, but if it broke, this test did not say so: only one kind of question was counted.",
+  "now": "Every question that leaves the page is counted.",
+  "file": "tests/bb-page-lock-ended.test.mjs",
+  "has": [
+   "asked = [], every = []; let pin"
+  ],
+  "test": "tests/bb-page-lock-ended.test.mjs"
+ },
+ {
+  "n": 1551,
+  "title": "Round 2 issue 1071: A storage that does not answer fails the test instead of stopping it for ever",
+  "was": "The test could wait without end.",
+  "now": "After ten seconds, or at an error, it says so.",
+  "file": "tests/bb-page-ready.test.mjs",
+  "has": [
+   "await new Promise((r, j) => { const q = indexedDB.open(\"BB_AUTONOMOUS_LEARNER_DB_V1\"), to = setTimeout(() => j(new Error(\"the learner's storage did not answer in 10 seconds\")), 10000), no = (e) => { c"
+  ],
+  "test": "tests/bb-page-ready.test.mjs"
+ },
+ {
+  "n": 1552,
+  "title": "Round 2 issue 1072: \"All leagues\" really brings every game back",
+  "was": "Today the part works, but if it broke, this test did not say so: the button was pressed and nothing was looked at.",
+  "now": "The three numbers, the list and the saved choice are checked.",
+  "file": "tests/bb-page-results-view.test.mjs",
+  "has": [
+   "const f3 = await page.evaluate(() => ({ cards: Array.from(document.querySelectorAll(\"#rvOverlay .rv-card b\")).map((b) => b.textContent), games: document.querySelectorAll(\"#rvOverlay tr.rv-main\").lengt"
+  ],
+  "test": "tests/bb-page-results-view.test.mjs"
+ },
+ {
+  "n": 1553,
+  "title": "Round 2 issue 1073: A game that never loads is told by name",
+  "was": "When the page did not load a game, the test waited, went on and complained about something else.",
+  "now": "It stops with the true reason.",
+  "file": "tests/bb-page-saved-inputs.test.mjs",
+  "has": [
+   "setTimeout(r, 25)); if (!window.__bbFixtureFetchP) throw new Error(\"the reading of the game never started\"); await window.__bbFixtureFetchP; for"
+  ],
+  "test": "tests/bb-page-saved-inputs.test.mjs"
+ },
+ {
+  "n": 1554,
+  "title": "Round 2 issue 1074: The clean-up is tried at its border",
+  "was": "Today the part works, but if it broke, this test did not say so: the old record might never have been stored at all.",
+  "now": "It must be there before; a record a minute younger than seven days stays, one of seven days goes.",
+  "file": "tests/bb-page-settle-clean.test.mjs",
+  "has": [
+   "P.add({ id: \"T-young\", eventId: \"9016\", league: \"acb\", eventDateMs: now - 7 * 24 * H + 60000, markets: [m(\"ft\")] }); P.add({ id: \"T-seven\", eventId: \"9017\", league: \"acb\", eventDateMs: now - 7 * 24 * "
+  ],
+  "test": "tests/bb-page-settle-clean.test.mjs"
+ },
+ {
+  "n": 1555,
+  "title": "Round 2 issue 1075: The second half and the last quarter stay without overtime",
+  "was": "Today the part works, but if it broke, this test did not say so: those two, and a game with two overtimes, were not looked at.",
+  "now": "They are checked with one and with two overtimes.",
+  "file": "tests/bb-page-settle-ot.test.mjs",
+  "has": [
+   "out.h2 = bbALActualForMarket(m(\"h2\", \"unknown\"), sOT, ot); out.q4 = bbALActualForMarket(m(\"q4\", \"unknown\"), sOT, ot); out.teamBReg = tb.actualValueRegulation;"
+  ],
+  "test": "tests/bb-page-settle-ot.test.mjs"
+ },
+ {
+  "n": 1556,
+  "title": "Round 2 issue 1076: Doubled records can not hide missing ones",
+  "was": "Today the part works, but if it broke, this test did not say so: \"at least 90\" passed with doubles in it.",
+  "now": "Exactly 90 different records, and exactly one new answer.",
+  "file": "tests/bb-page-slate-plan.test.mjs",
+  "has": [
+   "return s && { ids: ((window.__bbALState || {}).batches || []).map((b) => String(b && b.id)), done"
+  ],
+  "test": "tests/bb-page-slate-plan.test.mjs"
+ },
+ {
+  "n": 1557,
+  "title": "Round 2 issue 1077: A wrong number of legs keeps the number that was there",
+  "was": "Today the part works, but if it broke, this test did not say so: the wrong text was typed when the number already was the largest.",
+  "now": "It is typed after a 7, so only keeping the 7 is right.",
+  "file": "tests/bb-page-slip-size.test.mjs",
+  "has": [
+   "for (const v of [\"0\", \"99\", \"7\", \"abc\", \"\", \"2\"])"
+  ],
+  "test": "tests/bb-page-slip-size.test.mjs"
+ },
+ {
+  "n": 1558,
+  "title": "Round 2 issue 1080: The learner's record arrives whole",
+  "was": "Today the part works, but if it broke, this test did not say so: an empty record under the right name passed.",
+  "now": "Game, market and line are read back.",
+  "file": "tests/bb-page-storage-closed.test.mjs",
+  "has": [
+   "b && b.v !== undefined ? b.v : b, !!a && a.id === id && a.eventId === \"e\" + id && !!a.markets && !!a.markets[0] && a.markets[0].marketKey === \"ft\" && a.markets[0].line === 5.5];"
+  ],
+  "test": "tests/bb-page-storage-closed.test.mjs"
+ },
+ {
+  "n": 1559,
+  "title": "Round 2 issue 1081: The numbers behind each pick are read",
+  "was": "Today the part works, but if it broke, this test did not say so: \"4 of 10\" stood only in the name of the check.",
+  "now": "The counted numbers are compared.",
+  "file": "tests/bb-page-ten-meetings.test.mjs",
+  "has": [
+   "r.ft[1] === \"H2H_SUPPORT_FAIL\" && same(r.ft[2], [4, 10]), r.ft)"
+  ],
+  "test": "tests/bb-page-ten-meetings.test.mjs"
+ },
+ {
+  "n": 1560,
+  "title": "Round 2 issue 1082: The order of the teams is checked",
+  "was": "Today the part works, but if it broke, this test did not say so: only the number of teams was looked at.",
+  "now": "Seven made-up games give one exact order.",
+  "file": "tests/bb-season-store.test.mjs",
+  "has": [
+   "{ const l = [[11, 12], [11, 14], [12, 11], [13, 11], [11, 13], [12, 13], [11, 12]].map(([h, a], i) => [i, i, h, a]); ok(\"and in the right order\", JSON.stringify(rivals(l)) === JSON.stringify({ pairs: "
+  ],
+  "test": "tests/bb-season-store.test.mjs"
+ },
+ {
+  "n": 1561,
+  "title": "Round 2 issue 1084: A function that stands twice is found, also behind spaces",
+  "was": "The check only saw functions that begin at the start of a line.",
+  "now": "Spaces in front no longer hide one, and a made-up double is found.",
+  "file": "tests/list-fixes.test.mjs",
+  "has": [
+   "for (const m of s[1].matchAll(DEF)) at.set(m[1], (at.get(m[1]) || []).concat(m.index)); for (const [n, l] of at) { for (let i = 1; i < l.length; i++) if (whole(s[1].slice(l[i - 1], l[i]))) twice.push("
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1562,
+  "title": "Round 2 issue 1078: Auto Parlay's own list of leagues is looked at",
+  "was": "The test said it checked that list, but only looked at the main page.",
+  "now": "The list is opened for today and for tomorrow, and holds only the leagues with games that day.",
+  "file": "tests/bb-page-snapshot.test.mjs",
+  "has": [
+   "const own = async (d) =>"
+  ],
+  "test": "tests/bb-page-snapshot.test.mjs"
+ },
+ {
+  "n": 1563,
+  "title": "Round 2 issue 1079: A game that has started is really not shown",
+  "was": "The check with that name used a game of another day and expected its three rows.",
+  "now": "A game that began an hour ago gives no row; the old check now says what it does.",
+  "file": "tests/bb-page-specials.test.mjs",
+  "has": [
+   "out.started = el.querySelectorAll(\"tbody tr\").length; { const L = window.bbSpecials.state.file.leagues[132], g0 = L.games; L.games = g0.map((g) => { const x = g.slice(); x[1] = Math.round(Date.now() /"
+  ],
+  "test": "tests/bb-page-specials.test.mjs"
+ },
+ {
+  "n": 1564,
+  "title": "Round 2 issue 1085: The grey of the night view is measured too",
+  "was": "Only the grey of the day view was measured.",
+  "now": "Every grey of both views must be readable.",
+  "file": "tests/list-fixes.test.mjs",
+  "has": [
+   "greys = [...html.matchAll(/--muted: (#[0-9a-f]{6});/g)].map((m) => m[1]), muted = greys[0], green"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1565,
+  "title": "Round 2 issue 1086: The test of the locks writes no file into the app",
+  "was": "It wrote a small file beside the tools and took it away again; a stopped test left it there.",
+  "now": "It writes into a folder of its own, outside.",
+  "file": "tools/lock-inputs.mjs",
+  "has": [
+   "fs.readFileSync(path.resolve(root, file), \"utf8\"); } catch (e) { if (e.code"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1566,
+  "title": "Round 2 issue 1088: A guard of a locked note can not switch itself off",
+  "was": "When a note got another name, the test that tries to break it was left out in silence.",
+  "now": "A missing name is told; names that only another engine has are written down.",
+  "file": "tests/locked-notes.test.mjs",
+  "has": [
+   "the note is gone or has another name: \""
+  ],
+  "test": "tests/locked-notes.test.mjs"
+ },
+ {
+  "n": 1567,
+  "title": "Round 2 issue 1089: The quiet background work is really run",
+  "was": "Today the part works, but if it broke, this test did not say so: only words of the code were searched.",
+  "now": "The two real parts are run: a hidden page does nothing, a finished search does not start again, and the store of the server is asked at most every 20 minutes.",
+  "file": "tests/mobile-load-budget.test.mjs",
+  "has": [
+   "ok(\"a hidden page does no work\""
+  ],
+  "test": "tests/mobile-load-budget.test.mjs"
+ },
+ {
+  "n": 1568,
+  "title": "Round 2 issue 1090: The owner's rules name all six engines",
+  "was": "Today the part works, but if it broke, this test did not say so: the football engine was not looked for.",
+  "now": "It is.",
+  "file": "tests/owner-rules.test.mjs",
+  "has": [
+   "\"TheBetCeo-Baseball\", \"TheBetCeo-Football\"].forEach"
+  ],
+  "test": "tests/owner-rules.test.mjs"
  }
 ]

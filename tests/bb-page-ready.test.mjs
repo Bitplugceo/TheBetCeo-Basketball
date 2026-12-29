@@ -1,4 +1,4 @@
-/* LOCKED NOTES of the second round: LOCKED #1512 (issue 814) */
+/* LOCKED NOTES of the second round: LOCKED #1512 (issue 814), LOCKED #1551 (issue 1071) */
 /* Browser: the ready predictions of the background run stand in the app without a tap (22 Dec: they lay on the server and never reached the phone). Auto Parlay, the league window,
    a single match and the tracker; newer ones, faults, forgotten ones, and a start without a connection. Synthetic data only. */
 import { createRequire } from "module"; import fs from "node:fs"; import path from "node:path"; import { fileURLToPath } from "node:url"; import { readyRow, pack, stepsOf, tagOf } from "../tools/ready-job.mjs";
@@ -70,7 +70,7 @@ await choose(p, ["nba", "euroleague"]); ok("both leagues back in the table in ti
 
 /* tracker and learner */
 ok("the picks stand in the tracker as automatic ones", await wait(p, () => AppState.tracker.state.activePicks.filter((x) => x.autoPick === true).length === 3), await p.evaluate(() => [AppState.tracker.state.activePicks.length, window.__bbAutoImportLast, window.bbReady.state.error]));
-await p.evaluate(() => window.bbALVaultRestore(true)); const lr = await p.evaluate(async () => { await window.bbAutoPicks.importAuto(); const b = window.__bbALState.batches, d = await new Promise((r) => { const q = indexedDB.open("BB_AUTONOMOUS_LEARNER_DB_V1"); q.onsuccess = () => { const g = q.result.transaction("batches").objectStore("batches").getAll(); g.onsuccess = () => r(g.result); }; }); return { n: b.length, ids: new Set(b.map((x) => x.id)).size, stored: d.length, clean: d.every((x) => !x.autoTrackedPicks), picks: AppState.tracker.state.activePicks.length }; });
+await p.evaluate(() => window.bbALVaultRestore(true)); const lr = await p.evaluate(async () => { await window.bbAutoPicks.importAuto(); const b = window.__bbALState.batches, d = await new Promise((r, j) => { const q = indexedDB.open("BB_AUTONOMOUS_LEARNER_DB_V1"), to = setTimeout(() => j(new Error("the learner's storage did not answer in 10 seconds")), 10000), no = (e) => { clearTimeout(to); j(e || q.error || new Error("the learner's storage failed")); }; q.onerror = q.onblocked = () => no(); q.onsuccess = () => { try { const g = q.result.transaction("batches").objectStore("batches").getAll(); g.onerror = () => no(g.error); g.onsuccess = () => { clearTimeout(to); r(g.result); }; } catch (e) { no(e); } }; }); return { n: b.length, ids: new Set(b.map((x) => x.id)).size, stored: d.length, clean: d.every((x) => !x.autoTrackedPicks), picks: AppState.tracker.state.activePicks.length }; });
 ok("the learner has each game once, also on the phone, and the sync loads none a second time", lr.n === 3 && lr.ids === 3 && lr.stored === 3 && lr.clean && lr.picks === 3 && !(net.loaded || []).length, [lr, net.loaded]);
 
 /* a game predicted again */

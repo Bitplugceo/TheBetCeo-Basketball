@@ -1,4 +1,4 @@
-/* LOCKED NOTES of the second round: LOCKED #1498 (issue 795) */
+/* LOCKED NOTES of the second round: LOCKED #1498 (issue 795), LOCKED #1548 (issue 1068) */
 /* Three guards of the page are really run: a part of the tracker that arrives with an error, a permanent copy that comes back different, and the age of a ready prediction. */
 import { createRequire } from "module"; const require = createRequire(import.meta.url); const { chromium } = require("playwright");
 import fs from "fs"; import path from "path"; import { fileURLToPath } from "url";
@@ -8,14 +8,16 @@ const browser = await chromium.launch(), page = await browser.newPage();
 await page.route("**/*", (r) => (r.request().url().startsWith("file:") ? r.continue() : r.abort()));
 await page.goto("file://" + root + "/index.html"); await page.waitForFunction(() => typeof bbArchiveWriteAndVerifyPick === "function" && typeof bbTk3FetchChunks === "function");
 const r = await page.evaluate(async () => {
-  const get = async (ok, status) => { fetchTrackerJson = async () => ({ res: { ok, status }, data: { chunks: { a: [1] } } }); try { return await bbTk3FetchChunks(["a"], { chunks: { a: { b: 10 } } }); } catch (e) { return "refused"; } };
-  const rec = { signature: "s1", v: 1 }, ck = await bbArchiveChecksum(rec), id = bbArchiveHexOf(ck);
-  const back = async (body) => { bbArchiveWriteRecord = async () => ({ ok: true, recordId: id, checksum: ck, created: true }); bbArchivePull = async () => ({ ok: true, recordId: id, body }); return bbArchiveWriteAndVerifyPick(rec); };
-  return { good: await get(true, 200), err: await get(false, 500), same: await back({ signature: "s1", v: 1 }), other: await back({ signature: "s1", v: 999 }) };
+  const get = async (ok, status) => { fetchTrackerJson = async () => ({ res: { ok, status }, data: { chunks: { a: [1] } } }); try { return await bbTk3FetchChunks(["a"], { chunks: { a: { b: 10 } } }); } catch (e) { return "refused: " + e.message; } };
+  const rec = { signature: "s1", v: 1 }, ck2 = await bbArchiveChecksum({ z: 1 }), ck = await bbArchiveChecksum(rec), id = bbArchiveHexOf(ck);
+  const calls = [], back = async (body, w, p) => { bbArchiveWriteRecord = async (...a) => { calls.push(["write", a.length]); return Object.assign({ ok: true, recordId: id, checksum: ck, created: true }, w); }; bbArchivePull = async (u) => { calls.push(["read", String(u)]); return Object.assign({ ok: true, recordId: id, body }, p); }; return bbArchiveWriteAndVerifyPick(rec); };
+  return { good: await get(true, 200), err: await get(false, 500), same: await back({ signature: "s1", v: 1 }), other: await back({ signature: "s1", v: 999 }), wrongId: await back({ signature: "s1", v: 1 }, { recordId: "ff" }), wrongSum: await back({ signature: "s1", v: 1 }, { recordId: bbArchiveHexOf(ck2), checksum: ck2 }, { recordId: bbArchiveHexOf(ck2) }), noRead: await back({ signature: "s1", v: 1 }, {}, { ok: false, reason: "http_500", status: 500 }), id, calls };
 });
 await browser.close();
-ok("a good part is taken", r.good && r.good !== "refused", r.good); ok("a part with error 500 is refused", r.err === "refused", r.err);
-ok("the same permanent copy is accepted", r.same && r.same.ok === true, r.same); ok("another copy is refused", r.other && r.other.ok !== true, r.other);
+ok("a good part is taken", JSON.stringify(r.good) === '{"a":[1]}', r.good); ok("a part with error 500 is refused", r.err === "refused: chunk download failed (HTTP 500)", r.err);
+ok("the same permanent copy is accepted", r.same && r.same.ok === true, r.same); ok("another copy is refused", r.other && r.other.ok === false && r.other.reason === "readback_checksum_mismatch", r.other);
+ok("a copy under another name, with another sum, or that can not be read back is refused, each with its reason", [r.wrongId, r.wrongSum, r.noRead].every((x) => x && x.ok === false) && r.wrongId.reason === "record_id_mismatch" && r.wrongSum.reason === "readback_checksum_mismatch" && /^readback_/.test(r.noRead.reason), [r.wrongId, r.wrongSum, r.noRead]);
+ok("the copy that was written is the one that is read back", r.calls[1][0] === "read" && r.calls[1][1].includes(r.id), r.calls.slice(0, 2));
 const from = html.indexOf("var AP_READY_AGE"), to = html.indexOf("/* the ready predictions of one local day"), H = 36e5, now = 1.8e12;
 ok("the ready-age markers stand in order", from >= 0 && to > from, [from, to]);
 const usable = new Function("window", "engineRule", "apShadowHasLine", html.slice(from, to) + "\nreturn apRowUsable;")({ __bbALBridge: { snapshotHashValid: (s) => !!(s && s.ok === true) } }, { tag: () => "r" }, (b) => (b.markets || []).some((m) => m && m.line != null && Number.isFinite(Number(m.line))));

@@ -1,3 +1,4 @@
+/* LOCKED NOTES of the second round: LOCKED #1552 (issue 1072) */
 /* RESULTS-VIEW-V1: the 📊 icon in the Tracked Picks header opens a hidden Results table (Won/Lost/Pending, one main
    pick per game plus its backups, actual result, grade) that can be filtered to chosen leagues. Test data only. */
 import { createRequire } from "module"; const require = createRequire(import.meta.url); const { chromium } = require("playwright");
@@ -67,6 +68,8 @@ await page.evaluate(() => document.querySelector('#rvOverlay [data-rv="fclose"]'
 ok("✕ on the league list hides all the leagues", await page.evaluate(() => !document.querySelector("#rvLgPanel").classList.contains("open") && document.querySelectorAll("#rvOverlay .rv-chip").length === 0));
 await page.evaluate(() => document.querySelector('#rvOverlay [data-rv="ftoggle"]').click());
 await page.evaluate(() => document.querySelector('#rvOverlay [data-rv="all"]').click());
+const f3 = await page.evaluate(() => ({ cards: Array.from(document.querySelectorAll("#rvOverlay .rv-card b")).map((b) => b.textContent), games: document.querySelectorAll("#rvOverlay tr.rv-main").length, saved: localStorage.getItem("bb_results_leagues_v1") }));
+ok("All leagues brings every game back and forgets the choice", JSON.stringify(f3.cards) === '["1","1","1"]' && f3.games === 3 && (f3.saved === "[]" || f3.saved === null), JSON.stringify(f3));
 await page.evaluate(() => document.querySelector('#rvOverlay [data-rv="close"]').click());
 ok("✕ closes it", await page.evaluate(() => getComputedStyle(document.getElementById("rvOverlay")).display === "none"));
 ok("no page errors", errors.length === 0, errors.slice(0, 3).join(" | "));

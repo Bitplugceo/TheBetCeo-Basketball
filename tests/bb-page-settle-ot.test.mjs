@@ -1,3 +1,4 @@
+/* LOCKED NOTES of the second round: LOCKED #1555 (issue 1075) */
 /* BB-SETTLE-OT-V1: a game that went to overtime is settled for the learner on the final score, overtime included
    (SportyBet's 225 / 227 / 228 / 223 / 219 lines include overtime, as the tracker already settles them); the
    regulation value is kept beside it. A game without overtime and a market marked regulation-only are unchanged.
@@ -30,6 +31,8 @@ const R = await page.evaluate(() => {
   out.ftRegOnly = bbALActualForMarket(m("ft", "regulation_only"), sOT, ot);
   out.ftInclOt = bbALActualForMarket(m("ft", "overtime_included"), sOT, ot);
   out.h1 = bbALActualForMarket(m("h1", "unknown"), sOT, ot);
+  out.h2 = bbALActualForMarket(m("h2", "unknown"), sOT, ot); out.q4 = bbALActualForMarket(m("q4", "unknown"), sOT, ot); out.teamBReg = tb.actualValueRegulation;
+  { const two = comp([20, 20, 20, 20, 5, 7], [22, 18, 20, 20, 5, 3]), s2 = bbALCompetitionScores(batch, two); out.two = ["ft", "h2", "q4"].map((k) => bbALActualForMarket(m(k, "unknown"), s2, two)); }
   const noOt = m("ft", "unknown"); out.ftNoOt = bbALActualForMarket(noOt, sReg, reg); out.ftNoOtBy = noOt.scopeResolvedBy;
   out.weird = bbALActualForMarket(m("ft", "something_else"), sOT, ot);
   return out;
@@ -42,6 +45,7 @@ ok("team totals incl. overtime (89 / 85), regulation kept (80)", R.teamA === 89 
 ok("handicap margin incl. overtime (+4), regulation margin kept (0)", R.hcap === 4 && R.hcapReg === 0, JSON.stringify(R));
 ok("a market marked regulation-only still uses regulation (160)", R.ftRegOnly === 160, JSON.stringify(R));
 ok("a market marked overtime-included uses the final (174)", R.ftInclOt === 174, JSON.stringify(R));
+ok("the second half (80), the last quarter (40) and team B (80) are without overtime, also after two of them", R.h2 === 80 && R.q4 === 40 && R.teamBReg === 80 && JSON.stringify(R.two) === "[180,80,40]", JSON.stringify(R));
 ok("1st half is unaffected (80)", R.h1 === 80, JSON.stringify(R));
 ok("no overtime: regulation total as before (165)", R.ftNoOt === 165 && R.ftNoOtBy === "no_ot_verified", JSON.stringify(R));
 ok("an unrecognised scope is still refused", R.weird === null, JSON.stringify(R));

@@ -8,7 +8,7 @@ export function read(file) {
   /* LOCKED NOTE #1149: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   let s = ""; const out = Object.create(null), seen = Object.create(null); /* a part may be called "constructor" */
   /* LOCKED NOTE #960: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-  try { s = fs.readFileSync(path.join(root, file), "utf8"); } catch (e) { if (e.code !== "ENOENT") throw e; return out; } /* the file is gone: each of its parts is told as gone */
+  try { s = fs.readFileSync(path.resolve(root, file), "utf8"); } catch (e) { if (e.code !== "ENOENT") throw e; return out; } /* the file is gone: each of its parts is told as gone */
   s = s.replace(/<!-- TN-V2-BEGIN[\s\S]*?<!-- TN-V2-END -->/, "");
   if (/^\/\* LOCKED INPUT FILE\b/.test(s)) return { "whole file": sha(s) };
   const re = /\/\* LOCKED INPUT ([\w$.-]+): (?:(?!\*\/)[\s\S])*\*\/([\s\S]*?)\/\* END LOCKED INPUT \*\//g; let m;

@@ -1,8 +1,9 @@
+/* LOCKED NOTES of the second round: LOCKED #1568 (issue 1090) */
 /* The owner's standing rules stand in the repository, where every model reads them first (CLAUDE.md and AGENTS.md, the same text). */
 /* LOCKED NOTE #1320 (LOCKED #1320): issue 694, LOCKED NOTE #1337 (LOCKED #1337): issue 2202. Fixed for good, see LOCKED-NOTES.md. */
 import fs from "node:fs"; const read = (f) => fs.readFileSync(new URL("../" + f, import.meta.url), "utf8"), a = read("CLAUDE.md"), b = read("AGENTS.md"); let fail = 0; const ok = (n, c) => { if (!c) { fail++; console.log("  FAIL " + n); } };
 ok("both files say the same", a === b); ok("the first rule is the first thing in it", a.indexOf("a fix for one is a fix for all") > 0 && a.indexOf("a fix for one is a fix for all") < 300);
-["TheBetCeo-Basketball", "TheBetCeo-Ice-Hockey", "TheBetCeo-American-Football", "TheBetCeo-Tennis", "TheBetCeo-Baseball"].forEach((r) => ok("names " + r, a.includes("Bitplugceo/" + r))); ok("the only exception is named", /personal to that engine alone/.test(a)); ok("locked notes, main, tests", /LOCKED-NOTES\.md/.test(a) && /straight to `main`/.test(a) && /whole suite/.test(a));
+["TheBetCeo-Basketball", "TheBetCeo-Ice-Hockey", "TheBetCeo-American-Football", "TheBetCeo-Tennis", "TheBetCeo-Baseball", "TheBetCeo-Football"].forEach((r) => ok("names " + r, a.includes("Bitplugceo/" + r))); ok("the only exception is named", /personal to that engine alone/.test(a)); ok("locked notes, main, tests", /LOCKED-NOTES\.md/.test(a) && /straight to `main`/.test(a) && /whole suite/.test(a));
 /* every test is started by a workflow: by its own name, or by the loops over all files */
 { const G = await import("./run-guard.mjs"), R = G.real(); G.selfCheck(ok); ok("no line of a workflow hides a failure: " + R.bad.join(" / "), !R.bad.length); ok("every test runs by itself; not in a workflow: " + R.lost.join(", "), !R.lost.length && R.n > 40); }
 /* the rules, word for word */

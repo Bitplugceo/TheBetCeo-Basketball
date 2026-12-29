@@ -1,3 +1,4 @@
+/* LOCKED NOTES of the second round: LOCKED #1560 (issue 1082) */
 /* Past seasons: which games are kept, how older seasons are found, and that a finished season is read only once. Test data only, no network.
    Run: node tests/bb-season-store.test.mjs */
 import { packGame, readSeason, fill, source, rivals, SINCE } from "../tools/season-store.mjs"; import { appLeagues } from "../tools/backtest-job.mjs"; import fs from "fs";
@@ -34,5 +35,6 @@ ok("and adds its new game without losing or doubling an old one", next.file.game
 const other = await fill(src.ask, 78, [4], null, null, now); ok("a season of another competition is not mixed in", other === null);
 let calls = 0; const no = source({ fetch: async () => { calls++; return { status: 403, ok: false }; }, wait: async () => {} }); let why = ""; try { for (let i = 0; i < 9; i++) await no.ask("x/" + i); } catch (e) { why = e.message; } ok("a source that refuses is left alone", /refuses/.test(why) && calls === 5, [why, calls]);
 ok("the teams that met most often come first", rivals(one.file.games).pairs.length > 2 && rivals(one.file.games).teams.length === 4);
+{ const l = [[11, 12], [11, 14], [12, 11], [13, 11], [11, 13], [12, 13], [11, 12]].map(([h, a], i) => [i, i, h, a]); ok("and in the right order", JSON.stringify(rivals(l)) === JSON.stringify({ pairs: ["11/12", "11/13", "11/14", "12/13"], teams: [11, 12, 13, 14] }), rivals(l)); }
 const L = appLeagues(fs.readFileSync(new URL("../index.html", import.meta.url), "utf8")); ok("the app's own league list is read", L.size > 250 && L.get(132).keys.includes("nba") && L.get(132).sids.length >= 2 && L.get(648).keys[0] === "ncaa", L.size);
 console.log("past seasons: " + pass + " passed, " + fail + " failed"); process.exit(fail ? 1 : 0);

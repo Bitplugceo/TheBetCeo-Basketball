@@ -1,3 +1,4 @@
+/* LOCKED NOTES of the second round: LOCKED #1559 (issue 1081) */
 /* Browser regression: the rule counts the very meetings that stand in the boxes, up to ten, in every league (owner's order of 24 Dec 2026: "why using 5 while we have 10 h2h there?").
    The numbers are the public results of the game the owner asked about: five of the ten meetings passed (4 of 5, 3 of 5), all ten do not (4 of 10, 3 of 10). Nothing leaves the page. */
 import { createRequire } from "module"; import path from "node:path"; import { fileURLToPath } from "node:url";
@@ -28,8 +29,8 @@ const all = (r, n) => same(r.box, [hS.slice(0, n), hA.slice(0, n)]) && same(r.ru
 ok("nine meetings and one of 2023: the one of 2023 does not count", all(R.nine, 9), R.nine); ok("an eleventh meeting of 2024 does not count", all(R.eleven, 10), R.eleven);
 for (const r of R.list) {
   ok(r.lk + ": the boxes show the ten meetings since 2024", r.ok && same(r.box, [hS, hA]) && /H2H: 10 2024\+/.test(r.msg), r); ok(r.lk + ": the rule counts the very same ten", same(r.rule, T) && same(r.ruleA, hS) && same(r.margins, hS.map((x, i) => x - hA[i])) && r.last === 10, [r.rule, r.ruleA, r.margins, r.last]);
-  ok(r.lk + ": and so does the projection", same(r.pro, [hS, hA]), r.pro); ok(r.lk + ": UNDER 182.5 has 4 of 10 behind it: NO PLAY", r.ft[0] === "NO PLAY" && r.ft[1] === "H2H_SUPPORT_FAIL", r.ft); ok(r.lk + ": UNDER 95.5 of team A has 3 of 10 behind it: NO PLAY", r.ta[0] === "NO PLAY" && r.ta[1] === "H2H_SUPPORT_FAIL", r.ta);
-  ok(r.lk + ": a pick that ten meetings back stays", /^UNDER/.test(r.high[0]), r.high);
+  ok(r.lk + ": and so does the projection", same(r.pro, [hS, hA]), r.pro); ok(r.lk + ": UNDER 182.5 has 4 of 10 behind it: NO PLAY", r.ft[0] === "NO PLAY" && r.ft[1] === "H2H_SUPPORT_FAIL" && same(r.ft[2], [4, 10]), r.ft); ok(r.lk + ": UNDER 95.5 of team A has 3 of 10 behind it: NO PLAY", r.ta[0] === "NO PLAY" && r.ta[1] === "H2H_SUPPORT_FAIL" && same(r.ta[2], [3, 10]), r.ta);
+  ok(r.lk + ": a pick that ten meetings back stays", /^UNDER/.test(r.high[0]) && same(r.high[2], [8, 10]), r.high);
 }
 ok("no page errors", errors.length === 0, errors.slice(0, 3)); await browser.close();
 console.log((fail ? "FAIL" : "PASS") + " the ten meetings in the boxes are the ten that count: " + pass + " passed, " + fail + " failed"); process.exit(fail ? 1 : 0);

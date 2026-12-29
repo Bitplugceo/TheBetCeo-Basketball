@@ -1,3 +1,4 @@
+/* LOCKED NOTES of the second round: LOCKED #1562 (issue 1078) */
 /* Basketball page against a mocked worker that serves the SportyBet snapshot (test data only, never stored).
    Checks: the main-page league selector always shows the full registry regardless of the fixture day; Auto Parley owns its separate day-filtered league list; a match's lines fill from
    the snapshot even when it is 25 min old; the page never calls SportyBet or Cloudbet routes itself. */
@@ -38,6 +39,12 @@ ok("main page shows the full league registry on Today", s0.length > 250 && s0.in
 await page.evaluate(async () => { window.__bbFixtureDay = 1; await window.bbDayLeagues.apply(); });
 const s1 = await shown();
 ok("changing Today/Tomorrow does not hide main-page leagues", s1.length > 250 && JSON.stringify(s0) === JSON.stringify(s1), JSON.stringify({ before: s0.length, after: s1.length }));
+/* Auto Parlay's own list holds only the leagues with games on its own day */
+await page.evaluate(() => { window.__bbFixtureDay = 0; BBAutoParlay.open(); });
+const own = async (d) => { await page.evaluate((d) => { document.querySelector('#apDayMenu [data-d="' + d + '"]').click(); if (!document.getElementById("apLeagueModal").classList.contains("open")) document.getElementById("apLeaguesBtn").click(); }, d); await page.waitForFunction((want) => { const l = [...document.querySelectorAll("#apLeagueList input[value]")].map((i) => i.value); return l.includes(want); }, d ? "italy" : "acb", { timeout: 8000 }).catch(() => {}); return page.evaluate(() => [...document.querySelectorAll("#apLeagueList input[value]")].map((i) => i.value)); };
+const own0 = todayT ? await own(0) : ["acb"], own1 = await own(1);
+ok("Auto Parlay shows today's league today and tomorrow's league tomorrow, the main page keeps all", own0.join() === "acb" && own1.length === 1 && own1[0] !== "acb" && JSON.stringify(await shown()) === JSON.stringify(s0), JSON.stringify([own0, own1]));
+await page.evaluate(() => { const m = document.getElementById("apLeagueModal"); if (m) m.classList.remove("open"); });
 /* lines from the snapshot, 25 min old, still fill */
 const fill = await page.evaluate(async (id) => {
   const r = await bbSportyFetchEvent({ eventId: id, homeTeamName: "", awayTeamName: "", estimateStartTime: null }, "test|" + id, {});

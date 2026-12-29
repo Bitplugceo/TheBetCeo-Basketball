@@ -1,3 +1,4 @@
+/* LOCKED NOTES of the second round: LOCKED #1549 (issue 1069) */
 /* Browser regression: nothing on the page waits for anything it does not need.
    Lines come from the fixture's own Cloudbet id while the stats are still loading, Run starts by itself when the stats land,
    list pages are asked for together, a refused line request fails at once, and Auto Parley fills a game from its saved
@@ -40,7 +41,7 @@ await page.route("**/*", async r => {
   return r.abort();
 });
 await page.goto("file://" + path.join(root, "index.html"));
-await page.waitForFunction(() => window.BBAutoParlay && window.bbALCapturePredictionBatch && window.bbSportyGetList !== undefined || typeof bbSportyGetList === "function", { timeout: 40000 });
+await page.waitForFunction(() => window.BBAutoParlay && window.bbALCapturePredictionBatch && typeof bbSportyGetList === "function", { timeout: 40000 });
 
 /* 1. list pages together */
 const L = await page.evaluate(async () => { const t = performance.now(), l = await bbSportyGetList(bbWorkerBase(), 40, true); return { ms: performance.now() - t, n: l.events.length, complete: l.complete, pages: l.pages }; });
