@@ -14118,27 +14118,27 @@ Now: The owner hides them on purpose. Nothing puts them back, and nothing else a
 Where: `index.html`  
 Behaviour test: `tests/order2.test.mjs`
 
-**#2468 Design choice of the owner: 2.5 points for a game on the day after a game**  
+**#2468 Design choice of the owner, order of 16 December 2026: 2.5 points for a game on the day after a game**  
 Before: A count of 5,451 NBA games: the tired team scores 0.7 to 1.3 less, its opponent 1.7 to 1.8 more.  
-Now: The owner read this in full on 29 December 2026 and ordered no change. The 2.5 points are the owner's order of 16 December 2026 and they stay.  
+Now: It stood in the list the owner got on 29 December 2026. The owner's order did not name it, so nothing was changed. The 2.5 points are the owner's order of 16 December 2026; whether the opponent should get a share of them is for the owner to say.  
 Where: `index.html`  
 Behaviour test: `tests/order2.test.mjs`
 
-**#2469 Design choice of the owner: a special pick has its own letters**  
+**#2469 Not decided by the owner, left as it is: a special pick has its own letters**  
 Before: A from 75% and B from 65% in the special markets, other steps in the main table.  
-Now: The owner read this in full on 29 December 2026 and ordered no change. The letters of the special markets stay as they are; no pick depends on it.  
+Now: It stood in the list the owner got on 29 December 2026. The owner's order did not name it, so nothing was changed; the owner has not decided on it and still can. The letters of the special markets stay as they are; no pick depends on it.  
 Where: `index.html`  
 Behaviour test: `tests/order2.test.mjs`
 
-**#2470 Design choice of the owner: without a PIN on the server the app stays shut**  
+**#2470 Not decided by the owner, left as it is: without a PIN on the server the app stays shut**  
 Before: A review wanted the app to open when the server holds no PIN.  
-Now: The owner read this in full on 29 December 2026 and ordered no change. It stays shut: that is the safe side.  
+Now: It stood in the list the owner got on 29 December 2026. The owner's order did not name it, so nothing was changed; the owner has not decided on it and still can. It stays shut: that is the safe side.  
 Where: `index.html`  
 Behaviour test: `tests/order2.test.mjs`
 
-**#2471 Design choice of the owner: what Tracked Picks counts and shows**  
+**#2471 Not decided by the owner, left as it is: what Tracked Picks counts and shows**  
 Before: Reviews asked for a mark for picks really played, a stake, a public page, a range beside each number, and the source of each single input.  
-Now: The owner read this in full on 29 December 2026 and ordered no change. None of these is a fault: the record counts every tracked pick, and nothing is added to the screen.  
+Now: It stood in the list the owner got on 29 December 2026. The owner's order did not name it, so nothing was changed; the owner has not decided on it and still can. None of these is a fault: the record counts every tracked pick, and nothing is added to the screen.  
 Where: `index.html`  
 Behaviour test: `tests/order2.test.mjs`
 
@@ -14148,9 +14148,9 @@ Now: The owner's rule stays: the learners judge the line alone, 55% at the least
 Where: `index.html`  
 Behaviour test: `tests/order2.test.mjs`
 
-**#2473 Design choice of the owner: a slip starts with eight legs and shows no price**  
+**#2473 Not decided by the owner, left as it is: a slip starts with eight legs and shows no price**  
 Before: Reviews wanted fewer legs at the start, and the joint chance, price and return on the slip.  
-Now: The owner read this in full on 29 December 2026 and ordered no change. Eight legs stay the start, the owner can choose any number, and no price is shown.  
+Now: It stood in the list the owner got on 29 December 2026. The owner's order did not name it, so nothing was changed; the owner has not decided on it and still can. Eight legs stay the start, the owner can choose any number, and no price is shown.  
 Where: `index.html`  
 Behaviour test: `tests/order2.test.mjs`
 
