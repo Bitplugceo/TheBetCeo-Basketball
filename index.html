@@ -231,6 +231,33 @@ window.DATA_QUALITY_CFG = { full: "5 or more for each", thin: "few" };
   return { day: day, last: last, rest: rest, apart: apart, playedSince: playedSince, season: season, recent: recent, label: label, count: count, html: html, show: show, known: known };
 });
 /* === GAMES-USED END === */
+/* === PRICE-RULE BEGIN === */
+/* the same text in the five engines that predict lines: shared/price-rule.js */
+/* Design (owner's order of 29 Dec 2026): when the bookmaker shows a price it is kept and used, and it is known to the engine only: no page shows it.
+   A pick whose own win chance does not pay for itself at that price (chance times price below 1) is NO PLAY. A pick without a price is made as always.
+   chance: the win chance without the part that ends level, 0 to 1; list(): every open price of one game, by market, line and side */
+(function (root, make) { var m = make(); if (typeof module === "object" && module.exports) module.exports = m; root.PriceRule = m; })(typeof window !== "undefined" ? window : globalThis, function () {
+  "use strict";
+  var WHY = "The bookmaker pays too little for this pick: at its own win chance it would lose money over time.";
+  function price(v) { var n = typeof v === "number" || typeof v === "string" && v.trim() ? Number(v) : NaN; return n > 1 && n < 1000 ? n : null; }
+  function shut(v) { return v === false || String(v) === "0" || String(v).toLowerCase() === "false"; }
+  function keeps(chance, paid) { var c = typeof chance === "number" ? chance : NaN, p = price(paid); return p === null || !(c > 0 && c <= 1) || c * p >= 1 - 1e-9; }
+  function key(market, spec, outcome) { return [market, String(spec == null ? "" : spec).replace(/&/g, "|"), outcome].join("#"); }
+  function list(markets) {
+    var out = {};
+    (Array.isArray(markets) ? markets : []).forEach(function (m) {
+      if (!m || typeof m !== "object" || m.suspended === true || m.derived === true || m.status != null && String(m.status) !== "0") return;
+      (Array.isArray(m.outcomes) ? m.outcomes : []).forEach(function (o) {
+        var p = o && typeof o === "object" && !shut(o.isActive) && !shut(o.active) && o.id != null ? price(o.paid != null ? o.paid : o.odds) : null;
+        if (p !== null) out[key(m._rid != null ? m._rid : m.id, m.specifier, o.id)] = p;
+      });
+    });
+    return out;
+  }
+  function of(prices, market, spec, outcome) { var k = key(market, spec, outcome); return prices && typeof prices === "object" && Object.prototype.hasOwnProperty.call(prices, k) ? price(prices[k]) : null; }
+  return { WHY: WHY, price: price, keeps: keeps, list: list, of: of };
+});
+/* === PRICE-RULE END === */
 /* === MATCH-OPEN BEGIN === */
 /* the same text in all five engines: shared/match-open.js */
 /* Design (owner's order of 24 Dec 2026): a tap on the name of a match, in Auto Parlay or in Tracked Picks, opens its full prediction page: the home page with that match chosen and its table.
@@ -52492,6 +52519,36 @@ out.sort(function(a, b) { return a.line - b.line; });
 return out;
 }
 const BB_AUTO_MANUAL_ONLY = { teamAQ1Market: 1, teamBQ1Market: 1, hqMarket: 1, lqMarket: 1 };
+/* the handicap line of Team A and the price of each side, for the engine only */
+function bbHcpPrices(markets, data, swapped) {
+try { var h = bbSportyResolveHandicapLine(markets, data.homeTeamName, data.awayTeamName, NaN); if (!h || h.suspended || !Number.isFinite(Number(h.line))) return null;
+return { line: swapped ? 0 - h.line : Number(h.line), a: PriceRule.price(swapped ? h.awayPrice : h.homePrice), b: PriceRule.price(swapped ? h.homePrice : h.awayPrice) }; } catch (_e) { return null; }
+}
+/* the price of each pick at its own line, when the bookmaker shows one; a pick it can not pay is NO PLAY (shared/price-rule.js). The chance is the one the pick is played on */
+function bbPricePass(picks, league) {
+var stash = window.__bbLineStash, v = window.__bbSportyVerifiedEvent, fs = document.getElementById("fixtureSelect"), fv = String(fs && fs.value || ""), e = null, n = 0;
+if (!stash || !v || !fv || !Array.isArray(picks) || String(v.fixture) !== fv || String(v.league) !== String(league || "")) return 0;
+Object.keys(stash).forEach(function(k) { var x = stash[k]; if (x && x.lines && String(x.eventId) === String(v.eventId) && String(x.fixture) === fv && (!e || Number(x.at) > Number(e.at))) e = x; });
+if (!e) return 0;
+picks.forEach(function(p) {
+if (!p || typeof p !== "object") return;
+var mk = String(p.marketKey || "").toLowerCase(), play = !/^(NO PLAY|NAN|—|)$/i.test(String(p.pick || p.displayPick || "").trim()), text = String(play ? p.pick || p.displayPick : p.blockedPick || "").toUpperCase();
+var ln = Number(p.displayLineUsed != null && p.displayLineUsed !== "" ? p.displayLineUsed : p.line), paid = null; if (!Number.isFinite(ln) || p.line == null) return;
+if (mk === "handicap") { var a = /\bTEAM A\b/.test(text), b = /\bTEAM B\b/.test(text); if (e.hcp && a !== b && Math.abs(Math.abs(ln) - Math.abs(e.hcp.line)) < 1e-6) paid = a ? e.hcp.a : e.hcp.b; }
+else {
+var rec = e.lines[BB_BUFFER_MARKETS[mk]], row = rec && (Math.abs(Number(rec.line) - ln) < 1e-6 ? rec : (rec.ladder || []).filter(function(x) { return Math.abs(Number(x.line) - ln) < 1e-6; })[0]), side = /\bOVER\b/.test(text) ? "12" : /\bUNDER\b/.test(text) ? "13" : "";
+if (row && side) paid = PriceRule.of(e.prices, rec.marketId, row.specifier, side);
+}
+p.paid = paid;
+var push = Number(p.pushProbability) || 0, own = bbStrictFinite(p.bbEvOldWin) ? Number(p.bbEvOldWin) : bbStrictFinite(p.winProbability) ? Number(p.winProbability) / Math.max(1e-9, 1 - push) : NaN;
+if (!play || PriceRule.keeps(own, paid)) return;
+p.blockedPick = p.pick; p.pick = "NO PLAY"; p.displayPick = "NO PLAY"; p.bufferedPickText = "NO PLAY"; p.predictionText = "NO PLAY"; p.noPlayReason = PriceRule.WHY; p.whyPick = PriceRule.WHY;
+p.isLock = false; p.lockRestricted = true; p.status = "NO PLAY"; p.noPlay = true; p.note = null; p.intelligenceNote = null; p.reconNote = null;
+if (typeof bbSetFinalConfidenceGrade === "function") bbSetFinalConfidenceGrade(p, null);
+n++;
+});
+return n;
+}
 /* LOCKED INPUT bbAutoApplyEvent: owner order, do not change. */
 function bbAutoApplyEvent(r, league, engA, engB) {
 const out = {
@@ -52573,7 +52630,9 @@ teamA: String(engA || ""),
 teamB: String(engB || ""),
 provider: String(data && data._bbProvider || ""),
 sbEventId: String(data && (data.sbEventId || data.__sb) || ""),
-lines: inv
+lines: inv,
+prices: PriceRule.list(markets),
+hcp: bbHcpPrices(markets, data, r.swapped)
 };
 try {
 const _fsv = document.getElementById("fixtureSelect");
@@ -56706,6 +56765,7 @@ marketName: (pickRow.name || "Other").split("<")[0].trim(),
 projection: bbStrictFinite(pickRow.proj) ? Number(pickRow.proj) : null,
 line: trackedLine,
 lineAtPick: trackedLine,
+paidAtPick: PriceRule.price(pickRow.paid) || undefined,
 closingLine: null,
 clv: null,
 decisionLine: bbStrictFinite(pickRow.decisionLine) ? Number(pickRow.decisionLine) : bbStrictFinite(pickRow.line) ? Number(pickRow.line) : null,
@@ -69747,6 +69807,7 @@ reason: reason,
 confidence: bbNormalizeGradeLabel(p.confidence || p.confidenceDisplay || "UNRATED"),
 winProbability: bbALNum(p.winProbability),
 winProbabilityRaw: bbALNum(p.winProbabilityRaw),
+paid: PriceRule.price(p.paid) || undefined,
 pushProbability: bbALNum(p.pushProbability),
 baseThreshold: baseThreshold,
 thresholdUsed: thresholdUsed,
@@ -71500,6 +71561,7 @@ appliedBeforeSimulation: true
 }
 }
 });
+try { bbPricePass(picks, league); } catch (_price) {}
 }
 function bbALApplyProjectionCorrectionsCore(picks, league, meta) {
 if (g_bbAL.mode !== "GUARD" || !Array.isArray(picks) || !picks.length) return;
@@ -81883,7 +81945,7 @@ if (window.bbEdgeLab && typeof window.bbEdgeLab.registerTab === "function") wind
         baseProjection: num(m.baseProjection != null ? m.baseProjection : m.projection),
         edge: num(m.edge),
         baseThreshold: num(m.baseThreshold),
-        winProbability: num(m.winProbability) || null,
+        winProbability: num(m.winProbability) || null, paid: num(m.paid) || undefined, honest: num(m.features && m.features.bbEvHonest) || undefined,
         pushProbability: num(m.pushProbability) || null,
         oldChance: num(m.features && m.features.bbEvOldWin),
         confidence: String(m.confidence || "UNRATED").toUpperCase(),
@@ -83033,7 +83095,7 @@ if (window.bbEdgeLab && typeof window.bbEdgeLab.registerTab === "function") wind
           marketKey: m.marketKey, line: num(m.line), projection: num(m.projection), baseProjection: num(m.baseProjection),
           edge: num(m.edge), baseThreshold: num(m.baseThreshold), side: m.side || null, pick: m.pick || null, originalPick: m.originalPick || null,
           decision: m.decision || null, reason: m.reason || "", gateClass: m.gateClass || null,
-          winProbability: num(m.winProbability) || null, pushProbability: num(m.pushProbability) || null, confidence: m.confidence || null,
+          winProbability: num(m.winProbability) || null, pushProbability: num(m.pushProbability) || null, paid: num(m.paid) || undefined, confidence: m.confidence || null,
           result: m.result || null, actualValue: got.value, leagueAllowed: m.leagueAllowed !== false,
           actualFrom: got.value !== null && num(m.actualValue) === null ? "saved_pick" : m.actualFrom || undefined, actualValueWhy: got.value === null && got.why || undefined,
           modelVersion: m.modelVersion || null, configFingerprint: m.configFingerprint || null,

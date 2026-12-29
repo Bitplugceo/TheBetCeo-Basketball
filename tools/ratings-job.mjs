@@ -6,7 +6,7 @@
                                      bases: { "<app league>": [games, average points of a team in regular time, in the first half, in the second, spread of a team's points] } }
    CF_TOKEN=... CF_ACC=... node tools/ratings-job.mjs [--write] */
 import fs from "fs"; import { Worker, isMainThread, parentPort, workerData } from "worker_threads"; import { fileURLToPath } from "url"; import { createRequire } from "module"; const require = createRequire(import.meta.url), E = require("../shared/bb-evidence-engine.js");
-import { openStore } from "./r2-store.mjs"; import { SS_PREFIX } from "./season-store.mjs"; import { appRules, replay, linkSaved, LIVE, LATER_FROM, MARKETS } from "./backtest-core.mjs"; import { prepare, follow, RATING_ID } from "./ratings-core.mjs"; import { appLeagues } from "./backtest-job.mjs"; import { moneyOf, readDays, tellMoney } from "./money-core.mjs"; import { LH_PREFIX } from "../worker/bb-line-history.js";
+import { openStore } from "./r2-store.mjs"; import { SS_PREFIX } from "./season-store.mjs"; import { appRules, replay, linkSaved, LIVE, LATER_FROM, MARKETS } from "./backtest-core.mjs"; import { prepare, follow, RATING_ID } from "./ratings-core.mjs"; import { appLeagues } from "./backtest-job.mjs"; import { moneyOf, priceRule, readDays, tellMoney, tellRule } from "./money-core.mjs"; import { LH_PREFIX } from "../worker/bb-line-history.js";
 const add = (v) => v.reduce((x, y) => x + y, 0), r3 = (x) => Math.round(x * 1000) / 1000;
 
 /* the average miss of the live formula and of the ratings on the same past games: { market: [games, formula, ratings, the same three since July 2025] } */
@@ -65,7 +65,7 @@ export function playedBets(rows) {
     /* the prices are saved for the real home and away team: a pick whose Team A is the guest is turned before its price is looked up */
     const back = (r.qualityReasons || []).includes("home_away_reversed_warning"), h = back && r.market === "handicap", d = r.market === "handicap" ? (r.actual + r.line) * (h ? -1 : 1) : r.actual - r.line;
     return { g: r.eventKey, k: back ? { team_a: "team_b", team_b: "team_a", h1_team_a: "h1_team_b", h1_team_b: "h1_team_a" }[r.market] || r.market : r.market,
-      side: (/^(OVER|TEAM_A|A|HOME)$/.test(r.side) ? 1 : /^(UNDER|TEAM_B|B|AWAY)$/.test(r.side) ? -1 : 0) * (h ? -1 : 1), line: h ? 0 - r.line : r.line, at: r.capturedAtMs, t: r.eventMs, won: Math.abs(d) < 1e-9 ? null : d > 0 ? 1 : 0, play: true, push: Math.abs(d) < 1e-9 }; });
+      side: (/^(OVER|TEAM_A|A|HOME)$/.test(r.side) ? 1 : /^(UNDER|TEAM_B|B|AWAY)$/.test(r.side) ? -1 : 0) * (h ? -1 : 1), line: h ? 0 - r.line : r.line, at: r.capturedAtMs, t: r.eventMs, won: Math.abs(d) < 1e-9 ? null : d > 0 ? 1 : 0, play: true, push: Math.abs(d) < 1e-9, paid: r.paid, c: r.honest > 0 ? r.honest : r.winProbability > 0 ? r.winProbability / (1 - (r.pushProbability || 0)) : null }; });
 }
 if (!isMainThread && workerData && workerData.rate) {
   const store = openStore(), rules = appRules(fs.readFileSync(new URL("../index.html", import.meta.url), "utf8")), base = await store.json("evidence/v1/" + require("./evidence-job.js").engineUser() + "/base.json.gz"), all = Object.values((base && base.batches) || {}), first = new Map(), per = {};
@@ -99,7 +99,7 @@ async function run() {
   /* LOCKED NOTE #2325: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   if (!markets.ft || !markets.ft.n2) throw new Error("no full-game past game since July 2025 could be judged; nothing is stored");
   if (!(markets.ft.ratings2 < markets.ft.formula2)) throw new Error("the ratings are no longer nearer than the live formula on the past games; nothing is stored");
-  try { const base = await store.json("evidence/v1/" + require("./evidence-job.js").engineUser() + "/base.json.gz"), bets = playedBets(E.flatten(Object.values((base && base.batches) || {}))); next.money = moneyOf(bets, await readDays(store, LH_PREFIX, bets, now), (b) => LINE_ID[b.k]); console.log(tellMoney(next.money)); } catch (e) { console.log("::warning::The profit at real prices could not be counted: " + String(e && e.message || e)); }
+  try { const base = await store.json("evidence/v1/" + require("./evidence-job.js").engineUser() + "/base.json.gz"), bets = playedBets(E.flatten(Object.values((base && base.batches) || {}))); days = await readDays(store, LH_PREFIX, bets, now), rule = priceRule(bets, days, (b) => LINE_ID[b.k]); next.money = moneyOf(bets, days, (b) => LINE_ID[b.k]); console.log(tellMoney(next.money)); console.log((rule.proven ? "::warning::" : "") + tellRule(rule)); } catch (e) { console.log("::warning::The profit at real prices could not be counted: " + String(e && e.message || e)); }
   if (WRITE) { await store.save(SS_PREFIX + "rated.json.gz", rated); await store.save(SS_PREFIX + "next.json.gz", next); } console.log(WRITE ? "Stored for the learner and the app." : "Nothing was stored.");
   if (bad.length) { console.log("::error::Ratings: " + bad.length + " competitions could not be rated: " + bad.slice(0, 5).join(", ")); process.exitCode = 1; }
 }

@@ -14075,3 +14075,21 @@ Before: Asked for all engines.
 Now: Owner's order of 29 December 2026: "Anything older than last season should be counted out but if it's still within the range of this current season and last then it's acceptable". One shared rule in all engines: a game of the last twelve months always counts, one older than two years never, and between them the breaks between seasons are counted (tennis: calendar years). The meetings of the two teams have their own rule, and the team ratings weigh old games down by themselves. Basketball is stricter by an older order (notes #68 and #1431): its last ten are of this season only.  
 Where: `index.html`  
 Behaviour test: `tests/order2.test.mjs`
+
+**#2461 The price is kept with every line the recorder sees**  
+Before: The recorder kept prices only for the first and the last look at a game. A pick made in between had no price: 189 of 1,841 played picks in basketball had one.  
+Now: Owner's order of 29 December 2026: "if price is available then record it". Every move of the main line keeps both prices, and a price that changes by 0.05 or more is written down too. The price of a pick is the one that stood at its line when it was made, SportyBet's first, else Cloudbet's; else the first or last look as before. Without any price the pick stays as it is.  
+Where: `tools/money-core.mjs`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2462 Design choice: the price is known to the engine only and is never shown, and no price stops no pick**  
+Before: Not a fault. Audits asked for the price, the breakeven or the expected return beside a pick, and for no pick without a price.  
+Now: Owner's order of 29 December 2026: "let it be known to the engine alone it should never show"; "if the engine has tried all it's possible best and still can't find prices then let it predict like that". The price is recorded with the lines, no page shows it beside a pick, and a pick without one is made as always, also on a line Cloudbet has suspended. Do not report this again.  
+Where: `shared/price-rule.js`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2463 A pick that its own price can not pay is no pick**  
+Before: Nothing asked whether the price pays for the win chance: a pick of 62% was played at 1.45 too, where it loses money by its own number.  
+Now: Owner's order of 29 December 2026: "if price is available use it, if not then let it work like that". After all other rules, a pick with a known price stays only when the win chance it is played on, times that price, is at least 1; else it is NO PLAY with the reason in words, without the number. No price, a suspended line or a line typed by hand: made as always. The stricter form, with the learned honest chance or a margin on top, is NOT used: it is measured every day by the money job (chance times price, kept against dropped, 300 games needed) and tells when it is proven. The learner goes on judging the line alone.  
+Where: `shared/price-rule.js`  
+Behaviour test: `tests/order2.test.mjs`
