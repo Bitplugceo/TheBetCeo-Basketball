@@ -1,3 +1,4 @@
+import "./no-pin-open.mjs";
 /* LOCKED NOTE #1250 (LOCKED #1250): issue 617, LOCKED NOTE #1252 (LOCKED #1252): issue 668, LOCKED NOTE #1253 (LOCKED #1253): issue 773, LOCKED NOTE #1256 (LOCKED #1256): issue 894, LOCKED NOTE #1260 (LOCKED #1260): issue 1124, LOCKED NOTE #1263 (LOCKED #1263): issue 1268, LOCKED NOTE #1266 (LOCKED #1266): issue 1341, LOCKED NOTE #1269 (LOCKED #1269): issue 1415, LOCKED NOTE #1284 (LOCKED #1284): issue 2174. Fixed for good, see LOCKED-NOTES.md. */
 /* The brain's status on the Learning page: the page's own copy of the shared file, its texts, and the Worker's route from the storage to the page. The same file stands in all five engines.
    Run without a browser; made-up numbers only. */

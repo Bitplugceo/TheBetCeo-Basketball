@@ -395,7 +395,7 @@
   "now": "Unlock always asks the server.",
   "file": "index.html",
   "has": [
-   "window.__bbLockMode = r.configured === false ? \"legacy\" : \"unreachable\";"
+   "window.__bbLockMode = r.configured === false ? \"nopin\" : \"unreachable\";"
   ]
  },
  {
@@ -10127,10 +10127,10 @@
   "n": 896,
   "title": "Audit issue 1941: a PIN that is no PIN",
   "was": "True and it matters: a PIN secret that is set but not 4 to 8 digits (a letter, a space inside, 3 digits) counts as \"no PIN\", so the engine stands open and says nothing.",
-  "now": "When the saved PIN is not 4 to 8 digits the engine stays shut and says so; a space around a good PIN does no harm.",
+  "now": "When the saved PIN is not 4 to 8 digits the engine stays shut and says so; a space around a good PIN does no harm. Since #2513 it stays shut without any PIN too.",
   "file": "new-worker.js",
   "has": [
-   "if (!bbPinOf(env) && !bbPinBad(env)) return null;"
+   "if (!bbPinOf(env)) return false;"
   ],
   "test": "tests/list-fixes.test.mjs"
  },
@@ -10171,10 +10171,10 @@
   "n": 900,
   "title": "Audit issue 2040: unlocked in another tab",
   "was": "True and still live, but small: when you unlock the engine in one tab, another tab that stands on the PIN screen stays there until you load it again. Their text only says how to test it.",
-  "now": "A tab that stands on the PIN screen opens too.",
+  "now": "A tab that stands on the PIN screen opens too. Since the owner's order of 29 December 2026 (#2514) it asks the server first.",
   "file": "index.html",
   "has": [
-   "window.__bbLockTokenNow()) lockOpened(null); });"
+   "window.__bbLockTokenNow()) { lockTurn++;"
   ],
   "test": "tests/list-fixes.test.mjs"
  },
@@ -12263,10 +12263,10 @@
   "n": 1090,
   "title": "Audit issue 1646: a PIN that is set while the app stands open",
   "was": "If you switch the PIN on for the first time while the app is open, the open page does not ask for it.",
-  "now": "The app asks for it at the next request.",
+  "now": "The app asks for it at the next request. Since the owner's order of 29 December 2026 (#2514) a page never stands open without an unlock.",
   "file": "index.html",
   "has": [
-   "window.__bbLockMode = \"worker\"; /* a PIN was set while the page was open"
+   "function open() { return hasTok(); }"
   ],
   "test": "tests/list-fixes.test.mjs"
  },
@@ -27495,20 +27495,25 @@
  },
  {
   "n": 2469,
-  "title": "Not decided by the owner, left as it is: a special pick has its own letters",
-  "was": "A from 75% and B from 65% in the special markets, other steps in the main table.",
-  "now": "It stood in the list the owner got on 29 December 2026. The owner's order did not name it, so nothing was changed; the owner has not decided on it and still can. The letters of the special markets stay as they are; no pick depends on it.",
+  "title": "Owner's order of 29 December 2026: a special pick follows the same table of letters as all others",
+  "was": "A from 75% and B from 65% in the special markets, other steps in the main table: one letter had two meanings on one screen.",
+  "now": "The special markets ask the main table: A from 65%, B from 58%, below that C, and like everywhere an A shows as B until the chances of that market are proven. Nothing collects such a proof for the special markets yet, so B is their highest letter today. No pick changes. Only basketball has these markets.",
   "file": "index.html",
   "has": [
-   "function grade(p) { return p >= 0.75 ? \"A\" : p >= 0.65 ? \"B\" : \"C\"; }"
+   "function grade(p, league, key) {",
+   "g = grade(p.p, league, p.k);",
+   "g = grade(x.p.p, x.lg, x.p.k);"
   ],
-  "test": "tests/order2.test.mjs"
+  "test": "tests/bb-page-specials.test.mjs",
+  "gone": [
+   "p >= 0.75 ? \"A\" : p >= 0.65"
+  ]
  },
  {
   "n": 2470,
-  "title": "Not decided by the owner, left as it is: without a PIN on the server the app stays shut",
+  "title": "Decided by the owner: without a PIN on the server the app stays shut",
   "was": "A review wanted the app to open when the server holds no PIN.",
-  "now": "It stood in the list the owner got on 29 December 2026. The owner's order did not name it, so nothing was changed; the owner has not decided on it and still can. It stays shut: that is the safe side.",
+  "now": "The owner decided it on 29 December 2026: it stays shut. Since #2513 and #2514 the server is shut then too, and the other five engines do the same.",
   "file": "index.html",
   "has": [
    "async function lockBootCheck() {"
@@ -27517,9 +27522,9 @@
  },
  {
   "n": 2471,
-  "title": "Not decided by the owner, left as it is: what Tracked Picks counts and shows",
+  "title": "Decided by the owner: what Tracked Picks counts and shows",
   "was": "Reviews asked for a mark for picks really played, a stake, a public page, a range beside each number, and the source of each single input.",
-  "now": "It stood in the list the owner got on 29 December 2026. The owner's order did not name it, so nothing was changed; the owner has not decided on it and still can. None of these is a fault: the record counts every tracked pick, and nothing is added to the screen.",
+  "now": "The owner said no on 29 December 2026 to a mark for picks really played with a stake, to a public page of the record, and to a range beside each number. Nothing is added to the screen; the record counts every tracked pick.",
   "file": "index.html",
   "has": [
    "packFrom: bbPackStampOf(_bbTeamAId, _bbTeamBId),"
@@ -27539,9 +27544,9 @@
  },
  {
   "n": 2473,
-  "title": "Not decided by the owner, left as it is: a slip starts with eight legs and shows no price",
+  "title": "Decided by the owner: a slip starts with eight legs and shows no price",
   "was": "Reviews wanted fewer legs at the start, and the joint chance, price and return on the slip.",
-  "now": "It stood in the list the owner got on 29 December 2026. The owner's order did not name it, so nothing was changed; the owner has not decided on it and still can. Eight legs stay the start, the owner can choose any number, and no price is shown.",
+  "now": "The owner decided it on 29 December 2026: eight legs stay the start (yes to keep eight), and no joint chance, price or return is shown (no). The owner can still choose any number of legs.",
   "file": "index.html",
   "has": [
    "legs: 8,"
@@ -27951,5 +27956,80 @@
    "(near ? \"soon\" : \"\") + rank + league"
   ],
   "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2513,
+  "title": "Owner's order of 29 December 2026: a server without a PIN locks itself",
+  "was": "When the PIN was taken off the server, every question about data was answered to anybody.",
+  "now": "Without a PIN nothing is answered but the lock's own two questions. No PIN and no made-up unlock opens it. All six engines the same. The tests of other parts run a server without a PIN; they set a mark inside their own process, which no setting, address or request can do, and which never opens a server that has a PIN.",
+  "file": "new-worker.js",
+  "has": [
+   "Symbol.for(\"engine-lock.tests\")]",
+   "if (lockTestMark(env)) return null;"
+  ],
+  "gone": [
+   "if (!bbPinOf(env) && !bbPinBad(env)) return null;"
+  ],
+  "test": "tests/no-pin-shut.test.mjs"
+ },
+ {
+  "n": 2514,
+  "title": "Owner's order of 29 December 2026: the app opens only when the server has said that the unlock counts",
+  "was": "A phone that held any saved unlock, also a made-up one, opened the app at once, also without the server. Somebody with the open phone in the hand could see what is saved on it.",
+  "now": "At each start the PIN screen stands over the app with \"Checking your unlock…\" until the server has said yes, usually well under a second. While the server can not be reached the app stays shut, the unlock is kept, and it is asked again by itself (after 3, 6, 12, 24, then every 30 seconds, and as soon as the phone is online). An unlock from another tab is asked for too. A server without a PIN opens nothing. The owner knows and accepts that the app does not open while the server is down. All six engines the same.",
+  "file": "index.html",
+  "has": [
+   "\"Checking your unlock…\"",
+   "lockBootCheck(); } });",
+   "trying again\" : \"Enter PIN to unlock"
+  ],
+  "gone": [
+   "bb-lock-pre"
+  ],
+  "test": "tests/lock-check-page.test.mjs"
+ },
+ {
+  "n": 2515,
+  "title": "Owner's order of 29 December 2026: play data with impossible points is refused",
+  "was": "The check of the play list took any play that scored 1 to 3 points. Two mistakes that hide each other, a free throw worth 3 and a basket worth 1, passed as an exact game.",
+  "now": "The points must fit the kind of the play: a free throw 1, a basket from the field 2 or 3, and nothing else scores. In the G League one throw can stand for 2 or 3; that is allowed there. Measured on 82 real games of five leagues: every game that passed before still passes (37), and the same 37 with two such mistakes put in, which all passed before, are all refused. The owner opened this locked part for this change. Only basketball reads ESPN's play list.",
+  "file": "index.html",
+  "has": [
+   "if (!worth.includes(scoreValue)) {"
+  ],
+  "test": "tests/play-points-page.test.mjs"
+ },
+ {
+  "n": 2516,
+  "title": "Decided by the owner: overtime counts when the engine measures its own miss",
+  "was": "A review wanted the overtime points left out of that measure.",
+  "now": "The owner decided it on 29 December 2026: it stays. The line counts overtime too, so the miss has to count it.",
+  "file": "index.html",
+  "has": [
+   "/* Design: Games that went to overtime count toward the learner like every other game. */"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2517,
+  "title": "Decided by the owner: a league without an injury list is predicted and graded like the others",
+  "was": "A review wanted a lower letter where no list of injured players exists.",
+  "now": "The owner decided it on 29 December 2026: it stays as it is.",
+  "file": "index.html",
+  "has": [
+   "function defaultInjuryMeta() {\nreturn {\nscoringMult: 1,"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2518,
+  "title": "Decided by the owner: the small buttons keep their size",
+  "was": "A review measured header icons, PREDICTIONS, Run and Clear as small for a finger.",
+  "now": "The owner said no to bigger ones on 29 December 2026. The invisible touch areas of the earlier fix stay.",
+  "file": "index.html",
+  "has": [
+   "the small buttons keep their look, but a bigger area around them reacts to the finger"
+  ],
+  "test": "tests/touch-area-page.test.mjs"
  }
 ]

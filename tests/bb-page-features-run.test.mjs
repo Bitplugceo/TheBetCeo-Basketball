@@ -1,3 +1,4 @@
+import "./no-pin-open.mjs";
 /* LOCKED NOTES of the second round: LOCKED #1490 (issue 787), LOCKED #1491 (issue 788), LOCKED #2331 (issue 774) */
 /* Audit point 229: features that other tests only looked up by their words are really run here, on the real page and
    against the real server code with a storage in memory. Also: settling by hand, and a PIN asked for again. */
@@ -24,7 +25,7 @@ await page.route("**/*", async (r) => {
   const q = r.request(), u = q.url();
   if (u.startsWith("file:")) return r.continue();
   if (q.method() === "OPTIONS") return r.fulfill({ status: 204, headers: cors });
-  if (u.includes("/lock/v1/")) return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, locked: false }) });
+  if (u.includes("/lock/v1/")) return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, configured: true, valid: true }) });
   if (u.includes("/chunks?ids=")) {
     const ids = new URL(u).searchParams.get("ids").split(","); asked.chunks.push(ids.length);
     const c = {}; ids.forEach((id) => { if (id !== "lost") c[id] = [{ id }]; });

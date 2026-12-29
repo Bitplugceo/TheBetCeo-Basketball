@@ -1,3 +1,4 @@
+import "./no-pin-open.mjs";
 /* BB-EVIDENCE-BASE-V2 tests: which records the evidence job downloads again. Test data only. */
 import { createRequire } from "module";
 const require = createRequire(import.meta.url);

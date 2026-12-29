@@ -1,3 +1,4 @@
+import "./no-pin-open.mjs";
 /* Team ratings: learnt only from games that had ended, right about made-up teams whose strength is known, the same for the past, the saved predictions
    and the games to come, and judged beside the line by the learner without touching a pick. Made-up data only. Run: node tests/bb-ratings.test.mjs */
 import fs from "fs"; import http from "http"; import zlib from "zlib"; import { createRequire } from "module"; const require = createRequire(import.meta.url), E = require("../shared/bb-evidence-engine.js"), JOB = require("../tools/evidence-job.js");

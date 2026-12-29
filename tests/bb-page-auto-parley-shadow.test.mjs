@@ -16,7 +16,7 @@ await page.addInitScript(() => { try { localStorage.setItem("BB_LOCK_TOKEN_V2", 
 await page.route("**/*", async r => {
   const u = r.request().url();
   if (u.startsWith("file:")) return r.continue();
-  if (u.includes("/lock/v1/")) return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, locked: false }) });
+  if (u.includes("/lock/v1/")) return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, configured: true, valid: true }) });
   if (u.includes("/sporty/list")) return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, provider: "cloudbet", page: 1, pageSize: 100, totalNum: 0, eventCount: 0, hasMore: false, endOfData: true, partial: false, events: [], data: { tournaments: [] } }) });
   return r.abort();
 });

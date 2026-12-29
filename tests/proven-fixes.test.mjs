@@ -1,3 +1,4 @@
+import "./no-pin-open.mjs";
 /* LOCKED NOTES of the second round: LOCKED #2340 (issue 839) */
 /* The faults that the audit of American football proved and that basketball had too, in the server and the tools: each check here was red before its fix.
    Made-up data only, no network. Run: node tests/proven-fixes.test.mjs */

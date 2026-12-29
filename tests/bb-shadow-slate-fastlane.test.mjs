@@ -1,3 +1,4 @@
+import "./no-pin-open.mjs";
 /* BB-SHADOW-SLATE-FASTLANE-V1 regression tests.
    Exercises the real Worker learner-vault routes with a synthetic R2 bucket. */
 const mod = await import("../new-worker.js");

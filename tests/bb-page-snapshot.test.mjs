@@ -28,7 +28,7 @@ await page.route("**/*", async (r) => { const u = r.request().url();
   if (/sportybet\.com|cloudbet\.com|\/sporty\/cb\//.test(u)) { seen.sb++; return r.abort(); }
   if (u.includes("/sporty/list")) { seen.list++; const q = new URL(u); const x = await listBody(Number(q.searchParams.get("page")) || 1); return r.fulfill({ status: x.status, contentType: "application/json", body: JSON.stringify(x.body) }); }
   if (u.includes("/sporty/event?")) { seen.event++; const q = new URL(u); const x = await evBody(q.searchParams.get("id")); return r.fulfill({ status: x.status, contentType: "application/json", body: JSON.stringify(x.body) }); }
-  if (u.includes("/lock/v1/")) return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, locked: false }) });
+  if (u.includes("/lock/v1/")) return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, configured: true, valid: true }) });
   return r.abort(); });
 await page.goto("file://" + path.join(__dirname, "..", "index.html"));
 await page.waitForTimeout(6000);

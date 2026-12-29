@@ -1,3 +1,4 @@
+import "./no-pin-open.mjs";
 /* LOCKED NOTES of the second round: LOCKED #1474 (issue 781) */
 /* BB-LIST-LIGHT-V1: the Cloudbet-fallback list page is built once and then served as stored text (no re-matching,
    no Cloudflare CPU spike); every Cloudbet game's SportyBet id is remembered in one map; a SportyBet id of a Cloudbet

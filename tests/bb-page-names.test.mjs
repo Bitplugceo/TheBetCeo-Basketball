@@ -1,3 +1,5 @@
+import "./no-pin-open.mjs";
+import { serverSaysUnlocked } from "./page-unlocked.mjs";
 /* LOCKED NOTES of the second round: LOCKED #1509 (issue 811), LOCKED #1510 (issue 812) */
 /* Short team names in the real page, with the real server code in between: Cloudbet's "BKN Nets" and ESPN's "Brooklyn Nets" are one game in the match list, under the number its
    final score is found under; earlier meetings count; and games already saved under Cloudbet's number settle, in the tracker and in the learner.
@@ -35,7 +37,7 @@ const one = await (await worker(base + "/sporty/event?id=sr%3Amatch%3A37814300")
 
 /* ---------- 2. the page ---------- */
 const browser = await chromium.launch(), errors = [], page = await (await browser.newContext({ viewport: { width: 412, height: 915 }, timezoneId: "Africa/Lagos" })).newPage(); page.on("pageerror", (e) => errors.push(String(e).slice(0, 300)));
-await page.addInitScript(() => { localStorage.setItem("BB_LOCK_TOKEN_V2", JSON.stringify({ token: "t".repeat(64), exp: Date.now() + 36e5 })); }); const asked = [];
+await page.addInitScript(serverSaysUnlocked); await page.addInitScript(() => { localStorage.setItem("BB_LOCK_TOKEN_V2", JSON.stringify({ token: "t".repeat(64), exp: Date.now() + 36e5 })); }); const asked = [];
 await page.route("**/*", async (r) => { const q = r.request(), u = new URL(q.url()), head = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*", "Content-Type": "application/json" }; if (u.protocol === "file:") return r.continue(); asked.push(u.host + u.pathname + u.search);
   if (u.host === "site.api.espn.com") { const d = u.searchParams.get("dates"), ev = u.searchParams.get("event"), e = ev && espnGames.find((x) => x.id === ev); if (!/\/nba\//.test(u.pathname)) return r.abort();
     if (/scoreboard/.test(u.pathname)) return r.fulfill({ status: 200, headers: head, body: JSON.stringify({ leagues: [{ season: { type: { type: 2 } } }], events: espnGames.filter((x) => !d || day(Date.parse(x.date) - 5 * H).replace(/-/g, "") === d) }) }); if (/summary/.test(u.pathname) && e) return r.fulfill({ status: 200, headers: head, body: JSON.stringify({ header: { id: e.id, competitions: e.competitions } }) }); return r.abort(); }

@@ -1,3 +1,4 @@
+/* LOCKED NOTE #2518 (LOCKED #2518). Fixed for good, see LOCKED-NOTES.md. */
 /* LOCKED NOTES of the second round: LOCKED #1575 (issue 1097) */
 /* LOCKED NOTE #1424 (LOCKED #1424): issue 388, LOCKED NOTE #1425 (LOCKED #1425): issue 427, LOCKED NOTE #1426 (LOCKED #1426): issue 2297. Fixed for good, see LOCKED-NOTES.md. */
 /* Small buttons that are easy to hit (the owner's choice of 27 Dec 2026): the look stays as it is, a bigger area reacts, no button takes a neighbour's place. The real page at phone size, no network.
@@ -6,7 +7,7 @@ import { createRequire } from "module"; import fs from "fs"; const need = create
 let pw = null; for (const m of ["playwright", "/opt/node22/lib/node_modules/playwright"]) { try { pw = need(m); break; } catch (_e) {} } if (!pw) { console.log("FAIL: no playwright here, so nothing was checked"); process.exit(1); }
 const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8"), HOME = "http://127.0.0.1:9/"; let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else { fail++; console.log("FAIL: " + m); } };
 const b = await pw.chromium.launch(), c = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }), p = await c.newPage();
-await p.route("**/*", (r) => { const u = r.request().url(); return u === HOME ? r.fulfill({ contentType: "text/html", body: html }) : u.includes("/lock/v1/check") ? r.fulfill({ json: { ok: true, configured: false }, headers: { "access-control-allow-origin": "*" } }) : r.abort(); });
+await p.route("**/*", (r) => { const u = r.request().url(); return u === HOME ? r.fulfill({ contentType: "text/html", body: html }) : u.includes("/lock/v1/check") ? r.fulfill({ json: { ok: true, configured: true, valid: true }, headers: { "access-control-allow-origin": "*" } }) : r.abort(); });
 await p.addInitScript(() => { const t = JSON.stringify({ token: "v3.1.x", exp: Date.now() + 36e5 }); ["BB_LOCK_TOKEN_V2", "IH_LOCK_TOKEN_V3", "AF_LOCK_TOKEN_V3", "BZ_LOCK_TOKEN_V3", "TN_LOCK_TOKEN_V3", "FB_LOCK_TOKEN_V3"].forEach((x) => localStorage.setItem(x, t)); });
 await p.goto(HOME, { waitUntil: "domcontentloaded" }); await p.waitForFunction(() => { const e = document.querySelector("#trackerToggleBtn"), r = e && e.getBoundingClientRect(); return r && r.width && e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }, null, { timeout: 20000 }).catch(() => {}); await p.waitForTimeout(1500);
 const has = await p.evaluate(() => !!document.getElementById("touch-area-v1")); ok(has, "the page has the bigger areas");

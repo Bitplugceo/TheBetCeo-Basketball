@@ -5057,7 +5057,7 @@ async function bbLockMakeToken(env, nowMs) {
   return { token: body + "." + await bbLockHmacHex(keyText, body), exp: exp };
 }
 async function bbLockTokenValid(env, token, nowMs) {
-  if (bbPinBad(env)) return false;
+  if (!bbPinOf(env)) return false;
   const m = /^v4\.(\d{10,16})\.([0-9a-f]{64})$/.exec(String(token || ""));
   if (!m) return false;
   const exp = Number(m[1]);
@@ -5066,9 +5066,13 @@ async function bbLockTokenValid(env, token, nowMs) {
   if (!keyText) return false;
   return bbLockSameHex(m[2], await bbLockHmacHex(keyText, "v4." + m[1]));
 }
+/* the tests of the other parts run a server without a PIN. Only code inside the same process can set this mark; no setting, address or request can */
+function lockTestMark(env) { return !bbPinOf(env) && !bbPinBad(env) && globalThis[Symbol.for("engine-lock.tests")] === true; }
 async function bbLockGate(request, env, url, lkParam) {
   /* LOCKED NOTE #896: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-  if (!bbPinOf(env) && !bbPinBad(env)) return null;
+  /* LOCKED NOTE #2513: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  /* Owner's order (29 Dec 2026): without a PIN the engine locks itself. It never stands open because a PIN is gone. */
+  if (lockTestMark(env)) return null;
   if (request.method === "OPTIONS" || url.pathname.indexOf("/lock/v1/") === 0) return null;
   /* LOCKED NOTE #1007: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   const now = Date.now(), head = String(request.headers.get("X-Engine-Proxy-Token") || ""), tok = lkParam && (!head || await bbLockTokenValid(env, lkParam, now)) ? String(lkParam) : head; /* an old token in the address does not stand in the way of a good one beside it */

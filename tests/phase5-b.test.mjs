@@ -1,3 +1,4 @@
+import "./no-pin-open.mjs";
 /* LOCKED NOTES of the second round: LOCKED #1533 (issue 837), LOCKED #1536 (issue 999) */
 /* Phase 5 batch B: audit Issues 262-279. Made-up data only, no live services.
    Run: node tests/phase5-b.test.mjs */

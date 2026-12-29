@@ -16,7 +16,7 @@ async function phone(before) {
     if (q.method() === "OPTIONS") return r.fulfill({ status: 204, headers: CORS }); if (net.off) return r.abort();
     const j = (o, s) => r.fulfill({ status: s || 200, contentType: "application/json", headers: CORS, body: JSON.stringify(o) }), k = decodeURIComponent(u).replace(/^https?:\/\/[^/]+/, "").split("?")[0]; net.hits[k] = (net.hits[k] || 0) + 1;
     if (/sportradar|espn|incrowd|\/bb\/c/i.test(decodeURIComponent(u))) net.asked.push(u.slice(0, 160));
-    if (u.includes("/lock/v1/")) return j({ ok: true, locked: false });
+    if (u.includes("/lock/v1/")) return j({ ok: true, configured: true, valid: true });
     if (u.includes("/learn-sync/v1/ready")) { if (!net.gz) return j({ ok: false, error: "nothing_ready" }, 404); const have = new URL(u).searchParams.get("have") || ""; net.have = (net.have || []).concat(have); if (have && have === net.tag) return j({ ok: true, v: 1, same: true });
       if (net.steps && net.steps[have]) return r.fulfill({ status: 200, headers: Object.assign({ "content-type": "application/gzip" }, CORS), body: net.steps[have] }); return r.fulfill({ status: 200, headers: Object.assign({ "X-Ready-Tag": net.tag, "content-type": "application/gzip" }, CORS), body: net.gz }); }
     if (u.includes("batches?list=part")) return j({ ok: true, v: 1, ids: net.ids, up: Object.fromEntries(net.ids.map((i) => [i, 1])), next: null, tombs: [] });

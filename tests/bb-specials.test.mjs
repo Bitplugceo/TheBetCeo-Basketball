@@ -1,3 +1,4 @@
+import "./no-pin-open.mjs";
 /* The three stand-alone markets: the chances add up, a pick needs the chance and the 60% rule, nothing of the game itself is known before it, the longest run is counted right, Cloudbet's line is
    read, the record counts what stood at the start, and nothing of it touches the lock picks. Made-up games; no network. */
 import fs from "fs"; import zlib from "zlib"; import { groupChances, groupOf, groupName, sweep, sweepChance, backed, runsOf, runLines, lineOf, picksOf, settle, walk, GROUPS, MIN_P } from "../tools/specials-core.mjs"; import { keep, past, comingOf, readRuns, SPECIALS } from "../tools/specials-job.mjs";

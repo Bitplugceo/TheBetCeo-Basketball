@@ -1,3 +1,4 @@
+import "./no-pin-open.mjs";
 /* Who is missing tonight, on its way into a prediction: the job says what the new absences of a coming game are worth, the Worker hands that out, the page's own copy of the shared file finds
    the game and says which side is which, and only what is proven, new and for tonight counts. The same file stands in basketball, ice hockey and American football. No browser; made-up games. */
 import fs from "fs"; import path from "path"; import vm from "vm"; import zlib from "zlib"; import { fileURLToPath } from "url"; import { plays, marked } from "../tools/players-core.mjs"; import { LEAGUES, KEY, NOW, PLAY, STEP } from "../tools/players-sport.mjs"; import { run } from "../tools/players-job.mjs";

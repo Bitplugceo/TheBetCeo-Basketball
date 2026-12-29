@@ -8,7 +8,7 @@ const file = "file://" + path.join(path.dirname(fileURLToPath(import.meta.url)),
 async function open() {
   const page = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage(); page.on("pageerror", (e) => errs.push(String(e).slice(0, 200))); page.on("dialog", (d) => d.dismiss().catch(() => {}));
   await page.addInitScript(() => { try { localStorage.setItem("BB_LOCK_TOKEN_V2", JSON.stringify({ token: "t".repeat(64), exp: Date.now() + 36e5 })); } catch (_e) {} });
-  await page.route("**/*", (r) => (r.request().url().startsWith("file:") ? r.continue() : r.request().url().includes("/lock/v1/") ? r.fulfill({ status: 200, contentType: "application/json", body: '{"ok":true,"locked":false}' }) : r.abort()));
+  await page.route("**/*", (r) => (r.request().url().startsWith("file:") ? r.continue() : r.request().url().includes("/lock/v1/") ? r.fulfill({ status: 200, contentType: "application/json", body: '{"ok":true,"configured":true,"valid":true}' }) : r.abort()));
   await page.goto(file); await page.waitForFunction(() => window.bbLeaguePicker && window.bbFastRepredict && typeof loadFixtures === "function", null, { timeout: 60000 }); await page.waitForTimeout(800); return page;
 }
 /* the made-up league: France Nationale 1, four quarters. full: ten games of this season; early: six of them; noquarters: the third newest has no quarter scores; yesterday: a cup game the day before */

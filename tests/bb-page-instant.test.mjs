@@ -23,7 +23,7 @@ const json = (r, body, status = 200) => r.fulfill({ status, contentType: "applic
 await page.route("**/*", async r => {
   const u = r.request().url();
   if (u.startsWith("file:")) return r.continue();
-  if (u.includes("/lock/v1/")) return json(r, { ok: true, locked: false });
+  if (u.includes("/lock/v1/")) return json(r, { ok: true, configured: true, valid: true });
   if (u.includes("/sporty/list")) {
     if (refuse) return json(r, { ok: false, error: "rate_limited", retryAfter: 25 }, 429);
     const pg = Number(new URL(u).searchParams.get("page")); inflight++; maxInflight = Math.max(maxInflight, inflight);

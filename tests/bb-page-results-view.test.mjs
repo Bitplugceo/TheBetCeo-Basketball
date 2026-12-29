@@ -8,7 +8,7 @@ let pass = 0, fail = 0; const ok = (name, c, extra) => { if (c) pass++; else { f
 const browser = await chromium.launch(); const page = await browser.newPage({ viewport: { width: 400, height: 860 } });
 await page.addInitScript(() => { try { localStorage.setItem("BB_LOCK_TOKEN_V2", JSON.stringify({ token: "t".repeat(64), exp: Date.now() + 3600e3 })); } catch (_e) {} });
 const errors = []; page.on("pageerror", (e) => errors.push(String(e)));
-await page.route("**/*", (r) => r.request().url().startsWith("file:") ? r.continue() : r.request().url().includes("/lock/v1/") ? r.fulfill({ status: 200, contentType: "application/json", body: '{"ok":true,"locked":false}' }) : r.abort());
+await page.route("**/*", (r) => r.request().url().startsWith("file:") ? r.continue() : r.request().url().includes("/lock/v1/") ? r.fulfill({ status: 200, contentType: "application/json", body: '{"ok":true,"configured":true,"valid":true}' }) : r.abort());
 await page.goto("file://" + path.join(__dirname, "..", "index.html"));
 await page.waitForTimeout(5000);
 const real = await page.evaluate(() => { try { return { n: window.ResultsView._build().length, ok: true }; } catch (e) { return { ok: false, e: String(e) }; } });

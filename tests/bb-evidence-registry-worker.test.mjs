@@ -1,3 +1,4 @@
+import "./no-pin-open.mjs";
 /* BB-LEARNER-REPAIR-V2 (B10): the worker stores the promotion registry safely — compare-and-swap, archive before
    overwrite, never drop an entry. In-memory R2 and test data only; nothing is fetched. */
 import W from "../new-worker.js";

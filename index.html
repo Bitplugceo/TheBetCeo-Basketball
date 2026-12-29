@@ -574,17 +574,6 @@ try { url = typeof input === "string" ? input : input && input.url ? String(inpu
 if (!url || url.indexOf(base + "/") !== 0 || url.indexOf(base + "/lock/v1/") === 0) return nf.apply(this, arguments);
 var tok = lockToken();
 if (!tok) {
-if (window.__bbLockMode === "legacy") return nf.apply(this, arguments).then(function (res) {
-if (!res || res.status !== 401) return res;
-return res.clone().json().catch(function () { return null; }).then(function (j) {
-if (!j || j.error !== "pin_required") return res;
-/* LOCKED NOTE #1090: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-window.__bbLockMode = "worker"; /* a PIN was set while the page was open: it is asked for */
-try { if (typeof window.__bbLockShow === "function") window.__bbLockShow("Enter your PIN"); } catch (_s) {}
-window.__bbLockBlocked++;
-throw new TypeError("Failed to fetch (engine locked: enter your PIN)");
-});
-});
 window.__bbLockBlocked++;
 return Promise.reject(new TypeError("Failed to fetch (engine locked: enter your PIN)"));
 }
@@ -613,7 +602,7 @@ if (typeof inner !== "function" || !base) return;
 var HOLD_MS = 6e5;
 function ended() { try { if (typeof window.__bbLockEnded === "function") window.__bbLockEnded(); } catch (_n) {} }
 function hasTok() { try { return !!(window.__bbLockTokenNow && window.__bbLockTokenNow()); } catch (_e) { return false; } }
-function open() { return window.__bbLockMode === "legacy" || hasTok(); }
+function open() { return hasTok(); }
 function waitOpen(init) {
 return new Promise(function(res, rej) {
 var t0 = Date.now(), sig = init && init.signal;
@@ -9723,7 +9712,7 @@ return p;
 </script> 
  <style id="bb-critical-lock">
 body:has(#engineLockOverlay:not(.hidden)) .app-header,
-body:has(#engineLockOverlay:not(.hidden)) .wrapper{visibility:hidden}</style><style>html.bb-lock-pre #engineLockOverlay{display:none!important}html.bb-lock-pre body .app-header,html.bb-lock-pre body .wrapper{visibility:visible!important}</style><script>(function () { try { var t = JSON.parse(localStorage.getItem("BB_LOCK_TOKEN_V2") || "null"); if (t && t.token && Number(t.exp) > Date.now() + 30000) document.documentElement.classList.add("bb-lock-pre"); } catch (_e) {} })();</script> 
+body:has(#engineLockOverlay:not(.hidden)) .wrapper{visibility:hidden}</style> 
  <style id="bb-engine-css">:root {
 --bg: #efefef;
 --text: #1f2430;
@@ -11612,7 +11601,9 @@ try {
 </div>
 </div>
 <script>
-(function () { try { var t = JSON.parse(localStorage.getItem("BB_LOCK_TOKEN_V2") || "null"); if (t && t.token && Number(t.exp) > Date.now() + 30000) document.getElementById("engineLockOverlay").classList.add("hidden"); } catch (_e) {} document.documentElement.classList.remove("bb-lock-pre"); })();</script>
+/* LOCKED NOTE #2514: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* Owner's order (29 Dec 2026): the page opens only when the server has said that the unlock of this device counts. Until then, and while the server can not be reached, the PIN screen stands over it; the unlock itself is kept. */
+(function () { try { var t = JSON.parse(localStorage.getItem("BB_LOCK_TOKEN_V2") || "null"); if (t && t.token && Number(t.exp) > Date.now() + 30000) document.querySelector("#engineLockOverlay .engine-lock-sub").textContent = "Checking your unlock…"; } catch (_e) {} })();</script>
 <header class="app-header">
 <span class="brand-name">TheBetCeo ⚡️</span>
 <span class="header-center">
@@ -12633,14 +12624,14 @@ window.__bbLockShow = lockShow;
 /* Design: the unlock can end while the app stands open. Then every request waits, so the PIN screen has to come up by itself; without it the app looks frozen. */
 function lockEnded() {
 const m = window.__bbLockMode;
-if (!overlay || m === "checking" || m === "legacy" || !overlay.classList.contains("hidden") || typeof window.__bbLockTokenNow !== "function" || window.__bbLockTokenNow()) return;
+if (!overlay || m === "checking" || !overlay.classList.contains("hidden") || typeof window.__bbLockTokenNow !== "function" || window.__bbLockTokenNow()) return;
 lockShow("Your unlock expired — enter your PIN");
 }
 window.__bbLockEnded = lockEnded;
 setInterval(lockEnded, 15000);
 /* unlocked in another tab: this one opens too */
 /* LOCKED NOTE #900: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-window.addEventListener("storage", function(e) { if (e.key === LOCK_TOKEN_KEY && overlay && !overlay.classList.contains("hidden") && typeof window.__bbLockTokenNow === "function" && window.__bbLockTokenNow()) lockOpened(null); });
+window.addEventListener("storage", function(e) { if (e.key === LOCK_TOKEN_KEY && overlay && !overlay.classList.contains("hidden") && typeof window.__bbLockTokenNow === "function" && window.__bbLockTokenNow()) { lockTurn++; /* an older question no longer counts */ lockBootCheck(); } });
 document.addEventListener("visibilitychange", function() { if (!document.hidden) lockEnded(); });
 window.bbEngineRelock = function() { lockShow(""); };
 function lockOpened(tokObj) {
@@ -12652,6 +12643,10 @@ overlay.classList.add("hidden");
 if (window.__bbLockBlocked > 0) { window.__bbLockBlocked = 0; setTimeout(function() { location.reload(); }, 150); }
 }
 window.__bbLockMode = "checking";
+const LOCK_NO_PIN = "No PIN is saved on the server, so the engine stays locked";
+let lockAgain = 0;
+function lockLater(ms) { clearTimeout(lockAgain); lockAgain = setTimeout(function() { if (window.__bbLockMode !== "unreachable") return; if (document.hidden) return lockLater(5000); lockBootCheck(); }, ms); }
+window.addEventListener("online", function() { if (window.__bbLockMode === "unreachable") lockLater(500); });
 /* LOCKED NOTE #2470: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 async function lockBootCheck() {
 const turn = lockTurn;
@@ -12674,18 +12669,19 @@ else { safeStorage.removeItem(LOCK_TOKEN_KEY); window.__bbLockTokenMem = null; o
 return;
 }
 if (res && res.configured === false) {
-window.__bbLockMode = "legacy";
+window.__bbLockMode = "nopin"; /* a server without a PIN opens nothing */
 window.__bbLockRetries = 0;
 safeStorage.removeItem("engineUnlocked"); safeStorage.removeItem(UNLOCK_TS_KEY);
+overlay.classList.remove("hidden"); if (lockSub) lockSub.textContent = LOCK_NO_PIN;
 return;
 }
 window.__bbLockMode = "unreachable";
-if (tok && Number(tok.exp) > Date.now()) overlay.classList.add("hidden");
-else if (lockSub) lockSub.textContent = "Enter PIN to unlock (lock server not reachable — check your connection)";
+overlay.classList.remove("hidden");
+if (lockSub) lockSub.textContent = tok && Number(tok.exp) > Date.now() ? "Can't reach the server to check your unlock — trying again" : "Enter PIN to unlock (lock server not reachable — check your connection)";
 var _rem429b = typeof bbRate429RemainingMs === "function" ? bbRate429RemainingMs() : 0;
 if (_rem429b > 0 && lockSub) lockSub.textContent = "Server cooling down (rate limited) — retrying in " + Math.ceil(_rem429b / 1000) + "s";
 window.__bbLockRetries = (window.__bbLockRetries || 0) + 1;
-if (window.__bbLockRetries <= 20) setTimeout(function () { if (window.__bbLockMode === "unreachable" && overlay && !overlay.classList.contains("hidden")) lockBootCheck(); }, Math.max(_rem429b, 30000));
+lockLater(Math.max(_rem429b, Math.min(30000, 3000 * Math.pow(2, window.__bbLockRetries - 1))));
 }
 try { var _pinInp0 = document.getElementById("engineLockInput"); if (_pinInp0) _pinInp0.value = ""; } catch (_pinE0) {}
 lockBootCheck();
@@ -12733,7 +12729,8 @@ else err.textContent = "Can't reach the lock server — check your connection an
 return;
 }
 /* LOCKED NOTE #37: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-window.__bbLockMode = r.configured === false ? "legacy" : "unreachable";
+window.__bbLockMode = r.configured === false ? "nopin" : "unreachable";
+if (r.configured === false) { err.textContent = ""; if (lockSub) lockSub.textContent = LOCK_NO_PIN; return; }
 }
 err.textContent = "The lock server isn't set up — try again shortly";
 }
@@ -24604,6 +24601,7 @@ source: "manual"
 }
 }
 });
+/* LOCKED NOTE #2517: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 function defaultInjuryMeta() {
 return {
 scoringMult: 1,
@@ -28144,6 +28142,13 @@ if (isScoringPlay) {
 const scoreValue = Number(play.scoreValue);
 if (!Number.isInteger(scoreValue) || scoreValue < 1 || scoreValue > 3) {
 result.reason = "An ESPN scoring play lacks a valid 1/2/3-point value; period scoring cannot be reconciled.";
+return result;
+}
+/* LOCKED NOTE #2515: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* the points fit the kind of the play: a free throw is worth 1 (in the G League one throw can stand for 2 or 3), a basket from the field 2 or 3, and nothing else scores */
+const worth = isFreeThrow ? /^(?:nba_gl|usa_nba_g_league)/.test(String(o.league || "").toLowerCase()) ? [ 1, 2, 3 ] : [ 1 ] : isFieldGoalAttempt ? [ 2, 3 ] : [];
+if (!worth.includes(scoreValue)) {
+result.reason = "An ESPN scoring play has points that do not fit its kind; the play feed cannot be trusted.";
 return result;
 }
 scoringTotals[period][eventTeam] += scoreValue;
@@ -70033,6 +70038,7 @@ if (scopeSensitive.includes(mk) && scope !== "regulation_only" && scope !== "ove
 const _scopeUnknown = !scope || scope === "unknown";
 const _regEndVerified = !!(scores.regulationVerified && !scores.overtimeObserved);
 if (!_scopeUnknown) return null;
+/* LOCKED NOTE #2516: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 /* Design: Games that went to overtime count toward the learner like every other game. */
 if (_regEndVerified) { try { m.scopeResolvedBy = "no_ot_verified"; } catch (_sE) {} }
 else {
@@ -84722,7 +84728,8 @@ function good(p) { var two = function (x) { return Array.isArray(x) && x.length 
 function pair(x, none) { return Array.isArray(x) && x.length === 2 && x.every(Number.isInteger) && x[0] >= 0 && x[0] <= x[1] && (x[1] > 0 || none === true); }
 function sure(p) { var n = function (v) { return typeof v === "number" && isFinite(v); }; return good(p) && n(p.p) && pair(p.A) && pair(p.B) && (p.M == null || pair(p.M, true)) && (p.k === "sweep" ? p.say === "YES" : p.k === "margin" ? /^\d+(?:-\d+|\+)$/.test(p.say) && n(p.proj) && p.proj >= 0 : (p.say === "OVER" || p.say === "UNDER") && n(p.line) && p.line > 0 && n(p.proj) && p.proj >= 0); }
 /* LOCKED NOTE #2469: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-function grade(p) { return p >= 0.75 ? "A" : p >= 0.65 ? "B" : "C"; }
+/* Owner's order (29 Dec 2026): these markets follow the same table of letters as all others. The key is the market's own, so an A waits until its own chances are proven, like everywhere */
+function grade(p, league, key) { return typeof resolveConfidenceGradeFromWinProbability === "function" ? resolveConfidenceGradeFromWinProbability(p, league || "", key, {}) : "NaN"; }
 function word(p) { return p.k === "run" ? p.say + " " + p.line : p.say; }
 /* what stands behind it, in one line */
 function why(p) { var c = function (n, x) { return n + " " + x[0] + " of " + x[1]; }; return "Chance " + Math.round(100 * p.p) + "%. Behind it: " + c("home team's last games", p.A) + ", " + c("away team's", p.B) + (p.M && p.M[1] ? ", " + c("meetings", p.M) : "") + "." + (p.k === "margin" ? " Expected margin " + p.proj + "." : p.k === "run" ? " Usual longest run " + p.proj + "." : ""); }
@@ -84737,7 +84744,7 @@ function rows(table, league, meta) {
   var put = function () {
     if (window.__bbRunSeq !== run || !table.rows || table.rows.length < 2) return; Array.from(table.querySelectorAll("tr.bb-special")).forEach(function (r) { r.remove(); });
     picksFor(league, meta).forEach(function (p) {
-      var tr = table.insertRow(), g = grade(p.p); tr.className = "bb-special"; [NAMES[p.k], p.k === "sweep" ? "NaN" : String(p.proj), "NaN", g, ""].forEach(function (t, i) { var td = tr.insertCell(); td.textContent = t; if (i === 3) td.className = typeof getConfidenceClass === "function" ? getConfidenceClass(g) : ""; if (i === 4) { td.className = p.say === "UNDER" ? "pred-under" : "pred-over"; td.style.whiteSpace = "nowrap"; td.style.fontSize = "11px"; td.innerHTML = '<details><summary style="list-style:none;cursor:pointer">' + esc(word(p)) + '</summary><div style="white-space:normal;font-weight:600;text-align:left">' + esc(why(p)) + "</div></details>"; } }); n++;
+      var tr = table.insertRow(), g = grade(p.p, league, p.k); tr.className = "bb-special"; [NAMES[p.k], p.k === "sweep" ? "NaN" : String(p.proj), "NaN", g, ""].forEach(function (t, i) { var td = tr.insertCell(); td.textContent = t; if (i === 3) td.className = typeof getConfidenceClass === "function" ? getConfidenceClass(g) : ""; if (i === 4) { td.className = p.say === "UNDER" ? "pred-under" : "pred-over"; td.style.whiteSpace = "nowrap"; td.style.fontSize = "11px"; td.innerHTML = '<details><summary style="list-style:none;cursor:pointer">' + esc(word(p)) + '</summary><div style="white-space:normal;font-weight:600;text-align:left">' + esc(why(p)) + "</div></details>"; } }); n++;
     });
   };
   put(); if (!fresh() || Date.now() - st.at > EVERY) pull(false).then(put, function () {}); return n;
@@ -84754,7 +84761,7 @@ function list(el, c) {
   });
   out.sort(function (x, y) { return y.p.p - x.p.p || x.ms - y.ms; }); if (!out.length) { if (el.innerHTML) el.innerHTML = ""; return; }
   var rec = f.record || {}, told = Object.keys(NAMES).filter(function (k) { return rec[k] && pair([rec[k][1], rec[k][0]]); }).map(function (k) { return NAMES[k] + " " + rec[k][1] + " of " + rec[k][0]; }).join(" · "), html = '<div class="apSectionTitle">Stand-alone picks · ' + out.length + (told ? " · won so far: " + esc(told) : "") + '</div><div class="apTblWrap"><table id="apSpecTbl"><thead><tr><th>Time</th><th>League</th><th>Match</th><th>Market</th><th>Line</th><th>Pick</th><th>Grade</th><th>Win%</th></tr></thead><tbody>' + out.map(function (x) {
-    var name = window.MatchOpen ? window.MatchOpen.link({ league: x.lg, id: x.id, home: x.home, away: x.away, start: x.ms }) : esc(x.home + " vs " + x.away), g = grade(x.p.p); return "<tr><td>" + esc(new Date(x.ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })) + "</td><td>" + esc(c.label(x.lg)) + "</td><td>" + name + "</td><td>" + esc(NAMES[x.p.k]) + "</td><td>" + (x.p.k === "run" ? esc(x.p.line) : "NaN") + '</td><td title="' + esc(why(x.p)) + '">' + esc(x.p.say) + '</td><td class="' + (typeof getConfidenceClass === "function" ? getConfidenceClass(g) : "") + '">' + g + "</td><td>" + Math.round(100 * x.p.p) + "%</td></tr>"; }).join("") + "</tbody></table></div>"; if (el.__html !== html || !el.innerHTML) { el.innerHTML = html; el.__html = html; }
+    var name = window.MatchOpen ? window.MatchOpen.link({ league: x.lg, id: x.id, home: x.home, away: x.away, start: x.ms }) : esc(x.home + " vs " + x.away), g = grade(x.p.p, x.lg, x.p.k); return "<tr><td>" + esc(new Date(x.ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })) + "</td><td>" + esc(c.label(x.lg)) + "</td><td>" + name + "</td><td>" + esc(NAMES[x.p.k]) + "</td><td>" + (x.p.k === "run" ? esc(x.p.line) : "NaN") + '</td><td title="' + esc(why(x.p)) + '">' + esc(x.p.say) + '</td><td class="' + (typeof getConfidenceClass === "function" ? getConfidenceClass(g) : "") + '">' + g + "</td><td>" + Math.round(100 * x.p.p) + "%</td></tr>"; }).join("") + "</tbody></table></div>"; if (el.__html !== html || !el.innerHTML) { el.innerHTML = html; el.__html = html; }
 }
 window.bbSpecials = { state: st, pull: pull, rows: rows, list: list, picksFor: picksFor };
 if (window.__bbShadowRun !== true) { setTimeout(function () { pull(false); }, 7000); setInterval(function () { if (!document.hidden) pull(false); }, EVERY); }

@@ -6,7 +6,7 @@ const { chromium } = createRequire(import.meta.url)("playwright"), file = "file:
 let pass = 0, fail = 0; const ok = (n, c, x) => { if (c) pass++; else { fail++; console.log("  FAIL " + n + (x === undefined ? "" : " — " + JSON.stringify(x).slice(0, 900))); } };
 const browser = await chromium.launch(), page = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage(), errors = []; page.on("pageerror", (e) => errors.push(String(e)));
 await page.addInitScript(() => { try { localStorage.setItem("BB_LOCK_TOKEN_V2", JSON.stringify({ token: "t".repeat(64), exp: Date.now() + 36e5 })); } catch (_e) {} });
-await page.route("**/*", (r) => (r.request().url().startsWith("file:") ? r.continue() : r.request().url().includes("/lock/v1/") ? r.fulfill({ status: 200, contentType: "application/json", body: '{"ok":true,"locked":false}' }) : r.abort()));
+await page.route("**/*", (r) => (r.request().url().startsWith("file:") ? r.continue() : r.request().url().includes("/lock/v1/") ? r.fulfill({ status: 200, contentType: "application/json", body: '{"ok":true,"configured":true,"valid":true}' }) : r.abort()));
 await page.goto(file); await page.waitForFunction(() => typeof bb710ApplyGate === "function" && !!window.engineRule, null, { timeout: 60000 });
 const R = await page.evaluate(() => {
   const day = 864e5, now = Date.now(), hS = [90, 96, 84, 94, 112, 102, 101, 123, 110, 106], hA = [85, 68, 79, 88, 96, 83, 115, 116, 100, 96], aS = [120, 87, 88, 82, 89, 90, 105, 89, 87, 98], aA = [91, 72, 88, 76, 75, 85, 92, 91, 99, 98], bS = [80, 92, 98, 84, 94, 85, 101, 101, 78, 87], bA = [85, 65, 92, 81, 63, 90, 94, 99, 99, 87];

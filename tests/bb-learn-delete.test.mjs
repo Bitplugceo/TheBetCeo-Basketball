@@ -1,3 +1,4 @@
+import "./no-pin-open.mjs";
 /* LOCKED NOTES of the second round: LOCKED #2342 (issue 1055) */
 /* BB-LEARN-DELETE-V1: deleted learner records leave the vault and stay gone (test data only). */
 import W from "../new-worker.js";

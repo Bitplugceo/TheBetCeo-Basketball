@@ -1,3 +1,4 @@
+import "./no-pin-open.mjs";
 /* BB-DAILY-BUDGET-V1: one daily allowance for every background job, kept by the Worker (test data only). */
 import W from "../new-worker.js";
 import { execFileSync } from "child_process"; import path from "path"; import fs from "fs"; import os from "os"; import { fileURLToPath } from "url";

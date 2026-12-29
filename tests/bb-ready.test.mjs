@@ -1,3 +1,4 @@
+import "./no-pin-open.mjs";
 /* LOCKED NOTES of the second round: LOCKED #1516 (issue 819) */
 /* The ready predictions on their way to the app: which record counts, what stands in the file, what a broken storage may not do, and how the server hands the file out.
    Synthetic data only. */

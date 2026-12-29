@@ -11,7 +11,7 @@ await page.route("**/*", async (r) => {
   const u = r.request().url(), json = (o, s) => r.fulfill({ status: s || 200, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*" }, body: JSON.stringify(o) });
   if (u.startsWith("file:")) return r.continue();
   if (r.request().method() === "OPTIONS") return json({});
-  if (u.includes("/lock/v1/")) return json({ ok: true, locked: false });
+  if (u.includes("/lock/v1/")) return json({ ok: true, configured: true, valid: true });
   if (u.includes("/sporty/events?")) { const ids = new URL(u).searchParams.get("ids").split(","); seen.batch.push(ids); const E = {}; ids.forEach((i) => { if (+i < 9018) E["sr:match:" + i] = { data: ev(i, i === "9003" ? 161.5 : 160.5) }; }); return json({ ok: true, events: E }); }
   if (u.includes("/sporty/event?")) { const i = decodeURIComponent(u).match(/match:(\d+)/)[1]; seen.one.push(i); return i === "9018" ? json({ ok: true, data: ev(i, 160.5) }) : json({ ok: false, error: "event_not_available" }, 404); }
   if (u.includes("/sporty/book")) { seen.book.push(JSON.parse(r.request().postData()).selections); return json({ ok: true, data: { shareCode: "ABC123" } }); }
@@ -31,7 +31,7 @@ ok("the booking carries the line of now and the names of the teams", seen.book[0
 /* the owner's slip of 23 Dec: one leg SportyBet refuses, and games whose prediction carries another service's number */
 odd = [["9101", "Real Madrid", "Valencia"], ["9102", "Baskonia", "Unicaja"]].map((x) => Object.assign(ev(x[0], 160.5), { homeTeamName: x[1], awayTeamName: x[2], homeTeamId: "h" + x[0], awayTeamId: "a" + x[0], status: 0, sbEventId: "sr:match:" + x[0], provider: "sportybet-snapshot" })); bad = "9005"; seen.book.length = 0;
 await page.unroute("**/*").catch(() => {}); await page.route("**/*", async (r) => {
-  const u = decodeURIComponent(r.request().url()), json = (o, s) => r.fulfill({ status: s || 200, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*" }, body: JSON.stringify(o) }); if (r.request().method() === "OPTIONS") return json({}); if (u.includes("/lock/v1/")) return json({ ok: true, locked: false });
+  const u = decodeURIComponent(r.request().url()), json = (o, s) => r.fulfill({ status: s || 200, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*" }, body: JSON.stringify(o) }); if (r.request().method() === "OPTIONS") return json({}); if (u.includes("/lock/v1/")) return json({ ok: true, configured: true, valid: true });
   const E = (i) => odd.find((e) => e.eventId === "sr:match:" + i) || (/^90/.test(i) ? ev(i, 160.5) : null), wrap = (i) => ({ ok: true, provider: "sportybet-snapshot", sbEventId: "sr:match:" + i, data: E(i) });
   if (u.includes("/sporty/events?")) { const out = {}; u.split("ids=")[1].split("&")[0].split(",").forEach((i) => { if (E(i)) out["sr:match:" + i] = wrap(i); }); return json({ ok: true, events: out }); }
   if (u.includes("/sporty/event?")) { const i = u.match(/match:(\d+)/)[1]; return E(i) ? json(wrap(i)) : json({ ok: false, error: "event_not_available" }, 404); }

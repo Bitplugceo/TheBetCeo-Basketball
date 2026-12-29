@@ -5,7 +5,7 @@ let good = 0, bad = 0; const J = JSON.stringify, same = (n, got, want) => { if (
 const file = "file://" + path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "index.html"), browser = await chromium.launch(), errs = [];
 const page = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage(); page.on("pageerror", (e) => errs.push(String(e).slice(0, 200))); page.on("dialog", (d) => d.dismiss().catch(() => {}));
 await page.addInitScript(() => { try { localStorage.setItem("BB_LOCK_TOKEN_V2", JSON.stringify({ token: "t".repeat(64), exp: Date.now() + 36e5 })); } catch (_e) {} });
-await page.route("**/*", (r) => (r.request().url().startsWith("file:") ? r.continue() : r.request().url().includes("/lock/v1/") ? r.fulfill({ status: 200, contentType: "application/json", body: '{"ok":true,"locked":false}' }) : r.abort()));
+await page.route("**/*", (r) => (r.request().url().startsWith("file:") ? r.continue() : r.request().url().includes("/lock/v1/") ? r.fulfill({ status: 200, contentType: "application/json", body: '{"ok":true,"configured":true,"valid":true}' }) : r.abort()));
 await page.goto(file); await page.waitForFunction(() => window.bbLeaguePicker && window.bbFastRepredict && typeof loadFixtures === "function", null, { timeout: 60000 }); await page.waitForTimeout(800);
 /* one check on the page: what comes back must be the same as "want" */
 const on = async (name, fn, want, arg) => { let got; try { got = await page.evaluate(fn, arg); } catch (e) { got = "ERR " + String(e.message).slice(0, 300); } same(name, got, want); };

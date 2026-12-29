@@ -1,3 +1,4 @@
+import "./no-pin-open.mjs";
 /* The owner's order of 24 Dec 2026: Cloudbet's line first, whatever number a game is asked by. SportyBet's stored copy gives a market Cloudbet does not list, and the whole game only when Cloudbet has no
    line for it. The main line is the pair closest to 50/50; a market without prices takes the line Cloudbet lists first. Everything outside is faked. Run: node tests/bb-cloudbet-first.test.mjs */
 const W = (await import("../new-worker.js")).default, S = await import("../worker/bb-snapshot.js");

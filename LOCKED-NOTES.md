@@ -4706,7 +4706,7 @@ Behaviour test: `tests/list-fixes.test.mjs`
 
 **#896 Audit issue 1941: a PIN that is no PIN**  
 Before: True and it matters: a PIN secret that is set but not 4 to 8 digits (a letter, a space inside, 3 digits) counts as "no PIN", so the engine stands open and says nothing.  
-Now: When the saved PIN is not 4 to 8 digits the engine stays shut and says so; a space around a good PIN does no harm.  
+Now: When the saved PIN is not 4 to 8 digits the engine stays shut and says so; a space around a good PIN does no harm. Since #2513 it stays shut without any PIN too.  
 Where: `new-worker.js`  
 Behaviour test: `tests/list-fixes.test.mjs`
 
@@ -4730,7 +4730,7 @@ Behaviour test: `tests/list-fixes.test.mjs`
 
 **#900 Audit issue 2040: unlocked in another tab**  
 Before: True and still live, but small: when you unlock the engine in one tab, another tab that stands on the PIN screen stays there until you load it again. Their text only says how to test it.  
-Now: A tab that stands on the PIN screen opens too.  
+Now: A tab that stands on the PIN screen opens too. Since the owner's order of 29 December 2026 (#2514) it asks the server first.  
 Where: `index.html`  
 Behaviour test: `tests/list-fixes.test.mjs`
 
@@ -5870,7 +5870,7 @@ Behaviour test: `tests/list-fixes.test.mjs`
 
 **#1090 Audit issue 1646: a PIN that is set while the app stands open**  
 Before: If you switch the PIN on for the first time while the app is open, the open page does not ask for it.  
-Now: The app asks for it at the next request.  
+Now: The app asks for it at the next request. Since the owner's order of 29 December 2026 (#2514) a page never stands open without an unlock.  
 Where: `index.html`  
 Behaviour test: `tests/list-fixes.test.mjs`
 
@@ -14124,21 +14124,21 @@ Now: It stood in the list the owner got on 29 December 2026. The owner's order d
 Where: `index.html`  
 Behaviour test: `tests/order2.test.mjs`
 
-**#2469 Not decided by the owner, left as it is: a special pick has its own letters**  
-Before: A from 75% and B from 65% in the special markets, other steps in the main table.  
-Now: It stood in the list the owner got on 29 December 2026. The owner's order did not name it, so nothing was changed; the owner has not decided on it and still can. The letters of the special markets stay as they are; no pick depends on it.  
+**#2469 Owner's order of 29 December 2026: a special pick follows the same table of letters as all others**  
+Before: A from 75% and B from 65% in the special markets, other steps in the main table: one letter had two meanings on one screen.  
+Now: The special markets ask the main table: A from 65%, B from 58%, below that C, and like everywhere an A shows as B until the chances of that market are proven. Nothing collects such a proof for the special markets yet, so B is their highest letter today. No pick changes. Only basketball has these markets.  
 Where: `index.html`  
-Behaviour test: `tests/order2.test.mjs`
+Behaviour test: `tests/bb-page-specials.test.mjs`
 
-**#2470 Not decided by the owner, left as it is: without a PIN on the server the app stays shut**  
+**#2470 Decided by the owner: without a PIN on the server the app stays shut**  
 Before: A review wanted the app to open when the server holds no PIN.  
-Now: It stood in the list the owner got on 29 December 2026. The owner's order did not name it, so nothing was changed; the owner has not decided on it and still can. It stays shut: that is the safe side.  
+Now: The owner decided it on 29 December 2026: it stays shut. Since #2513 and #2514 the server is shut then too, and the other five engines do the same.  
 Where: `index.html`  
 Behaviour test: `tests/order2.test.mjs`
 
-**#2471 Not decided by the owner, left as it is: what Tracked Picks counts and shows**  
+**#2471 Decided by the owner: what Tracked Picks counts and shows**  
 Before: Reviews asked for a mark for picks really played, a stake, a public page, a range beside each number, and the source of each single input.  
-Now: It stood in the list the owner got on 29 December 2026. The owner's order did not name it, so nothing was changed; the owner has not decided on it and still can. None of these is a fault: the record counts every tracked pick, and nothing is added to the screen.  
+Now: The owner said no on 29 December 2026 to a mark for picks really played with a stake, to a public page of the record, and to a range beside each number. Nothing is added to the screen; the record counts every tracked pick.  
 Where: `index.html`  
 Behaviour test: `tests/order2.test.mjs`
 
@@ -14148,9 +14148,9 @@ Now: The owner's rule stays: the learners judge the line alone, 55% at the least
 Where: `index.html`  
 Behaviour test: `tests/order2.test.mjs`
 
-**#2473 Not decided by the owner, left as it is: a slip starts with eight legs and shows no price**  
+**#2473 Decided by the owner: a slip starts with eight legs and shows no price**  
 Before: Reviews wanted fewer legs at the start, and the joint chance, price and return on the slip.  
-Now: It stood in the list the owner got on 29 December 2026. The owner's order did not name it, so nothing was changed; the owner has not decided on it and still can. Eight legs stay the start, the owner can choose any number, and no price is shown.  
+Now: The owner decided it on 29 December 2026: eight legs stay the start (yes to keep eight), and no joint chance, price or return is shown (no). The owner can still choose any number of legs.  
 Where: `index.html`  
 Behaviour test: `tests/order2.test.mjs`
 
@@ -14361,3 +14361,39 @@ Before: The run went league by league, the league with the fewest open games fir
 Now: After the NBA (the owner's order, #240) come the due games that start within four hours, the soonest first; then all others as before. Ice hockey, tennis and football already go by the start; American football and baseball have one short list a day.  
 Where: `index.html`  
 Behaviour test: `tests/order2.test.mjs`
+
+**#2513 Owner's order of 29 December 2026: a server without a PIN locks itself**  
+Before: When the PIN was taken off the server, every question about data was answered to anybody.  
+Now: Without a PIN nothing is answered but the lock's own two questions. No PIN and no made-up unlock opens it. All six engines the same. The tests of other parts run a server without a PIN; they set a mark inside their own process, which no setting, address or request can do, and which never opens a server that has a PIN.  
+Where: `new-worker.js`  
+Behaviour test: `tests/no-pin-shut.test.mjs`
+
+**#2514 Owner's order of 29 December 2026: the app opens only when the server has said that the unlock counts**  
+Before: A phone that held any saved unlock, also a made-up one, opened the app at once, also without the server. Somebody with the open phone in the hand could see what is saved on it.  
+Now: At each start the PIN screen stands over the app with "Checking your unlock…" until the server has said yes, usually well under a second. While the server can not be reached the app stays shut, the unlock is kept, and it is asked again by itself (after 3, 6, 12, 24, then every 30 seconds, and as soon as the phone is online). An unlock from another tab is asked for too. A server without a PIN opens nothing. The owner knows and accepts that the app does not open while the server is down. All six engines the same.  
+Where: `index.html`  
+Behaviour test: `tests/lock-check-page.test.mjs`
+
+**#2515 Owner's order of 29 December 2026: play data with impossible points is refused**  
+Before: The check of the play list took any play that scored 1 to 3 points. Two mistakes that hide each other, a free throw worth 3 and a basket worth 1, passed as an exact game.  
+Now: The points must fit the kind of the play: a free throw 1, a basket from the field 2 or 3, and nothing else scores. In the G League one throw can stand for 2 or 3; that is allowed there. Measured on 82 real games of five leagues: every game that passed before still passes (37), and the same 37 with two such mistakes put in, which all passed before, are all refused. The owner opened this locked part for this change. Only basketball reads ESPN's play list.  
+Where: `index.html`  
+Behaviour test: `tests/play-points-page.test.mjs`
+
+**#2516 Decided by the owner: overtime counts when the engine measures its own miss**  
+Before: A review wanted the overtime points left out of that measure.  
+Now: The owner decided it on 29 December 2026: it stays. The line counts overtime too, so the miss has to count it.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2517 Decided by the owner: a league without an injury list is predicted and graded like the others**  
+Before: A review wanted a lower letter where no list of injured players exists.  
+Now: The owner decided it on 29 December 2026: it stays as it is.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2518 Decided by the owner: the small buttons keep their size**  
+Before: A review measured header icons, PREDICTIONS, Run and Clear as small for a finger.  
+Now: The owner said no to bigger ones on 29 December 2026. The invisible touch areas of the earlier fix stay.  
+Where: `index.html`  
+Behaviour test: `tests/touch-area-page.test.mjs`

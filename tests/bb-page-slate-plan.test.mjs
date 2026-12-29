@@ -19,7 +19,7 @@ async function open(query, vault, GAMES_ = GAMES, act, fixedAt = 0) {
     const j = (o, s) => r.fulfill({ status: s || 200, contentType: "application/json", headers: CORS, body: JSON.stringify(o) });
     if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: CORS });
     const k = u.replace(/^https?:\/\/[^/]+/, "").split("?")[0]; hits[k] = (hits[k] || 0) + 1;
-    if (u.includes("/lock/v1/")) return j({ ok: true, locked: false });
+    if (u.includes("/lock/v1/")) return j({ ok: true, configured: true, valid: true });
     if (u.includes("/sporty/list")) return j({ bizCode: 10000, ok: true, provider: "cloudbet", page: 1, pageSize: 100, totalNum: GAMES_.length, eventCount: GAMES_.length, hasMore: false, endOfData: true, data: { tournaments: tour(GAMES_) } });
     const v = vault(u, j, r.request()); if (v) return v;
     if (/sportradar|espn|incrowd/i.test(decodeURIComponent(u))) hits.schedule = (hits.schedule || 0) + 1;

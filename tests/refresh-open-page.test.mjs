@@ -1,3 +1,4 @@
+import { serverSaysUnlocked } from "./page-unlocked.mjs";
 /* The app on a real page with its real background program: opening it loads it once, and a chosen league stays. LOCKED #769 LOCKED NOTE #769. The same test in every engine. */
 import { createRequire } from "module"; import http from "http"; import fs from "fs"; import path from "path"; const need = createRequire(import.meta.url);
 let pw = null; for (const m of ["playwright", "/opt/node22/lib/node_modules/playwright"]) { try { pw = need(m); break; } catch (_e) {} }
@@ -10,7 +11,7 @@ const s = http.createServer((q, r) => { const p = new URL(q.url, "http://x").pat
 await new Promise((r) => s.listen(0, "127.0.0.1", r)); const url = "http://127.0.0.1:" + s.address().port + "/", b = await pw.chromium.launch();
 for (const mode of [false, true]) { tagged = mode; extra = ""; const w = mode ? " (server names the version)" : " (server names no version)";
   const c = await b.newContext({ viewport: { width: 393, height: 850 }, serviceWorkers: "allow" }); await c.route((u) => u.hostname !== "127.0.0.1", (r) => r.abort());
-  await c.addInitScript(() => { const t = JSON.stringify({ token: "v3.1.x", exp: Date.now() + 36e5 }); ["BB_LOCK_TOKEN_V2", "IH_LOCK_TOKEN_V3", "AF_LOCK_TOKEN_V3", "TN_LOCK_TOKEN_V3", "BZ_LOCK_TOKEN_V3", "FB_LOCK_TOKEN_V3"].forEach((k) => localStorage.setItem(k, t)); });
+  await c.addInitScript(serverSaysUnlocked); await c.addInitScript(() => { const t = JSON.stringify({ token: "v3.1.x", exp: Date.now() + 36e5 }); ["BB_LOCK_TOKEN_V2", "IH_LOCK_TOKEN_V3", "AF_LOCK_TOKEN_V3", "TN_LOCK_TOKEN_V3", "BZ_LOCK_TOKEN_V3", "FB_LOCK_TOKEN_V3"].forEach((k) => localStorage.setItem(k, t)); });
   const p = await c.newPage(); loads = 0; p.on("domcontentloaded", () => loads++);
   /* most engines start the background program on https only; here it is started by hand, as they do */
   const start = () => p.evaluate(async () => { if (!await navigator.serviceWorker.getRegistration()) await navigator.serviceWorker.register("sw-app.js"); await navigator.serviceWorker.ready; });
