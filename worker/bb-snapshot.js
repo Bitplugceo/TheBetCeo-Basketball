@@ -5,9 +5,10 @@
 export const BBS_SPORT = "sr:sport:2";
 export const BBS_MARKETS = ["219", "223", "225", "68", "90", "227", "228", "69", "70", "236"];
 export const BBS_PAGE = 100;
-/* Design (owner's order of 24 Dec 2026): Cloudbet gives the lines, so SportyBet is asked for one page every 30 minutes, not every 10. A page stays until its next turn, also after a refusal. */
-export const BBS_GAP_MS = 30 * 60e3;
-export const BBS_PAUSE0_MS = 10 * 60e3, BBS_PAUSE_MAX_MS = 4 * 3600e3;
+/* LOCKED NOTE #2372: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* Design (owner's order of 29 Dec 2026): every page is read again after 30 minutes. One page is asked for at a time, 10 minutes apart, so three pages are new within 30 minutes and, with a refusal in between, within the hour. A page stays until its next turn, also after a refusal; after refusals in a row the wait is 30 minutes at most. */
+export const BBS_GAP_MS = 10 * 60e3, BBS_RENEW_MS = 30 * 60e3;
+export const BBS_PAUSE0_MS = 10 * 60e3, BBS_PAUSE_MAX_MS = 30 * 60e3;
 export const BBS_DAILY_CAP = 400;
 export const BBS_PAGE_KEEP_MS = 4 * 3600e3;
 export const BBS_PREFIX = "bb-sb-snapshot/v1/";
@@ -29,11 +30,11 @@ export function bbsMarket(m) {
   const id = String(m.id); if (!BBS_MARKETS.includes(id)) return null;
   /* LOCKED NOTE #1411: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   const outs = (Array.isArray(m.outcomes) ? m.outcomes : []).filter((o) => o && o.id != null).map((o) => ({ id: String(o.id), desc: String(o.desc || ""), odds: num(o.odds) != null ? String(o.odds) : null, isActive: Number(o.isActive) === 1 ? 1 : 0 }));
-  const open = Number(m.status) === 0;
+  const said = m.status == null || String(m.status).trim() === "" ? NaN : Number(m.status), open = said === 0;
   const live = outs.filter((o) => o.isActive === 1 && Number(o.odds) > 1).length;
   return {
     id, name: String(m.name || m.desc || ""), desc: String(m.desc || m.name || ""), title: m.title != null ? String(m.title) : undefined,
-    group: m.group != null ? String(m.group) : undefined, specifier: String(m.specifier || ""), status: Number(m.status) || 0,
+    group: m.group != null ? String(m.group) : undefined, specifier: String(m.specifier || ""), status: Number.isFinite(said) ? said : 1,
     favourite: Number(m.favourite) === 1 ? 1 : 0, cbMain: Number(m.favourite) === 1, suspended: !(open && live >= 2), outcomes: outs, provider: "sportybet",
   };
 }
@@ -56,7 +57,7 @@ export function bbsEvent(e, t) {
 
 export function bbsRawCount(body) {
   const d = body && body.data; const tours = Array.isArray(d) ? d : (d && Array.isArray(d.tournaments) ? d.tournaments : []);
-  return tours.reduce((s, t) => s + (Array.isArray(t.events) ? t.events.length : 0), 0);
+  return tours.reduce((s, t) => s + (t && Array.isArray(t.events) ? t.events.length : 0), 0);
 }
 
 export function bbsMerge(prev, body, pageNum, at, size) {
@@ -70,7 +71,7 @@ export function bbsMerge(prev, body, pageNum, at, size) {
   pageAt[pageNum] = at;
   const byId = new Map();
   if (old) (old.events || []).forEach((e) => { if (pageAt[e.pg] && e.pg !== pageNum && e.estimateStartTime > at) byId.set(e.eventId, e); });
-  tours.forEach((t) => (t.events || []).forEach((e) => { const r = bbsEvent(e, t); if (r.skip) { skipped[r.skip] = (skipped[r.skip] || 0) + 1; return; } r.ev.pg = pageNum; byId.set(r.ev.eventId, r.ev); }));
+  tours.forEach((t) => (t && Array.isArray(t.events) ? t.events : []).forEach((e) => { const r = bbsEvent(e, t); if (r.skip) { skipped[r.skip] = (skipped[r.skip] || 0) + 1; return; } r.ev.pg = pageNum; byId.set(r.ev.eventId, r.ev); }));
   const events = [...byId.values()].sort((x, y) => x.estimateStartTime - y.estimateStartTime || (x.eventId < y.eventId ? -1 : 1));
   const times = Object.values(pageAt), have = Object.keys(pageAt).length;
   return { ok: true, v: 1, at: Math.min(...times), newestAt: Math.max(...times), n: events.length, pages: have, nPages, pageSize, totalNum, pageAt,
@@ -78,8 +79,9 @@ export function bbsMerge(prev, body, pageNum, at, size) {
 }
 
 /* Design: The next page is the one whose last try is the longest ago. A page SportyBet refuses goes to the back and never keeps the others waiting. */
+/* LOCKED NOTE #2371: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 export function bbsNextPage(snap, meta) {
-  const tried = {}; ((meta && meta.log) || []).forEach((x) => { tried[x.page] = x.at; });
+  const tried = {}; (Array.isArray(meta && meta.log) ? meta.log : []).forEach((x) => { if (x && x.page) tried[x.page] = x.at; });
   let best = 1; for (let p = 2; p <= ((snap && snap.nPages) || 1); p++) if ((tried[p] || 0) < (tried[best] || 0)) best = p;
   return best;
 }
@@ -89,8 +91,10 @@ export function bbsDue(snap, meta, now) {
   if (Number(meta.pausedUntil) > now) return { due: false, why: "paused" };
   if (Number(meta.lastAt) && now - Number(meta.lastAt) < BBS_GAP_MS - 30e3) return { due: false, why: "gap" };
   if (!snap || !snap.pageAt || snap.partial) return { due: true, page: bbsNextPage(snap, meta) };
-  const oldest = Math.min(...Object.values(snap.pageAt));
-  return now - oldest >= (snap.nPages || 1) * BBS_GAP_MS - 30e3 ? { due: true, page: bbsNextPage(snap, meta) } : { due: false, why: "fresh" };
+/* LOCKED NOTE #2368: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  const times = Object.values(snap.pageAt).map((v) => (v == null || v === "" || typeof v === "boolean" ? NaN : Number(v)));
+  if (times.length < (snap.nPages || 1) || times.some((v) => !Number.isFinite(v))) return { due: true, page: bbsNextPage(snap, meta) };
+  return now - Math.min(...times) >= BBS_RENEW_MS - 30e3 ? { due: true, page: bbsNextPage(snap, meta) } : { due: false, why: "fresh" };
 }
 
 export function bbsBucket(eventId) { const m = /(\d+)$/.exec(String(eventId || "")); return m ? Number(m[1].slice(-6)) % BBS_BUCKETS : 0; }
@@ -106,8 +110,17 @@ export function bbsFiles(snap, now) {
   const buckets = {}; for (let b = 0; b < BBS_BUCKETS; b++) buckets[b] = {};
   ev.forEach((e) => { buckets[bbsBucket(e.eventId)][e.eventId] = e; });
   for (let b = 0; b < BBS_BUCKETS; b++) files["ev-" + b + ".json"] = buckets[b];
-  files["index.json"] = { at: snap.at, newestAt: snap.newestAt, n: ev.length, pages, nPages: snap.nPages, partial: snap.partial, totalNum: snap.totalNum };
+  files["index.json"] = { at: snap.at, newestAt: snap.newestAt, pageAt: snap.pageAt, n: ev.length, pages, nPages: snap.nPages, partial: snap.partial, totalNum: snap.totalNum };
   return files;
+}
+
+/* LOCKED NOTE #2369: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* why an answer that calls itself good is not to be kept: its list is no list, or it says there are games and carries none */
+export function bbsBadBody(body) {
+  const d = body && body.data, tours = Array.isArray(d) ? d : d && typeof d === "object" ? d.tournaments : null;
+  if (!Array.isArray(tours)) return "no_list";
+  if (tours.some((t) => !t || typeof t !== "object" || t.events != null && !Array.isArray(t.events))) return "broken_list";
+  return !bbsRawCount(body) && Number(d.totalNum) > 0 ? "empty_but_total" : "";
 }
 
 export async function bbsRefresh(env, deps, now) {
@@ -137,9 +150,10 @@ export async function bbsRefresh(env, deps, now) {
     meta.log.push({ at: now, page, status: out && out.status, biz, limited: true, headers });
     await put("meta.json", meta); return { ok: false, job: "snapshot", page, error: "rate_limited", pausedMs: meta.pauseMs };
   }
-  if (!body || (biz !== null && biz !== 10000) || !body.data) {
+  const broken = body && body.data && (biz === null || biz === 10000) ? bbsBadBody(body) : "";
+  if (!body || (biz !== null && biz !== 10000) || !body.data || broken && !(page > 1 && broken === "empty_but_total")) {
     if (biz === 19000 && size > 50) meta.size = 50;
-    meta.lastErr = (out && out.error) || ("http_" + (out && out.status) + (biz != null ? "_biz_" + biz : "")); meta.log.push({ at: now, page, status: out && out.status, biz, error: meta.lastErr });
+    meta.lastErr = (out && out.error) || broken || ("http_" + (out && out.status) + (biz != null ? "_biz_" + biz : "")); meta.log.push({ at: now, page, status: out && out.status, biz, error: meta.lastErr });
     await put("meta.json", meta); return { ok: false, job: "snapshot", page, error: meta.lastErr };
   }
   meta.pauseMs = 0; meta.pausedUntil = 0; meta.lastErr = null; meta.lastOkAt = now;
@@ -149,10 +163,13 @@ export async function bbsRefresh(env, deps, now) {
   merged = bbsMerge(snap, body, page, now, size);
   meta.log.push({ at: now, page, status: out.status, rows: bbsRawCount(body), n: merged.n, nPages: merged.nPages, headers });
   const files = bbsFiles(merged, now);
+/* LOCKED NOTE #2370: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  /* the lists are written beside the ones in use, and the index, which says which ones count, comes last: a reader never sees half of a run */
+  const was = await get("index.json", null), gen = was && was.gen === "a/" ? "b/" : "a/", index = Object.assign(files["index.json"], { gen });
+  await Promise.all(Object.keys(files).filter((k) => k !== "index.json").map((k) => put(gen + k, files[k])));
+  await put("index.json", index);
   await put("snap.json", merged);
-  await Promise.all(Object.keys(files).map((k) => put(k, files[k])));
-  const pagesNow = files["index.json"].pages; for (let p = pagesNow + 1; p <= (Number(meta.listPages) || 0); p++) await put("list-" + p + ".json", { page: p, pageSize: BBS_PAGE, totalNum: files["index.json"].n, eventCount: 0, hasMore: false, endOfData: true, events: [], data: { tournaments: [] } });
-  meta.listPages = pagesNow;
+  meta.listPages = index.pages;
   } catch (e) {
     meta.lastErr = "not_kept: " + String(e && e.message || e).slice(0, 160); meta.log.push({ at: now, page, status: out.status, error: meta.lastErr });
     await put("meta.json", meta); return { ok: false, job: "snapshot", page, error: meta.lastErr };
@@ -169,8 +186,9 @@ export async function bbsMeta(env) { const t = await readText(env, "meta.json");
 export async function bbsListResponse(env, page, now) {
   const idx = await bbsIndex(env);
   if (!idx) return { status: 503, body: { ok: false, error: "snapshot_not_ready", provider: "sportybet-snapshot", detail: "The SportyBet line snapshot has not been built yet (the cron builds it page by page, one every 30 minutes)." } };
-  const t = await readText(env, "list-" + page + ".json");
-  const L = t ? JSON.parse(t) : { page, pageSize: BBS_PAGE, totalNum: idx.n, eventCount: 0, hasMore: false, endOfData: true, events: [], data: { tournaments: [] } };
+  const t = page <= (Number(idx.pages) || 1) ? await readText(env, (idx.gen || "") + "list-" + page + ".json") : null;
+  let kept = null; try { kept = t ? JSON.parse(t) : null; } catch (_e) { return { status: 503, body: { ok: false, error: "snapshot_not_ready", provider: "sportybet-snapshot", detail: "The stored list could not be read." } }; }
+  const L = kept && typeof kept === "object" ? kept : { page, pageSize: BBS_PAGE, totalNum: idx.n, eventCount: 0, hasMore: false, endOfData: true, events: [], data: { tournaments: [] } };
   const ageMs = Math.max(0, (now || Date.now()) - Number(idx.at || 0));
   return { status: 200, ageMs, body: Object.assign({ bizCode: 10000, ok: true, route: "/sporty/list", provider: "sportybet-snapshot", partial: !!idx.partial, errors: [], cached: true, stale: ageMs > 15 * 60e3, staleAgeMs: ageMs > 15 * 60e3 ? ageMs : 0, snapshotAt: idx.at, snapshotAgeMs: ageMs, at: Date.now() }, L) };
 }
@@ -181,10 +199,13 @@ export async function bbsEventResponse(env, rawId, now) {
   const id = "sr:match:" + m[1];
   const idx = await bbsIndex(env);
   if (!idx) return { status: 503, body: { ok: false, error: "snapshot_not_ready", provider: "sportybet-snapshot" } };
-  const t = await readText(env, "ev-" + bbsBucket(id) + ".json"); const all = t ? JSON.parse(t) : {};
+  const t = await readText(env, (idx.gen || "") + "ev-" + bbsBucket(id) + ".json");
+  let all = null; try { all = t ? JSON.parse(t) : {}; } catch (_e) { all = null; }
+  if (!all || typeof all !== "object") return { status: 503, body: { ok: false, error: "snapshot_not_ready", provider: "sportybet-snapshot", detail: "The stored lines could not be read." } };
   const e = all[id];
-  if (!e) return { status: 404, body: { ok: false, error: "event_not_in_snapshot", provider: "sportybet-snapshot", detail: "This match is not in the SportyBet line snapshot (it has started, or SportyBet does not list it).", eventId: id, snapshotAt: idx.at } };
-  const ageMs = Math.max(0, (now || Date.now()) - Number(idx.at || 0));
+  if (!e || typeof e !== "object" || !Array.isArray(e.markets) || !e.sport || !e.sport.category || !(Number(e.estimateStartTime) > 0)) return { status: 404, body: { ok: false, error: "event_not_in_snapshot", provider: "sportybet-snapshot", detail: "This match is not in the SportyBet line snapshot (it has started, or SportyBet does not list it).", eventId: id, snapshotAt: idx.at } };
+  /* the age of the page this game stands on, not of the oldest page */
+  const own = Number(idx.pageAt && idx.pageAt[e.pg]) || Number(idx.at || 0), ageMs = Math.max(0, (now || Date.now()) - own);
   const data = Object.assign({}, e, { tournament: { id: e.__tid, name: e.__tn }, category: { id: e.sport.category.id, name: e.__tcat }, sportId: BBS_SPORT, startTime: new Date(e.estimateStartTime).toISOString() });
-  return { status: 200, ageMs, body: { bizCode: 10000, ok: true, route: "/sporty/event", provider: "sportybet-snapshot", data, markets: e.markets, marketsUnavailable: !e.markets.length, stale: ageMs > 15 * 60e3, staleAgeMs: ageMs > 15 * 60e3 ? ageMs : 0, quoteAgeMs: ageMs, quoteFetchedAt: idx.at, snapshotAt: idx.at, at: Date.now() } };
+  return { status: 200, ageMs, body: { bizCode: 10000, ok: true, route: "/sporty/event", provider: "sportybet-snapshot", data, markets: e.markets, marketsUnavailable: !e.markets.length, stale: ageMs > 15 * 60e3, staleAgeMs: ageMs > 15 * 60e3 ? ageMs : 0, quoteAgeMs: ageMs, quoteFetchedAt: own, snapshotAt: own, at: Date.now() } };
 }

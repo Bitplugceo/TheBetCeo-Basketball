@@ -1320,7 +1320,7 @@ Where: `index.html`
 
 **#263 Cloudbet's line first, SportyBet asked less often**  
 Before: A game asked by SportyBet's number got SportyBet's stored line, which could be 90 minutes old, though Cloudbet had one of now.  
-Now: By the owner's order of 24 Dec 2026 Cloudbet's line stands before SportyBet's in all five engines, whatever number a game is asked by. The main line is the pair closest to 50/50; where Cloudbet shows no price it is the line it lists first. SportyBet's stored copy gives the games Cloudbet does not list, and for 90 minutes a market Cloudbet does not list. SportyBet is asked for one page every 30 minutes, not every 10, because it refused about every second read. Booking has its own lane and does not wait for it.  
+Now: By the owner's order of 24 Dec 2026 Cloudbet's line stands before SportyBet's in all five engines, whatever number a game is asked by. The main line is the pair closest to 50/50; where Cloudbet shows no price it is the line it lists first. SportyBet's stored copy gives the games Cloudbet does not list, and for 90 minutes a market Cloudbet does not list. SportyBet is asked for one page every 30 minutes, not every 10, because it refused about every second read. Booking has its own lane and does not wait for it. Since 29 December 2026, by the owner's order, every page is read again after 30 minutes, one page every ten minutes.  
 Where: `new-worker.js`
 
 **#264 Three markets that stand alone**  
@@ -7648,12 +7648,12 @@ Where: `index.html`
 
 **#1387 Owner reversal: Cloudbet price-cap change of 27 Dec 2026 undone**  
 Before: Part of the reversed 27 Dec 2026 Cloudbet fix round.  
-Now: The price rule stands as before that round: a price over 1 and under 100. Do not reapply without the owner's fresh order and a live line-fill proof first.  
+Now: Restored that night. On 29 December 2026 the owner ordered this one point fixed again (issue 182 of round 2): any price above 1 counts, so a long price no longer drops a line. The real saved answers of Cloudbet give the same lines as before.  
 Where: `new-worker.js`
 
 **#1388 Owner reversal: Cloudbet period-scope filter of 27 Dec 2026 undone - it blanked the lines**  
 Before: The period-scope filter added on 27 Dec 2026 refused Cloudbet submarkets whose period text did not match its exact rules, so FT total, 1H total, team totals, Q1/Q2 totals and FT handicap came back blank for Cleveland vs Washington while 2H/Q3/Q4 filled.  
-Now: No period-scope filter: submarkets are read as before that round, with only the old team-total quarter guard. Do not reapply without the owner's fresh order and a live line-fill proof first.  
+Now: Restored that night. On 29 December 2026 the owner ordered this one point fixed again (issue 183 of round 2), and only for team totals: a line of a half or a quarter alone is no line of the whole game. The real saved answers of Cloudbet give the same lines as before.  
 Where: `new-worker.js`
 
 **#1389 Owner reversal: duplicate-selection dedupe of 27 Dec 2026 undone**  
@@ -13432,4 +13432,268 @@ Behaviour test: `tests/order2.test.mjs`
 Before: Basketball's robot was shut out by its own server for hours, predicted nothing and still showed a green mark.  
 Now: When at least half of its questions to the engine's own server are refused or lost and no game gets a usable prediction, the run ends as failed and says why. A quiet day stays green.  
 Where: `tools/run-end.js`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2354 Round 2 issue 86: One bad season answer from ESPN no longer stops all meetings**  
+Before: An answer whose list of games was no list broke the whole search for meetings.  
+Now: That answer is left out and counted as missing; the other seasons are read.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2355 Round 2 issue 87: A finished game dated in the future is no meeting**  
+Before: Only the oldest day was checked, so a game "played" tomorrow could count.  
+Now: A meeting needs a day, and that day has to lie before now and before the match that is predicted.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2356 Round 2 issue 88: One team can not stand on both sides of a meeting**  
+Before: An entry that carried the numbers of both teams was taken for both, with the same score twice.  
+Now: The two entries must be two different teams.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2357 Round 2 issue 409: When the day of the match can not be applied, no meeting is taken**  
+Before: If the check broke, all meetings stayed, also those after the match.  
+Now: Then none is taken and the meetings are called incomplete.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2358 Round 2 issue 410: An overtime that can not have been is not called verified**  
+Before: A game of 100-90 with an empty fifth period came back as a verified overtime game.  
+Now: Overtime needs a tie after regulation time and a winner after it.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2359 Round 2 issue 21: The search for meetings goes on until ten of the right competition are found**  
+Before: It stopped at 20 meetings of any kind, so older ones that count were never read.  
+Now: It reads on until ten meetings of this competition are there or no older one is left, and those ten always stay in the list.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2360 Round 2 issue 32: The hand-set loss for missing players takes no points off any more**  
+Before: For a game the server had no measured worth for, a loss set by hand could take up to a quarter of a team's points off.  
+Now: Only the measured worth of missing players from the server counts. The old share is still told in the notes of the fetch, but moves no number.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2361 Round 2 issue 67: The second half is counted without overtime, with the line without overtime**  
+Before: Cloudbet shows the second half twice, with and without overtime, and both can stand for the same box.  
+Now: Design choice of the owner, kept: the second half is the third and the fourth quarter. The line without overtime is always taken when it is there; real answers of Cloudbet carry both. The line with overtime only stands in when no other is there.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2362 Round 2 issue 80: A good answer with lines is not thrown away for a word in its message**  
+Before: The words "rate limit" anywhere in a good answer made the engine throw the lines away.  
+Now: The words count only when the answer is no success; a real refusal is known as before.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2363 Round 2 issue 79: When the line feed asks for quiet, the same question is not sent again too early**  
+Before: The time was written down but never used, so the same question went out again at once.  
+Now: The same question waits until that time is over, two minutes at most. Other games are asked as always, because their lines may be ready on the server.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2364 Round 2 issue 101: A match with only one side named does not list the same team twice**  
+Before: When only one team was called home or away, that team could be taken for both sides.  
+Now: The named side is taken first, the other team is the other side, and a match of a team against itself is left out.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2365 Round 2 issue 102: A handicap marked as the whole game is taken by the second way too**  
+Before: The second way to find a handicap refused every line with "period=" in it, also period=0, which means the whole game.  
+Now: Only lines of a half, a quarter or another part are refused.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2366 Round 2 issue 105: Games of another team never make that team the chosen one**  
+Before: When all loaded games belonged to another team, the engine took over that team's number and called it checked.  
+Now: The chosen team stays, and the mismatch is noted as a conflict, so no competition is read out of the wrong games.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2367 Round 2 issue 457: An old fetch that fails late does not write over the new match**  
+Before: A fetch for the match before could still show its error and free the button while the new match was loading.  
+Now: Only the newest fetch may write its error, free the button and end its own stop signal.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2368 Round 2 issue 734: A line list without readable page times is read again**  
+Before: With an empty or broken time the list was called fresh for ever and never read again.  
+Now: A missing or unreadable time, or a page without one, means the list is due.  
+Where: `worker/bb-snapshot.js`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2369 Round 2 issue 209: A broken answer of SportyBet does not wipe the stored lines**  
+Before: An answer that called itself good but had no list, or said there were 500 games and carried none, emptied the stored lines.  
+Now: Such an answer is written down as an error and the stored lines stay. An answer that really has no games still clears the page.  
+Where: `worker/bb-snapshot.js`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2370 Round 2 issue 735: A half written line list is never read as a whole one**  
+Before: The lists were written one after the other while the page could read them, so old and new could be mixed.  
+Now: The new lists are written beside the old ones, and the index that points to them comes last. A market without a status is stored as closed.  
+Where: `worker/bb-snapshot.js`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2371 Round 2 issue 733: One broken entry does not stop the store of lines**  
+Before: A broken tournament, note or stored game threw an error, and a broken note in the log stopped every later read.  
+Now: Broken entries are left out; a store that can not be read says so instead of failing.  
+Where: `worker/bb-snapshot.js`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2372 Round 2 issue 192: Stored SportyBet lines are renewed every 30 minutes to an hour, and old ones fill nothing**  
+Before: A page of lines was asked for every 30 minutes, one after the other, so with three pages and refusals a line could be five hours old, and a store of any age still filled the boxes.  
+Now: Every page is read again after 30 minutes, ten minutes apart; after refusals the wait is 30 minutes at most. Lines older than 90 minutes fill nothing, and the age is that of the page the game stands on.  
+Where: `worker/bb-snapshot.js`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2373 Cloudbet's lines are read again at least every hour, for every coming game**  
+Before: Cloudbet's lines of games more than ten hours away were read every two hours, and those of the days after every six hours.  
+Now: Every coming game of the next three days is read at least once an hour, the next games every 15 to 45 minutes. On the page a game's line is always asked for fresh. Only the second half of later games is read every three hours.  
+Where: `worker/bb-line-history.js`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2374 Design choice of the owner: suspended Cloudbet lines still fill the boxes**  
+Before: This was reported as a fault (round 2 issue 180).  
+Now: Kept on purpose. A line that Cloudbet has closed for a moment is still the line of that game, and predicting on it is better than filling nothing while SportyBet is limited. Do not report or change it.  
+Where: `new-worker.js`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2375 Round 2 issue 674: A fresh question to Cloudbet is asked once in 15 seconds**  
+Before: A page that asked for fresh lines again and again sent every question on to Cloudbet.  
+Now: A copy younger than 15 seconds answers it.  
+Where: `new-worker.js`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2376 Round 2 issue 673: Without a key the stored Cloudbet copy still answers**  
+Before: Every other failure used the stored copy, a missing key did not.  
+Now: It does now too.  
+Where: `new-worker.js`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2377 Round 2 issue 193: An empty Cloudbet answer is no game**  
+Before: An empty answer was kept for a minute and served as a game without names and lines.  
+Now: It counts as a failure: it is not kept, the stored copy answers, or the page is told that the game could not be read.  
+Where: `new-worker.js`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2378 Round 2 issue 679: A game that takes too long is really given up**  
+Before: After nine seconds the game was called missing, but its question to Cloudbet went on beside the next ones.  
+Now: The question is stopped, so never more than five run at once.  
+Where: `new-worker.js`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2379 Round 2 issue 196: A long price of 100 or more no longer drops the line**  
+Before: A side with a price of 100 or more was left out, and with it the whole line.  
+Now: Any price above 1 counts.  
+Where: `new-worker.js`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2380 Round 2 issue 195: A side stands once in a line**  
+Before: Cloudbet could send the same side of a line twice at two prices, and both were kept.  
+Now: It stands once, with the better price. The real saved answers of Cloudbet give the same lines as before.  
+Where: `new-worker.js`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2381 Round 2 issue 197: A team total of a half is not taken for the whole game**  
+Before: A team total that Cloudbet marks as the first or second half would have filled the box of the whole game.  
+Now: Only a line of the whole game does. The first half has its own box, as before.  
+Where: `new-worker.js`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2382 Round 2 issue 676: Only the quarters 1 to 4 are quarters**  
+Before: A line of a quarter 0 or 9 would have become a market.  
+Now: It is left out.  
+Where: `new-worker.js`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2383 Round 2 issue 677: A Cloudbet game without a start time is not listed**  
+Before: It was listed as open, with no start.  
+Now: It is left out until Cloudbet gives the start.  
+Where: `new-worker.js`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2384 Round 2 issue 678: Games without a start time stand at the end of the list**  
+Before: They stood first and could push real games off the list.  
+Now: They stand last.  
+Where: `new-worker.js`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2385 Round 2 issue 1022: An empty price is no price**  
+Before: An empty price became the number 0.  
+Now: It stays empty.  
+Where: `new-worker.js`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2386 Round 2 issue 680: Team names with letters like Ł or Ø are matched**  
+Before: "Łódź" became "odz", so its game was never found on the other side.  
+Now: Such letters are written as l, o, ss and so on, as the other feeds write them.  
+Where: `new-worker.js`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2387 Round 2 issue 199: Two teams with the same short name are kept apart**  
+Before: "UCLA Trojans" could pass for the UCLA Bruins, because the short name alone was enough.  
+Now: When the club name is known and the own word of the other name fits none of its words, they are two teams.  
+Where: `new-worker.js`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2388 Round 2 issue 684: Two savings of the list of numbers do not lose each other's games**  
+Before: Two runs at the same moment wrote the whole list, and the matches of the first were gone.  
+Now: The stored list is read again, both are put together, and it is only written over the list that was read; otherwise it is tried again.  
+Where: `new-worker.js`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2389 Round 2 issue 1023: The unused middle-line helper of the server is gone**  
+Before: A locked function that nothing used worked out a middle value.  
+Now: It is taken out.  
+Where: `new-worker.js`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2390 Round 2 issue 1024: A fresh stored copy is not called old**  
+Before: A copy a few seconds old was labelled as stale.  
+Now: Only a copy past its time is.  
+Where: `new-worker.js`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2391 Round 2 issue 198: A number of another provider is not read as a Cloudbet number**  
+Before: The server took the last digits of any text, so "espn:123" was read as game 123, and 000123 and 123 were two games.  
+Now: Only a plain number or sr:match:number is accepted, and zeros in front do not count. The page keeps both numbers of a game beside each other, as before.  
+Where: `new-worker.js`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2392 Round 2 issue 681: Making a booking code does not hang on a silent list of games**  
+Before: The question for the day's list had no time limit.  
+Now: After eight seconds the stored list is used.  
+Where: `new-worker.js`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2393 Round 2 issue 1025: The counts of the list count every game once**  
+Before: Matched and waiting games were counted twice.  
+Now: Each game counts once.  
+Where: `new-worker.js`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2394 Round 2 issue 685: The list keeps Cloudbet's newer lines**  
+Before: A game that was also in SportyBet's store was swapped for it, older lines included.  
+Now: Cloudbet's lines stay and the game only gets its SportyBet number. Without lines at Cloudbet, SportyBet's stored game stands there as before.  
+Where: `new-worker.js`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2395 Round 2 issue 686: A game without Cloudbet lines gets SportyBet's stored ones, also before its number is known**  
+Before: Only games whose number was already matched fell back to the store.  
+Now: The others do too, when both team names and the start fit.  
+Where: `new-worker.js`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2396 Round 2 issue 1026: Numbers that were not asked are told as missing**  
+Before: Wrong numbers and those past the first 15 were dropped without a word.  
+Now: They stand in the list of missing games.  
+Where: `new-worker.js`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2397 Round 2 issue 244: An open handicap goes before a closed one**  
+Before: Without prices a closed handicap could be taken while an open one stood beside it.  
+Now: Closed lines only count when no open one is there.  
+Where: `index.html`  
 Behaviour test: `tests/order2.test.mjs`

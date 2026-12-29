@@ -113,9 +113,10 @@ export function lhPackScores(js, day, at) {
    games that start next are read often and the others seldom: [from hour, to hour, every minutes, minutes the slot ends early, markets]. The slots of
    the next games end just before :00, :15, :30 and :45, when games start, so the last line is a few minutes old at tip-off. */
 const CB_MAIN = ["totals", "handicap", "moneyline", "team_totals", "total_period_first_half", "1st_half_team_total", "quarter_totals"], CB_HALF = ["2nd_half_total", "total_period_second_half"];
+/* LOCKED NOTE #2373: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 export const LH_READS = {
-  "cb next": [0, 3, 15, 5, CB_MAIN], "cb next half": [0, 3, 30, 10, CB_HALF], "cb later": [3, 10, 45, 0, CB_MAIN], "cb night": [10, 20, 120, 0, CB_MAIN],
-  "cb tomorrow": [20, 30, 120, 0, CB_MAIN], "cb days": [30, 78, 360, 0, CB_MAIN], "cb days half": [3, 78, 240, 0, CB_HALF], sr: [null, null, 120, 0, null],
+  "cb next": [0, 3, 15, 5, CB_MAIN], "cb next half": [0, 3, 30, 10, CB_HALF], "cb later": [3, 10, 45, 0, CB_MAIN], "cb night": [10, 20, 60, 0, CB_MAIN],
+  "cb tomorrow": [20, 30, 60, 0, CB_MAIN], "cb days": [30, 78, 60, 0, CB_MAIN], "cb days half": [3, 78, 180, 0, CB_HALF], sr: [null, null, 120, 0, null],
 };
 export function lhCloudbetPath(task, now) {
   const [from, to, , , markets] = LH_READS[task], s = (h) => Math.floor((now + h * HOUR) / 1000);

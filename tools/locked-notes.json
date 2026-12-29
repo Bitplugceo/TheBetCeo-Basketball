@@ -2832,7 +2832,7 @@
   "n": 263,
   "title": "Cloudbet's line first, SportyBet asked less often",
   "was": "A game asked by SportyBet's number got SportyBet's stored line, which could be 90 minutes old, though Cloudbet had one of now.",
-  "now": "By the owner's order of 24 Dec 2026 Cloudbet's line stands before SportyBet's in all five engines, whatever number a game is asked by. The main line is the pair closest to 50/50; where Cloudbet shows no price it is the line it lists first. SportyBet's stored copy gives the games Cloudbet does not list, and for 90 minutes a market Cloudbet does not list. SportyBet is asked for one page every 30 minutes, not every 10, because it refused about every second read. Booking has its own lane and does not wait for it.",
+  "now": "By the owner's order of 24 Dec 2026 Cloudbet's line stands before SportyBet's in all five engines, whatever number a game is asked by. The main line is the pair closest to 50/50; where Cloudbet shows no price it is the line it lists first. SportyBet's stored copy gives the games Cloudbet does not list, and for 90 minutes a market Cloudbet does not list. SportyBet is asked for one page every 30 minutes, not every 10, because it refused about every second read. Booking has its own lane and does not wait for it. Since 29 December 2026, by the owner's order, every page is read again after 30 minutes, one page every ten minutes.",
   "file": "new-worker.js",
   "has": [
    "function bbFillMarkets(body, snap) {",
@@ -15539,12 +15539,9 @@
   "n": 1387,
   "title": "Owner reversal: Cloudbet price-cap change of 27 Dec 2026 undone",
   "was": "Part of the reversed 27 Dec 2026 Cloudbet fix round.",
-  "now": "The price rule stands as before that round: a price over 1 and under 100. Do not reapply without the owner's fresh order and a live line-fill proof first.",
+  "now": "Restored that night. On 29 December 2026 the owner ordered this one point fixed again (issue 182 of round 2): any price above 1 counts, so a long price no longer drops a line. The real saved answers of Cloudbet give the same lines as before.",
   "file": "new-worker.js",
   "has": [
-   "if (!useSuspended && !(price > 1 && price < 100)) return;"
-  ],
-  "gone": [
    "if (!useSuspended && !(price > 1)) return;"
   ]
  },
@@ -15552,13 +15549,10 @@
   "n": 1388,
   "title": "Owner reversal: Cloudbet period-scope filter of 27 Dec 2026 undone - it blanked the lines",
   "was": "The period-scope filter added on 27 Dec 2026 refused Cloudbet submarkets whose period text did not match its exact rules, so FT total, 1H total, team totals, Q1/Q2 totals and FT handicap came back blank for Cleveland vs Washington while 2H/Q3/Q4 filled.",
-  "now": "No period-scope filter: submarkets are read as before that round, with only the old team-total quarter guard. Do not reapply without the owner's fresh order and a live line-fill proof first.",
+  "now": "Restored that night. On 29 December 2026 the owner ordered this one point fixed again (issue 183 of round 2), and only for team totals: a line of a half or a quarter alone is no line of the whole game. The real saved answers of Cloudbet give the same lines as before.",
   "file": "new-worker.js",
   "has": [
-   "const hasQtr = periods.some(function (p) { return /^q\\d$/i.test(p); });"
-  ],
-  "gone": [
-   "A submarket of the wrong period is never read as this market"
+   "return p === \"ft\" || half && p === \"1h\"; })) return;"
   ]
  },
  {
@@ -26215,6 +26209,499 @@
   "file": "tools/run-end.js",
   "has": [
    "Number(r.lost) * 2 >= Number(r.asked)"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2354,
+  "title": "Round 2 issue 86: One bad season answer from ESPN no longer stops all meetings",
+  "was": "An answer whose list of games was no list broke the whole search for meetings.",
+  "now": "That answer is left out and counted as missing; the other seasons are read.",
+  "file": "index.html",
+  "has": [
+   "const events = _evLists.flatMap("
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2355,
+  "title": "Round 2 issue 87: A finished game dated in the future is no meeting",
+  "was": "Only the oldest day was checked, so a game \"played\" tomorrow could count.",
+  "now": "A meeting needs a day, and that day has to lie before now and before the match that is predicted.",
+  "file": "index.html",
+  "has": [
+   "if (!_h2hDateOk(gameTs) || _h2hAsOfTs > 0 && gameTs >= _h2hAsOfTs) return null;"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2356,
+  "title": "Round 2 issue 88: One team can not stand on both sides of a meeting",
+  "was": "An entry that carried the numbers of both teams was taken for both, with the same score twice.",
+  "now": "The two entries must be two different teams.",
+  "file": "index.html",
+  "has": [
+   "for (const x of a) for (const y of b) if (x !== y && _h2hPid(x) !== _h2hPid(y)"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2357,
+  "title": "Round 2 issue 409: When the day of the match can not be applied, no meeting is taken",
+  "was": "If the check broke, all meetings stayed, also those after the match.",
+  "now": "Then none is taken and the meetings are called incomplete.",
+  "file": "index.html",
+  "has": [
+   "if (_h2hAsOf) { _h2hHealth.summaryFailed++; return _h2hFlag([]); }"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2358,
+  "title": "Round 2 issue 410: An overtime that can not have been is not called verified",
+  "was": "A game of 100-90 with an empty fifth period came back as a verified overtime game.",
+  "now": "Overtime needs a tie after regulation time and a winner after it.",
+  "file": "index.html",
+  "has": [
+   "if (_otEvidenceH2H && (regA !== regB || sA === sB || gapA + gapB <= 0)) return _h2hLost(ref);"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2359,
+  "title": "Round 2 issue 21: The search for meetings goes on until ten of the right competition are found",
+  "was": "It stopped at 20 meetings of any kind, so older ones that count were never read.",
+  "now": "It reads on until ten meetings of this competition are there or no older one is left, and those ten always stay in the list.",
+  "file": "index.html",
+  "has": [
+   "10 - summaries.filter(_h2hOwn).length);"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2360,
+  "title": "Round 2 issue 32: The hand-set loss for missing players takes no points off any more",
+  "was": "For a game the server had no measured worth for, a loss set by hand could take up to a quarter of a team's points off.",
+  "now": "Only the measured worth of missing players from the server counts. The old share is still told in the notes of the fetch, but moves no number.",
+  "file": "index.html",
+  "has": [
+   "never measured; it could take a tenth of a team's points for one player."
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2361,
+  "title": "Round 2 issue 67: The second half is counted without overtime, with the line without overtime",
+  "was": "Cloudbet shows the second half twice, with and without overtime, and both can stand for the same box.",
+  "now": "Design choice of the owner, kept: the second half is the third and the fourth quarter. The line without overtime is always taken when it is there; real answers of Cloudbet carry both. The line with overtime only stands in when no other is there.",
+  "file": "index.html",
+  "has": [
+   "return x.m.cbKey === \"basketball.2nd_half_total\";"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2362,
+  "title": "Round 2 issue 80: A good answer with lines is not thrown away for a word in its message",
+  "was": "The words \"rate limit\" anywhere in a good answer made the engine throw the lines away.",
+  "now": "The words count only when the answer is no success; a real refusal is known as before.",
+  "file": "index.html",
+  "has": [
+   "!(res.ok && (_biz === 1e4 || js && js.ok === true)) && /rate.?limit/i.test(_rateText)"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2363,
+  "title": "Round 2 issue 79: When the line feed asks for quiet, the same question is not sent again too early",
+  "was": "The time was written down but never used, so the same question went out again at once.",
+  "now": "The same question waits until that time is over, two minutes at most. Other games are asked as always, because their lines may be ready on the server.",
+  "file": "index.html",
+  "has": [
+   "if (_isMarketRoute && _quietLeft > 0) {"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2364,
+  "title": "Round 2 issue 101: A match with only one side named does not list the same team twice",
+  "was": "When only one team was called home or away, that team could be taken for both sides.",
+  "now": "The named side is taken first, the other team is the other side, and a match of a team against itself is left out.",
+  "file": "index.html",
+  "has": [
+   "const home = _saidHome || competitors.find(c => c && c !== _saidAway);"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2365,
+  "title": "Round 2 issue 102: A handicap marked as the whole game is taken by the second way too",
+  "was": "The second way to find a handicap refused every line with \"period=\" in it, also period=0, which means the whole game.",
+  "now": "Only lines of a half, a quarter or another part are refused.",
+  "file": "index.html",
+  "has": [
+   "if (bbSportyPartSpecifier(spec)) return;"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2366,
+  "title": "Round 2 issue 105: Games of another team never make that team the chosen one",
+  "was": "When all loaded games belonged to another team, the engine took over that team's number and called it checked.",
+  "now": "The chosen team stays, and the mismatch is noted as a conflict, so no competition is read out of the wrong games.",
+  "file": "index.html",
+  "has": [
+   "_otherTeam ? \"IDENTITY_CONFLICT\" :"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2367,
+  "title": "Round 2 issue 457: An old fetch that fails late does not write over the new match",
+  "was": "A fetch for the match before could still show its error and free the button while the new match was loading.",
+  "now": "Only the newest fetch may write its error, free the button and end its own stop signal.",
+  "file": "index.html",
+  "has": [
+   "if (e.name !== \"AbortError\" && _espnFetchStillValid()) {"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2368,
+  "title": "Round 2 issue 734: A line list without readable page times is read again",
+  "was": "With an empty or broken time the list was called fresh for ever and never read again.",
+  "now": "A missing or unreadable time, or a page without one, means the list is due.",
+  "file": "worker/bb-snapshot.js",
+  "has": [
+   "times.some((v) => !Number.isFinite(v))) return { due: true"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2369,
+  "title": "Round 2 issue 209: A broken answer of SportyBet does not wipe the stored lines",
+  "was": "An answer that called itself good but had no list, or said there were 500 games and carried none, emptied the stored lines.",
+  "now": "Such an answer is written down as an error and the stored lines stay. An answer that really has no games still clears the page.",
+  "file": "worker/bb-snapshot.js",
+  "has": [
+   "if (!Array.isArray(tours)) return \"no_list\";"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2370,
+  "title": "Round 2 issue 735: A half written line list is never read as a whole one",
+  "was": "The lists were written one after the other while the page could read them, so old and new could be mixed.",
+  "now": "The new lists are written beside the old ones, and the index that points to them comes last. A market without a status is stored as closed.",
+  "file": "worker/bb-snapshot.js",
+  "has": [
+   "gen = was && was.gen === \"a/\" ? \"b/\" : \"a/\""
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2371,
+  "title": "Round 2 issue 733: One broken entry does not stop the store of lines",
+  "was": "A broken tournament, note or stored game threw an error, and a broken note in the log stopped every later read.",
+  "now": "Broken entries are left out; a store that can not be read says so instead of failing.",
+  "file": "worker/bb-snapshot.js",
+  "has": [
+   "if (x && x.page) tried[x.page] = x.at;"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2372,
+  "title": "Round 2 issue 192: Stored SportyBet lines are renewed every 30 minutes to an hour, and old ones fill nothing",
+  "was": "A page of lines was asked for every 30 minutes, one after the other, so with three pages and refusals a line could be five hours old, and a store of any age still filled the boxes.",
+  "now": "Every page is read again after 30 minutes, ten minutes apart; after refusals the wait is 30 minutes at most. Lines older than 90 minutes fill nothing, and the age is that of the page the game stands on.",
+  "file": "worker/bb-snapshot.js",
+  "has": [
+   "export const BBS_GAP_MS = 10 * 60e3, BBS_RENEW_MS = 30 * 60e3;"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2373,
+  "title": "Cloudbet's lines are read again at least every hour, for every coming game",
+  "was": "Cloudbet's lines of games more than ten hours away were read every two hours, and those of the days after every six hours.",
+  "now": "Every coming game of the next three days is read at least once an hour, the next games every 15 to 45 minutes. On the page a game's line is always asked for fresh. Only the second half of later games is read every three hours.",
+  "file": "worker/bb-line-history.js",
+  "has": [
+   "\"cb days\": [30, 78, 60, 0, CB_MAIN]"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2374,
+  "title": "Design choice of the owner: suspended Cloudbet lines still fill the boxes",
+  "was": "This was reported as a fault (round 2 issue 180).",
+  "now": "Kept on purpose. A line that Cloudbet has closed for a moment is still the line of that game, and predicting on it is better than filling nothing while SportyBet is limited. Do not report or change it.",
+  "file": "new-worker.js",
+  "has": [
+   "const useSuspended = !anyEnabled && selections.some("
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2375,
+  "title": "Round 2 issue 674: A fresh question to Cloudbet is asked once in 15 seconds",
+  "was": "A page that asked for fresh lines again and again sent every question on to Cloudbet.",
+  "now": "A copy younger than 15 seconds answers it.",
+  "file": "new-worker.js",
+  "has": [
+   "saved(Math.max(freshMs, 15000), false)"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2376,
+  "title": "Round 2 issue 673: Without a key the stored Cloudbet copy still answers",
+  "was": "Every other failure used the stored copy, a missing key did not.",
+  "now": "It does now too.",
+  "file": "new-worker.js",
+  "has": [
+   "if (!key) return (await saved(staleMs, true)) || { error: \"missing_cloudbet_key\" };"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2377,
+  "title": "Round 2 issue 193: An empty Cloudbet answer is no game",
+  "was": "An empty answer was kept for a minute and served as a game without names and lines.",
+  "now": "It counts as a failure: it is not kept, the stored copy answers, or the page is told that the game could not be read.",
+  "file": "new-worker.js",
+  "has": [
+   "error: \"cloudbet_empty_event\""
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2378,
+  "title": "Round 2 issue 679: A game that takes too long is really given up",
+  "was": "After nine seconds the game was called missing, but its question to Cloudbet went on beside the next ones.",
+  "now": "The question is stopped, so never more than five run at once.",
+  "file": "new-worker.js",
+  "has": [
+   "r(null); ends.abort();"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2379,
+  "title": "Round 2 issue 196: A long price of 100 or more no longer drops the line",
+  "was": "A side with a price of 100 or more was left out, and with it the whole line.",
+  "now": "Any price above 1 counts.",
+  "file": "new-worker.js",
+  "has": [
+   "if (!useSuspended && !(price > 1)) return;"
+  ],
+  "gone": [
+   "price > 1 && price < 100"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2380,
+  "title": "Round 2 issue 195: A side stands once in a line",
+  "was": "Cloudbet could send the same side of a line twice at two prices, and both were kept.",
+  "now": "It stands once, with the better price. The real saved answers of Cloudbet give the same lines as before.",
+  "file": "new-worker.js",
+  "has": [
+   "const twin = lines[key].outcomes.find("
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2381,
+  "title": "Round 2 issue 197: A team total of a half is not taken for the whole game",
+  "was": "A team total that Cloudbet marks as the first or second half would have filled the box of the whole game.",
+  "now": "Only a line of the whole game does. The first half has its own box, as before.",
+  "file": "new-worker.js",
+  "has": [
+   "return p === \"ft\" || half && p === \"1h\"; })) return;"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2382,
+  "title": "Round 2 issue 676: Only the quarters 1 to 4 are quarters",
+  "was": "A line of a quarter 0 or 9 would have become a market.",
+  "now": "It is left out.",
+  "file": "new-worker.js",
+  "has": [
+   "const qm = /^q([1-4])$/.exec(period);"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2383,
+  "title": "Round 2 issue 677: A Cloudbet game without a start time is not listed",
+  "was": "It was listed as open, with no start.",
+  "now": "It is left out until Cloudbet gives the start.",
+  "file": "new-worker.js",
+  "has": [
+   "if (!Number.isFinite(startMs)) return null; /* a game without a start"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2384,
+  "title": "Round 2 issue 678: Games without a start time stand at the end of the list",
+  "was": "They stood first and could push real games off the list.",
+  "now": "They stand last.",
+  "file": "new-worker.js",
+  "has": [
+   "sort(cbByStart);"
+  ],
+  "gone": [
+   "(a.estimateStartTime || 0) - (b.estimateStartTime || 0)"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2385,
+  "title": "Round 2 issue 1022: An empty price is no price",
+  "was": "An empty price became the number 0.",
+  "now": "It stays empty.",
+  "file": "new-worker.js",
+  "has": [
+   "if (typeof v !== \"number\" && (typeof v !== \"string\" || v.trim() === \"\")) return null;"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2386,
+  "title": "Round 2 issue 680: Team names with letters like Ł or Ø are matched",
+  "was": "\"Łódź\" became \"odz\", so its game was never found on the other side.",
+  "now": "Such letters are written as l, o, ss and so on, as the other feeds write them.",
+  "file": "new-worker.js",
+  "has": [
+   "function (c) { return SRM_LETTERS[c]; }"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2387,
+  "title": "Round 2 issue 199: Two teams with the same short name are kept apart",
+  "was": "\"UCLA Trojans\" could pass for the UCLA Bruins, because the short name alone was enough.",
+  "now": "When the club name is known and the own word of the other name fits none of its words, they are two teams.",
+  "file": "new-worker.js",
+  "has": [
+   "best = Math.min(best, 0.55);"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2388,
+  "title": "Round 2 issue 684: Two savings of the list of numbers do not lose each other's games",
+  "was": "Two runs at the same moment wrote the whole list, and the matches of the first were gone.",
+  "now": "The stored list is read again, both are put together, and it is only written over the list that was read; otherwise it is tried again.",
+  "file": "new-worker.js",
+  "has": [
+   "onlyIf: { etagMatches: o.etag }"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2389,
+  "title": "Round 2 issue 1023: The unused middle-line helper of the server is gone",
+  "was": "A locked function that nothing used worked out a middle value.",
+  "now": "It is taken out.",
+  "file": "new-worker.js",
+  "has": [
+   "function cbMapMarkets(ev) {"
+  ],
+  "gone": [
+   "cbMedian"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2390,
+  "title": "Round 2 issue 1024: A fresh stored copy is not called old",
+  "was": "A copy a few seconds old was labelled as stale.",
+  "now": "Only a copy past its time is.",
+  "file": "new-worker.js",
+  "has": [
+   "sbCacheHeaders(out.stale ? \"stale\" : out.cached ? \"hit\" : \"miss\""
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2391,
+  "title": "Round 2 issue 198: A number of another provider is not read as a Cloudbet number",
+  "was": "The server took the last digits of any text, so \"espn:123\" was read as game 123, and 000123 and 123 were two games.",
+  "now": "Only a plain number or sr:match:number is accepted, and zeros in front do not count. The page keeps both numbers of a game beside each other, as before.",
+  "file": "new-worker.js",
+  "has": [
+   "const m = /^(?:[a-z]+:[a-z]+:)?0*(\\d+)$/i.exec("
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2392,
+  "title": "Round 2 issue 681: Making a booking code does not hang on a silent list of games",
+  "was": "The question for the day's list had no time limit.",
+  "now": "After eight seconds the stored list is used.",
+  "file": "new-worker.js",
+  "has": [
+   "signal: AbortSignal.timeout(8000) });"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2393,
+  "title": "Round 2 issue 1025: The counts of the list count every game once",
+  "was": "Matched and waiting games were counted twice.",
+  "now": "Each game counts once.",
+  "file": "new-worker.js",
+  "has": [
+   "if (!counted[e.eventId]) { counted[e.eventId] = 1; matched++; }"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2394,
+  "title": "Round 2 issue 685: The list keeps Cloudbet's newer lines",
+  "was": "A game that was also in SportyBet's store was swapped for it, older lines included.",
+  "now": "Cloudbet's lines stay and the game only gets its SportyBet number. Without lines at Cloudbet, SportyBet's stored game stands there as before.",
+  "file": "new-worker.js",
+  "has": [
+   "if (Array.isArray(e.markets) && e.markets.length) return Object.assign({}, e, { cloudbetEventId: e.eventId, sbEventId: sbEventId });"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2395,
+  "title": "Round 2 issue 686: A game without Cloudbet lines gets SportyBet's stored ones, also before its number is known",
+  "was": "Only games whose number was already matched fell back to the store.",
+  "now": "The others do too, when both team names and the start fit.",
+  "file": "new-worker.js",
+  "has": [
+   "/* Cloudbet has no line and the number is not known yet:"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2396,
+  "title": "Round 2 issue 1026: Numbers that were not asked are told as missing",
+  "was": "Wrong numbers and those past the first 15 were dropped without a word.",
+  "now": "They stand in the list of missing games.",
+  "file": "new-worker.js",
+  "has": [
+   "viaSporty = {}, missing = refused;"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2397,
+  "title": "Round 2 issue 244: An open handicap goes before a closed one",
+  "was": "Without prices a closed handicap could be taken while an open one stood beside it.",
+  "now": "Closed lines only count when no open one is there.",
+  "file": "index.html",
+  "has": [
+   "if (_openHcp.length) _allHcp = _openHcp;"
   ],
   "test": "tests/order2.test.mjs"
  }

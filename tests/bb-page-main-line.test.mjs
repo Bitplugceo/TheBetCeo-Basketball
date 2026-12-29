@@ -5,7 +5,7 @@ import { createRequire } from "module"; const require = createRequire(import.met
 import fs from "fs"; import path from "path"; import { fileURLToPath } from "url";
 const __dirname = path.dirname(fileURLToPath(import.meta.url)), src = fs.readFileSync(path.join(__dirname, "..", "new-worker.js"), "utf8");
 let pass = 0, fail = 0; const ok = (name, c, extra) => { if (c) pass++; else { fail++; console.log("  FAIL " + name + (extra === undefined ? "" : " — " + JSON.stringify(extra))); } };
-const cut = (a, b) => src.slice(src.indexOf(a), src.indexOf(b)), W = new Function("__name", cut("function cbParseKv", "var CB_EXPLICITLY_UNSUPPORTED_MARKETS") + cut("function cbLineNum", "function cbMedian") + "return { cbMapMarkets };")(() => {});
+const cut = (a, b) => src.slice(src.indexOf(a), src.indexOf(b)), W = new Function("__name", cut("function cbParseKv", "var CB_EXPLICITLY_UNSUPPORTED_MARKETS") + cut("function cbLineNum", "/* LOCKED INPUT cbCountryFromCompKey") + "return { cbMapMarkets };")(() => {});
 const real = JSON.parse(fs.readFileSync(path.join(__dirname, "data", "cloudbet-lines.json"), "utf8")).competitions.flatMap((c) => c.events).filter((e) => e.home && e.away), games = real.map((e) => ({ id: e.id, m: W.cbMapMarkets(e) }));
 const browser = await chromium.launch(), page = await browser.newPage();
 await page.route("**/*", (r) => r.request().url().startsWith("file:") ? r.continue() : r.abort()); await page.goto("file://" + path.join(__dirname, "..", "index.html")); await page.waitForFunction(() => typeof bbSportyPickLine === "function");

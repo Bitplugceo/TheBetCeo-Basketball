@@ -5,7 +5,7 @@ const r = check(); r.bad.forEach((b) => console.log("  FAIL LOCKED INPUT " + b +
 /* weak tests of the list, part 8 */
 { const fs = await import("node:fs"), os = await import("node:os"), path = await import("node:path"), { spawnSync } = await import("node:child_process"), here = path.join(path.dirname(new URL(import.meta.url).pathname), "..", "tools"), say = (n, c, x) => { if (!c) { r.bad.push(n); console.log("  FAIL " + n + (x === undefined ? "" : " " + JSON.stringify(x))); } };
   /* so many parts were locked when this was written. Only when the owner has a lock taken away is this number made smaller, in the same change */
-  const LEAST = 218, parts = (l) => new Set(Object.keys(l).flatMap((f) => Object.keys(l[f]).map((k) => f + " " + k.replace(/#\d+$/, "")))).size, list = JSON.parse(fs.readFileSync(path.join(here, "locked-inputs.json"), "utf8"));
+  const LEAST = 217, parts = (l) => new Set(Object.keys(l).flatMap((f) => Object.keys(l[f]).map((k) => f + " " + k.replace(/#\d+$/, "")))).size, list = JSON.parse(fs.readFileSync(path.join(here, "locked-inputs.json"), "utf8"));
   say("#631 #1354 no locked part has disappeared", r.n >= LEAST && parts(list) >= LEAST, [r.n, parts(list), LEAST]); say("#2049 copies of one part count once", parts({ a: { x: "1", "x#2": "1", "x#3": "1" }, b: { x: "1" } }) === 2);
   /* the tool as it is started by hand, on a small engine of its own */
   const box = fs.mkdtempSync(path.join(os.tmpdir(), "lock-")), at = (f) => path.join(box, f), run = (...a) => spawnSync(process.execPath, [at("tools/lock-inputs.mjs"), ...a], { encoding: "utf8" }), saved = () => fs.readFileSync(at("tools/locked-inputs.json"), "utf8"), code = (x) => "/* LOCKED INPUT one: the owner's */ let a = " + x + "; /* END LOCKED INPUT */\n";

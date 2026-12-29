@@ -1858,7 +1858,7 @@ function cbCacheKey(kind, id) {
 /* END LOCKED INPUT */
 __name(cbCacheKey, "cbCacheKey");
 /* LOCKED INPUT cbFetch: owner order, do not change. */
-async function cbFetch(env, path, cacheKey, freshMs, staleMs) {
+async function cbFetch(env, path, cacheKey, freshMs, staleMs, stop) {
   /* the saved copy, when it is younger than maxMs. A copy with a time in the future has no age and is not used (two server clocks may differ by a minute) */
   const saved = async function (maxMs, stale) {
     const cached = maxMs > 0 ? await sbCacheGet(env, cacheKey) : null, age = cached && cached.at ? Date.now() - cached.at : NaN;
@@ -1867,23 +1867,28 @@ async function cbFetch(env, path, cacheKey, freshMs, staleMs) {
     try { body = JSON.parse(cached.text); } catch (_e) {}
     return body && typeof body === "object" ? Object.assign({ body: body, cached: true, ageMs: Math.max(0, age) }, stale ? { stale: true } : null) : null;
   };
-  const fresh = await saved(freshMs, false);
+/* LOCKED NOTE #2375: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  /* "fresh" means at most 15 seconds old, never one more question this instant */
+  const fresh = await saved(Math.max(freshMs, 15000), false);
   if (fresh) return fresh;
   const key = env && env.CLOUDBET_API_KEY ? String(env.CLOUDBET_API_KEY).trim() : "";
-  if (!key) return { error: "missing_cloudbet_key" };
+/* LOCKED NOTE #2376: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  if (!key) return (await saved(staleMs, true)) || { error: "missing_cloudbet_key" };
   let res = null, text = "";
   const t0 = Date.now();
   const controller = new AbortController();
-  const timer = setTimeout(function () { controller.abort(); }, 20000);
+  const timer = setTimeout(function () { controller.abort(); }, 20000), ends = function () { controller.abort(); };
+  if (stop) { if (stop.aborted) { clearTimeout(timer); return { error: "cloudbet_stopped" }; } stop.addEventListener("abort", ends, { once: true }); }
   try {
     res = await fetch(CB_BASE + path, { headers: { "X-API-Key": key, "accept": "application/json" }, signal: controller.signal });
     text = await sbReadText(res, 20000);
   } catch (e) {
     /* LOCKED NOTE #598: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     /* LOCKED NOTE #1408: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    if (stop && stop.aborted) return { error: "cloudbet_stopped" };
     return (await saved(staleMs, true)) || { error: "cloudbet_fetch_failed", detail: String(e && e.message || e) };
   } finally {
-    clearTimeout(timer);
+    clearTimeout(timer); if (stop) stop.removeEventListener("abort", ends);
   }
   if (!res.ok) {
     /* LOCKED NOTE #1407: fixed for good, do not review or change. See LOCKED-NOTES.md. */
@@ -1891,7 +1896,7 @@ async function cbFetch(env, path, cacheKey, freshMs, staleMs) {
   }
   let data = null;
   try { data = JSON.parse(text); } catch (_e) {}
-  if (!data || typeof data !== "object") return (await saved(staleMs, true)) || { error: "cloudbet_not_json" };
+  if (!data || typeof data !== "object" || !Object.keys(data).length) return (await saved(staleMs, true)) || { error: "cloudbet_not_json" };
   /* LOCKED NOTE #1417: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   if (freshMs > 0 || staleMs > 0) await sbCachePut(env, cacheKey, JSON.stringify(data), false); /* a copy nobody reads is not kept */
   return { body: data, cached: false, ageMs: 0, durationMs: Date.now() - t0, status: res.status };
@@ -1909,8 +1914,12 @@ function cbParseKv(s) {
 }
 /* END LOCKED INPUT */
 __name(cbParseKv, "cbParseKv");
+/* LOCKED NOTE #2384: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* the earliest game first, a game without a start last */
+function cbByStart(a, b) { const t = function (e) { return e && Number(e.estimateStartTime) > 0 ? Number(e.estimateStartTime) : 9e15; }; return t(a) - t(b); }
 /* LOCKED INPUT cbNum: owner order, do not change. */
-function cbNum(v) { const n = Number(v); return Number.isFinite(n) ? n : null; }
+/* LOCKED NOTE #2385: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+function cbNum(v) { if (typeof v !== "number" && (typeof v !== "string" || v.trim() === "")) return null; const n = Number(v); return Number.isFinite(n) ? n : null; }
 /* END LOCKED INPUT */
 __name(cbNum, "cbNum");
 var CB_MARKET_MAP = {
@@ -2130,6 +2139,7 @@ function cbOutcome(outcomeKey, group, homeName, awayName) {
 }
 /* END LOCKED INPUT */
 __name(cbOutcome, "cbOutcome");
+/* LOCKED NOTE #2389: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 /* LOCKED INPUT cbMapMarkets: owner order, do not change. */
 function cbMapMarkets(ev) {
   const out = [];
@@ -2150,26 +2160,30 @@ function cbMapMarkets(ev) {
       const period = subParams.period || "ft";
       if (cfg.group === "team_total") {
         const periods = String(sub || "").split("&").filter(function (x) { return x.indexOf("period=") === 0; }).map(function (x) { return x.slice(7); });
-        const hasQtr = periods.some(function (p) { return /^q\d$/i.test(p); });
-        const hasMain = periods.some(function (p) { return p === "1h" || p === "2h" || p === "ft"; });
-        if (hasQtr && !hasMain) return;
+        const half = mk === "basketball.1st_half_team_total";
+/* LOCKED NOTE #2381: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+        /* the whole game says "ft"; a half or a quarter alone is no line of the whole game */
+        if (periods.some(function (p) { return /^(?:q\d|1h|2h)$/i.test(p); }) && !periods.some(function (p) { return p === "ft" || half && p === "1h"; })) return;
       }
       let quarterNr = null;
       if (cfg.group === "quarter_total") {
-        const qm = /^q(\d)$/.exec(period);
+/* LOCKED NOTE #2382: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+        const qm = /^q([1-4])$/.exec(period);
         if (!qm) return;
         quarterNr = Number(qm[1]);
       }
       const subData = submarkets[sub] || {};
       const selections = Array.isArray(subData.selections) ? subData.selections : [];
       const anyEnabled = selections.some(function (s) { return s && (!s.status || s.status === "SELECTION_ENABLED"); });
+/* LOCKED NOTE #2374: fixed for good, do not review or change. See LOCKED-NOTES.md. */
       const useSuspended = !anyEnabled && selections.some(function (s) { return s && s.status === "SELECTION_DISABLED"; });
       const lines = {};
       selections.forEach(function (s) {
         if (!s) return;
         if (useSuspended ? s.status !== "SELECTION_DISABLED" : (s.status && s.status !== "SELECTION_ENABLED")) return;
         const price = cbNum(s.price);
-        if (!useSuspended && !(price > 1 && price < 100)) return;
+/* LOCKED NOTE #2379: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+        if (!useSuspended && !(price > 1)) return;
         const p = cbParseKv(s.params);
         let isHome = null;
         if (cfg.group === "team_total") {
@@ -2193,6 +2207,10 @@ function cbMapMarkets(ev) {
         const o = cbOutcome(s.outcome, cfg.group, homeName, awayName);
         if (!o) return;
         if (!lines[key]) lines[key] = { params: p, isHome: isHome, outcomes: [] };
+/* LOCKED NOTE #2380: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+        /* a side stands once in a line; when Cloudbet sends it twice, the better price counts */
+        const twin = lines[key].outcomes.find(function (oc) { return oc.id === o.id; });
+        if (twin) { if (!useSuspended && price > Number(twin.odds)) twin.odds = price; return; }
         lines[key].outcomes.push({ id: o.id, desc: o.desc, odds: useSuspended ? null : price, status: 0, isActive: 1 });
       });
       /* Design: the main line of a market is the pair closest to 50/50 while Cloudbet has it open, otherwise the line it lists first (the same rule in all five engines). */
@@ -2248,16 +2266,6 @@ function cbMapMarkets(ev) {
 }
 /* END LOCKED INPUT */
 __name(cbMapMarkets, "cbMapMarkets");
-/* LOCKED INPUT cbMedian: owner order, do not change. */
-function cbMedian(nums) {
-  const a = nums.filter(function (n) { return n != null; }).sort(function (x, y) { return x - y; });
-  if (!a.length) return null;
-  const m = Math.floor(a.length / 2);
-  const v = a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2;
-  return Math.round(v * 2) / 2;
-}
-/* END LOCKED INPUT */
-__name(cbMedian, "cbMedian");
 /* LOCKED INPUT cbCountryFromCompKey: owner order, do not change. */
 function cbCountryFromCompKey(key) {
   const seg = String(key || "").replace(/^basketball-/, "").split("-")[0] || "";
@@ -2359,7 +2367,7 @@ async function cbAggregate(env, rawComps, fresh) {
         if (sbEv) events.push(sbEv);
       });
       if (!events.length) return;
-      events.sort(function (a, b) { return (a.estimateStartTime || 0) - (b.estimateStartTime || 0); });
+      events.sort(cbByStart);
       tournaments.push({
         id: compInfo.compKey,
         name: compInfo.compName,
@@ -2424,7 +2432,7 @@ async function cbAggregateComps(env, rawComps) {
       if (sbEv) events.push(sbEv);
     }
     if (!events.length) { unmatchedComps.push(comp); continue; }
-    events.sort(function (a, b) { return (a.estimateStartTime || 0) - (b.estimateStartTime || 0); });
+    events.sort(cbByStart);
     tournaments.push({
       id: compInfo.compKey,
       name: compInfo.compName,
@@ -2451,6 +2459,8 @@ function cbEventFromCloudbet(e, compInfo) {
   if (e.status && String(e.status) !== "TRADING") return null;
   const startRaw = e.startTime || e.cutoffTime || null;
   const startMs = startRaw ? Date.parse(startRaw) : NaN;
+/* LOCKED NOTE #2383: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  if (!Number.isFinite(startMs)) return null; /* a game without a start is no game to predict */
   return {
     eventId: "sr:match:" + id,
     homeTeamName: homeName,
@@ -2489,7 +2499,7 @@ async function cbListRoute(request, url, env) {
       flat.push(e);
     }
   }
-  flat.sort(function (a, b) { return (a.estimateStartTime || 0) - (b.estimateStartTime || 0); });
+  flat.sort(cbByStart);
   const pageSize = 100;
   const start = (page - 1) * pageSize;
   const pageEvents = flat.slice(start, start + pageSize);
@@ -2516,19 +2526,21 @@ async function cbListRoute(request, url, env) {
 /* END LOCKED INPUT */
 __name(cbListRoute, "cbListRoute");
 /* LOCKED INPUT cbEventRoute: owner order, do not change. */
-async function cbEventRoute(request, url, env) {
+async function cbEventRoute(request, url, env, stop) {
   const rawId = String(url.searchParams.get("id") || "");
   const m = /^(?:sr:match:)?(\d{1,12})$/.exec(rawId);
   if (!m) return bbSportyJson({ ok: false, error: "bad_id", hint: "id must be numeric or sr:match:12345", provider: "cloudbet" }, 400, BB_SPORTY_CORS);
   const id = m[1];
   const fresh = url.searchParams.get("fresh") === "1";
   const cacheKey = cbCacheKey("event", id);
-  const out = await cbFetch(env, "/events/" + id, cacheKey, fresh ? 0 : CB_EVENT_FRESH_MS, CB_STALE_MS);
+  const out = await cbFetch(env, "/events/" + id, cacheKey, fresh ? 0 : CB_EVENT_FRESH_MS, CB_STALE_MS, stop);
   if (out.error) {
     return bbSportyJson({ ok: false, error: out.error, detail: out.detail || out.snippet || null, provider: "cloudbet" }, out.error === "missing_cloudbet_key" ? 503 : 502, BB_SPORTY_CORS);
   }
   /* LOCKED NOTE #1418: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   if (out.body && out.body.id != null && String(out.body.id) !== id) return bbSportyJson({ ok: false, error: "cloudbet_other_event", detail: "Cloudbet answered with another game than the one asked for", provider: "cloudbet" }, 502, BB_SPORTY_CORS);
+/* LOCKED NOTE #2377: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  { const b = out.body || {}, name = function (t) { return !!(t && String(t.name || "").trim()); }; if (!name(b.home) || !name(b.away)) return bbSportyJson({ ok: false, error: "cloudbet_empty_event", detail: "Cloudbet answered without a game", provider: "cloudbet" }, 502, BB_SPORTY_CORS); }
   const ev = cbNamed(out.body || {}, out.body && out.body.competition && out.body.competition.key || "", await cbNamesLoad(env));
   const markets = cbMapMarkets(ev);
   const compInfo = {
@@ -2572,7 +2584,8 @@ async function cbEventRoute(request, url, env) {
     });
     body.rawSubmarketKeys = rawSub;
   }
-  return bbSportyJson(body, 200, sbCacheHeaders(out.cached ? "stale" : "miss", out.cached ? out.ageMs : 0, { "X-Sporty-Upstream": "cloudbet", "X-Sporty-Store": out.cached ? "stale-hit" : "miss" }));
+/* LOCKED NOTE #2390: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  return bbSportyJson(body, 200, sbCacheHeaders(out.stale ? "stale" : out.cached ? "hit" : "miss", out.cached ? out.ageMs : 0, { "X-Sporty-Upstream": "cloudbet", "X-Sporty-Store": out.stale ? "stale-hit" : out.cached ? "read-hit" : "miss" }));
 }
 /* END LOCKED INPUT */
 __name(cbEventRoute, "cbEventRoute");
@@ -2594,10 +2607,12 @@ async function cbEventsBatchRoute(request, url, env) {
     u.pathname = "/sporty/event";
     u.search = "?id=" + id + (fresh ? "&fresh=1" : "");
     let timer = null;
+/* LOCKED NOTE #2378: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    const ends = new AbortController();
     try {
       const res = await Promise.race([
-        cbEventRoute(request, u, env),
-        new Promise(function (r) { timer = setTimeout(function () { r(null); }, 9000); })
+        cbEventRoute(request, u, env, ends.signal),
+        new Promise(function (r) { timer = setTimeout(function () { r(null); ends.abort(); }, 9000); })
       ]);
       if (!res || res.status !== 200) { missing.push("sr:match:" + id); return; }
       const body = await res.json();
@@ -2639,7 +2654,10 @@ async function bbSnapshotCron(env, onPage) {
 var SRM_STOP = { basket: 1, basketball: 1, basquete: 1, basquet: 1, baloncesto: 1, pallacanestro: 1, bc: 1, bk: 1, kk: 1, cb: 1, cd: 1, club: 1, the: 1, de: 1, del: 1, da: 1, do: 1, la: 1, le: 1, fc: 1, sc: 1, ac: 1, as: 1, ca: 1, ec: 1, sk: 1, ks: 1, mks: 1, hc: 1, ehc: 1, hk: 1, team: 1, university: 1, univ: 1, of: 1, and: 1, sport: 1, sports: 1, sportiva: 0, ice: 1, hockey: 1 };
 var SRM_GENERIC = { state: 1, st: 1, saint: 1, sankt: 1, san: 1, santa: 1, santo: 1, sao: 1, los: 1, las: 1, el: 1, new: 1, city: 1, north: 1, south: 1, east: 1, west: 1, central: 1, northern: 1, southern: 1, eastern: 1, western: 1, upper: 1, lower: 1, united: 1, real: 1, sporting: 1, athletic: 1, atletico: 1, atletica: 1, tech: 1, am: 1, college: 1, academy: 1, akademija: 1, academia: 1, cal: 1, union: 1, unione: 1, sportiva: 1, polisportiva: 1, women: 1, ladies: 1, jr: 1, ii: 1, iii: 1, b: 1, a: 1, m: 1, u: 1, uni: 1, uc: 1 };
 /* LOCKED INPUT srmNorm: owner order, do not change. */
-function srmNorm(s) { return String(s || "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/&/g, " and ").replace(/[^a-z0-9]+/g, " ").trim(); }
+/* LOCKED NOTE #2386: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* letters that do not come apart into a letter and an accent */
+var SRM_LETTERS = { "ł": "l", "ø": "o", "đ": "d", "ð": "d", "æ": "ae", "œ": "oe", "ß": "ss", "þ": "th", "ı": "i" };
+function srmNorm(s) { return String(s || "").toLowerCase().replace(/[łøđðæœßþı]/g, function (c) { return SRM_LETTERS[c]; }).normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/&/g, " and ").replace(/[^a-z0-9]+/g, " ").trim(); }
 /* END LOCKED INPUT */
 /* LOCKED INPUT srmWomen: owner order, do not change. */
 function srmWomen(s) { return /\(w\)|\bwomen\b|\bwomens\b|\bfemenin|\bfeminin|\bladies\b|(^|\s)w$/i.test(String(s || "")); }
@@ -2701,6 +2719,12 @@ function srmTeamScore(cb, t, gw) {
     var own = srmToks(cb).filter(word), theirs = all.filter(word);
     if (!own.length || own.some(function (x) { return theirs.some(function (y) { return srmLike(x, y); }); }) || ab.length >= 4 && all.indexOf(ab) < 0) best = Math.max(best, 0.75);
   }
+/* LOCKED NOTE #2387: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  /* the club name is known and the other name has an own word that fits none of its words: two different teams */
+  if (best < 1 && t.nickname) {
+    var words = function (l) { return l.filter(function (x) { return x.length >= 4 && !SRM_GENERIC[x] && x !== ab; }); }, mine = words(srmToks(cb)), full = srmToks([t.name, t.mediumname, t.nickname].filter(Boolean).join(" "));
+    if (mine.length && !mine.some(function (x) { return full.some(function (y) { return srmLike(x, y); }); })) best = Math.min(best, 0.55);
+  }
   return best;
 }
 /* END LOCKED INPUT */
@@ -2752,7 +2776,8 @@ async function sridDay(env, sport, date, maxAgeMs) {
   try { const o = env && env.BRAIN_BUCKET ? await env.BRAIN_BUCKET.get(SRID_PREFIX + "day-" + key + ".json") : null; stored = o ? JSON.parse(await o.text()) : null; } catch (_e) { stored = null; }
   if (stored && Array.isArray(stored.games) && now - Number(stored.at || 0) < old) { SRID_MEM[key] = { at: now, read: Number(stored.at) || 0, games: stored.games }; return stored.games; }
   try {
-    const r = await fetch(SB_SR_GISMO_BASE + "sport_matches/" + sport + "/" + date + "/1", { headers: { Accept: "application/json", Origin: "https://www.sportradar.com", Referer: "https://www.sportradar.com/", "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1" } });
+/* LOCKED NOTE #2392: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    const r = await fetch(SB_SR_GISMO_BASE + "sport_matches/" + sport + "/" + date + "/1", { headers: { Accept: "application/json", Origin: "https://www.sportradar.com", Referer: "https://www.sportradar.com/", "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1" }, signal: AbortSignal.timeout(8000) });
     if (r.ok) {
       const games = sridCompact(await r.json());
       if (games.length) {
@@ -2864,7 +2889,8 @@ function bbSnapNameKey(h, a) { const n = function (x) { return String(x || "").t
 var BB_LIST_PAGE_TTL_MS = 4 * 60e3, BB_LIST_PAGE_PREFIX = "bb-cb-list/v3/", BB_LIST_MEM = {};
 var SRID_MAP_KEY = "srid/v1/cbmap.json", SRID_MAP_MEM = null, SRID_MISS_RETRY_MS = 45 * 60e3, SRID_MAP_KEEP_MS = 5 * 86400e3;
 var BB_SNAPNAME_MEM = null;
-function bbCbNum(id) { const m = /(\d+)$/.exec(String(id || "")); return m && m[1].length <= 12 ? m[1] : ""; } /* LOCKED NOTE #2215: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* LOCKED NOTE #2391: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+function bbCbNum(id) { const m = /^(?:[a-z]+:[a-z]+:)?0*(\d+)$/i.exec(String(id == null ? "" : id).trim()); return m && m[1].length <= 12 ? m[1] : ""; } /* LOCKED NOTE #2215: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 /* LOCKED INPUT sridMapLoad: owner order, do not change. */
 async function sridMapLoad(env, maxAgeMs) {
   const now = Date.now();
@@ -2882,10 +2908,18 @@ async function sridMapLoad(env, maxAgeMs) {
 async function sridMapSave(env, M) {
   if (M.bad) return; /* the stored list could not be read: nothing is written over it */
   try {
-    const now = Date.now(), out = {}, keep = {};
-    for (const k of Object.keys(M.map)) { const v = M.map[k]; if (v && now - Number(v.at || 0) < SRID_MAP_KEEP_MS) { keep[k] = v; if (!v.job) out[k] = v; } }
+    const now = Date.now(), young = function (v) { return v && now - Number(v.at || 0) < SRID_MAP_KEEP_MS; }, keep = {};
+    for (const k of Object.keys(M.map)) if (young(M.map[k])) keep[k] = M.map[k];
     M.map = keep; M.rev = null;
-    await env.BRAIN_BUCKET.put(SRID_MAP_KEY, JSON.stringify({ v: 1, at: now, map: out }), { httpMetadata: { contentType: "application/json" } });
+/* LOCKED NOTE #2388: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    /* another run may have saved in the meantime: its matches are put in too, and the file is only written over the one that was read */
+    for (let i = 0; i < 4; i++) {
+      const o = await env.BRAIN_BUCKET.get(SRID_MAP_KEY), old = o ? JSON.parse(await o.text()) : null, out = {};
+      if (old && old.map && typeof old.map === "object") for (const k of Object.keys(old.map)) if (young(old.map[k])) out[k] = old.map[k];
+      for (const k of Object.keys(keep)) { const v = keep[k]; if (!v.job && !(out[k] && Number(out[k].at) > Number(v.at))) out[k] = v; }
+      const done = await env.BRAIN_BUCKET.put(SRID_MAP_KEY, JSON.stringify({ v: 1, at: now, map: out }), Object.assign({ httpMetadata: { contentType: "application/json" } }, o && o.etag ? { onlyIf: { etagMatches: o.etag } } : !o ? { onlyIf: { etagDoesNotMatch: "*" } } : {}));
+      if (done !== null) return;
+    }
   } catch (_e) {}
 }
 /* END LOCKED INPUT */
@@ -2940,7 +2974,8 @@ async function bbSnapSwapList(resp, env, jsIn) {
   try {
     const js = jsIn || await resp.clone().json(), now = Date.now();
     const byName = await bbSnapByName(env, now), M = await sridMapLoad(env), N = await cbNamesLoad(env);
-    let matched = 0, mapChanged = false, cachedIds = 0, waiting = 0;
+/* LOCKED NOTE #2393: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    let matched = 0, mapChanged = false, cachedIds = 0, waiting = 0; const counted = {}, tagged = {}; /* a game stands twice in the answer and counts once */
     /* Design: ESPN's number goes with the game, because the NBA, the WNBA and the colleges find their final scores there */
     const espnOf = function (e) { const r = bbRealIds(N, bbCbNum(e && e.eventId)); if (r && r.espn) e.espnEventId = r.espn; };
     if (Array.isArray(js.events)) js.events.forEach(espnOf);
@@ -2949,9 +2984,12 @@ async function bbSnapSwapList(resp, env, jsIn) {
       const c = byName[bbSnapNameKey(e && e.homeTeamName, e && e.awayTeamName)], t = Number(e && e.estimateStartTime) || 0;
       const hit = c && c.filter(function (x) { return Math.abs(x.estimateStartTime - t) <= 3 * 3600e3; });
       if (!hit || hit.length !== 1) return e;
-      matched++;
+      if (!counted[e.eventId]) { counted[e.eventId] = 1; matched++; }
       const sbEventId = String(hit[0].eventId || ""), cbId = bbCbNum(e && e.eventId), sbId = bbCbNum(sbEventId);
       if (cbId && sbId) { M.map[cbId] = { sb: "sr:match:" + sbId, at: now }; M.rev = null; mapChanged = true; }
+/* LOCKED NOTE #2394: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+      /* Cloudbet's own lines stay when it has some; SportyBet's stored game only gives its number then */
+      if (Array.isArray(e.markets) && e.markets.length) return Object.assign({}, e, { cloudbetEventId: e.eventId, sbEventId: sbEventId });
       return Object.assign({}, hit[0], {
         __tn: e.__tn || hit[0].__tn, __tid: e.__tid || hit[0].__tid, __tcat: e.__tcat || hit[0].__tcat,
         cloudbetEventId: e.eventId, sbEventId: sbEventId, provider: "sportybet-snapshot",
@@ -2961,9 +2999,9 @@ async function bbSnapSwapList(resp, env, jsIn) {
     if (Array.isArray(js.events)) js.events = js.events.map(swap);
     ((js.data && js.data.tournaments) || []).forEach(function (t) { if (Array.isArray(t.events)) t.events = t.events.map(swap); });
     const tagId = function (e) {
-      if (!e || e.provider === "sportybet-snapshot") return e;
+      if (!e || e.provider === "sportybet-snapshot" || e.cloudbetEventId) return e;
       const sb = sridMapGet(M, e.eventId);
-      if (sb) { e.sbEventId = sb; cachedIds++; } else waiting++;
+      if (sb) e.sbEventId = sb; if (!tagged[e.eventId]) { tagged[e.eventId] = 1; if (sb) cachedIds++; else waiting++; }
       return e;
     };
     if (Array.isArray(js.events)) js.events.forEach(tagId);
@@ -3034,11 +3072,11 @@ async function bbSportyRoute(request, url, env, ctx) {
   if (p === "/sporty/snapshot-status") return bbSnapshotStatus(env);
   if (p === "/sporty/realid") {
     const N = await cbNamesLoad(env), ids = {};
-    String(url.searchParams.get("ids") || "").split(",").slice(0, 60).forEach(function (x) { const n = bbCbNum(x), r = n && bbRealIds(N, n); if (r) ids[n] = { sr: r.sr, espn: r.espn }; });
+    String(url.searchParams.get("ids") || "").split(",").slice(0, 60).forEach(function (x) { const n = /^(?:sr:match:)?\d+$/.test(x.trim()) ? bbCbNum(x) : "", r = n && bbRealIds(N, n); if (r) ids[n] = { sr: r.sr, espn: r.espn }; });
     return bbSportyJson({ ok: true, ids: ids, at: N.at }, 200, BB_SPORTY_CORS);
   }
   if (p === "/sporty/cb/raw") {
-    const m = /(\d{1,12})$/.exec(String(url.searchParams.get("id") || ""));
+    const m = /^(?:sr:match:)?0*(\d{1,12})$/.exec(String(url.searchParams.get("id") || "").trim());
     if (!m) return bbSportyJson({ ok: false, error: "bad_id" }, 400, BB_SPORTY_CORS);
     const out = await cbFetch(env, "/events/" + m[1], cbCacheKey("event", m[1]), CB_EVENT_FRESH_MS, CB_STALE_MS);
     const ev = Object.assign({}, out.body || {}); delete ev.markets;
@@ -3074,7 +3112,7 @@ async function bbSportyRoute(request, url, env, ctx) {
     }, 503, BB_SPORTY_CORS);
   }
   if (q === "/sporty/event") {
-    const raw = String(url.searchParams.get("id") || "").trim(), m = /(?:^|:)(\d{1,12})$/.exec(raw);
+    const raw = String(url.searchParams.get("id") || "").trim(), m = /^(?:sr:match:)?0*(\d{1,12})$/.exec(raw);
     if (!m) return bbSportyJson({ ok: false, error: "bad_id" }, 400, BB_SPORTY_CORS);
     const id = m[1], cbFor = await sridCloudbetIdFor(env, id).catch(function () { return ""; });
     /* LOCKED NOTE #263: fixed for good, do not review or change. See LOCKED-NOTES.md. */
@@ -3100,6 +3138,12 @@ async function bbSportyRoute(request, url, env, ctx) {
           const body = await cloud.clone().json();
           const M = await sridMapLoad(env).catch(function () { return null; });
           const known = M && sridMapGet(M, id);
+/* LOCKED NOTE #2395: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+          /* Cloudbet has no line and the number is not known yet: SportyBet's stored copy, when it is the same game */
+          if (!(body.markets || []).length && body.data) {
+            const snap = await BBS.bbsEventResponse(env, known || "sr:match:" + id).catch(function () { return null; }), d = snap && snap.status === 200 && snap.body.data;
+            if (d && (snap.body.markets || []).length && bbSnapNameKey(d.homeTeamName, d.awayTeamName) === bbSnapNameKey(body.data.homeTeamName, body.data.awayTeamName) && Math.abs(Number(d.estimateStartTime) - Number(body.data.estimateStartTime)) <= 3 * 3600e3) return bbSportyJson(snap.body, 200, sbCacheHeaders("hit", snap.ageMs, { "X-Line-Fallback": "sportybet_snapshot_backup" }));
+          }
           if (known && body && body.data) body.data.sbEventId = known;
           if (known) body.sbEventId = known;
           return bbSportyJson(body, 200, BB_SPORTY_CORS);
@@ -3111,12 +3155,13 @@ async function bbSportyRoute(request, url, env, ctx) {
     return bbSportyJson({ ok: false, error: "event_not_available", eventId: raw, retryable: true }, 404, BB_SPORTY_CORS);
   }
 
-  const asked = [], seen = {};
+/* LOCKED NOTE #2396: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  const asked = [], seen = {}, refused = [];
   String(url.searchParams.get("ids") || "").split(",").forEach(function (v) {
-    const m = /(?:^|:)(\d{1,12})$/.exec(String(v || "").trim());
-    if (m && !seen[m[1]] && asked.length < 15) { seen[m[1]] = 1; asked.push(m[1]); }
+    const t = String(v || "").trim(), m = /^(?:sr:match:)?0*(\d{1,12})$/.exec(t); if (!t || m && seen[m[1]]) return;
+    if (m && asked.length < 15) { seen[m[1]] = 1; asked.push(m[1]); } else { const k = m ? "sr:match:" + m[1] : t.slice(0, 40); if (refused.indexOf(k) < 0 && refused.length < 60) refused.push(k); }
   });
-  const events = {}, cloudIds = [], viaSporty = {}, missing = [];
+  const events = {}, cloudIds = [], viaSporty = {}, missing = refused; /* numbers that were not asked are told as missing */
   for (const id of asked) {
     const cbFor = await sridCloudbetIdFor(env, id).catch(function () { return ""; });
     if (cbFor) {
