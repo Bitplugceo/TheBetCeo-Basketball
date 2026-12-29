@@ -16094,7 +16094,7 @@
   "n": 1436,
   "title": "The list \"Games used\" under the boxes",
   "was": "The boxes held scores only: not against whom, when, that overtime was left out, or which meetings were left out and why.",
-  "now": "Owner's order of 27 December 2026: \"Yes, fix them all, then relock and push to main\". A small list under the boxes names every used game with day, opponent and score, and says what was left out. The same in all six engines (shared/games-used.js).",
+  "now": "The list was taken off the page again by the owner's order of 29 December 2026 (#2351). The function still gathers the games for the engine.",
   "file": "index.html",
   "has": [
    "function bbShowGamesUsed() {\ntry {"
@@ -18447,12 +18447,11 @@
   "n": 1650,
   "title": "Round 2 issue 865: The hidden screens of the siren are written on the page",
   "was": "Only a mouse could see that two taps open more.",
-  "now": "A small line under the title says it.",
+  "now": "The line was taken away again by the owner's order of 29 December 2026 (#2352).",
   "file": "index.html",
-  "has": [
-   "double-tap: logs · double-tap again: report"
-  ],
-  "test": "tests/round2-page.test.mjs"
+  "gone": [
+   "double-tap again: report"
+  ]
  },
  {
   "n": 1651,
@@ -26185,5 +26184,38 @@
    "^http:\\/\\/127\\.0\\.0\\.1(:\\d+)?$/;"
   ],
   "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2351,
+  "title": "Design choice of the owner: no list \"Games used\" on the page",
+  "was": "The list of the games behind the numbers stood under the boxes.",
+  "now": "It is not shown in any engine. The engine still knows the games: the rest days, the count beside a box and the test \"has a team played since\" work as before.",
+  "file": "shared/games-used.js",
+  "has": [
+   "function show(under, x) { MARKS = x && x.marks || null; LAST = under && x ? x : null;"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2352,
+  "title": "Design choice of the owner: no line about the siren under \"Tracked Picks\"",
+  "was": "A small line said what one, two and three taps on the siren do.",
+  "now": "The line is gone. The siren works as before: one tap the raid, two taps the logs, three taps the report.",
+  "file": "index.html",
+  "gone": [
+   "double-tap again: report"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2353,
+  "title": "A prediction run that was shut out and predicted nothing ends red on GitHub",
+  "was": "Basketball's robot was shut out by its own server for hours, predicted nothing and still showed a green mark.",
+  "now": "When at least half of its questions to the engine's own server are refused or lost and no game gets a usable prediction, the run ends as failed and says why. A quiet day stays green.",
+  "file": "tools/run-end.js",
+  "has": [
+   "Number(r.lost) * 2 >= Number(r.asked)"
+  ],
+  "test": "tests/order2.test.mjs"
  }
 ]

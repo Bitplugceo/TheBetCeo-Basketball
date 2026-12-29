@@ -7934,7 +7934,7 @@ Behaviour test: `tests/bb-page-games-used.test.mjs`
 
 **#1436 The list "Games used" under the boxes**  
 Before: The boxes held scores only: not against whom, when, that overtime was left out, or which meetings were left out and why.  
-Now: Owner's order of 27 December 2026: "Yes, fix them all, then relock and push to main". A small list under the boxes names every used game with day, opponent and score, and says what was left out. The same in all six engines (shared/games-used.js).  
+Now: The list was taken off the page again by the owner's order of 29 December 2026 (#2351). The function still gathers the games for the engine.  
 Where: `index.html`  
 Behaviour test: `tests/bb-page-games-used.test.mjs`
 
@@ -9214,9 +9214,8 @@ Behaviour test: `tests/round2-page.test.mjs`
 
 **#1650 Round 2 issue 865: The hidden screens of the siren are written on the page**  
 Before: Only a mouse could see that two taps open more.  
-Now: A small line under the title says it.  
-Where: `index.html`  
-Behaviour test: `tests/round2-page.test.mjs`
+Now: The line was taken away again by the owner's order of 29 December 2026 (#2352).  
+Where: `index.html`
 
 **#1651 Round 2 issue 866: Small clocks rest while the page is not seen**  
 Before: Four of them went on in the background and used the battery.  
@@ -13416,3 +13415,21 @@ Before: Since only the engines' own pages may read them, the hourly robots, whic
 Now: A page on 127.0.0.1 counts as our own; every other page stays shut out.  
 Where: `new-worker.js`  
 Behaviour test: `tests/round2.test.mjs`
+
+**#2351 Design choice of the owner: no list "Games used" on the page**  
+Before: The list of the games behind the numbers stood under the boxes.  
+Now: It is not shown in any engine. The engine still knows the games: the rest days, the count beside a box and the test "has a team played since" work as before.  
+Where: `shared/games-used.js`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2352 Design choice of the owner: no line about the siren under "Tracked Picks"**  
+Before: A small line said what one, two and three taps on the siren do.  
+Now: The line is gone. The siren works as before: one tap the raid, two taps the logs, three taps the report.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2353 A prediction run that was shut out and predicted nothing ends red on GitHub**  
+Before: Basketball's robot was shut out by its own server for hours, predicted nothing and still showed a green mark.  
+Now: When at least half of its questions to the engine's own server are refused or lost and no game gets a usable prediction, the run ends as failed and says why. A quiet day stays green.  
+Where: `tools/run-end.js`  
+Behaviour test: `tests/order2.test.mjs`

@@ -7,7 +7,7 @@ const path = require("path");
 const http = require("http");
 
 const ROOT = path.join(__dirname, "..");
-const { endRun } = require("./run-end.js");
+const { endRun, watchOwn } = require("./run-end.js");
 const { workerLockToken } = require(path.join(__dirname, "worker-lock.js"));
 function workerBaseUrl() {
   const m = fs.readFileSync(path.join(ROOT, "index.html"), "utf8").match(/var BB_WORKER_BASE_URL = "([^"]+)"/);
@@ -112,7 +112,7 @@ async function main() {
   globalThis.__bbReportUsed = reportUsed;
   const srv = await serve();
   const port = srv.address().port;
-  const pageErrors = [];
+  const pageErrors = [], own = { asked: 0, lost: 0 };
   const FAST = process.env.BB_SHADOW_RECONSTRUCT !== "1" && process.env.BB_FAST_VERIFY !== "0";
   const VERIFY_MS = 22 * 60000;
   async function verifySnapshots(browser, snaps, deadlineMs) {
@@ -122,7 +122,7 @@ async function main() {
     try {
       await withLock(ctx);
       await ctx.addInitScript(list => { window.__bbFastVerifyInput = list; }, snaps);
-      const vp = await ctx.newPage();
+      const vp = await ctx.newPage(); watchOwn(vp, wkRoute, own);
       vp.on("request", r => { const rt = wkRoute(r.url()); if (rt && r.method() !== "OPTIONS") { wk.sent++; wk.byRoute[rt] = (wk.byRoute[rt] || 0) + 1; } });
       const q3 = new URLSearchParams({ bbShadowSlate: "1", verifyFast: "1", budgetMin: String(Math.max(2, Math.round((deadlineMs - Date.now()) / 60000))), workerCap: String(Math.max(50, runCap - wk.sent)) });
       await vp.goto("http://127.0.0.1:" + port + "/index.html?" + q3.toString(), { waitUntil: "load", timeout: 180000 });
@@ -148,7 +148,7 @@ async function main() {
       const ctx = await browser.newContext(Object.assign({ serviceWorkers: "block", viewport: { width: 1280, height: 900 } }, params.reconstruct === "1" ? {} : { timezoneId: process.env.BB_SHADOW_TZ || "Africa/Lagos" }));
       await withLock(ctx);
       if (skipKeys && skipKeys.length) await ctx.addInitScript(list => { window.__bbReconSkip = list; }, skipKeys);
-      const page = await ctx.newPage();
+      const page = await ctx.newPage(); watchOwn(page, wkRoute, own);
       page.on("request", r => { const rt = wkRoute(r.url()); if (rt && r.method() !== "OPTIONS") { wk.sent++; wk.byRoute[rt] = (wk.byRoute[rt] || 0) + 1; } });
       page.on("pageerror", e => { if (pageErrors.length < 50) pageErrors.push(String(e && e.message || e).slice(0, 300)); });
       page.on("console", m => { const t = m.text(); if (/^\[shadow-slate\]/.test(t)) console.log(t); });
@@ -269,7 +269,7 @@ async function main() {
   if (process.env.BB_SHADOW_OUT) fs.writeFileSync(process.env.BB_SHADOW_OUT, JSON.stringify({ status, pageErrors }, null, 2));
   if (status.reconstruct) return 0;
   const ended = (status.games || []).filter(g => g.outcome !== "DRY_RUN"), V = status.vault || {}, S = status.settle && status.settle.upload || {};
-  return endRun({ dry: process.env.BB_SHADOW_DRY === "1", started: !(status.errors || []).some(e => /did not finish booting/.test(String(e))), unread: leagues.length && leagues.every(k => status.leagues[k].errors && !status.leagues[k].fixtures) ? (status.errors || [])[0] || "every league failed" : "", games: ended.length, errors: ended.filter(g => g.outcome === "ERROR").length,
+  return endRun({ dry: process.env.BB_SHADOW_DRY === "1", started: !(status.errors || []).some(e => /did not finish booting/.test(String(e))), unread: leagues.length && leagues.every(k => status.leagues[k].errors && !status.leagues[k].fixtures) ? (status.errors || [])[0] || "every league failed" : "", games: ended.length, errors: ended.filter(g => g.outcome === "ERROR").length, asked: own.asked, lost: own.lost, useful: (status.predicted || 0) + (status.skippedAlreadyCaptured || 0),
     saves: [{ what: "predictions", made: status.captured, kept: (status.uploadedImmediately || 0) + (V.uploaded || 0), why: V.lastError }, { what: "settled records", made: S.failed, kept: S.uploaded, why: S.lastError }] });
 }
 
