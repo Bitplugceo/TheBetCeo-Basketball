@@ -17,8 +17,10 @@ export function priceAt(g, market, side, line, at) {
 }
 /* back: what 100 staked on each brought back, on average; se: its uncertainty, counted by game because the picks of one game win and lose together */
 export function moneyOf(bets, games, idOf) {
-  const list = bets.filter((b) => b.play && (b.won === 0 || b.won === 1) && (b.side === 1 || b.side === -1) && Number.isFinite(b.line)), by = new Map(); let n = 0, won = 0, odds = 0, back = 0;
-  for (const b of list) { const o = priceAt(games[number(b.g)], idOf(b), b.side, b.line, b.at); if (!o) continue; const w = (b.won === 1) === (b.side > 0) ? 1 : 0, net = w * o - 1, x = by.get(b.g) || [0, 0]; n++; won += w; odds += o; back += w * o; x[0]++; x[1] += net; by.set(b.g, x); }
+  /* LOCKED NOTE #2306: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  /* push: true = it ended on the line and the stake came back */
+  const list = bets.filter((b) => b.play && (b.won === 0 || b.won === 1 || b.push === true) && (b.side === 1 || b.side === -1) && Number.isFinite(b.line)), by = new Map(); let n = 0, won = 0, odds = 0, back = 0;
+  for (const b of list) { const o = priceAt(games[number(b.g)], idOf(b), b.side, b.line, b.at); if (!o) continue; const w = !b.push && (b.won === 1) === (b.side > 0) ? 1 : 0, ret = b.push ? 1 : w * o, net = ret - 1, x = by.get(b.g) || [0, 0]; n++; won += w; odds += o; back += ret; x[0]++; x[1] += net; by.set(b.g, x); }
   const mean = n ? back / n - 1 : 0; let v = 0; for (const x of by.values()) v += (x[1] - mean * x[0]) ** 2; const r = (x, d) => Math.round(x * 10 ** d) / 10 ** d;
   /* LOCKED NOTE #1115: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   return { picks: list.length, n, games: by.size, won, odds: n ? r(odds / n, 3) : null, back: n ? r(100 * back / n, 1) : null, se: by.size > 1 ? r(100 * Math.sqrt(v) / n, 1) : null /* one game says nothing about how sure it is */ };
@@ -26,7 +28,7 @@ export function moneyOf(bets, games, idOf) {
 /* the recorded days of the played games, the last two months */
 export async function readDays(store, prefix, bets, now) {
   /* LOCKED NOTE #1084: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-  const days = [...new Set(bets.filter((b) => b.play && b.won !== null && b.t > now - MONEY_DAYS * 864e5 && b.t < now).flatMap((b) => [-1, 0, 1].map((d) => dayOf(b.t + d * 864e5))))].sort(), out = {}; /* a game that was moved over midnight stands in the day beside it */
+  const days = [...new Set(bets.filter((b) => b.play && (b.won !== null || b.push === true) && b.t > now - MONEY_DAYS * 864e5 && b.t < now).flatMap((b) => [-1, 0, 1].map((d) => dayOf(b.t + d * 864e5))))].sort(), out = {}; /* a game that was moved over midnight stands in the day beside it */
   for (let i = 0; i < days.length; i += 4) for (const f of await Promise.all(days.slice(i, i + 4).map((d) => store.json(prefix + "days/" + d + ".json.gz")))) for (const [id, g] of Object.entries((f && f.games) || {})) { const o = out[id]; out[id] = o && g ? Object.assign({}, o, g, { sb: g.sb || o.sb, cb: g.cb || o.cb }) : g || o; } return out;
 }
 export const tellMoney = (M) => (M.n ? "At the prices really offered: 100 on each of " + M.n + " played picks (" + M.games + " games, average price " + M.odds.toFixed(2) + ") brought back " + M.back.toFixed(1) + (M.se === null ? "" : " +-" + M.se.toFixed(1)) + "; without a recorded price " + (M.picks - M.n) + "." : "No played pick with a recorded price yet.");

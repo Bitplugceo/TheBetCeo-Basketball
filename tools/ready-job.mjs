@@ -77,7 +77,8 @@ export function lineBook(files, play) {
   for (const g of games) if (g.r) for (const t of [g.hi, g.ai]) if (t) lastEnd.set(t, Math.max(lastEnd.get(t) || 0, g.t + 2.5 * HOUR));
   const lists = ["cb", "sb"].map((k) => games.filter((g) => g[k]).map((g) => ({ g, t: g.t, h: names(g.hn, g.h), a: names(g.an, g.a), ha: g.hn && g.hn[3], aa: g.an && g.an[3], w: WOMEN.test(g.l || "") })));
   return (b) => {
-    const at = Number(b.eventDateMs), made = Number(b.capturedAtMs), num = (/(\d+)$/.exec(String(b.eventId || "")) || [])[1], own = num && byId.get(num), x = { t: at, h: b.homeTeam, a: b.awayTeam, w: WOMEN.test(b.league || "") };
+    /* LOCKED NOTE #2317: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    const at = Number(b.eventDateMs), made = Number(b.capturedAtMs), eid = String(b.eventId || ""), num = (/^(?:sr:match:)?(\d+)$/.exec(eid) || [])[1], own = byId.get(eid) || (num && byId.get(num)), x = { t: at, h: b.homeTeam, a: b.awayTeam, w: WOMEN.test(b.league || "") };
     const found = new Set(lists.map((l) => T.findGame(l.filter((g) => Math.abs(g.t - at) < 3 * HOUR), x, {})).filter(Boolean).map((hit) => hit.g.g)); if (own && Math.abs(own.t - at) < 12 * HOUR) found.add(own);
     const books = [...found].flatMap((g) => [g.cb, g.sb]).filter(Boolean); if (!books.length) return null;
     return { line: books.some((k) => lineAt(k, "225", Infinity) !== null || lineAt(k, "223", Infinity) !== null), moved: movedSince(books, made), played: [...found].flatMap((g) => [g.hi, g.ai]).some((t) => t && (lastEnd.get(t) || 0) > made), missing: Math.max(0, ...[...found].map(missing)) };

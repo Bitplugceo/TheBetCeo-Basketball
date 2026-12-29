@@ -25,13 +25,26 @@ function loadEdgeLab(htmlPath) {
     return cut(mod, m.index + m[0].indexOf("function"));
   };
   const names = ["pct", "label", "wilson", "tally", "winReset", "winPush", "triggerFromState", "recoverCheck", "replayScope"];
-  const body = "var window = { BB_MIN_WIN_RATE: 0.55 }; var DAY = 864e5; var CFG = " + cfgSrc + ";\n" +
+  /* LOCKED NOTE #2311: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  const mm = /window\.BB_MIN_WIN_RATE\s*=\s*([0-9]*\.?[0-9]+)\s*;/.exec(html); if (!mm) throw new Error("BB_MIN_WIN_RATE not found");
+  const minWin = Number(mm[1]); if (!(minWin >= 0 && minWin <= 1)) throw new Error("BB_MIN_WIN_RATE out of range");
+  const body = "var window = { BB_MIN_WIN_RATE: " + minWin + " }; var DAY = 864e5; var CFG = " + cfgSrc + ";\n" +
     names.map(fn).join("\n") + "\nreturn { CFG: CFG, replayScope: replayScope, recoverCheck: recoverCheck, triggerFromState: triggerFromState };";
   return new Function(body)();
 }
 function rng(seed) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; }
 
+/* LOCKED NOTE #2312: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+function checkOpt(o) {
+  const bad = (k, v) => { throw new Error("bad --" + k + ": " + v); };
+  if (!Array.isArray(o.rates) || !o.rates.length || o.rates.some((p) => !Number.isFinite(p) || p < 0 || p > 1)) bad("rates", o.rates);
+  for (const k of ["runs", "picks"]) if (!Number.isInteger(o[k]) || o[k] < 1) bad(k, o[k]);
+  if (!Number.isFinite(o.perDay) || o.perDay <= 0) bad("perDay", o.perDay);
+  if (!Number.isFinite(o.seed)) bad("seed", o.seed);
+  return o;
+}
 function oneRun(EL, p, picks, perDay, seed) {
+  checkOpt({ rates: [p], runs: 1, picks, perDay, seed });
   const r = rng(seed), rows = [], t0 = Date.UTC(2026, 0, 1);
   for (let i = 0; i < picks; i++) {
     const at = t0 + Math.floor(i / perDay) * 864e5 + (i % perDay) * 36e5;
@@ -47,6 +60,7 @@ function oneRun(EL, p, picks, perDay, seed) {
   return { pauses: fin.pauses, reopens: fin.reopens, played: fin.played, held: fin.held, first: first, endPaused: fin.status === "PAUSED" };
 }
 function simulate(EL, opt) {
+  checkOpt(opt);
   const out = [];
   const be = EL.CFG.minWin;
   for (const p of opt.rates) {
@@ -68,12 +82,12 @@ function args(argv) {
   const o = { runs: 2000, picks: 200, perDay: 3, seed: 1, rates: [0.40, 0.45, 0.50, 0.53, 0.556, 0.58, 0.60, 0.65], json: false, html: path.join(__dirname, "..", "index.html") };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
-    if (k === "--json") o.json = true;
-    else if (k === "--rates") o.rates = argv[++i].split(",").map(Number);
-    else if (k === "--html") o.html = argv[++i];
-    else if (k.startsWith("--")) o[k.slice(2)] = Number(argv[++i]);
+    if (k === "--json") { o.json = true; continue; }
+    if (!["--rates", "--html", "--runs", "--picks", "--perDay", "--seed"].includes(k)) throw new Error("unknown option: " + k);
+    const v = argv[++i]; if (v === undefined || v.startsWith("--") || !v.trim()) throw new Error("missing value for " + k);
+    if (k === "--rates") o.rates = v.split(",").map((x) => (x.trim() ? Number(x) : NaN)); else if (k === "--html") o.html = v; else o[k.slice(2)] = Number(v);
   }
-  return o;
+  return checkOpt(o);
 }
 if (require.main === module) {
   const o = args(process.argv.slice(2));
@@ -84,4 +98,4 @@ if (require.main === module) {
     r.results.forEach((x) => console.log("win rate " + x.trueWinRate.toFixed(3) + " : paused " + x.pausedWithinWindow + " · median first pause pick " + (x.medianFirstPausePick == null ? "NaN" : x.medianFirstPausePick) + " · played " + x.meanPicksPlayed + " · held back " + x.meanPicksHeldBack + " · reopens " + x.meanReopens + " · paused at end " + x.pausedAtEnd));
   }
 }
-module.exports = { loadEdgeLab, simulate, oneRun };
+module.exports = { loadEdgeLab, simulate, oneRun, args };

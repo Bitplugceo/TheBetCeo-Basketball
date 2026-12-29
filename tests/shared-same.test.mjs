@@ -14,8 +14,8 @@ const SAME = {
   "one-rule.js": "8b0c7776c74737a2",
   "phone-room.js": "df88424041711978",
   "raid.js": "a9c66dba13a87f78",
-  "slip-book.js": "bd49b0ad54eb2d53",
-  "table-view.js": "3560f17ba8c48951",
+  "slip-book.js": "b8b8fdcaca78b589",
+  "table-view.js": "59147e124b4b1b6f",
 };
 const dir = new URL("../shared/", import.meta.url), print = (f) => createHash("sha256").update(fs.readFileSync(new URL(f, dir))).digest("hex").slice(0, 16), here = fs.readdirSync(dir).filter((f) => f in SAME); let bad = 0;
 /* the shared files this engine has: one that is gone, or a new one, is told */

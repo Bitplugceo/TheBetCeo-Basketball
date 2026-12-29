@@ -23,7 +23,11 @@
   function hcp(v) { return fin(v) ? plus(String(Math.round(Number(v) * 100) / 100)) : ""; }
   function team(name, line) { return String(name || "") + (fin(line) ? " " + hcp(line) : ""); }
   /* a handicap pick with the name of the team. line = the line from the home side */
-  function hcpPick(side, home, away, line) { var h = /^(home|a|team_a)$/i.test(String(side || "")); return team(h ? home || "Home" : away || "Away", fin(line) ? (h ? 1 : -1) * Number(line) : null); }
+  /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  function hcpPick(side, home, away, line) {
+    var s = String(side || "").trim().toLowerCase().replace(/\s+/g, "_"), h = /^(home|a|team_a)$/.test(s);
+    return h || /^(away|b|team_b)$/.test(s) ? team(h ? home || "Home" : away || "Away", fin(line) ? (h ? 1 : -1) * Number(line) : null) : fin(line) ? hcp(line) : "";
+  }
   /* the side a handicap or a winner is played on, HOME or AWAY; in brackets the side it leans to while it is no play. By how much stands in the "why" box. */
   function side(home, noPlay) { var w = home ? "HOME" : "AWAY"; return noPlay ? "(" + w + ")" : w; }
   function margin(v, home, away) { if (!fin(v)) return NONE; var x = Number(v); return Math.abs(x) < 0.05 ? "level" : (x > 0 ? home : away) + " by " + Math.abs(x).toFixed(1); }
@@ -53,9 +57,11 @@
     /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     var out = [], said = String(x.noPlay || "").split(/(?<=[.])\s+(?=[A-Z])/), no = said.slice(1).filter(function (t) { return /^No pick: /.test(t); })[0], r = (said[0].trim() + (no ? " " + no : "")).trim().replace(/\.$/, "").replace(/^NO PLAY\s*—\s*/, ""), h = x.h2h;
     if (x.lockWhy) out.push(String(x.lockWhy));
-    out.push("Grade: " + (x.grade ? (/^[ABC]$/.test(String(x.grade)) ? x.grade : NONE) + (fin(x.chance) && Number(x.chance) > 0 ? " · win chance " + (Number(x.chance) * 100).toFixed(1) + "%" : "") : "NO PLAY" + (r ? " — " + r : "")));
-    out.push("H2H check: " + (!h || h === "NONE" ? "no meetings to check, the form decides alone" : h === "GAP" ? "the list of past meetings did not load completely, no pick" : h === "OFF" ? "not checked"
-      : Number(h.hits) + "/" + Number(h.used) + " same-market meetings" + (h.need ? " (needed " + Number(h.need) + ")" : "") + " — " + h.result));
+    out.push("Grade: " + (x.grade ? (/^[ABC]$/.test(String(x.grade)) ? x.grade : NONE) + (fin(x.chance) && Number(x.chance) > 0 && Number(x.chance) <= 1 ? " · win chance " + (Number(x.chance) * 100).toFixed(1) + "%" : "") : "NO PLAY" + (r ? " — " + r : "")));
+    /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    var met = !!h && typeof h === "object" && fin(h.hits) && fin(h.used);
+    out.push("H2H check: " + (!h || h === "NONE" || typeof h === "object" && !met ? "no meetings to check, the form decides alone" : h === "GAP" ? "the list of past meetings did not load completely, no pick" : h === "OFF" ? "not checked"
+      : Number(h.hits) + "/" + Number(h.used) + " same-market meetings" + (fin(h.need) && Number(h.need) > 0 ? " (needed " + Number(h.need) + ")" : "") + " — " + (h.result || "too few, the form decides alone")));
     if (x.form && x.form.text) out.push("Form check: last ten " + (x.games || "games") + ", " + x.form.text + " — " + (x.form.status === "PASS" ? "passed" : x.form.status === "FAIL" ? "failed" : "not enough games"));
     var t = shown(x.projection) !== NONE ? "Projection " + x.projection : ""; if (x.line) t += (t ? " vs line " : "Line ") + x.line; if (shown(x.edge) !== NONE) t += (t ? " · edge " : "Edge ") + x.edge + (x.unit || "");
     if (t) out.push(t);

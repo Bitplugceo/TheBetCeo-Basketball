@@ -19,10 +19,11 @@ export function appRules(html) {
   };
   const fn = (n) => cut("\nfunction " + n + "(", "\n}\n"), line = (n) => cut("\nconst " + n + " =", ";\n"), block = (n, word) => cut("\n" + word + " " + n + " = {", "};");
   const text = "var window = {}; function getParam(k) { return TUNABLE_PARAM_REGISTRY[k] ? TUNABLE_PARAM_REGISTRY[k].value : undefined; } var getTunableParam = getParam; function normalizeLeagueKey(k) { return k; } function bbHistoricalCutoffActive() { return true; }" +
-    ["BB_TEAM_SCORING_CORRELATION", "BB_TOTAL_SD_FACTOR", "BB_H2H_FROM_ISO", "BB_H2H_WINDOW", "BB_H2H_MIN_MEETINGS", "BB_H2H_TIME_DECAY_HALF_LIFE_DAYS", "VOL_CACHE_MIN_LIMIT", "VOL_CACHE_MAX_LIMIT", "BB_H1_VOL_SCALE_PRIOR", "BB_H2_VOL_SCALE_PRIOR"].map(line).join("") +
-    "var FIXED_BLEND = { h2hWeight: .35 }, BB_PROTECTED_EDGE_POLICY = { h2h: { minValid: BB_H2H_MIN_MEETINGS } };" + block("TUNABLE_PARAM_REGISTRY", "const") + block("LEAGUE_BASES", "let") + block("LEAGUE_VOL_LIMITS", "const") +
+    ["BB_TEAM_SCORING_CORRELATION", "BB_TOTAL_SD_FACTOR", "BB_H2H_FROM_ISO", "BB_H2H_WINDOW", "BB_H2H_MIN_MEETINGS", "BB_H2H_SUPPORT_SHARE", "BB_H2H_TIME_DECAY_HALF_LIFE_DAYS", "VOL_CACHE_MIN_LIMIT", "VOL_CACHE_MAX_LIMIT", "BB_H1_VOL_SCALE_PRIOR", "BB_H2_VOL_SCALE_PRIOR"].map(line).join("") +
+    /* LOCKED NOTE #2296: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    cut("\nvar BB_LIVE_FORM_WINDOW =", ";\n") + cut("\nconst FIXED_BLEND =", ";\n") + cut("\nconst BB_PROTECTED_EDGE_POLICY =", ";\n") + block("TUNABLE_PARAM_REGISTRY", "const") + block("LEAGUE_BASES", "let") + block("LEAGUE_VOL_LIMITS", "const") +
     ["bbStrictFinite", "clampNumber", "cleanSeries", "stdDev", "bbH2HRampShare", "bbH2HWeightInputs", "getCombinedOffDefVolatilityRatio", "bbCombineCorrelatedTotalVolatilityRatio", "getLeagueVolLimit", "getMarketVolLimit", "bbH2HTemporalDecayProfile"].map(fn).join("") +
-    "return { base: function (lg) { return LEAGUE_BASES[lg] || LEAGUE_BASES.unknown; }, spread: getMarketVolLimit, ratio: function (s, limit) { return bbCombineCorrelatedTotalVolatilityRatio(getCombinedOffDefVolatilityRatio(s.aS, s.bA, limit), getCombinedOffDefVolatilityRatio(s.bS, s.aA, limit)); }, h2h: bbH2HWeightInputs, age: bbH2HTemporalDecayProfile, param: getParam, meetings: BB_H2H_WINDOW, metFrom: Date.parse(BB_H2H_FROM_ISO) };";
+    "return { blend: FIXED_BLEND, policy: BB_PROTECTED_EDGE_POLICY, base: function (lg) { return LEAGUE_BASES[lg] || LEAGUE_BASES.unknown; }, spread: getMarketVolLimit, ratio: function (s, limit) { return bbCombineCorrelatedTotalVolatilityRatio(getCombinedOffDefVolatilityRatio(s.aS, s.bA, limit), getCombinedOffDefVolatilityRatio(s.bS, s.aA, limit)); }, h2h: bbH2HWeightInputs, age: bbH2HTemporalDecayProfile, param: getParam, meetings: BB_H2H_WINDOW, metFrom: Date.parse(BB_H2H_FROM_ISO) };";
   return new Function(text)();
 }
 
@@ -40,7 +41,7 @@ export function formBefore(rules, league, at, pastA, pastB, met, level, points) 
   return form.ft ? { form, series } : null;
 }
 
-const add = (v) => v.reduce((x, y) => x + y, 0), M = MARKETS.length, newCells = (S = SETTINGS.length) => { const one = () => new Float64Array(2 * M), all = () => new Float64Array(2 * M * S); return { n: one(), nn: one(), miss: one(), d: all(), ss: all(), sn: all() }; };
+const add = (v) => v.reduce((x, y) => x + y, 0), M = MARKETS.length, newCells = (S = SETTINGS.length) => { const one = () => new Float64Array(2 * M), all = () => new Float64Array(2 * M * S); return { n: one(), nn: one(), miss: one(), d: all(), ss: all(), sn: all(), cn: all(), cc: all() }; };
 export function addCells(to, from) { for (const k of Object.keys(to)) for (let i = 0; i < to[k].length; i++) to[k][i] += from[k][i]; return to; }
 export { newCells };
 
@@ -49,13 +50,14 @@ const lists = (game, met, market) => { const p = /^q/.test(market) ? -1 : /^h1/.
 
 /* one competition, game by game in order of time. each() is called for every judged game; settings: the live formula first, then what is held against it */
 export function replay(file, rules, each, settings = SETTINGS) {
-  const rows = file.games, league = (file.keys && file.keys[0]) || "unknown", S = settings.length, cells = newCells(S), out = { cells, judged: 0, early: 0, games: rows.length, first: 0, last: 0 }; if (!rows.length) return out;
+  /* LOCKED NOTE #2297: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  const rows = [...file.games].sort((a, b) => a[1] - b[1] || a[0] - b[0]), league = (file.keys && file.keys[0]) || "unknown", S = settings.length, cells = newCells(S), out = { cells, judged: 0, early: 0, games: rows.length, first: 0, last: 0 }; if (!rows.length) return out;
   /* a list that gives only the day of a game says midnight for all of them; then a game counts from the next day on */
   const wait = rows.filter((g) => g[1] % DAY === 0).length > 0.6 * rows.length ? DAY : 3.5 * 3600, teams = new Map(), pairs = new Map(), level = { n: 0, sum: [0, 0, 0], q: [0, 0, 0, 0] }; let known = 0, gone = 0, week = -1, group = null;
   const parts = (g) => { const n = g[4].length, half = n / 2, h1 = add(g[4].slice(0, half)), a1 = add(g[5].slice(0, half)), h = add(g[4]), a = add(g[5]); return { h: [h, h1, h - h1], a: [a, a1, a - a1] }; };
   const count = (g, k) => { const p = parts(g); level.n += 2 * k; for (let i = 0; i < 3; i++) level.sum[i] += k * (p.h[i] + p.a[i]); if (g[4].length === 4) for (let i = 0; i < 4; i++) level.q[i] += k * (g[4][i] + g[5][i]); };
   const learn = (g) => { const p = parts(g), list = (m, k) => m.get(k) || (m.set(k, []), m.get(k)); list(teams, g[2]).unshift({ t: g[1], s: p.h, a: p.a, sid: g[9] }); list(teams, g[3]).unshift({ t: g[1], s: p.a, a: p.h, sid: g[9] }); list(pairs, Math.min(g[2], g[3]) + "/" + Math.max(g[2], g[3])).unshift({ t: g[1], home: g[2], h: p.h, a: p.a }); count(g, 1); };
-  const close = () => { if (!group) return; for (let m = 0; m < M; m++) { const n = group.n[m]; if (!n) continue; const b = group.block * M + m; cells.nn[b] += n * n; for (let c = 1; c < S; c++) { const x = group.d[m * S + c], i = b * S + c; cells.d[i] += x; cells.ss[i] += x * x; cells.sn[i] += x * n; } } group = null; };
+  const close = () => { if (!group) return; for (let m = 0; m < M; m++) { const n = group.n[m]; if (!n) continue; const b = group.block * M + m; cells.nn[b] += n * n; for (let c = 1; c < S; c++) { const x = group.d[m * S + c], i = b * S + c, k = group.cn[m * S + c]; cells.d[i] += x; cells.ss[i] += x * x; cells.sn[i] += x * k; cells.cn[i] += k; cells.cc[i] += k * k; } } group = null; };
   for (const g of rows) {
     while (known < rows.length && rows[known][1] + wait <= g[1]) learn(rows[known++]);
     while (gone < known && rows[gone][1] < g[1] - LEVEL_DAYS * DAY) count(rows[gone++], -1);
@@ -65,13 +67,13 @@ export function replay(file, rules, each, settings = SETTINGS) {
     const game = formBefore(rules, league, g[1], A, B, met, level.n >= 80 ? level.sum.map((x) => x / level.n) : [0, 0, 0], points); if (!game || !game.form.h1 || !game.form.h2) continue;
     const four = g[4].length === 4, q = level.q, share = four && q[0] + q[1] > 0 && q[2] + q[3] > 0 ? [q[0] / (q[0] + q[1]), q[2] / (q[2] + q[3])] : null, s = share ? [share[0], share[1], share[0], share[1]] : null, p = parts(g);
     const real = [g[6] + g[7], g[6], g[7], g[6] - g[7], p.h[1] + p.a[1], p.h[1], p.a[1], p.h[2] + p.a[2]].concat(four ? [...g[4].map((x, i) => x + g[5][i]), g[4][0], g[5][0]] : [NaN, NaN, NaN, NaN, NaN, NaN]), block = g[1] >= LATER_FROM ? 1 : 0, wk = Math.floor(g[1] / (7 * DAY));
-    if (!group || wk !== week || group.block !== block) { close(); week = wk; group = { block, n: new Float64Array(M), d: new Float64Array(M * S) }; }
+    if (!group || wk !== week || group.block !== block) { close(); week = wk; group = { block, n: new Float64Array(M), d: new Float64Array(M * S), cn: new Float64Array(M * S) }; }
     const live = under(game, LIVE), base = new Float64Array(M), now = new Float64Array(M), memo = {}, k = block * M; if (!live) continue;
     for (let m = 0; m < M; m++) { now[m] = E.marketNumber(live, s, MARKETS[m]); base[m] = Math.abs(now[m] - real[m]); if (!(base[m] >= 0)) continue; group.n[m]++; cells.n[k + m]++; cells.miss[k + m] += base[m]; }
     for (let c = 1; c < S; c++) {
       const cfg = settings[c], o = cfg.f === 2 ? under(game, cfg, memo) : null; if (cfg.f === 2 && !o) continue;
       /* a setting proven under the formula before 16 Dec: the app adds its own points to the live number */
-      for (let m = 0; m < M; m++) { if (!(base[m] >= 0)) continue; const e = o ? Math.abs(E.marketNumber(o, s, MARKETS[m]) - real[m]) : Math.abs(now[m] + (E.settingShift(game, lists(game, met, MARKETS[m]), MARKETS[m], cfg, now[m]) || 0) - real[m]); if (e >= 0) group.d[m * S + c] += e - base[m]; }
+      for (let m = 0; m < M; m++) { if (!(base[m] >= 0)) continue; const e = o ? Math.abs(E.marketNumber(o, s, MARKETS[m]) - real[m]) : Math.abs(now[m] + (E.settingShift(game, lists(game, met, MARKETS[m]), MARKETS[m], cfg, now[m])) - real[m]); if (Number.isFinite(e)) { group.d[m * S + c] += e - base[m]; group.cn[m * S + c]++; } }
     }
     out.judged++; out.first = out.first || g[1]; out.last = g[1]; if (each) each({ g, live, s, game, A, B, met, rest, level, real, block, season: g[9], league });
   }
@@ -84,7 +86,8 @@ export function linkSaved(file, rules, saved) {
   const best = new Map(), list = (L, k) => L.slice(0, FULL).map((g) => g[k][0]), same = (x, y) => { let n = 0; for (let i = 0; i < FULL; i++) if (x[i] === y[i]) n++; return n; };
   replay(file, rules, (t) => {
     for (const b of saved) {
-      if (Math.abs(b.eventDateMs - t.g[1] * 1000) > 20 * 36e5) continue; const s = b.omegaCtx.series.ft; if (!s.aS || s.aS.length < FULL || !s.bS || s.bS.length < FULL) continue;
+      /* LOCKED NOTE #2298: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+      const s = b && b.omegaCtx && b.omegaCtx.series && b.omegaCtx.series.ft; if (!s || !Number.isFinite(b.eventDateMs) || Math.abs(b.eventDateMs - t.g[1] * 1000) > 20 * 36e5 || ![s.aS, s.bA, s.bS, s.aA].every((x) => Array.isArray(x) && x.length >= FULL && x.slice(0, FULL).every(Number.isFinite))) continue;
       const A = [list(t.A, "s"), list(t.B, "a"), list(t.B, "s"), list(t.A, "a")], one = same(s.aS, A[0]) + same(s.bA, A[1]) + same(s.bS, A[2]) + same(s.aA, A[3]), two = same(s.aS, A[2]) + same(s.bA, A[3]) + same(s.bS, A[0]) + same(s.aA, A[1]), n = Math.max(one, two), old = best.get(b);
       if (!old || n > old.n) best.set(b, { n, id: t.g[0], flip: two > one, live: t.live.A + t.live.B });
     }
@@ -97,7 +100,7 @@ export function readCells(cells, blocks = [0, 1], settings = SETTINGS) {
   const S = settings.length, out = {};
   MARKETS.forEach((name, m) => {
     let n = 0, nn = 0, miss = 0; for (const b of blocks) { n += cells.n[b * M + m]; nn += cells.nn[b * M + m]; miss += cells.miss[b * M + m]; } if (!n) return;
-    const set = settings.map((cfg, c) => { if (!c) return { cfg, d: 0, se: 0 }; let d = 0, ss = 0, sn = 0; for (const b of blocks) { const i = (b * M + m) * S + c; d += cells.d[i]; ss += cells.ss[i]; sn += cells.sn[i]; } const mean = d / n; return { cfg, d: mean, se: Math.sqrt(Math.max(0, ss - 2 * mean * sn + mean * mean * nn)) / n }; });
+    const set = settings.map((cfg, c) => { if (!c) return { cfg, d: 0, se: 0, n }; let d = 0, ss = 0, sn = 0, cn = 0, cc = 0; for (const b of blocks) { const i = (b * M + m) * S + c; d += cells.d[i]; ss += cells.ss[i]; sn += cells.sn[i]; cn += cells.cn[i]; cc += cells.cc[i]; } if (!cn) return { cfg, d: null, se: null, n: 0 }; const mean = d / cn; return { cfg, d: mean, se: Math.sqrt(Math.max(0, ss - 2 * mean * sn + mean * mean * cc)) / cn, n: cn }; });
     out[name] = { n, miss: miss / n, set };
   });
   return out;
@@ -110,8 +113,10 @@ export function gaps(pairs) { const d = pairs.map(([a, b]) => Math.abs(a - b)).f
 /* what is stored for the learner: for every market and setting how much nearer (minus) or further off it was than the live formula, with its uncertainty,
    over all games and for each league of its own. summary: the setting that was best on the older seasons and what it did on the later ones */
 export function resultOf(all, per, settings, meta) {
-  const r3 = (x) => Math.round(x * 1000) / 1000, table = (cells, blocks) => { const t = readCells(cells, blocks, settings), out = {}; for (const m of Object.keys(t)) out[m] = { n: t[m].n, miss: r3(t[m].miss), d: t[m].set.map((x) => r3(x.d)), se: t[m].set.map((x) => r3(x.se)) }; return out; };
+  /* LOCKED NOTE #2295: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  /* k: the games each setting judged, only when it is not the same number for all */
+  const r3 = (x) => (x === null ? null : Math.round(x * 1000) / 1000), table = (cells, blocks) => { const t = readCells(cells, blocks, settings), out = {}; for (const m of Object.keys(t)) out[m] = { n: t[m].n, miss: r3(t[m].miss), d: t[m].set.map((x) => r3(x.d)), se: t[m].set.map((x) => r3(x.se)), ...(t[m].set.some((x) => x.n !== t[m].n) ? { k: t[m].set.map((x) => x.n) } : {}) }; return out; };
   const older = table(all, [0]), later = table(all, [1]), whole = table(all), own = {}, summary = {}; for (const k of Object.keys(per)) { const t = table(per[k]); if (t.ft && t.ft.n >= 200) own[k] = t; }
-  for (const m of MARKETS) if (whole[m] && older[m] && later[m]) { let c = 0; settings.forEach((x, i) => { if (x.f === 2 && older[m].d[i] < older[m].d[c]) c = i; }); summary[m] = { n: whole[m].n, miss: whole[m].miss, cfg: settings[c], n1: older[m].n, d1: older[m].d[c], se1: older[m].se[c], n2: later[m].n, miss2: later[m].miss, d2: later[m].d[c], se2: later[m].se[c] }; }
+  for (const m of MARKETS) if (whole[m] && older[m] && later[m]) { let c = 0; settings.forEach((x, i) => { if (x.f === 2 && older[m].d[i] !== null && later[m].d[i] !== null && older[m].d[i] < older[m].d[c]) c = i; }); summary[m] = { n: whole[m].n, miss: whole[m].miss, cfg: settings[c], n1: older[m].n, d1: older[m].d[c], se1: older[m].se[c], n2: later[m].n, miss2: later[m].miss, d2: later[m].d[c], se2: later[m].se[c] }; }
   return Object.assign({ v: 1, formula: E.FORMULA_ID, notPlayed: NOT_PLAYED, laterFrom: LATER_FROM * 1000, settings: settings.map(E.cfgId) }, meta, { summary, all: whole, per: own });
 }

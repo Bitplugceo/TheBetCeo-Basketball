@@ -13050,3 +13050,183 @@ Before: It was shown as if the slip had been booked.
 Now: The app says that no code was made.  
 Where: `shared/slip-book.js`  
 Behaviour test: `tests/round2.test.mjs`
+
+**#2290 Round 2 issue 663: A handicap side that is not known is shown without a team**  
+Before: It was shown as the away team.  
+Now: Only the line stands there then.  
+Where: `shared/table-view.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2291 Round 2 issue 1015: The box with the reasons shows real numbers only**  
+Before: It could print NaN, undefined and a chance above 100%.  
+Now: A chance that can not be is left out; without a count of meetings it says that there were none to check.  
+Where: `shared/table-view.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2292 Round 2 issue 1008: A market that is not known gets no number**  
+Before: It was taken for the total of the whole game.  
+Now: Only the markets the calculation knows give a number.  
+Where: `shared/bb-evidence-engine.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2293 Round 2 issue 1012: The report carries the time it was worked out with**  
+Before: A time that can not be stood in the report.  
+Now: The checked time is written.  
+Where: `shared/bb-evidence-engine.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2294 Round 2 issue 1014: One moved line is tried once**  
+Before: The same line in other writings was tried again and again.  
+Now: Each line stands in the list once.  
+Where: `shared/slip-book.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2295 Round 2 issue 211: A setting that could not be worked out does not count as just as good**  
+Before: It was averaged over games it never judged, and a missing part counted as no difference.  
+Now: Each setting counts its own games, and one without any has no result.  
+Where: `tools/backtest-core.mjs`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2296 Round 2 issue 740: The replay of past seasons reads the weight of the meetings from the app**  
+Before: It had its own copy of the numbers.  
+Now: A change in the app counts there too, and the job stops when it can not find them.  
+Where: `tools/backtest-core.mjs`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2297 Round 2 issue 741: The replay puts the games in order of time itself**  
+Before: With games in another order it judged nothing and said nothing.  
+Now: It sorts a copy first.  
+Where: `tools/backtest-core.mjs`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2298 Round 2 issue 743: One saved prediction with a gap does not stop the check of past seasons**  
+Before: A record without half of its scores ended the run.  
+Now: It is left out.  
+Where: `tools/backtest-core.mjs`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2299 Round 2 issue 745: A wrong or missing order to the job of past seasons is an error**  
+Before: It ended well without doing anything.  
+Now: It names the orders it knows and ends with a fault.  
+Where: `tools/backtest-job.mjs`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2300 Round 2 issue 214: Records the server did not send are counted**  
+Before: The learner went on without a word when an answer left records out.  
+Now: Their number stands in the log, and they are asked for again.  
+Where: `tools/evidence-job.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2301 Round 2 issue 748: A proven limit of zero stands in the trial report**  
+Before: It was left out because it is zero.  
+Now: It is shown.  
+Where: `tools/evidence-job.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2302 Round 2 issue 749: The check of the learnt base says what it did not compare**  
+Before: Records kept only in the base were not named.  
+Now: Their number stands in the line.  
+Where: `tools/evidence-job.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2303 Round 2 issue 215: A final score counts as whole only with both teams' parts**  
+Before: The away team's parts were not looked at.  
+Now: Both teams are checked.  
+Where: `tools/games-core.mjs`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2304 Round 2 issue 217: One damaged piece of the line recorder does not stop the others**  
+Before: The whole job ended there.  
+Now: It is counted as unreadable and stays where it is.  
+Where: `tools/line-history-job.mjs`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2305 Round 2 issue 218: The lines of a past game go to the game with the same score**  
+Before: Two games of the same teams close together could be mixed up.  
+Now: The one with the same score is taken; without one, only a single game whose score is at most three points off.  
+Where: `tools/past-lines.mjs`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2306 Round 2 issue 220: A pick that ended on the line gives the stake back in the count of money**  
+Before: It was missing there.  
+Now: It counts as a played pick that brought back its stake.  
+Where: `tools/money-core.mjs`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2307 Round 2 issue 757: A pick without a line or a result is no lost pick**  
+Before: It was counted as lost.  
+Now: It is left out of the counts.  
+Where: `tools/ratings-job.mjs`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2308 Round 2 issue 221: The line for the longest run comes from its own market only**  
+Before: Any total in the answer could be taken for it.  
+Now: Every other market is passed over.  
+Where: `tools/specials-core.mjs`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2309 Round 2 issue 766: A margin pick without a final score, or with a level one, does not stop the job**  
+Before: It ended the run.  
+Now: Such a pick stays open.  
+Where: `tools/specials-core.mjs`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2310 Round 2 issue 767: The longest run is not worked out from a damaged list of plays**  
+Before: One missing or corrected score made a run too long.  
+Now: Such a game has no longest run; a play without any score is passed over.  
+Where: `tools/specials-core.mjs`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2311 Round 2 issue 737: The trial of the automatic pause reads the smallest win rate from the app**  
+Before: It had its own copy.  
+Now: It stops when the app has none.  
+Where: `tools/autopause-sim.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2312 Round 2 issue 738: The trial of the automatic pause refuses numbers that can not be**  
+Before: It gave a wrong table, or stopped without saying why.  
+Now: It names the wrong order.  
+Where: `tools/autopause-sim.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2313 Round 2 issue 747: The booking check takes the game of the same time**  
+Before: Two games of the same teams were taken for each other.  
+Now: The start must be within two hours, and the nearest one counts.  
+Where: `tools/book-check.mjs`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2314 Round 2 issue 751: One damaged answer does not stop the job that reads the games**  
+Before: The whole job ended.  
+Now: It asks again, as with any other failed answer.  
+Where: `tools/games-job.mjs`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2315 Round 2 issue 753: A price of 1 or less spoils its pair in the study of past lines**  
+Before: The pair stayed when only one side was wrong.  
+Now: Both sides are left out.  
+Where: `tools/past-lines-job.mjs`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2316 Round 2 issue 754: A past handicap written the wrong way round is left out**  
+Before: The side with the points was turned.  
+Now: It is found by the prices for the winner and left out.  
+Where: `tools/past-lines-job.mjs`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2317 Round 2 issue 759: The number of another source is not taken for ours**  
+Before: A game was found by the end of its number, whoever gave it.  
+Now: Only our own numbers count; other games are found by their teams.  
+Where: `tools/ready-job.mjs`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2318 Round 2 issue 764: The job that studies the settings ends when no competition has games**  
+Before: It waited for ever.  
+Now: It says so and ends with a fault.  
+Where: `tools/settings-run.mjs`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2319 Round 2 issue 768: The study of the last games names the competitions it could not judge**  
+Before: A missing file was passed over without a word.  
+Now: A missing file is a fault; a competition without old enough games is named.  
+Where: `tools/window-job.mjs`  
+Behaviour test: `tests/round2.test.mjs`

@@ -648,10 +648,11 @@
       B = (1 - share) * B + share * mean(series.bH.slice(0, Math.min(10, hn)));
     }
     var mk = lower(market);
-    if (mk === "team_a" || /_team_a$/.test(mk)) return A;
-    if (mk === "team_b" || /_team_b$/.test(mk)) return B;
+    /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    if (/^(h1_|q1_)?team_a$/.test(mk)) return A;
+    if (/^(h1_|q1_)?team_b$/.test(mk)) return B;
     if (mk === "winner" || mk === "handicap") return A - B;
-    return A + B;
+    return /^(ft|h1|h2|q[1-4])$/.test(mk) ? A + B : NaN;
   }
 
   /* Design: The one formula. The app predicts with these functions and the learner replays them, so both can only give the
@@ -1926,7 +1927,7 @@
     var i = past.settings.indexOf(candidateId), j = past.settings.indexOf(currentId);
     if (i < 0 || j < 0) return { ok: false, wait: true, why: "the past seasons have not been played again with this setting yet" };
     /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-    function at(t, k) { return t && fin(t.n) && t.n > 0 && Array.isArray(t.d) && Array.isArray(t.se) && fin(t.d[k]) && fin(t.se[k]) && t.se[k] >= 0 ? { n: t.n, d: t.d[k], se: t.se[k] } : null; }
+    function at(t, k) { return t && fin(t.n) && t.n > 0 && Array.isArray(t.d) && Array.isArray(t.se) && fin(t.d[k]) && fin(t.se[k]) && t.se[k] >= 0 ? { n: Array.isArray(t.k) ? fin(t.k[k]) ? t.k[k] : 0 : t.n, d: t.d[k], se: t.se[k] } : null; }
     function proven(x, min) { return !!x && x.n >= min && x.d + PAST_POLICY.z * x.se < 0; }
     var own = lg !== "ALL" && past.per && past.per[lg] ? past.per[lg][mk] : null;
     if (!(own && own.n >= PAST_POLICY.minLeagueGames)) own = null;
@@ -2457,7 +2458,8 @@
     coverage.totals.duplicateRowsDropped = rows.duplicateRowsDropped || 0;
     var report = {
       engine: VERSION,
-      generatedAtMs: opts.nowMs || Date.now(),
+      /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+      generatedAtMs: nowMs,
       runtimeMs: null,
       hardGates: HARD_GATES,
       tiers: TIERS,

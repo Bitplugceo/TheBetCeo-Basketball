@@ -114,7 +114,11 @@ window.DATA_QUALITY_CFG = { full: "5 or more for each", thin: "few" };
   function hcp(v) { return fin(v) ? plus(String(Math.round(Number(v) * 100) / 100)) : ""; }
   function team(name, line) { return String(name || "") + (fin(line) ? " " + hcp(line) : ""); }
   /* a handicap pick with the name of the team. line = the line from the home side */
-  function hcpPick(side, home, away, line) { var h = /^(home|a|team_a)$/i.test(String(side || "")); return team(h ? home || "Home" : away || "Away", fin(line) ? (h ? 1 : -1) * Number(line) : null); }
+  /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  function hcpPick(side, home, away, line) {
+    var s = String(side || "").trim().toLowerCase().replace(/\s+/g, "_"), h = /^(home|a|team_a)$/.test(s);
+    return h || /^(away|b|team_b)$/.test(s) ? team(h ? home || "Home" : away || "Away", fin(line) ? (h ? 1 : -1) * Number(line) : null) : fin(line) ? hcp(line) : "";
+  }
   /* the side a handicap or a winner is played on, HOME or AWAY; in brackets the side it leans to while it is no play. By how much stands in the "why" box. */
   function side(home, noPlay) { var w = home ? "HOME" : "AWAY"; return noPlay ? "(" + w + ")" : w; }
   function margin(v, home, away) { if (!fin(v)) return NONE; var x = Number(v); return Math.abs(x) < 0.05 ? "level" : (x > 0 ? home : away) + " by " + Math.abs(x).toFixed(1); }
@@ -144,9 +148,11 @@ window.DATA_QUALITY_CFG = { full: "5 or more for each", thin: "few" };
     /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     var out = [], said = String(x.noPlay || "").split(/(?<=[.])\s+(?=[A-Z])/), no = said.slice(1).filter(function (t) { return /^No pick: /.test(t); })[0], r = (said[0].trim() + (no ? " " + no : "")).trim().replace(/\.$/, "").replace(/^NO PLAY\s*—\s*/, ""), h = x.h2h;
     if (x.lockWhy) out.push(String(x.lockWhy));
-    out.push("Grade: " + (x.grade ? (/^[ABC]$/.test(String(x.grade)) ? x.grade : NONE) + (fin(x.chance) && Number(x.chance) > 0 ? " · win chance " + (Number(x.chance) * 100).toFixed(1) + "%" : "") : "NO PLAY" + (r ? " — " + r : "")));
-    out.push("H2H check: " + (!h || h === "NONE" ? "no meetings to check, the form decides alone" : h === "GAP" ? "the list of past meetings did not load completely, no pick" : h === "OFF" ? "not checked"
-      : Number(h.hits) + "/" + Number(h.used) + " same-market meetings" + (h.need ? " (needed " + Number(h.need) + ")" : "") + " — " + h.result));
+    out.push("Grade: " + (x.grade ? (/^[ABC]$/.test(String(x.grade)) ? x.grade : NONE) + (fin(x.chance) && Number(x.chance) > 0 && Number(x.chance) <= 1 ? " · win chance " + (Number(x.chance) * 100).toFixed(1) + "%" : "") : "NO PLAY" + (r ? " — " + r : "")));
+    /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    var met = !!h && typeof h === "object" && fin(h.hits) && fin(h.used);
+    out.push("H2H check: " + (!h || h === "NONE" || typeof h === "object" && !met ? "no meetings to check, the form decides alone" : h === "GAP" ? "the list of past meetings did not load completely, no pick" : h === "OFF" ? "not checked"
+      : Number(h.hits) + "/" + Number(h.used) + " same-market meetings" + (fin(h.need) && Number(h.need) > 0 ? " (needed " + Number(h.need) + ")" : "") + " — " + (h.result || "too few, the form decides alone")));
     if (x.form && x.form.text) out.push("Form check: last ten " + (x.games || "games") + ", " + x.form.text + " — " + (x.form.status === "PASS" ? "passed" : x.form.status === "FAIL" ? "failed" : "not enough games"));
     var t = shown(x.projection) !== NONE ? "Projection " + x.projection : ""; if (x.line) t += (t ? " vs line " : "Line ") + x.line; if (shown(x.edge) !== NONE) t += (t ? " · edge " : "Edge ") + x.edge + (x.unit || "");
     if (t) out.push(t);
@@ -81866,10 +81872,11 @@ if (window.bbEdgeLab && typeof window.bbEdgeLab.registerTab === "function") wind
       B = (1 - share) * B + share * mean(series.bH.slice(0, Math.min(10, hn)));
     }
     var mk = lower(market);
-    if (mk === "team_a" || /_team_a$/.test(mk)) return A;
-    if (mk === "team_b" || /_team_b$/.test(mk)) return B;
+    /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    if (/^(h1_|q1_)?team_a$/.test(mk)) return A;
+    if (/^(h1_|q1_)?team_b$/.test(mk)) return B;
     if (mk === "winner" || mk === "handicap") return A - B;
-    return A + B;
+    return /^(ft|h1|h2|q[1-4])$/.test(mk) ? A + B : NaN;
   }
 
   /* Design: The one formula. The app predicts with these functions and the learner replays them, so both can only give the
@@ -83144,7 +83151,7 @@ if (window.bbEdgeLab && typeof window.bbEdgeLab.registerTab === "function") wind
     var i = past.settings.indexOf(candidateId), j = past.settings.indexOf(currentId);
     if (i < 0 || j < 0) return { ok: false, wait: true, why: "the past seasons have not been played again with this setting yet" };
     /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-    function at(t, k) { return t && fin(t.n) && t.n > 0 && Array.isArray(t.d) && Array.isArray(t.se) && fin(t.d[k]) && fin(t.se[k]) && t.se[k] >= 0 ? { n: t.n, d: t.d[k], se: t.se[k] } : null; }
+    function at(t, k) { return t && fin(t.n) && t.n > 0 && Array.isArray(t.d) && Array.isArray(t.se) && fin(t.d[k]) && fin(t.se[k]) && t.se[k] >= 0 ? { n: Array.isArray(t.k) ? fin(t.k[k]) ? t.k[k] : 0 : t.n, d: t.d[k], se: t.se[k] } : null; }
     function proven(x, min) { return !!x && x.n >= min && x.d + PAST_POLICY.z * x.se < 0; }
     var own = lg !== "ALL" && past.per && past.per[lg] ? past.per[lg][mk] : null;
     if (!(own && own.n >= PAST_POLICY.minLeagueGames)) own = null;
@@ -83675,7 +83682,8 @@ if (window.bbEdgeLab && typeof window.bbEdgeLab.registerTab === "function") wind
     coverage.totals.duplicateRowsDropped = rows.duplicateRowsDropped || 0;
     var report = {
       engine: VERSION,
-      generatedAtMs: opts.nowMs || Date.now(),
+      /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+      generatedAtMs: nowMs,
       runtimeMs: null,
       hardGates: HARD_GATES,
       tiers: TIERS,
@@ -85169,6 +85177,8 @@ if (document.readyState === "loading") document.addEventListener("DOMContentLoad
       rows.push({ line: line, m: m, own: Number(m.favourite) === 1, cb: m.cbMain === true || m.main === true, gap: q.length === 2 && isFinite(q[0]) && isFinite(q[1]) ? Math.abs(q[0] - q[1]) : Infinity });
     });
     if (half && rows.some(function (r) { return r.line % 1 !== 0; })) rows = rows.filter(function (r) { return r.line % 1 !== 0; });
+    /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    rows = rows.filter(function (r, i) { return rows.findIndex(function (q) { return q.line === r.line; }) === i; });
     var best = function (a) { return a.slice().sort(function (p, q) { return p.gap === q.gap ? p.line - q.line : p.gap - q.gap; })[0]; }, sorted = rows.slice().sort(function (p, q) { return p.line - q.line; });
     var main = best(rows.filter(function (r) { return r.own; })) || best(rows.filter(function (r) { return r.gap < Infinity; })) || best(rows.filter(function (r) { return r.cb; })) || sorted[Math.floor((sorted.length - 1) / 2)];
     return rows.filter(function (r) { return Math.abs(r.line - from) > 1e-9; }).sort(function (p, q) {

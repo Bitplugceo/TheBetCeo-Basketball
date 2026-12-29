@@ -19,6 +19,8 @@ export function fairLine(rows) {
 }
 /* one look at one market: [time, main line, its chance, fair line, state: 0 open, 1 closed, 2 shown without a price] */
 export function look(at, rows) {
+  /* LOCKED NOTE #2304: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  if (!Array.isArray(rows) || !rows.length) return [at, null, null, null, 1];
   const open = rows.filter((r) => !(r[2] & (LH_CLOSED | LH_NO_PRICE))), bare = rows.filter((r) => (r[2] & (LH_CLOSED | LH_NO_PRICE)) === LH_NO_PRICE), use = open.length ? open : bare.length ? bare : rows;
   const off = (r) => (r[1] === null ? 5000 : Math.abs(r[1] - 5000)), main = use.find((r) => r[2] & LH_MAIN) || use.reduce((a, b) => (off(b) < off(a) ? b : a));
   return [at, main[0], main[1], fairLine(use), open.length ? 0 : bare.length ? 2 : 1];
@@ -55,6 +57,7 @@ function addLines(book, at, m) {
   const min = Math.round(at / 60e3), sum = (book.s || (book.s = book.seen ? [Math.round(book.seen / 60e3)] : [])).reduce((x, y) => x + y, 0); book.s.push(min - sum);
   book.seen = at; book.n = (book.n || 0) + 1; book.m = book.m || {};
   for (const k of Object.keys(m)) {
+    if (!Array.isArray(m[k]) || !m[k].length) continue;
     const x = book.m[k] || (book.m[k] = { o: null, c: null, mv: [] }), v = look(at, m[k]), bet = v[4] === 0;
     /* the first and the last list of lines: open ones, or lines without a price as long as the market was never open (p) */
     if (bet || (v[4] === 2 && !x.p)) { if (!x.o || (bet && !x.p)) x.o = [at, m[k]]; x.c = [at, m[k]]; if (bet) x.p = 1; }
@@ -151,7 +154,7 @@ export function silent(state, now) {
 export function pieceCount() { return { sb: { pieces: 0, looks: 0, ids: new Set(), open: 0, bare: 0, shut: 0 }, cb: { pieces: 0, looks: 0, ids: new Set(), open: 0, bare: 0, shut: 0 }, sr: { pieces: 0, looks: 0, ids: new Set(), open: 0, bare: 0, shut: 0 } }; }
 export function countPiece(all, piece) {
   const c = all[piece.src]; if (!c) return; c.pieces++;
-  for (const g of piece.g) { c.looks++; c.ids.add(g.i); if (piece.src !== "sr" && g.m["225"]) c[["open", "shut", "bare"][look(0, g.m["225"])[4]]]++; }
+  for (const g of piece.g || []) { if (!g) continue; c.looks++; c.ids.add(g.i); if (piece.src !== "sr" && g.m && g.m["225"] && g.m["225"].length) c[["open", "shut", "bare"][look(0, g.m["225"])[4]]]++; }
 }
 
 async function main() {
@@ -183,7 +186,7 @@ async function main() {
   const done = [], seen = pieceCount(); let bad = 0, rows = 0;
   for (let i = 0; i < keys.length; i += 8) {
     const got = await Promise.all(keys.slice(i, i + 8).map(async (k) => { const r = await call(obj(k)); return [k, r.ok ? await r.text() : null]; }));
-    for (const [k, text] of got) { let p = null; try { p = JSON.parse(text); if (p.src === "cb" && p.raw) p = lhPackCloudbet(p.raw, p.at); } catch (_e) { p = null; } if (!p || p.v !== 1 || !Array.isArray(p.g)) { bad++; continue; } rows += foldPiece(st, p); countPiece(seen, p); done.push(k); }
+    for (const [k, text] of got) { let p = null; try { p = JSON.parse(text); if (p.src === "cb" && p.raw) p = lhPackCloudbet(p.raw, p.at); } catch (_e) { p = null; } if (!p || p.v !== 1 || !Array.isArray(p.g)) { bad++; continue; } try { rows += foldPiece(st, p); countPiece(seen, p); done.push(k); } catch (e) { bad++; console.log("::warning::A piece could not be read: " + String((e && e.message) || e).slice(0, 120)); } }
   }
   const names = await call(obj("bb-names/v1/names.json")).then((r) => (r.ok ? r.json() : null)).catch(() => null), j = joinCloudbet(st, (names && names.games) || {});
   console.log("Folded " + done.length + " pieces (" + rows + " looks at a game), " + bad + " unreadable. Cloudbet games joined to their game: " + j.joined + ", not found: " + j.open + ".");

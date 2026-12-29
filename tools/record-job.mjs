@@ -19,7 +19,7 @@ export function besideMain(rows) {
 /* [the middle of Cloudbet's list, the line closest to 50/50 in it], both as points above SportyBet's own main line */
 export function besideSporty(sb, cb) { const main = sb.find((r) => r[2] & LH_MAIN), open = cb.filter((r) => !(r[2] & LH_CLOSED)), use = open.length ? open : cb; return main && use.length ? [middle(use.map((r) => r[0])) - main[0], balanced(use) - main[0]] : null; }
 /* 1 won, 0 lost, null given back or not known */
-export function wonAt(side, actual, line) { if (actual === null || line === null || !side) return null; const d = (actual - line) * (side === "UNDER" ? -1 : 1); return d === 0 ? null : d > 0 ? 1 : 0; }
+export function wonAt(side, actual, line) { if (!Number.isFinite(actual) || !Number.isFinite(line) || !side) return null; const d = (actual - line) * (side === "UNDER" ? -1 : 1); return d === 0 ? null : d > 0 ? 1 : 0; }
 const tell = (list, lineOf) => { let n = 0, w = 0; for (const r of list) { const x = wonAt(r.side, r.actual, lineOf(r)); if (x === null) continue; n++; w += x; } return w + " of " + n + " won (" + pct(w, n) + ")"; };
 
 export async function run(store, now = Date.now(), days = 2) {

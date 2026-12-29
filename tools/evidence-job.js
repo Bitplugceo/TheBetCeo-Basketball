@@ -87,11 +87,13 @@ async function listRecords(base, user) {
 /* Design: A page the server cannot answer is asked for again in halves, so one record that is too heavy never stops the
    others. Five single records in a row without an answer mean the server is down, and the run ends there. */
 async function readRecords(base, user, ids, onRow) {
-  const out = { unread: [] }; let inARow = 0;
+  /* LOCKED NOTE #2300: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  const out = { unread: [], missing: [] }; let inARow = 0;
   const read = async page => {
     try {
       const body = await getJson(base + "/learn-sync/v1/batches?ids=" + page.map(encodeURIComponent).join(","), user, page.length > 1 ? 3 : 5);
-      (body.rows || []).forEach(onRow); inARow = 0;
+      const rows = body.rows || [], came = new Set(rows.map(r => { const b = r && r.batch ? r.batch : r; return String(b && b.id); }));
+      rows.forEach(onRow); inARow = 0; page.forEach(id => { if (!came.has(String(id))) out.missing.push(id); });
     } catch (e) {
       if (!e.busy) throw e;
       if (page.length === 1) { out.unread.push(page[0]); if (++inARow >= 5) throw e; return; }
@@ -200,7 +202,8 @@ async function ratedGames(env) {
 function dryRunSummary(report, promotionsIn, rows) {
   const out = { engine: report.engine, records: report.source && report.source.batchesUsed, coverage: report.coverage.totals, experiments: report.summary, validated: [], promising: [], wouldChange: report.promotionChanges || [], live: [], windows: {}, pooling: { used: 0, notUsed: 0 } };
   report.experiments.forEach(e => {
-    if (e.status === "VALIDATED") out.validated.push({ id: e.experimentId, scope: e.scope, kind: e.kind, events: e.events, candidate: e.candidate || e.chosenThreshold || e.chosenW, note: e.promotionNote || null });
+    /* LOCKED NOTE #2301: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    if (e.status === "VALIDATED") out.validated.push({ id: e.experimentId, scope: e.scope, kind: e.kind, events: e.events, candidate: e.candidate ?? e.chosenThreshold ?? e.chosenW, note: e.promotionNote || null });
     if (e.status === "PROMISING") out.promising.push({ scope: e.scope, kind: e.kind, events: e.events, why: (e.reasons || []).slice(-1)[0], past: e.past ? e.past.why : undefined });
     if (e.windowEvidence) { out.windows.last10Events = (out.windows.last10Events || 0) + e.windowEvidence.last10Events; out.windows.last5OnlyEvents = (out.windows.last5OnlyEvents || 0) + e.windowEvidence.last5OnlyEvents; }
     if (e.kind === "projection" && e.candidateCfg) out.windows[e.scope] = "Last-" + e.candidateCfg.window;
@@ -251,6 +254,7 @@ async function main() {
   });
   try {
     const got = await fetchSlim(want, s => { saved.batches[s.id] = s; if (listUp[s.id] > 0) saved.up[s.id] = listUp[s.id]; else delete saved.up[s.id]; fetched++; });
+    if (got.missing.length) console.log("Listed but not sent by the server: " + got.missing.length + " records.");
     if (got.unread.length) console.log("Without an answer: " + got.unread.length + " records; they are asked for again next run.");
   } catch (e) {
     /* Design: What was read before the server stopped answering is kept, so the next run reads only the rest. */
@@ -276,10 +280,12 @@ async function main() {
     console.log("VERIFY records: " + same + " identical, " + differ + " different" + (ex.length ? " (e.g. " + ex.join(", ") + ")" : "") + ", " + missingInBase + " missing from the base");
     const nowMs = Date.now(), thr = thresholdMap(leagueThresholdTable(), BBEvidence.flatten(ordered(fresh)));
     const strip = r => { const c = JSON.parse(JSON.stringify(r)); delete c.generatedAtMs; delete c.runtimeMs; delete c.source; return JSON.stringify(c); };
+    /* LOCKED NOTE #2302: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    const extra = Object.keys(saved.batches).filter(id => !fresh[id]).length;
     const onlyListed = {}; Object.keys(fresh).forEach(id => { if (saved.batches[id]) onlyListed[id] = saved.batches[id]; });
     const a = strip(BBEvidence.runAll(ordered(fresh), { currentThreshold: thr, promotions: null, advancePromotions: false, nowMs }));
     const b = strip(BBEvidence.runAll(ordered(onlyListed), { currentThreshold: thr, promotions: null, advancePromotions: false, nowMs }));
-    console.log("VERIFY report from the saved base vs a fresh full download: " + (a === b ? "IDENTICAL" : "DIFFERENT") + " (" + a.length + " vs " + b.length + " bytes)");
+    console.log("VERIFY report from the saved base vs a fresh full download: " + (a === b ? "IDENTICAL" : "DIFFERENT") + " (" + a.length + " vs " + b.length + " bytes; " + extra + " records kept only in the base are not in this comparison and still learn)");
     if (differ || missingInBase || a !== b) throw new Error("verification failed: the saved base does not match a fresh download; the base is not saved this run");
   }
   const rows = BBEvidence.flatten(slim);

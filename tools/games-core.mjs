@@ -134,7 +134,8 @@ export function readSportradar(doc, g, now) {
   const name = String((m.status && m.status.name) || ""), id = Number(m.status && m.status._id), r = m.result || {}, off = !!(m.cancelled || m.canceled || m.abandoned || m.walkover) || NEVER.test(name), late = !!m.postponed || LATER.test(name);
   if (off || (late && now - g.t > POSTPONED_VOID_MS)) return { ok: true, off: true, payload: m }; if (late) return { why: /postpon/i.test(name) || m.postponed ? "postponed" : "stopped" };
   if (!(String(m.matchstatus) === "result" || [100, 110, 120].includes(id))) return { why: "not final" }; if (!whole(r.home) || !whole(r.away)) return { why: "final without a score", part: m };
-  const noPeriods = !["p1", "p2"].every((p) => m.periods && m.periods[p] && whole(m.periods[p].home)); return { ok: true, payload: m, noPeriods, part: noPeriods ? m : null };
+  /* LOCKED NOTE #2303: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  const noPeriods = !["p1", "p2"].every((p) => m.periods && m.periods[p] && whole(m.periods[p].home) && whole(m.periods[p].away)); return { ok: true, payload: m, noPeriods, part: noPeriods ? m : null };
 }
 /* small leagues: the game's own page says "ended" without a score or without quarters, while the list of its season has them */
 export const seasonOf = (m) => String((m && (m._seasonid || m.seasonid)) || "");

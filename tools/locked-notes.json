@@ -25514,5 +25514,335 @@
    "throw new Error(\"the server made no code\");"
   ],
   "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2290,
+  "title": "Round 2 issue 663: A handicap side that is not known is shown without a team",
+  "was": "It was shown as the away team.",
+  "now": "Only the line stands there then.",
+  "file": "shared/table-view.js",
+  "has": [
+   "team_b)$/.test(s) ? team(h ?"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2291,
+  "title": "Round 2 issue 1015: The box with the reasons shows real numbers only",
+  "was": "It could print NaN, undefined and a chance above 100%.",
+  "now": "A chance that can not be is left out; without a count of meetings it says that there were none to check.",
+  "file": "shared/table-view.js",
+  "has": [
+   "var met = !!h && typeof h ==="
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2292,
+  "title": "Round 2 issue 1008: A market that is not known gets no number",
+  "was": "It was taken for the total of the whole game.",
+  "now": "Only the markets the calculation knows give a number.",
+  "file": "shared/bb-evidence-engine.js",
+  "has": [
+   "return /^(ft|h1|h2|q[1-4])$/.test(mk) ? A + B : NaN;"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2293,
+  "title": "Round 2 issue 1012: The report carries the time it was worked out with",
+  "was": "A time that can not be stood in the report.",
+  "now": "The checked time is written.",
+  "file": "shared/bb-evidence-engine.js",
+  "has": [
+   "generatedAtMs: nowMs,"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2294,
+  "title": "Round 2 issue 1014: One moved line is tried once",
+  "was": "The same line in other writings was tried again and again.",
+  "now": "Each line stands in the list once.",
+  "file": "shared/slip-book.js",
+  "has": [
+   "return q.line === r.line; }) === i;"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2295,
+  "title": "Round 2 issue 211: A setting that could not be worked out does not count as just as good",
+  "was": "It was averaged over games it never judged, and a missing part counted as no difference.",
+  "now": "Each setting counts its own games, and one without any has no result.",
+  "file": "tools/backtest-core.mjs",
+  "has": [
+   "if (!cn) return { cfg, d: null, se: null, n: 0 };"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2296,
+  "title": "Round 2 issue 740: The replay of past seasons reads the weight of the meetings from the app",
+  "was": "It had its own copy of the numbers.",
+  "now": "A change in the app counts there too, and the job stops when it can not find them.",
+  "file": "tools/backtest-core.mjs",
+  "has": [
+   "cut(\"\\nconst FIXED_BLEND =\", \";\\n\")"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2297,
+  "title": "Round 2 issue 741: The replay puts the games in order of time itself",
+  "was": "With games in another order it judged nothing and said nothing.",
+  "now": "It sorts a copy first.",
+  "file": "tools/backtest-core.mjs",
+  "has": [
+   "const rows = [...file.games].sort("
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2298,
+  "title": "Round 2 issue 743: One saved prediction with a gap does not stop the check of past seasons",
+  "was": "A record without half of its scores ended the run.",
+  "now": "It is left out.",
+  "file": "tools/backtest-core.mjs",
+  "has": [
+   "x.slice(0, FULL).every(Number.isFinite))) continue;"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2299,
+  "title": "Round 2 issue 745: A wrong or missing order to the job of past seasons is an error",
+  "was": "It ended well without doing anything.",
+  "now": "It names the orders it knows and ends with a fault.",
+  "file": "tools/backtest-job.mjs",
+  "has": [
+   "if (direct && (!jobs.length ||"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2300,
+  "title": "Round 2 issue 214: Records the server did not send are counted",
+  "was": "The learner went on without a word when an answer left records out.",
+  "now": "Their number stands in the log, and they are asked for again.",
+  "file": "tools/evidence-job.js",
+  "has": [
+   "const out = { unread: [], missing: [] };"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2301,
+  "title": "Round 2 issue 748: A proven limit of zero stands in the trial report",
+  "was": "It was left out because it is zero.",
+  "now": "It is shown.",
+  "file": "tools/evidence-job.js",
+  "has": [
+   "e.candidate ?? e.chosenThreshold ?? e.chosenW"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2302,
+  "title": "Round 2 issue 749: The check of the learnt base says what it did not compare",
+  "was": "Records kept only in the base were not named.",
+  "now": "Their number stands in the line.",
+  "file": "tools/evidence-job.js",
+  "has": [
+   "const extra = Object.keys(saved.batches).filter("
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2303,
+  "title": "Round 2 issue 215: A final score counts as whole only with both teams' parts",
+  "was": "The away team's parts were not looked at.",
+  "now": "Both teams are checked.",
+  "file": "tools/games-core.mjs",
+  "has": [
+   "whole(m.periods[p].home) && whole(m.periods[p].away))"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2304,
+  "title": "Round 2 issue 217: One damaged piece of the line recorder does not stop the others",
+  "was": "The whole job ended there.",
+  "now": "It is counted as unreadable and stays where it is.",
+  "file": "tools/line-history-job.mjs",
+  "has": [
+   "if (!Array.isArray(rows) || !rows.length) return [at, null, null, null, 1];"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2305,
+  "title": "Round 2 issue 218: The lines of a past game go to the game with the same score",
+  "was": "Two games of the same teams close together could be mixed up.",
+  "now": "The one with the same score is taken; without one, only a single game whose score is at most three points off.",
+  "file": "tools/past-lines.mjs",
+  "has": [
+   "close = same.length ? same : fit.filter((x) => off(x) <= 3)"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2306,
+  "title": "Round 2 issue 220: A pick that ended on the line gives the stake back in the count of money",
+  "was": "It was missing there.",
+  "now": "It counts as a played pick that brought back its stake.",
+  "file": "tools/money-core.mjs",
+  "has": [
+   "ret = b.push ? 1 : w * o"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2307,
+  "title": "Round 2 issue 757: A pick without a line or a result is no lost pick",
+  "was": "It was counted as lost.",
+  "now": "It is left out of the counts.",
+  "file": "tools/ratings-job.mjs",
+  "has": [
+   "r.decision === \"PLAY\" && Number.isFinite(r.actual))"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2308,
+  "title": "Round 2 issue 221: The line for the longest run comes from its own market only",
+  "was": "Any total in the answer could be taken for it.",
+  "now": "Every other market is passed over.",
+  "file": "tools/specials-core.mjs",
+  "has": [
+   "any_team_total_maximum_consecutive_points$/.test(mk)"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2309,
+  "title": "Round 2 issue 766: A margin pick without a final score, or with a level one, does not stop the job",
+  "was": "It ended the run.",
+  "now": "Such a pick stays open.",
+  "file": "tools/specials-core.mjs",
+  "has": [
+   "return m >= 1 ? groupName(groupOf(m)) === p.say : null;"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2310,
+  "title": "Round 2 issue 767: The longest run is not worked out from a damaged list of plays",
+  "was": "One missing or corrected score made a run too long.",
+  "now": "Such a game has no longest run; a play without any score is passed over.",
+  "file": "tools/specials-core.mjs",
+  "has": [
+   "|| x < h || y < a) return [NaN, NaN, NaN, NaN];"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2311,
+  "title": "Round 2 issue 737: The trial of the automatic pause reads the smallest win rate from the app",
+  "was": "It had its own copy.",
+  "now": "It stops when the app has none.",
+  "file": "tools/autopause-sim.js",
+  "has": [
+   "throw new Error(\"BB_MIN_WIN_RATE not found\")"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2312,
+  "title": "Round 2 issue 738: The trial of the automatic pause refuses numbers that can not be",
+  "was": "It gave a wrong table, or stopped without saying why.",
+  "now": "It names the wrong order.",
+  "file": "tools/autopause-sim.js",
+  "has": [
+   "function checkOpt(o) {"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2313,
+  "title": "Round 2 issue 747: The booking check takes the game of the same time",
+  "was": "Two games of the same teams were taken for each other.",
+  "now": "The start must be within two hours, and the nearest one counts.",
+  "file": "tools/book-check.mjs",
+  "has": [
+   "&& off(e) < 2 * 36e5).sort((x, y) => off(x) - off(y))[0]"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2314,
+  "title": "Round 2 issue 751: One damaged answer does not stop the job that reads the games",
+  "was": "The whole job ended.",
+  "now": "It asks again, as with any other failed answer.",
+  "file": "tools/games-job.mjs",
+  "has": [
+   "const j = await r.json().catch(() => null); if (j) return j; }"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2315,
+  "title": "Round 2 issue 753: A price of 1 or less spoils its pair in the study of past lines",
+  "was": "The pair stayed when only one side was wrong.",
+  "now": "Both sides are left out.",
+  "file": "tools/past-lines-job.mjs",
+  "has": [
+   "wrong(f[a]) || wrong(f[b]) ? -1 :"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2316,
+  "title": "Round 2 issue 754: A past handicap written the wrong way round is left out",
+  "was": "The side with the points was turned.",
+  "now": "It is found by the prices for the winner and left out.",
+  "file": "tools/past-lines-job.mjs",
+  "has": [
+   "const turned = f[0] !== null && f[2] > 1"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2317,
+  "title": "Round 2 issue 759: The number of another source is not taken for ours",
+  "was": "A game was found by the end of its number, whoever gave it.",
+  "now": "Only our own numbers count; other games are found by their teams.",
+  "file": "tools/ready-job.mjs",
+  "has": [
+   "own = byId.get(eid) || (num && byId.get(num))"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2318,
+  "title": "Round 2 issue 764: The job that studies the settings ends when no competition has games",
+  "was": "It waited for ever.",
+  "now": "It says so and ends with a fault.",
+  "file": "tools/settings-run.mjs",
+  "has": [
+   "throw new Error(\"no competition had a usable game\")"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2319,
+  "title": "Round 2 issue 768: The study of the last games names the competitions it could not judge",
+  "was": "A missing file was passed over without a word.",
+  "now": "A missing file is a fault; a competition without old enough games is named.",
+  "file": "tools/window-job.mjs",
+  "has": [
+   "\": stored file missing\"); return; }"
+  ],
+  "test": "tests/round2.test.mjs"
  }
 ]

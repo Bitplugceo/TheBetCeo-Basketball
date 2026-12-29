@@ -2,7 +2,7 @@
    app would have seen it that day (tools/backtest-core.mjs) and stores what every setting would have done. It asks the source and the storage directly,
    so it uses none of the Worker's daily requests.
    CF_TOKEN=... CF_ACC=... node tools/backtest-job.mjs --fill --replay [--write] [--max=<competitions>] */
-import fs from "fs"; import { Worker, isMainThread, parentPort, workerData } from "worker_threads"; import { fileURLToPath } from "url"; import { createRequire } from "module"; const require = createRequire(import.meta.url), E = require("../shared/bb-evidence-engine.js");
+import fs from "fs"; import { Worker, isMainThread, parentPort, workerData } from "worker_threads"; import { fileURLToPath, pathToFileURL } from "url"; import { createRequire } from "module"; const require = createRequire(import.meta.url), E = require("../shared/bb-evidence-engine.js");
 import { createHash } from "crypto"; import { openStore } from "./r2-store.mjs"; import { SS_PREFIX, SINCE, source, fill } from "./season-store.mjs"; import { bbsBlocked } from "../worker/bb-snapshot.js";
 /* LOCKED NOTE #695: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 import { appRules, replay, under, linkSaved, readCells, newCells, addCells, resultOf, MARKETS, SETTINGS, LIVE } from "./backtest-core.mjs";
@@ -74,7 +74,7 @@ if (!isMainThread && workerData && workerData.replay) {
   for (const ut of workerData.replay) try { const file = await store.json(SS_PREFIX + "ut/" + ut + ".json.gz"), facts = {}, mark = createHash("sha256").update(JSON.stringify(file.games)).digest("hex"), r = replay(file, rules, (t) => factsOf(facts, t), SETTINGS.concat(workerData.older)); parentPort.postMessage({ ut, keys: file.keys || [], r, facts, mark }); } catch (e) { parentPort.postMessage({ ut, why: String(e && e.message || e) }); }
 }
 
-const cfgText = (c) => "g " + c.g + ", own attack " + c.wOff + ", head-to-head " + c.hCap + ", newer games " + (c.lam || 0) + ", last " + c.window, r3 = (x) => Math.round(x * 1000) / 1000, sig = (x) => (x ? r3(x.d) + " +-" + r3(x.se) : "NaN");
+const cfgText = (c) => "g " + c.g + ", own attack " + c.wOff + ", head-to-head " + c.hCap + ", newer games " + (c.lam || 0) + ", last " + c.window, r3 = (x) => Math.round(x * 1000) / 1000, sig = (x) => (x && x.d !== null ? r3(x.d) + " +-" + r3(x.se) : "NaN");
 async function runReplay() {
   const at = Date.now(), store = openStore(), index = await store.json(SS_PREFIX + "index.json"); if (!index) throw new Error("no past seasons are stored yet");
   /* settings now live or on trial that were proven under an older formula are judged as well */
@@ -142,4 +142,7 @@ async function runCheck() {
 }
 /* each part runs even when the one before it failed: yesterday's seasons can still be played again */
 const jobs = [["--fill", runFill], ["--replay", runReplay], ["--check", runCheck]].filter((x) => process.argv.includes(x[0])); let failed = 0;
-if (isMainThread && jobs.length) { for (const j of jobs) try { await j[1](); } catch (e) { failed++; console.log("::error::Backtest " + j[0].slice(2) + ": " + (e && e.stack || e)); } if (failed) process.exit(1); }
+/* LOCKED NOTE #2299: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const direct = isMainThread && !!process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href, known = (a) => !a.startsWith("--") || ["--fill", "--replay", "--check", "--write"].includes(a) || /^--(max|minutes|ut)=/.test(a);
+if (direct && (!jobs.length || !process.argv.slice(2).every(known))) { console.log("use: backtest-job.mjs --fill|--replay|--check [--write] [--max=N] [--minutes=N]"); process.exit(1); }
+if (direct) { for (const j of jobs) try { await j[1](); } catch (e) { failed++; console.log("::error::Backtest " + j[0].slice(2) + ": " + (e && e.stack || e)); } if (failed) process.exit(1); }
