@@ -86040,6 +86040,7 @@ function onHold(league) { try { var s = window.bbEdgeLab.scopes(false).get("lg|"
    have one and are to be predicted once more; in both parts leagues on hold go last and the league with the fewest open games goes first, so one large league never keeps all the others
    waiting. A league on hold is predicted again like any other, so no prediction stays old.
    Returns null when the list cannot be read; the old league-by-league scan then runs. */
+var SOON_FIRST_MS = 4 * 3600e3; /* after the NBA, a due game that starts within four hours goes before every other one */
 async function cloudbetPlan(leagues, now, horizonEnd) {
   var list = null;
   try { list = await withTimeout(bbSportyGetList(bbWorkerBase(), BB_SP_LOOKUP_PAGES, false), 60000, "Cloudbet list"); } catch (e) { status.errors.push("Cloudbet list: " + e.message); }
@@ -86071,14 +86072,15 @@ async function cloudbetPlan(leagues, now, horizonEnd) {
     if (!(league in hold)) hold[league] = onHold(league);
     reasons[due] = (reasons[due] || 0) + 1;
     var dayOf = new Date(ts); dayOf.setHours(0, 0, 0, 0);
-    var rank = (/^(main line|line moved|new result|time is up)$/.test(due) ? 2 : 0) + (hold[league] ? 1 : 0), part = out[rank + league] || (out[rank + league] = { league: league, rank: rank, games: [] });
+/* LOCKED NOTE #2512: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    var rank = (/^(main line|line moved|new result|time is up)$/.test(due) ? 2 : 0) + (hold[league] ? 1 : 0), near = ts - now <= SOON_FIRST_MS, part = out[(near ? "soon" : "") + rank + league] || (out[(near ? "soon" : "") + rank + league] = { league: league, rank: rank, near: near, games: [] });
     part.games.push({ cloudId: cloudId, recId: known.length ? known.slice().sort(BBCompact.better).pop().id : "", startMs: ts, home: home, away: away, why: due, fromDay: Math.round((dayOf - day0) / 86400000) });
   });
   var order = Object.keys(out).map(function (k) { out[k].games.sort(function (a, b) { return a.startMs - b.startMs; }); return out[k]; });
   /* LOCKED NOTE #240: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   /* the owner's order: the NBA first */
   function nbaFirst(p) { return lk(p.league) === "nba" ? 0 : 1; }
-  order.sort(function (a, b) { return nbaFirst(a) - nbaFirst(b) || a.rank - b.rank || a.games.length - b.games.length || a.games[0].startMs - b.games[0].startMs || a.league.localeCompare(b.league); });
+  order.sort(function (a, b) { return nbaFirst(a) - nbaFirst(b) || (b.near ? 1 : 0) - (a.near ? 1 : 0) || (a.near ? a.games[0].startMs - b.games[0].startMs : 0) || a.rank - b.rank || a.games.length - b.games.length || a.games[0].startMs - b.games[0].startMs || a.league.localeCompare(b.league); });
   log("Cloudbet list: " + events.length + " events, " + (status.gamesInWindow || 0) + " games in the window, " + status.skippedAlreadyCaptured + " already predicted, " + (status.skippedJustTried || 0) + " tried a short time ago, " + order.length + " leagues to open; due: " + JSON.stringify(reasons) + "; the server's list " + (index ? "holds " + index.length : "was not read") + ", the again list " + (againList ? "holds " + Object.keys(againList.ids).length : "was not read"));
   return order;
 }
