@@ -34033,10 +34033,9 @@ const v = Number(p.edgePct) * (String(p.edgePctUnit || "percent").toLowerCase() 
 return (v > 0 ? "+" : "") + v.toFixed(1) + "%";
 }
 function renderTrackerAnalytics() {
-/* Design: a closed page is not drawn; it is drawn when it opens. */
+/* Design: the counters of a closed page are not drawn; they are drawn when it opens. */
 const _page = document.getElementById("trackerModal");
-if (_page && _page.classList && !_page.classList.contains("open")) return;
-try {
+if (!_page || !_page.classList || _page.classList.contains("open")) try {
 bbRenderTrackerSummaryHeader();
 } catch (_eHdr2) {}
 const panel = document.getElementById("trackerAnalyticsPanel");
