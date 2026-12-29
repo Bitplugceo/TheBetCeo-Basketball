@@ -7,7 +7,7 @@ const SAME = {
   "brain-watch.js": "48d3a50ea1c49455",
   "data-quality.js": "89ba334eb79e8dd2",
   "decided.js": "6a078e98e5a9bbd9",
-  "edge-lab.js": "abd17ff299cc56c1",
+  "edge-lab.js": "fac93b6c8d5d5672",
   "games-used.js": "ef0ac47e7fd80069",
   "line-watch.js": "bc62ebf92963c60c",
   "match-open.js": "5b7f37605ce90239",
