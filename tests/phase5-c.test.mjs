@@ -29,7 +29,7 @@ const between = (s, a, b) => { const i = s.indexOf(a), j = s.indexOf(b, i); if (
 }
 
 /* 281: one minute of play in both pull limits */
-ok("281 specials limit has play", html.includes("st.file && Date.now() - st.at < EVERY - 6e4 ||"));
+ok("281 specials limit has play", html.includes("st.file && Date.now() - st.at >= 0 && Date.now() - st.at < EVERY - 6e4 ||"));
 ok("281 settings limit has play", html.includes("Date.now() - st.fetchedAtMs < PULL_EVERY_MS - 6e4"));
 {
   const EVERY = 20 * 6e4; let at = 700, reads = [0];

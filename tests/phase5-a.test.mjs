@@ -166,7 +166,7 @@ ok("258 both dead _expiredAt choices are null", (html.match(/_expiredAt: null/g)
     "const norm = v => String(v || \"\").toLowerCase();\n" +
     seg("const histValidScore", "function histBatchId") +
     seg("function histEventRow(ev)", "async function recoverHistoricalLedger"),
-    { getLeagueRegulationPeriods: league => league === "ncaa" ? 2 : 4 });
+    { bbStrictFinite: (v) => typeof v === "number" ? Number.isFinite(v) : typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v)), getLeagueRegulationPeriods: league => league === "ncaa" ? 2 : 4 });
   const ev = (a, b, league = "nba") => ({ teamA: "Alpha", teamB: "Beta", league, eventId: "e1", eventDateMs: 1700000000000, markets: { team_a: { value: a.reduce((s, v) => s + v, 0) }, team_b: { value: b.reduce((s, v) => s + v, 0) } }, finalPeriods: { a, b } });
   let r = c.histEventRow(ev([25, 25, 25, 29], [20, 21, 22, 23]));
   ok("260 all periods filled", r.row && r.row.periodDataStatus.join(",") === "H1,H2,Q1,Q2,Q3,Q4" && r.row.h2h === 54 && r.row.h2a === 45 && r.row.q3h === 25 && r.row.q4a === 23, r);

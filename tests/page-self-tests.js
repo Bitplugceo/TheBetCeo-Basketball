@@ -785,9 +785,9 @@ competitionScoped: false
 }) ];
 assert(selectAutoH2HWindow(_fr, "intl_friendly", {
 competition: {}
-}).sameCompetitionCount === 2 && selectAutoH2HWindow(_fr, "nba", {
+}).sameCompetitionCount === 0 && selectAutoH2HWindow(_fr, "nba", {
 competition: {}
-}).sameCompetitionCount === 0, "H2H: explicit friendly-paste history works only under its own friendly-league rule");
+}).sameCompetitionCount === 0, "H2H: the old friendly-paste mark no longer lets a game pass without a check");
 const _tp = (i, st, extra) => Object.assign({
 eventId: "t4e" + i,
 eventDate: "2026-01-" + String(10 + i % 15) + "T10:00:00Z",

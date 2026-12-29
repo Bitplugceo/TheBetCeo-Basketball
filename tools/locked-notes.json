@@ -23148,5 +23148,561 @@
    "const wholeSeries = str =>"
   ],
   "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2076,
+  "title": "Round 2 issue 571: A missing quarter is never replaced by the next one",
+  "was": "It was left out, so the numbers moved up by one.",
+  "now": "Then there is no number for it.",
+  "file": "index.html",
+  "has": [
+   "if (!arr.every(v => Number.isFinite(v) && v >= 0)) return null;"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2077,
+  "title": "Round 2 issue 572: One wrong number does not spoil a projection of the lab",
+  "was": "An earlier meeting without a score made it unusable, and minus scores counted.",
+  "now": "The meeting is left out; a row with a wrong score is not used.",
+  "file": "index.html",
+  "has": [
+   "function bbMeetPairs(s) {"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2078,
+  "title": "Round 2 issue 573: A corrected series gives a new average",
+  "was": "The old one was remembered when only a number changed.",
+  "now": "The numbers themselves are compared.",
+  "file": "index.html",
+  "has": [
+   "_memo.vals === _vals) _hit"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2079,
+  "title": "Round 2 issue 574: The lab compares the same games of both settings",
+  "was": "A game that only one of them could work out moved the others.",
+  "now": "Only games that both have are compared.",
+  "file": "index.html",
+  "has": [
+   "const both = (one, two, arr) =>"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2080,
+  "title": "Round 2 issue 576: Impossible chances do not teach the calibration",
+  "was": "1.4 or a minus was bent into the range.",
+  "now": "Only real chances of a pick are used.",
+  "file": "index.html",
+  "has": [
+   "if (!(p0 > 0 && p0 <= 1 && push >= 0 && push < 1 && p > .5 && p < 1)) return null;"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2081,
+  "title": "Round 2 issue 577: The calibration is made from the rows that were tested",
+  "was": "Rows without a time or a game were used at the end.",
+  "now": "They stay out.",
+  "file": "index.html",
+  "has": [
+   "const tested = train.concat(hold), full = fitPlattLite(tested);"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2082,
+  "title": "Round 2 issue 579: The list of waiting games is whole and does not empty itself",
+  "was": "Two different picks on one line were one, and a list that was not loaded yet cleared it.",
+  "now": "Every pick is kept, and nothing is cleared before the records are there.",
+  "file": "index.html",
+  "has": [
+   "the records are not loaded yet; the list stays as it is"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2083,
+  "title": "Round 2 issue 583: Different games and sides are counted apart",
+  "was": "Games without a number were one, and so were OVER and UNDER.",
+  "now": "Each is counted.",
+  "file": "index.html",
+  "has": [
+   "const gameId = (b, i) =>"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2084,
+  "title": "Round 2 issue 586: A push is not shown as a loss in the lab",
+  "was": "Old results without the number of losses counted every push as one.",
+  "now": "It says that the losses were not saved.",
+  "file": "index.html",
+  "has": [
+   "\" wins · losses were not saved\""
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2085,
+  "title": "Round 2 issue 587: Every information button opens the text of its own card",
+  "was": "Two cards with a similar title shared one.",
+  "now": "The text belongs to the key too.",
+  "file": "index.html",
+  "has": [
+   "const key = (keyBase || \"learner_info_section\") + \"_\" +"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2086,
+  "title": "Round 2 issue 588: The bigger model also starts when the records come late",
+  "was": "After a minute it gave up for good.",
+  "now": "It looks again every ten seconds, and a failed start is noted.",
+  "file": "index.html",
+  "has": [
+   "if (tries > 120 && tries % 20) return;"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2087,
+  "title": "Round 2 issue 589: The copy of the whole learning page says when a part is missing",
+  "was": "A part that did not open was left out without a word.",
+  "now": "Its name stands at the top of the copy.",
+  "file": "index.html",
+  "has": [
+   "\"NOT COMPLETE. Missing: \" + missing.join(\", \")"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2088,
+  "title": "Round 2 issue 592: The automatic pause sees every change of a record",
+  "was": "The league, the checks, the line and the grade were not looked at.",
+  "now": "Everything it uses is looked at, at most once a second.",
+  "file": "index.html",
+  "has": [
+   "function scopeSigNow(batches) {"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2089,
+  "title": "Round 2 issue 594: The side of a pick is read from its own words only",
+  "was": "\"Hanover\" or \"UNDERDOGS\" in a team name counted.",
+  "now": "The word beside the line counts.",
+  "file": "index.html",
+  "has": [
+   "var t = String(p.pick || p.displayPick || \"\").toUpperCase(), found = t.match(/\\b(?:OVER|UNDER)(?=\\s+-?\\d)/g) || t.match(/\\b(?:OVER|UNDER)\\b/g);"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2090,
+  "title": "Round 2 issue 595: The average of the closing lines is a sum of numbers",
+  "was": "A number saved as text was put behind the others.",
+  "now": "It is read as a number first.",
+  "file": "index.html",
+  "has": [
+   "return a + (num(p.clv) || 0);"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2091,
+  "title": "Round 2 issue 598: A handicap that can not be worked out is NO PLAY",
+  "was": "Without the base numbers it stopped the whole prediction.",
+  "now": "Both markets say NO PLAY then.",
+  "file": "index.html",
+  "has": [
+   "var fc = ctx.ftCalc || {};"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2092,
+  "title": "Round 2 issue 599: One damaged row does not empty the Shadow page",
+  "was": "The whole page stayed blank.",
+  "now": "The row is left out.",
+  "file": "index.html",
+  "has": [
+   "return Array.isArray(a) ? a.filter(function(e) { return e && typeof e === \"object\" && !Array.isArray(e); }) : [];"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2093,
+  "title": "Round 2 issue 603: A damaged report is shown as far as it goes",
+  "was": "The whole Evidence Centre was blank without a word.",
+  "now": "What is whole is shown, and a failure is named.",
+  "file": "index.html",
+  "has": [
+   "function whole(r) {"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2094,
+  "title": "Round 2 issue 605: Only whole scores up to 300 count as a row of games",
+  "was": "A 1.5 or a 9000 was taken as a score.",
+  "now": "The row is not used then, in all three places.",
+  "file": "index.html",
+  "has": [
+   "every(v => /^\\d+$/.test(v) && Number(v) <= 300) ? parseSeries(str) : [];"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2095,
+  "title": "Round 2 issue 606: A pick that the proven limit stops is NO PLAY in every part",
+  "was": "Grade A, the lock and the old words stayed on it.",
+  "now": "They are taken off; the chance stays for the record.",
+  "file": "index.html",
+  "has": [
+   "p.predictionText = \"NO PLAY\"; p.whyPick = p.noPlayReason; p.isLock = false;"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2096,
+  "title": "Round 2 issue 607: A date in the future does not keep old data for ever",
+  "was": "After a wrong clock the settings, tables and special picks were never asked for again.",
+  "now": "Only an age between nothing and the limit counts as fresh.",
+  "file": "index.html",
+  "has": [
+   "var young = function (at) {"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2097,
+  "title": "Round 2 issue 608: A stand-alone pick is shown only when it can be true",
+  "was": "A \"No\", minus counts or a record like 5 of 2 were shown.",
+  "now": "They are left out.",
+  "file": "index.html",
+  "has": [
+   "function sure(p) {"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2098,
+  "title": "Round 2 issue 609: One damaged game does not empty the stand-alone picks",
+  "was": "The list stopped with a mistake.",
+  "now": "That game has none.",
+  "file": "index.html",
+  "has": [
+   "out = (Array.isArray(g[12]) ? g[12] : []).filter(sure);"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2099,
+  "title": "Round 2 issue 610: A stand-alone pick is joined to its own match only",
+  "was": "One common word like \"Real\" or \"Los Angeles\" was enough.",
+  "now": "Every word of the shorter name has to stand in the other.",
+  "file": "index.html",
+  "has": [
+   "return few.length > 0 && few.every("
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2100,
+  "title": "Round 2 issue 611: Saved numbers are old after a game in any competition",
+  "was": "A cup game in between was not looked at.",
+  "now": "Then they are fetched again.",
+  "file": "index.html",
+  "has": [
+   "Object.assign({}, g, { other: false })"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2101,
+  "title": "Round 2 issue 612: The watch on the lines takes only a real chance",
+  "was": "A chance above 100% was passed on.",
+  "now": "It is left out.",
+  "file": "index.html",
+  "has": [
+   "Number(m.winProbability) > 0 && Number(m.winProbability) <= 1 ? Number(m.winProbability) : null, grade:"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2102,
+  "title": "Round 2 issue 613: An automatic pick without a time or a number is not taken in",
+  "was": "It was, and it stopped later ones without a number too.",
+  "now": "It is left out.",
+  "file": "index.html",
+  "has": [
+   "if (!b.id || !at) return;"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2103,
+  "title": "Round 2 issue 615: Saved booking details end with the start of the game",
+  "was": "They were still given out afterwards, and a new start was not noted.",
+  "now": "Both are looked at.",
+  "file": "index.html",
+  "has": [
+   "if (b && !(b.till > Date.now())) { delete books[id]; return null; }"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2104,
+  "title": "Round 2 issue 616: A list from the future is not fresh",
+  "was": "With a wrong clock it stayed in use.",
+  "now": "Its age has to lie between nothing and six hours.",
+  "file": "index.html",
+  "has": [
+   "age >= 0 && age < 6 * H ? res : null;"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2105,
+  "title": "Round 2 issue 618: A changed prediction is always sent again",
+  "was": "Only its length was compared, so another one of the same length counted as sent.",
+  "now": "The whole text is compared.",
+  "file": "index.html",
+  "has": [
+   "for (var i = 0; i < all.length; i++) h = Math.imul(h ^ all.charCodeAt(i), 16777619);"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2106,
+  "title": "Round 2 issue 619: A record that comes in while games are settled is sent in the same run",
+  "was": "It waited for the next one.",
+  "now": "It is sent, unless the shared store has it already.",
+  "file": "index.html",
+  "has": [
+   "(before[b.id] === undefined ? (window.__bbVaultIds || []).indexOf(String(b.id)) < 0 :"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2107,
+  "title": "Round 2 issue 620: A sent record counts as sent only when the server says so",
+  "was": "An empty answer was enough.",
+  "now": "The answer has to say ok.",
+  "file": "index.html",
+  "has": [
+   "ok = !!(res.ok && j && j.ok === true);"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2108,
+  "title": "Round 2 issue 621: The background page tells no other page about its work",
+  "was": "It sent its state to whatever page had opened it.",
+  "now": "That is gone; nothing needed it.",
+  "file": "index.html",
+  "has": [
+   "    log(\"done: predicted \" + status.predicted"
+  ],
+  "gone": [
+   "type: \"bb-shadow-slate\", status: status }, \"*\")"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2109,
+  "title": "Round 2 issue 622: What was typed comes back into its own field",
+  "was": "With several fields of one name it could land in another.",
+  "now": "Both sides count the same fields.",
+  "file": "index.html",
+  "has": [
+   "if (matches[i].name === saved.name && isPersistableControl(matches[i])) same.push(matches[i]);"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2110,
+  "title": "Round 2 issue 623: A saved table can only look like a table",
+  "was": "A changed one could cover the screen or load a picture from outside.",
+  "now": "Only the looks of a table are taken over.",
+  "file": "index.html",
+  "has": [
+   "if (looks.length) el.setAttribute(\"style\", looks.join(\";\")); else el.removeAttribute(\"style\");"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2111,
+  "title": "Round 2 issue 624: Only known values of a saved page come back",
+  "was": "Every name with two lines in front was written into the page.",
+  "now": "The list of what is saved is the list of what comes back.",
+  "file": "index.html",
+  "has": [
+   "WORK_GLOBALS.forEach(function(key) {"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2112,
+  "title": "Round 2 issue 625: Turning the mouse wheel counts as using the page",
+  "was": "The saved page was put back over it.",
+  "now": "Then nothing is put back any more.",
+  "file": "index.html",
+  "has": [
+   "document.addEventListener(\"wheel\", markUserInteraction, {"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2113,
+  "title": "Round 2 issue 627: The quarters of home and away games are numbers",
+  "was": "They stayed texts, so a sum could put them side by side.",
+  "now": "They are made numbers like the final scores.",
+  "file": "index.html",
+  "has": [
+   ".filter(k => safeInt(r[k])).map(k => [ k, Number(r[k]) ])"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2114,
+  "title": "Round 2 issue 628: The home and away games are filled up from the last ten",
+  "was": "One saved home game was enough to leave out the four others.",
+  "now": "They are joined, each once, the newest first.",
+  "file": "index.html",
+  "has": [
+   "[ [ homeRows, homeFallback ], [ awayRows, awayFallback ] ].forEach("
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2115,
+  "title": "Round 2 issue 629: The number of games belongs to the games that are left",
+  "was": "It stayed the one from before the check.",
+  "now": "It is counted anew.",
+  "file": "index.html",
+  "has": [
+   "ftGames: rows.length,"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2116,
+  "title": "Round 2 issue 630: Two teams never share one shelf of the last ten",
+  "was": "Two pairs of league and team could give the same name.",
+  "now": "The dividing sign is written differently inside a name.",
+  "file": "index.html",
+  "has": [
+   "return part(leagueKey) + \"|\" + part(teamId);"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2117,
+  "title": "Round 2 issue 633: The win chance on the results page is at most 100%",
+  "was": "With a push it could be more, and the pick then went to the end.",
+  "now": "It is held between 0 and 100%.",
+  "file": "index.html",
+  "has": [
+   "!Number.isFinite(w) || w < 0 || w > 1) return null; return Number.isFinite(q)"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2118,
+  "title": "Round 2 issue 634: A game with a damaged date is still shown today",
+  "was": "It was hidden, though the day it was saved is known.",
+  "now": "That day is used.",
+  "file": "index.html",
+  "has": [
+   "var t = safeParseDate(p.eventDate) || safeParseDate(p.createdAt);"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2119,
+  "title": "Round 2 issue 848: The name of a market is read the same way everywhere",
+  "was": "In capitals or with a blank it got the wrong spread.",
+  "now": "It is cleaned first.",
+  "file": "index.html",
+  "has": [
+   "marketKey = String(marketKey || \"\").trim().toLowerCase() || \"ft\";"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2120,
+  "title": "Round 2 issue 849: Without a line no game counts as a tie",
+  "was": "Every one did.",
+  "now": "Nothing is counted then.",
+  "file": "index.html",
+  "has": [
+   "if (!bbStrictFinite(line)) return { valid: n, used: 0, over: 0, under: 0, push: 0 };"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2121,
+  "title": "Round 2 issue 850: Every earlier meeting is checked the same way",
+  "was": "An old mark of pasted friendlies let a game pass without a check.",
+  "now": "The mark is gone.",
+  "file": "index.html",
+  "has": [
+   "function bbH2HGateRowCompetitionVerified(e) {"
+  ],
+  "gone": [
+   "friendlyPaste === true"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2122,
+  "title": "Round 2 issue 851: The first half is right when the second had no points",
+  "was": "Only the first quarter was given.",
+  "now": "The format of the game decides.",
+  "file": "index.html",
+  "has": [
+   "if ((regulationPeriods === 2 || p.length < 4) && Math.abs(p1 + p2 - reg) < .5) return p1;"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2123,
+  "title": "Round 2 issue 852: Two names are never more than the same",
+  "was": "A word that stood twice counted twice.",
+  "now": "Each word counts once, and 1 is the most.",
+  "file": "index.html",
+  "has": [
+   "return Math.min(1, hit >= 2 ? hit / Math.min(A.length, B.length)"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2124,
+  "title": "Round 2 issue 853: A name of blanks reads \"Team A\"",
+  "was": "The box of the earlier meetings showed the blanks.",
+  "now": "They count as no name.",
+  "file": "index.html",
+  "has": [
+   "var a = String((document.getElementById(\"teamAName\") || {}).value || \"\").trim() || \"Team A\", b = String((document.getElementById(\"teamBName\") || {}).value || \"\").trim() || \"Team B\";"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2125,
+  "title": "Round 2 issue 871: A damaged list of results shows no old score of the engine",
+  "was": "The last one stayed on the screen.",
+  "now": "It goes, and it is made anew when there are enough results.",
+  "file": "index.html",
+  "has": [
+   "try { localStorage.removeItem(\"BB_ENGINE_PERFORMANCE\"); } catch (_) {}"
+  ],
+  "test": "tests/round2.test.mjs"
  }
 ]
