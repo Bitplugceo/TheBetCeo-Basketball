@@ -3299,6 +3299,7 @@ function makeTrackedMatchupKey(pick) {
   return [home, away].sort().join(" vs ");
 }
 __name(makeTrackedMatchupKey, "makeTrackedMatchupKey");
+/* makeTrackedSignature, makeTrackerActiveMergeKey, mergeTrackerActivePicks and mergeTrackerStates are only for the old way of saving (one piece). The server runs tracker v3, which refuses that way with 409 and has its own rules: tk3PickKey and tk3Prefer */
 function makeTrackedSignature(pick) {
   return [
     pick?.eventId || "",

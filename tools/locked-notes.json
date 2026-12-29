@@ -19584,5 +19584,554 @@
    ".env*\n!.env.example"
   ],
   "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1753,
+  "title": "Round 2 issue 3: The record of what a pick saw stays until the server has it",
+  "was": "A settled pick lost it after three days, sent or not.",
+  "now": "It is only let go once the server said it has it, or after 30 days.",
+  "file": "index.html",
+  "has": [
+   "if (old && (k === \"snapshot\" && settled && (p._hasSnap === true || now - born > 30 * 864e5) || BB_TRACKER_UPLOAD_DROP.has(k))) continue;"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1754,
+  "title": "Round 2 issue 13: The backup file holds no key of the tracker",
+  "was": "The name of the shelf on the server was in the file.",
+  "now": "It is left out, in saving and in restoring; the picks themselves are in it as before.",
+  "file": "index.html",
+  "has": [
+   "NEVER_IN_FILE = new RegExp(NEVER_IN_FILE.source + \"|^(?:bb|ih)_engine_tracker_(?:user_key$|state_)\");"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1755,
+  "title": "Round 2 issue 14: A broken backup file changes nothing",
+  "was": "It was put back as far as it went, and the app said it was restored.",
+  "now": "The whole file is looked at first; a broken one is refused with the reason.",
+  "file": "index.html",
+  "has": [
+   "var broken = brokenPart(data);"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1756,
+  "title": "Round 2 issue 19: A meeting with an impossible score is no evidence",
+  "was": "Only the sum was looked at, so -5 and 205 counted as 200.",
+  "now": "Each number has to be a whole number of 0 or more, and a half can not be more than the game.",
+  "file": "index.html",
+  "has": [
+   "function bbH2HPossible(e) {"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1757,
+  "title": "Round 2 issue 20: The margins count finished meetings only",
+  "was": "A game that was called off, still going or not played yet could count.",
+  "now": "Those are left out, like everywhere else, and so are impossible scores.",
+  "file": "index.html",
+  "has": [
+   "if (/void|cancel|abandon|postpon|walkover|retired|suspend|not.?played|in.?progress|live|schedul|not.?started|pre.?game|upcoming/.test(String(e.eventStatus || \"\").toLowerCase()) || !bbH2HPossible(e)) r"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1758,
+  "title": "Round 2 issue 26: The played-through games keep their first half as well",
+  "was": "With only a second-half projection the first half was worked out and thrown away.",
+  "now": "It is kept.",
+  "file": "index.html",
+  "has": [
+   "samples.h1.push(h1A + h1B);\nsamples.h1_team_a.push(h1A);\nsamples.h1_team_b.push(h1B);\nsamples.h2.push(h2A + h2B);"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1759,
+  "title": "Round 2 issue 29: Quarter results that the big store refuses go to the small one",
+  "was": "They stood in memory only, and were gone after closing.",
+  "now": "They are written to the browser's small store then.",
+  "file": "index.html",
+  "has": [
+   "BB_QX_STORE_STATUS.backend = kept ? \"localStorage\" : \"memory\";"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1760,
+  "title": "Round 2 issue 31: A finished game needs a day, and not one in the future",
+  "was": "Such a game was saved, and stood there twice once the right day came.",
+  "now": "It is refused at the door with the reason.",
+  "file": "index.html",
+  "has": [
+   "reject(\"missing_or_future_game_date\", g);"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1761,
+  "title": "Round 2 issue 33: The last ten games are games of the past",
+  "was": "A game with a day in the future could be one of them, and choose the season.",
+  "now": "It is left out.",
+  "file": "index.html",
+  "has": [
+   "if (!g || g.eventId == null || !Number.isFinite(Number(g.ts)) || Number(g.ts) > Date.now()) return false;"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1762,
+  "title": "Round 2 issue 35: One competition number belongs to one league",
+  "was": "Two numbers stood with two or three leagues.",
+  "now": "Each stands with the league that it is.",
+  "file": "index.html",
+  "has": [
+   "estonia_kml: { ids: [ \"973\" ] }"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1763,
+  "title": "Round 2 issue 41: The tuner proposes nothing without its second measure",
+  "was": "A missing number counted as good.",
+  "now": "Both numbers have to be there.",
+  "file": "index.html",
+  "has": [
+   "const rmseOk = baselineRMSE !== null && challengerRMSE !== null && challengerRMSE <= baselineRMSE + .01;"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1764,
+  "title": "Round 2 issue 49: The last check of the ten games is exact",
+  "was": "\"10abc\" was a score, eleven games were ten, and a check from the future was fresh.",
+  "now": "Only whole numbers count, exactly ten games, and no check from the future.",
+  "file": "index.html",
+  "has": [
+   "if (!Number.isFinite(_age) || _age < -6e4 || _age > 864e5) missing"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1765,
+  "title": "Round 2 issue 51: A settled pick is not lost behind an open copy of itself",
+  "was": "The open copy came first and the settled one was thrown away.",
+  "now": "Each list is cleaned by itself; which copy wins is decided where it belongs.",
+  "file": "index.html",
+  "has": [
+   "const dedupe = list => {\nconst seen = new Set, out = [];"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1766,
+  "title": "Round 2 issue 52: A pick deleted early on stays deleted",
+  "was": "The first delete after opening wrote over the saved list of deletes.",
+  "now": "The saved list is read first and both are kept.",
+  "file": "index.html",
+  "has": [
+   "items = bbTk3NormalizeDeleteQueue(was.concat(normalized));"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1767,
+  "title": "Round 2 issue 53: One failed loading of the picks does not block the next",
+  "was": "After an early fault the same failed answer came back until the page was opened anew.",
+  "now": "The next try is a new one.",
+  "file": "index.html",
+  "has": [
+   "myPromise.catch(() => { if (g_trackerHydratePromise === myPromise) g_trackerHydratePromise = null; });"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1768,
+  "title": "Round 2 issue 55: Of two copies on this phone the better one stays",
+  "was": "The last one won, also an open one over a settled one.",
+  "now": "They are weighed like the copies of the server.",
+  "file": "index.html",
+  "has": [
+   "if (key) merged.set(key, merged.has(key) ? resolveTrackedPick(merged.get(key), pick) : pick);"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1769,
+  "title": "Round 2 issue 56: One game with two ways to write its number is one game",
+  "was": "The number with and without \"sr:match:\" were two games, so a pick could stand twice and a delete did not hold.",
+  "now": "Both ways are the same when picks are put together and when deletes are looked up. Nothing that is saved is renamed.",
+  "file": "index.html",
+  "has": [
+   "function bbKeyTwins(key) {"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1770,
+  "title": "Round 2 issue 58: The highest quarter settled by hand takes one number",
+  "was": "Two filled team boxes were added up to the whole game.",
+  "now": "The one number is asked for.",
+  "file": "index.html",
+  "has": [
+   "if (teams && (_mk === \"hq\" || _mk === \"lq\")) {"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1771,
+  "title": "Round 2 issue 59: Settling by hand looks at the line of the pick",
+  "was": "The first look took the line of now and could refuse a right result.",
+  "now": "It takes the line at the pick, like the second look.",
+  "file": "index.html",
+  "has": [
+   "const _line = Number(bbStrictFinite(pick.lineAtPick) ? pick.lineAtPick : pick.line);"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1772,
+  "title": "Round 2 issue 60: A refused settling by hand changes nothing",
+  "was": "The score was written first and looked at afterwards.",
+  "now": "It is looked at first.",
+  "file": "index.html",
+  "has": [
+   "const _writeScore = () => {"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1773,
+  "title": "Round 2 issue 62: An early result of the second half can be taken back too",
+  "was": "When the score was corrected, only the other early results were looked at again.",
+  "now": "All early results are, by the same rule: two reads a minute apart.",
+  "file": "index.html",
+  "has": [
+   "if (String(pick.settlementSource) === \"api_line_live\" || String(pick.settlementSource) === \"api_period_live\" && /^(?:h2|q4)$/.test(String(pick.marketKey).toLowerCase())) {"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1774,
+  "title": "Round 2 issue 64: The learner takes the same scores as the record",
+  "was": "An empty score was 0, and a half point or an overtime without a tie passed.",
+  "now": "The rules of the settling hold for it.",
+  "file": "index.html",
+  "has": [
+   "if (!bbSettleFtPlausible(h, a)) return null;"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1775,
+  "title": "Round 2 issue 65: One rule says that a game is over",
+  "was": "Three places each had their own, and \"final quarter\" was over for one of them.",
+  "now": "They all ask the same one.",
+  "file": "index.html",
+  "has": [
+   "const completed = bbIsCompetitionFinalStatus(comp);"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1776,
+  "title": "Round 2 issue 66: \"Not completed\" and \"final quarter\" are no end of a game",
+  "was": "One such word anywhere in a text ended it.",
+  "now": "The text has to say it by itself, and never while the game is before or in play.",
+  "file": "index.html",
+  "has": [
+   "function bbFinalWord(v) {"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1777,
+  "title": "Round 2 issue 54: The old rules for picks on the server say that they are old",
+  "was": "Two copies gave different answers, and nobody could see that one is not used any more.",
+  "now": "The server's old copy is marked: it only runs in the old way of saving, which is switched off.",
+  "file": "new-worker.js",
+  "has": [
+   "only for the old way of saving"
+  ]
+ },
+ {
+  "n": 1778,
+  "title": "Round 2 issue 68: A copy counts as saved only when the server says so",
+  "was": "An answer that said \"no\", or was no answer at all, counted as saved when it came with the code 200.",
+  "now": "The answer itself has to say yes.",
+  "file": "index.html",
+  "has": [
+   "const err = data && data.error ? String(data.error) : res && res.ok ? \"invalid_success_payload\" : \"\";"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1779,
+  "title": "Round 2 issue 71: The same meeting from two services counts once",
+  "was": "Without the number of the competition, or with a start some minutes apart, it could count twice.",
+  "now": "The same two teams with the same score within half a day are one meeting.",
+  "file": "index.html",
+  "has": [
+   "function bbH2HSeenTwin(seen, fp) {"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1780,
+  "title": "Round 2 issue 74: A first quarter of a team is never more than half its game",
+  "was": "A share of the whole game was taken as a quarter.",
+  "now": "More than half is refused, and the next way is tried.",
+  "file": "index.html",
+  "has": [
+   "if (Number.isFinite(q1Partial) && q1Partial > 0 && q1Partial <= full * .5) {"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1781,
+  "title": "Round 2 issue 76: Numbers typed by hand are ten at most, and no scores below 0",
+  "was": "Up to twenty counted, also a negative one.",
+  "now": "The first ten possible scores count, like everywhere else.",
+  "file": "index.html",
+  "has": [
+   "return manualRaw.filter(v => bbStrictFinite(v) && Number(v) >= 0).slice(0, BB_LIVE_FORM_WINDOW).map(Number);"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1782,
+  "title": "Round 2 issue 81: The lines of a tracked pick come from its own game",
+  "was": "The match that was chosen on the page could stand in for it.",
+  "now": "The pick's own teams, league and start are looked for.",
+  "file": "index.html",
+  "has": [
+   "srMatchId: \"\",\nleague: p.league,"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1783,
+  "title": "Round 2 issue 83: A player who is out is out",
+  "was": "\"Day to day\" in one field hid \"out\" in another.",
+  "now": "All fields are read, and the hardest word counts.",
+  "file": "index.html",
+  "has": [
+   "const rank = s => OUT.has(s) ? 0 : AWAY.has(s) ? 1 : DTD.has(s) ? 2 : 3;"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1784,
+  "title": "Round 2 issue 85: A tie after four quarters without overtime is not a finished game",
+  "was": "It was taken as the end.",
+  "now": "It is refused, because the overtime is missing.",
+  "file": "index.html",
+  "has": [
+   "return refuse(\"tied_regulation_without_overtime\");"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1785,
+  "title": "Round 2 issue 90: Of two copies of a EuroLeague game the fuller one counts",
+  "was": "The last one won, also when it had no quarters.",
+  "now": "The copy with the most quarters wins.",
+  "file": "index.html",
+  "has": [
+   "if (!was || _qn(g) >= _qn(was)) _byId.set(k, g);"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1786,
+  "title": "Round 2 issue 91: The form of a EuroLeague team ends with now",
+  "was": "Without a start time of the match, also games of the future counted.",
+  "now": "Then everything up to now counts, and nothing after it.",
+  "file": "index.html",
+  "has": [
+   "const cutoffMs = Number.isFinite(_cutKnown) || asOfOverride ? _cutKnown : Date.now();"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1787,
+  "title": "Round 2 issue 94: An empty or impossible Korean score is missing, not 0",
+  "was": "An empty text became 0, and a negative or half point stayed.",
+  "now": "Only whole numbers of 0 or more count.",
+  "file": "index.html",
+  "has": [
+   "function kblScore(v) {"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1788,
+  "title": "Round 2 issue 95: A game that was called off is in no form",
+  "was": "One field said \"result\" and hid \"cancelled\" in another.",
+  "now": "All fields are read, for the form too.",
+  "file": "index.html",
+  "has": [
+   "const rawStatus = g ? [ s, g.statusText, g.gameStatus, g.gameState ].map(words).join(\" \") : \"\";"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1789,
+  "title": "Round 2 issue 96: No Korean game of the future counts",
+  "was": "A result with a day in the future was the newest game.",
+  "now": "It is left out, in the form and in the meetings.",
+  "file": "index.html",
+  "has": [
+   "const played = _allUnique.filter(g => !(Date.parse(g.date || \"\") > Date.now()))"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1790,
+  "title": "Round 2 issue 103: Lines of the old match do not fall into a new one",
+  "was": "A name typed while the lines were on their way got the lines of the match before.",
+  "now": "Typing a name makes the old answer too late.",
+  "file": "index.html",
+  "has": [
+   "teamBName.addEventListener(\"input\", () => {\nwindow.__bbMatchGen = (window.__bbMatchGen || 0) + 1;"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1791,
+  "title": "Round 2 issue 104: Rest days of the American leagues are counted by their calendar",
+  "was": "They were counted by hours, so an early game and a late one the next day had a free day between them.",
+  "now": "For those leagues the days of the American East count. Elsewhere it stays as it was.",
+  "file": "index.html",
+  "has": [
+   "function bbRestZone(league) {"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1792,
+  "title": "Round 2 issue 107: The last look at a prediction refuses impossible numbers",
+  "was": "A text, a projection below 0 and a chance over 100% went through.",
+  "now": "They become NO PLAY.",
+  "file": "index.html",
+  "has": [
+   "&& !Number.isNaN(result[k]) && !Number.isFinite(result[k])) || bbStrictFinite(result.winProbability) && (Number(result.winProbability) < 0 || Number(result.winProbability) > 1);"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1793,
+  "title": "Round 2 issue 111: The record of a pick holds the second half too",
+  "was": "A second-half pick could not be worked out again later: its numbers were not kept.",
+  "now": "They are kept, with the quarters of the meetings and the numbers of the teams.",
+  "file": "index.html",
+  "has": [
+   "h2Scored5: Array.isArray(sideObj.overall.h2Scored5) ?"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1794,
+  "title": "Round 2 issue 113: The handicap is the one of the start of the run",
+  "was": "It was read from the page in the middle of the run, so a change at that moment got in.",
+  "now": "It is taken down with the other lines.",
+  "file": "index.html",
+  "has": [
+   "hcpLine: typeof bbMmHandicapLineFromInput === \"function\" ? bbMmHandicapLineFromInput() : NaN,"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1795,
+  "title": "Round 2 issue 115: A first-quarter pick that was refused stays refused",
+  "was": "It was worked out again later without the check of the spread of the scores.",
+  "now": "The check is made each time.",
+  "file": "index.html",
+  "has": [
+   "q1TeamAQ.pick = bbStrictFinite(q1TeamAQ.edge) && Number(q1TeamAQ.vol) > 0"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1796,
+  "title": "Round 2 issue 116: When the last count of the quarters fails, there is no quarter pick",
+  "was": "The picks of the count before it stayed.",
+  "now": "They become NO PLAY with the reason.",
+  "file": "index.html",
+  "has": [
+   "const _why = String(qxFinalRes && qxFinalRes.reason || \"final quarter model unavailable\");"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1797,
+  "title": "Round 2 issue 117: The last look at the picks checks the line and all chances",
+  "was": "It looked at the projection, the edge and the win only.",
+  "now": "A pick without a line, or with chances that can not be, becomes NO PLAY.",
+  "file": "index.html",
+  "has": [
+   "const badRow = key !== \"winner\" && p.line != null && !finite(p.line)"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1798,
+  "title": "Round 2 issue 118: When a safety gate fails, there is no pick",
+  "was": "The pick stayed as if the gate had let it through.",
+  "now": "It becomes NO PLAY and says which gate failed.",
+  "file": "index.html",
+  "has": [
+   "function bbGateFailed(p, name) {"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1799,
+  "title": "Round 2 issue 119: A pick that only stands in the archive is told as not saved",
+  "was": "It counted as saved, but was not on the Tracked Picks page.",
+  "now": "It counts as missing, and the app says so.",
+  "file": "index.html",
+  "has": [
+   "const persistedCount = persistableTrackedPicks.length - missingTracked.length - archivedOnlyBlocked.length;"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1800,
+  "title": "Round 2 issue 121: A team total is booked for the right team when the teams stand the other way round",
+  "was": "The bookmaker's home and away were taken as Team A and Team B.",
+  "now": "When they are swapped, the lines of the teams are swapped as well.",
+  "file": "index.html",
+  "has": [
+   "var entry = null, rank = 0, turned = new Map;"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1801,
+  "title": "Round 2 issue 127: An unknown chance of a push stays unknown",
+  "was": "It became 0 when a ready prediction was shown.",
+  "now": "It stays empty, and the rule for an empty one holds.",
+  "file": "index.html",
+  "has": [
+   "winProbability: m.winProbability == null ? null : Number(m.winProbability), pushProbability: m.pushProbability == null ? null : Number(m.pushProbability)"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1802,
+  "title": "Round 2 issue 129: Only a full list of the bookmaker takes games away",
+  "was": "A list that was cut off at the last page counted as full, so games were hidden.",
+  "now": "Only a full one is used for that.",
+  "file": "index.html",
+  "has": [
+   "keys.size && lst.complete);"
+  ],
+  "test": "tests/round2.test.mjs"
  }
 ]

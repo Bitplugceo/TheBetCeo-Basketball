@@ -11,7 +11,10 @@
   /* the last finished game before this one, in any competition */
   function last(list, start) { return (list || []).reduce(function (m, g) { return g && g.done && Number(g.t) > 0 && Number(g.t) < start - HOUR && Number(g.t) > m ? Number(g.t) : m; }, 0); }
   /* full days between that game and this one: 0 = it was yesterday. null = not known, or more than two weeks ago */
-  function rest(list, start) { var l = start > 0 ? last(list, start) : 0; if (!l) return null; var d = Math.max(0, Math.round((start - l) / DAY) - 1); return d <= 14 ? d : null; }
+  /* zone: the time zone whose calendar counts, "" = by hours */
+  /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  function apart(l, start, zone) { var n = (start - l) / DAY; if (zone) try { var at = function (t) { return Date.parse(new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(t)) + "T00:00:00Z"); }; n = (at(start) - at(l)) / DAY; } catch (_e) {} return Math.max(0, Math.round(n) - 1); }
+  function rest(list, start, zone) { var l = start > 0 ? last(list, start) : 0; if (!l) return null; var d = apart(l, start, zone); return d <= 14 ? d : null; }
   /* has one of these games, still to play when the numbers were saved, ended since? long = how long a game takes */
   /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   function playedSince(list, savedAt, now, start, long) { long = long || 2.25 * HOUR; return (list || []).some(function (g) { var t = Number(g && g.t), end = t + long; return !!g && !g.done && !g.other && t > 0 && end > savedAt && end <= now && !(start > 0 && t >= start - HOUR); }); }
@@ -41,6 +44,6 @@
     if (el.previousElementSibling !== under) under.insertAdjacentElement("afterend", el);
     var t = html(x); if (el.__text !== t) { el.__text = t; el.innerHTML = t; } return el;
   }
-  return { day: day, last: last, rest: rest, playedSince: playedSince, season: season, label: label, count: count, html: html, show: show };
+  return { day: day, last: last, rest: rest, apart: apart, playedSince: playedSince, season: season, label: label, count: count, html: html, show: show };
 });
 /* === GAMES-USED END === */

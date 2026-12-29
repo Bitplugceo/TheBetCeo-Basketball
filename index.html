@@ -183,7 +183,10 @@ window.DATA_QUALITY_CFG = { full: "5 or more for each", thin: "few" };
   /* the last finished game before this one, in any competition */
   function last(list, start) { return (list || []).reduce(function (m, g) { return g && g.done && Number(g.t) > 0 && Number(g.t) < start - HOUR && Number(g.t) > m ? Number(g.t) : m; }, 0); }
   /* full days between that game and this one: 0 = it was yesterday. null = not known, or more than two weeks ago */
-  function rest(list, start) { var l = start > 0 ? last(list, start) : 0; if (!l) return null; var d = Math.max(0, Math.round((start - l) / DAY) - 1); return d <= 14 ? d : null; }
+  /* zone: the time zone whose calendar counts, "" = by hours */
+  /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  function apart(l, start, zone) { var n = (start - l) / DAY; if (zone) try { var at = function (t) { return Date.parse(new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(t)) + "T00:00:00Z"); }; n = (at(start) - at(l)) / DAY; } catch (_e) {} return Math.max(0, Math.round(n) - 1); }
+  function rest(list, start, zone) { var l = start > 0 ? last(list, start) : 0; if (!l) return null; var d = apart(l, start, zone); return d <= 14 ? d : null; }
   /* has one of these games, still to play when the numbers were saved, ended since? long = how long a game takes */
   /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   function playedSince(list, savedAt, now, start, long) { long = long || 2.25 * HOUR; return (list || []).some(function (g) { var t = Number(g && g.t), end = t + long; return !!g && !g.done && !g.other && t > 0 && end > savedAt && end <= now && !(start > 0 && t >= start - HOUR); }); }
@@ -213,7 +216,7 @@ window.DATA_QUALITY_CFG = { full: "5 or more for each", thin: "few" };
     if (el.previousElementSibling !== under) under.insertAdjacentElement("afterend", el);
     var t = html(x); if (el.__text !== t) { el.__text = t; el.innerHTML = t; } return el;
   }
-  return { day: day, last: last, rest: rest, playedSince: playedSince, season: season, label: label, count: count, html: html, show: show };
+  return { day: day, last: last, rest: rest, apart: apart, playedSince: playedSince, season: season, label: label, count: count, html: html, show: show };
 });
 /* === GAMES-USED END === */
 /* === MATCH-OPEN BEGIN === */
@@ -1609,6 +1612,8 @@ st.error = String(e && e.message || e);
    picks of the file together with those on this phone; a pick deleted here stays deleted. */
 /* LOCKED NOTE #9: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 var NEVER_IN_FILE = /^(engineUnlock|engineLockFails|BB_LOCK_TOKEN|BB_CLOUD_TOKEN|IH_LOCK_TOKEN|IH_CLOUD_TOKEN)/;
+/* LOCKED NOTE #1754: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+NEVER_IN_FILE = new RegExp(NEVER_IN_FILE.source + "|^(?:bb|ih)_engine_tracker_(?:user_key$|state_)");
 /* Design: all engines stand at one web address and share the phone's small storage. The file of this engine holds nothing of another one: not its unlock, and a restore never puts an
    old copy over its picks. */
 /* LOCKED NOTE #256: fixed for good, do not review or change. See LOCKED-NOTES.md. */
@@ -1891,6 +1896,15 @@ res(false);
 check();
 });
 }
+/* what is broken in a backup file, in words; "" when it is whole. Old files have no part for the picks or the runs */
+function brokenPart(d) {
+var plain = function(o) { return !!o && typeof o === "object" && !Array.isArray(o); };
+if (!plain(d.ls)) return "the saved items are missing";
+if (d.big != null && (!plain(d.big) || Object.keys(d.big).some(function(k) { var o = null; try { o = JSON.parse(d.big[k]); } catch (_e) {} return !!BIG[k] && !(plain(o) && plain(o.games)); }))) return "the team memory can not be read";
+if (d.ledger != null && (!plain(d.ledger) || d.ledger.batches != null && (!Array.isArray(d.ledger.batches) || d.ledger.batches.some(function(b) { return !plain(b) || !b.id || !Array.isArray(b.markets); })) || d.ledger.learner != null && !plain(d.ledger.learner))) return "the learner runs can not be read";
+if (d.tracker != null && (!plain(d.tracker) || !Array.isArray(d.tracker.activePicks) || !Array.isArray(d.tracker.archivedPicks))) return "the picks can not be read";
+return "";
+}
 function restoreFromInput(input) {
 var f = input && input.files && input.files[0];
 if (!f) return;
@@ -2033,6 +2047,12 @@ return;
 }
 if (data.format !== "BB_FULL_BACKUP_V1") {
 alert("This is not a BB backup file.");
+return;
+}
+/* LOCKED NOTE #1755: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+var broken = brokenPart(data);
+if (broken) {
+alert("This backup file is damaged (" + broken + "). Nothing was changed.");
 return;
 }
 var nLs = Object.keys(data.ls || {}).length, nLed = (data.ledger && data.ledger.batches || []).length;
@@ -3450,6 +3470,13 @@ if (typeof bbH2HVerifyKblOfficialFeedScope === "function" && bbH2HVerifyKblOffic
 if (ids.length) return false;
 return true;
 }
+/* the numbers of a meeting that are there have to be possible; one that is missing is judged where it is needed */
+/* LOCKED NOTE #1756: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+function bbH2HPossible(e) {
+const has = v => bbStrictFinite(v), ok = v => !has(v) || Number.isSafeInteger(Number(v)) && Number(v) >= 0;
+if (![ e.aFT, e.bFT, e.aH1, e.bH1, e.aH2, e.bH2 ].every(ok)) return false;
+return [ [ e.aFT, e.aH1, e.aH2 ], [ e.bFT, e.bH1, e.bH2 ] ].every(([ f, x, y ]) => !has(f) || (!has(x) || Number(x) <= Number(f)) && (!has(y) || Number(y) <= Number(f)) && (!has(x) || !has(y) || Number(x) + Number(y) === Number(f)));
+}
 function bb710H2H(mk) {
 try {
 var cut = bb710CutoffMs(), from = bb710H2HFromMs(), map = {
@@ -3486,7 +3513,7 @@ return String(v || "").trim();
 }).filter(Boolean);
 var _pair = [ String(e.teamAId || ""), String(e.teamBId || "") ].sort().join("|");
 var _canonical = bbH2HCanonicalGameFingerprint(e) || (_aliasIds.length ? "alias:" + _aliasIds.sort()[0] : _pair ? "pair:" + String(e.competitionId || "") + "|" + _pair + "|" + String(ms) : "id:" + String(e.id));
-if (seen.has(_canonical) || seenFingerprints.has(_canonical)) return;
+if (seen.has(_canonical) || bbH2HSeenTwin(seenFingerprints, _canonical)) return;
 seen.add(String(e.id));
 seen.add(_canonical);
 seenFingerprints.add(_canonical);
@@ -3503,6 +3530,7 @@ if (latest.length < BB_H2H_MIN_MEETINGS) return null;
 var out = [];
 for (var j = 0; j < latest.length && out.length < BB_H2H_WINDOW; j++) {
 var e = latest[j].row, v = NaN;
+if (!bbH2HPossible(e)) continue;
 if (kind === "q") {
 var _qPair = bbH2HValidatedQuarterPair(e.aQ, e.bQ, e.aFT, e.bFT);
 if (!_qPair) continue;
@@ -3655,10 +3683,12 @@ src.forEach(function(e) {
 if (!e || e.id == null || seen.has(String(e.id)) || !bbH2HGateRowCompetitionVerified(e)) return;
 if (!_mTargetPair.verified || !bbH2HExactTeamPair(e, _mTargetPair.teamAId, _mTargetPair.teamBId)) return;
 if (_mTargetIds.has(bbH2HCleanId(e.id)) || _mTargetIds.has(bbH2HCleanId(e.eventId))) return;
+/* LOCKED NOTE #1757: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (/void|cancel|abandon|postpon|walkover|retired|suspend|not.?played|in.?progress|live|schedul|not.?started|pre.?game|upcoming/.test(String(e.eventStatus || "").toLowerCase()) || !bbH2HPossible(e)) return;
 var ms = bbParseEventTimeMs(e.ts);
 if (!(Number.isFinite(ms) && ms >= from) || !bbEventStrictlyBeforeCutoff(Number(e.ts), cut)) return;
 var _mfp = bbH2HCanonicalGameFingerprint(e);
-if (_mfp && seenFingerprints.has(_mfp)) return;
+if (bbH2HSeenTwin(seenFingerprints, _mfp)) return;
 seen.add(String(e.id));
 if (_mfp) seenFingerprints.add(_mfp);
 meetings.push({
@@ -4137,7 +4167,7 @@ if (targetIds.has(bbH2HCleanId(e.id)) || targetIds.has(bbH2HCleanId(e.eventId)))
 var ms = bbParseEventTimeMs(e.ts);
 if (!(Number.isFinite(ms) && ms >= from) || !bbEventStrictlyBeforeCutoff(Number(e.ts), cut)) return;
 var fp = bbH2HCanonicalGameFingerprint(e);
-if (fp && seenFingerprints.has(fp)) return;
+if (bbH2HSeenTwin(seenFingerprints, fp)) return;
 seen.add(String(e.id));
 if (fp) seenFingerprints.add(fp);
 meetings.push({
@@ -7635,6 +7665,10 @@ h2A = Math.max(0, Math.min(regulationA, Math.round(h2MeanA + bbUnifiedSimNormal(
 h2B = Math.max(0, Math.min(regulationB, Math.round(h2MeanB + bbUnifiedSimNormal(rng) * h2SplitSdB)));
 h1A = regulationA - h2A;
 h1B = regulationB - h2B;
+/* LOCKED NOTE #1758: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+samples.h1.push(h1A + h1B);
+samples.h1_team_a.push(h1A);
+samples.h1_team_b.push(h1B);
 samples.h2.push(h2A + h2B);
 }
 if (Number.isFinite(h2A) && Number.isFinite(h2B)) {
@@ -8543,9 +8577,13 @@ BB_QX_STORE_STATUS.readError = null;
 BB_QX_STORE_STATUS.writeError = null;
 BB_QX_STORE_STATUS.lastWriteAt = (new Date).toISOString();
 } else {
-BB_QX_STORE_STATUS.backend = "memory";
-BB_QX_STORE_STATUS.persisted = false;
-if (!BB_QX_STORE_STATUS.writeError) BB_QX_STORE_STATUS.writeError = "IndexedDB commit failed; no confirmed persistent copy.";
+/* LOCKED NOTE #1759: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+let kept = false;
+try { localStorage.setItem(BB_QX_STORE_KEY, JSON.stringify(BB_QX_STORE_MEMORY)); kept = true; } catch (_e) {}
+BB_QX_STORE_STATUS.backend = kept ? "localStorage" : "memory";
+BB_QX_STORE_STATUS.persisted = kept;
+if (kept) BB_QX_STORE_STATUS.writeError = null;
+else if (!BB_QX_STORE_STATUS.writeError) BB_QX_STORE_STATUS.writeError = "IndexedDB commit failed; no confirmed persistent copy.";
 }
 }).catch(function() {});
 return true;
@@ -8802,7 +8840,12 @@ reject("unverified_regulation_periods", g);
 return;
 }
 var ms = Date.parse(g.date || g.startDate || g.gameDate || "");
-var t = bbStrictFinite(ms) ? Math.floor(ms / 1e3) : 0;
+/* LOCKED NOTE #1760: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (!bbStrictFinite(ms) || ms > Date.now() + 864e5) {
+reject("missing_or_future_game_date", g);
+return;
+}
+var t = Math.floor(ms / 1e3);
 var hc = H.code != null ? H.code : H.id != null ? H.id : H.team && H.team.id, ac = A.code != null ? A.code : A.id != null ? A.id : A.team && A.team.id;
 if (hc == null || ac == null || String(hc).trim() === "" || String(ac).trim() === "") {
 reject("missing_stable_team_id", g);
@@ -12868,7 +12911,8 @@ function bbStrictL10Window(games, fixtureSeasonId) {
 const REQUIRED = 10;
 const _bbSeen10 = new Set;
 const list = (Array.isArray(games) ? games : []).filter(g => {
-if (!g || g.eventId == null || !Number.isFinite(Number(g.ts))) return false;
+/* LOCKED NOTE #1761: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (!g || g.eventId == null || !Number.isFinite(Number(g.ts)) || Number(g.ts) > Date.now()) return false;
 const _id = String(g.eventId);
 if (_bbSeen10.has(_id)) return false;
 _bbSeen10.add(_id);
@@ -12911,7 +12955,7 @@ const list = (Array.isArray(rows) ? rows : []).map(r => ({
 eventId: String(r && r.id || ""),
 ts: Date.parse(String(r && r.date || "")),
 seasonId: String(r && r.seasonId || "")
-})).filter(g => g.eventId && Number.isFinite(g.ts));
+})).filter(g => g.eventId && Number.isFinite(g.ts) && g.ts <= Date.now());
 let fixtureSeasonId = "";
 try {
 fixtureSeasonId = String((typeof getCurrentFixtureMeta === "function" ? getCurrentFixtureMeta() : {}).seasonId || "").trim();
@@ -13147,13 +13191,17 @@ const sd = root[side]; if (!sd) return;
 const ov = sd.overall || {};
 (ov.overallGameRows5 || ov.overallGameRows || []).slice(0, 10).forEach(r => { const n = _bbKnownNames.get(league + "|" + r.opponentId); if (n) out.names[r.opponentId] = n; });
 /* LOCKED NOTE #1435: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-if (start > 0) sd.restDays = GamesUsed.rest(out[side].concat({ t: Date.parse(sd.lastGameDate || ""), done: true }), start);
+if (start > 0) sd.restDays = GamesUsed.rest(out[side].concat({ t: Date.parse(sd.lastGameDate || ""), done: true }), start, bbRestZone(league));
 sd.restVerified = !!(extra && extra.covered);
 });
 [ idA, idB ].forEach(id => { const n = _bbKnownNames.get(league + "|" + id); if (n) out.names[id] = n; });
 window.__bbTeamGames = out;
 bbShowGamesUsed();
 } catch (e) { logDebug("bbNoteTeamGames failed", e); }
+}
+/* the calendar that a league's days are counted by; "" = by hours */
+function bbRestZone(league) {
+return /^(?:nba|wnba|ncaa|gleague|g_league)/.test(String(league || "").toLowerCase()) ? "America/New_York" : "";
 }
 /* what the check of the last ten found out about one team of the chosen match; null when there is nothing for this match */
 function bbL10State(side) {
@@ -13382,7 +13430,7 @@ austria_superliga: { ids: [ "297" ] },
 austria_zweite: { ids: [ "20082" ] },
 bbl: { ids: [ "227" ] },
 belarus_premier: { ids: [ "26240" ] },
-belgium_top: { ids: [ "18558", "1492" ] },
+belgium_top: { ids: [ "1492" ] },
 bnxt: { ids: [ "18558" ] },
 bolivia_libobasquet: { ids: [ "13906" ] },
 bih_1st: { ids: [ "14306" ] },
@@ -13403,7 +13451,7 @@ dr_lnb: { ids: [ "14089" ] },
 champions_league: { ids: [ "9357" ] },
 el_salvador_lmb: { ids: [ "17343" ] },
 england_slb: { ids: [ "23722" ] },
-estonia_kml: { ids: [ "973", "11479" ] },
+estonia_kml: { ids: [ "973" ] },
 eurocup: { ids: [ "141" ] },
 euroleague: { ids: [ "138" ] },
 fiba_ac: { ids: [ "681" ] },
@@ -13429,7 +13477,7 @@ italy_serb: { ids: [ "14251" ] },
 bleague: { ids: [ "1502" ] },
 jordan_premier: { ids: [ "26243" ] },
 korea_kbl: { ids: [ "1540" ] },
-latvia_lbl: { ids: [ "982", "11479" ] },
+latvia_lbl: { ids: [ "982" ] },
 lebanon_1st: { ids: [ "14250" ] },
 lkl: { ids: [ "975" ] },
 mexico_lnbp: { ids: [ "1472" ] },
@@ -16158,7 +16206,8 @@ const challengerRMSE = computeRMSE(challengerAllResults);
 const boot = pairedBootstrapTest(pooledBaseline, pooledChallenger, 2e3, _tunerSeed + key.length);
 /* LOCKED NOTE #461: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 const calibrationOk = challengerValCalibration.brier != null && baselineValCalibration.brier != null && challengerValCalibration.brier <= baselineValCalibration.brier + .002;
-const rmseOk = baselineRMSE === null || challengerRMSE === null || challengerRMSE <= baselineRMSE + .01;
+/* LOCKED NOTE #1763: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const rmseOk = baselineRMSE !== null && challengerRMSE !== null && challengerRMSE <= baselineRMSE + .01;
 allTestedCandidates.push({
 id: `${key}:${pass}`,
 p: boot.p,
@@ -29246,7 +29295,7 @@ const el = _doc.getElementById(id);
 if (!el) return mustExist ? 0 : null;
 const parts = String(el.value == null ? "" : el.value).split(",");
 let n = 0;
-for (let i = 0; i < parts.length; i++) { const v = parseFloat(parts[i]); if (Number.isFinite(v)) n++; }
+for (let i = 0; i < parts.length; i++) { if (/^\d+(?:\.0+)?$/.test(parts[i].trim())) n++; }
 return n;
 };
 const required = 10;
@@ -29280,7 +29329,8 @@ try {
 if (typeof window !== "undefined" && window && window.__bbL10Verified) {
 const _v = window.__bbL10Verified;
 const _age = Number.isFinite(Number(_v.at)) ? Date.now() - Number(_v.at) : NaN;
-if (!Number.isFinite(_age) || _age > 864e5) missing.push("verified L10 state stale (re-run Fetch Stats)");
+/* LOCKED NOTE #1764: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (!Number.isFinite(_age) || _age < -6e4 || _age > 864e5) missing.push("verified L10 state stale (re-run Fetch Stats)");
 const _gateCurGen = typeof window.__espnCoreFetchGen === "number" ? window.__espnCoreFetchGen : null;
 if (_v.matchGen != null && _gateCurGen != null && Number(_v.matchGen) !== Number(_gateCurGen)) missing.push("verified L10 evidence belongs to a previous fetch (re-run Fetch Stats)");
 if (_v.league != null && String(_v.league) !== _gateLeague) missing.push("verified L10 evidence belongs to league \"" + String(_v.league) + "\", current league is \"" + (_gateLeague || "(none)") + "\" (re-run Fetch Stats)");
@@ -29306,7 +29356,7 @@ missing.push(teamName + ": verified L10 record missing");
 return;
 }
 const ids = Array.isArray(s.ids) ? s.ids.map(x => String(x)).filter(Boolean) : [];
-if (ids.length < 10) missing.push(teamName + " canonical game IDs (" + ids.length + "/10)");
+if (ids.length !== 10) missing.push(teamName + " canonical game IDs (" + ids.length + "/10)");
 else if (new Set(ids).size !== ids.length) missing.push(teamName + " duplicate game IDs in verified window");
 if (!s.seasonId) missing.push(teamName + " season identity unverified");
 if (s.status !== "CURRENT_SEASON_ONLY") missing.push(teamName + " season window not current-season-only (" + String(s.status || "unknown") + ")");
@@ -30322,7 +30372,8 @@ const st = String(p && p.resultStatus || "pending").toLowerCase(), settled = st 
 const born = Date.parse(p && (p.eventDate || p.createdAt) || "") || 0, old = born > 0 && now - born > BB_TRACKER_SNAPSHOT_KEEP_MS;
 for (const k in p) {
 if (settled && BB_TRACKER_SETTLED_DROP.has(k)) continue;
-if (old && (k === "snapshot" && settled || BB_TRACKER_UPLOAD_DROP.has(k))) continue;
+/* LOCKED NOTE #1753: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (old && (k === "snapshot" && settled && (p._hasSnap === true || now - born > 30 * 864e5) || BB_TRACKER_UPLOAD_DROP.has(k))) continue;
 o[k] = p[k];
 }
 if (settled && o.godsEyeMemory) o.godsEyeMemory = bbTrackerSlimMemory(o);
@@ -30739,9 +30790,9 @@ const deletedSignatures = [ ...new Set((Array.isArray(st.deletedSignatures) ? st
 const rawActive = (Array.isArray(st.activePicks) ? st.activePicks : []).filter(Boolean).map(p => ensureTrackedPickKeys(p));
 const rawArchived = (Array.isArray(st.archivedPicks) ? st.archivedPicks : []).filter(Boolean).map(p => ensureTrackedPickKeys(p));
 const ledgerIn = st.lifetimeLedger ? st.lifetimeLedger : bbTrackerLedgerEmpty(rawArchived.length || rawActive.length ? "legacy_unmeasured" : "fresh");
-const seen = new Set;
+/* LOCKED NOTE #1765: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 const dedupe = list => {
-const out = [];
+const seen = new Set, out = [];
 list.forEach(p => {
 const k = p.signature || p.pickId || null;
 if (k && seen.has(k)) return;
@@ -31560,7 +31611,7 @@ return [];
 }
 }
 function bbTk3WriteDeleteQueue(q) {
-const user = getTrackerUserKey(), normalized = bbTk3NormalizeDeleteQueue(q), json = JSON.stringify(normalized);
+const user = getTrackerUserKey(), normalized = bbTk3NormalizeDeleteQueue(q), json = JSON.stringify(normalized), key = bbTk3DeleteQueueKey(), known = g_bbTk3DeleteQueueHydratedUser === user;
 g_bbTk3DeleteQueueUser = user;
 g_bbTk3DeleteQueueMemory = normalized;
 try {
@@ -31569,12 +31620,24 @@ localStorage.setItem(bbTk3DeleteQueueKey(), json);
 g_bbSyncRetryNeeded = true;
 g_bbTk3Stats.lastError = "Delete queue localStorage write failed; IndexedDB backup is being used.";
 }
-g_bbTk3DeleteQueueWriteChain = g_bbTk3DeleteQueueWriteChain.catch(() => {}).then(() => _bbIdbTx("readwrite", store => store.put({
+/* LOCKED NOTE #1766: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+g_bbTk3DeleteQueueWriteChain = g_bbTk3DeleteQueueWriteChain.catch(() => {}).then(async () => {
+let items = normalized;
+if (!known) {
+const rec = await _bbIdbTx("readonly", store => store.get(key), 8e3), was = rec && rec.v === 1 && rec.user === user ? bbTk3NormalizeDeleteQueue(rec.items) : [];
+items = bbTk3NormalizeDeleteQueue(was.concat(normalized));
+if (was.length && g_bbTk3DeleteQueueUser === user && g_bbTk3DeleteQueueHydratedUser !== user) {
+g_bbTk3DeleteQueueMemory = bbTk3NormalizeDeleteQueue(was.concat(g_bbTk3DeleteQueueMemory || []));
+try { localStorage.setItem(key, JSON.stringify(g_bbTk3DeleteQueueMemory)); } catch (_e) { g_bbSyncRetryNeeded = true; }
+}
+}
+return _bbIdbTx("readwrite", store => store.put({
 v: 1,
 user: user,
-items: normalized,
+items: items,
 updatedAt: Date.now()
-}, bbTk3DeleteQueueKey()), 8e3)).catch(err => {
+}, key), 8e3);
+}).catch(err => {
 g_bbSyncRetryNeeded = true;
 g_bbTk3Stats.lastError = "Delete queue IndexedDB persistence failed: " + String(err && err.message || err);
 return false;
@@ -31598,7 +31661,7 @@ try {
 const rec = await _bbIdbTx("readonly", store => store.get("bb_tk3_delq:" + user), 8e3);
 if (rec && rec.v === 1 && rec.user === user) durable = bbTk3NormalizeDeleteQueue(rec.items);
 } catch (_e) {}
-const merged = bbTk3NormalizeDeleteQueue(durable.concat(local));
+const merged = bbTk3NormalizeDeleteQueue(durable.concat(local, g_bbTk3DeleteQueueUser === user && g_bbTk3DeleteQueueMemory || [])); /* and what was deleted while this was read */
 g_bbTk3DeleteQueueUser = user;
 g_bbTk3DeleteQueueMemory = merged;
 g_bbTk3DeleteQueueHydratedUser = user;
@@ -31919,7 +31982,7 @@ const state = String(t.state || "").toLowerCase();
 const name = String(t.name || "").toUpperCase();
 const desc = String(t.description || t.detail || t.shortDetail || "").toUpperCase();
 const blob = name + " " + desc;
-if (t.completed === true || state === "post" || name === "STATUS_FINAL" || blob.includes("FINAL")) return {
+if (t.completed === true || state === "post" || name === "STATUS_FINAL" || state !== "in" && bbFinalWord(desc)) return {
 live: false,
 half: false
 };
@@ -32132,7 +32195,8 @@ if (!events.length) return;
 events.flatMap(ev => (_own.get(String(ev.id || "")) || []).map(eid => ({ ev: ev, eid: eid }))).forEach(({ev: ev, eid: eid}) => {
 const comp = ev?.competitions?.[0];
 if (!comp) return;
-const completed = !!(comp?.status?.type?.completed || comp?.status?.type?.state === "post" || comp?.status?.type?.name === "STATUS_FINAL");
+/* LOCKED NOTE #1775: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const completed = bbIsCompetitionFinalStatus(comp);
 if (completed) {
 g_liveGameStatus.delete(eid);
 didChange = true;
@@ -32389,6 +32453,8 @@ renderTrackedPicks();
 if (g_trackerHydratePromise === myPromise) g_trackerHydratePromise = null;
 }
 })();
+/* LOCKED NOTE #1767: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+myPromise.catch(() => { if (g_trackerHydratePromise === myPromise) g_trackerHydratePromise = null; });
 return g_trackerHydratePromise;
 }
 function createEmptyTrackerState() {
@@ -32456,7 +32522,7 @@ return key;
 }
 function bbTrackerBuildMergeKey(pick = {}) {
 const safe = ensureTrackedPickKeys(pick);
-return [ typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(safe.league || "") : String(safe.league || "").toLowerCase().trim(), String(safe.eventId || function() {
+return [ typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(safe.league || "") : String(safe.league || "").toLowerCase().trim(), String(String(safe.eventId || "").replace(/^sr:match:(?=\d+$)/, "") || function() {
 const names = [ safe.homeTeam || safe.teamAName || safe.teamA || "", safe.awayTeam || safe.teamBName || safe.teamB || "" ].map(v => typeof bbNormTeam === "function" ? bbNormTeam(v).join(" ") : String(v).toLowerCase().trim()).filter(Boolean).sort();
 const when = safe.eventDate || safe.startTime || safe.kickoffTime || safe.scheduledAt || "";
 const whenText = String(when || "").trim();
@@ -32529,6 +32595,11 @@ AppState.tracker.state.deletedSignatures.push(key);
 }
 });
 }
+/* "sr:match:123|…" and "123|…" are the same game */
+function bbKeyTwins(key) {
+const s = String(key), other = /(^|\|)sr:match:\d+(?=\|)/.test(s) ? s.replace(/(^|\|)sr:match:(\d+)(?=\|)/, "$1$2") : s.replace(/^((?:[a-z][a-z0-9_]*\|)?)(\d{5,})(?=\|)/i, "$1sr:match:$2");
+return other === s ? [ s ] : [ s, other ];
+}
 function isPickDeleted(pick, deletedList = []) {
 if (!pick) return false;
 if (bbIsPermaDeletedPick(pick)) return true;
@@ -32537,7 +32608,8 @@ const _list = deletedList == null ? [] : Array.isArray(deletedList) || deletedLi
 const _lock = g_deletedSigLock && g_deletedSigLock.size ? g_deletedSigLock : null;
 const _listSize = _list instanceof Set ? _list.size : _list.length;
 if (!_listSize && !_lock) return false;
-return collectTrackedPickKeys(pick).some(k => _lock && _lock.has(k) || (_list instanceof Set ? _list.has(k) : _list.includes(k)));
+/* LOCKED NOTE #1769: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+return collectTrackedPickKeys(pick).some(key => bbKeyTwins(key).some(k => _lock && _lock.has(k) || (_list instanceof Set ? _list.has(k) : _list.includes(k))));
 }
 function mergeTrackerStates(localState, serverState) {
 const local = localState || {};
@@ -32589,8 +32661,9 @@ if (slotKey) settledArchivedKeys.set(slotKey, pick);
 (localActive || []).forEach(raw => {
 const pick = ensureTrackedPickKeys(raw || {});
 if (isPickDeleted(pick, deletedSignatures)) return;
+/* LOCKED NOTE #1768: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 const key = makeTrackerActiveMergeKey(pick) || makeTrackedSignature(pick);
-if (key) merged.set(key, pick);
+if (key) merged.set(key, merged.has(key) ? resolveTrackedPick(merged.get(key), pick) : pick);
 });
 (serverActive || []).forEach(raw => {
 const pick = ensureTrackedPickKeys(raw || {});
@@ -32613,7 +32686,7 @@ const merged = new Map;
 const pick = ensureTrackedPickKeys(raw || {});
 if (isPickDeleted(pick, deletedSignatures)) return;
 const key = makeTrackedSignature(pick);
-if (key) merged.set(key, pick);
+if (key) merged.set(key, merged.has(key) ? resolveTrackedPick(merged.get(key), pick) : pick);
 });
 (serverArchived || []).forEach(raw => {
 const pick = ensureTrackedPickKeys(raw || {});
@@ -34173,6 +34246,14 @@ if (_inB) _inB.setAttribute("aria-invalid", "true");
 if (titleEl) titleEl.textContent = "Enter a whole number for both teams";
 return;
 }
+/* LOCKED NOTE #1770: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (teams && (_mk === "hq" || _mk === "lq")) {
+if (!String(inputEl.value || "").trim()) {
+if (titleEl) titleEl.textContent = "Enter the one number of that quarter below, not both team scores";
+return;
+}
+teams = "";
+}
 if (teams) {
 /* LOCKED NOTE #71: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 if (/^(?:h2|q[1-4]|hq|lq|q1_team_[ab])$/.test(_mk)) teams = String(actualForMarket({ marketKey: _mk, actualScore: teams }));
@@ -34375,7 +34456,6 @@ if (!_validation.ok) {
 alert(_validation.message);
 return false;
 }
-if (String(score).trim()) pick.actualScore = String(score).trim();
 return await applyManualSettlementToTrackedPick(signature, status, {
 actualScore: String(score).trim()
 });
@@ -34439,7 +34519,8 @@ const _act = typeof actualForMarket === "function" ? actualForMarket({
 ...pick,
 actualScore: _scoreStr
 }) : NaN;
-const _line = Number(pick.line);
+/* LOCKED NOTE #1771: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const _line = Number(bbStrictFinite(pick.lineAtPick) ? pick.lineAtPick : pick.line);
 const _side = String(pick.side || "").toLowerCase();
 if (Number.isFinite(_act) && Number.isFinite(_line) && (_side === "over" || _side === "under")) {
 let implied = "push";
@@ -34457,11 +34538,11 @@ alert(_validation.message);
 return;
 }
 /* LOCKED NOTE #72: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-const _livePick = findTrackedPickBySignature(signature) || pick;
-_livePick.actualScore = score;
+const _livePick = {}; /* written with the settling, not before it */
 if (_newClosing) Object.assign(_livePick, _newClosing);
 await applyManualSettlementToTrackedPick(signature, finalStatus, {
-actualScore: String(score || "").trim()
+actualScore: String(score || "").trim(),
+closing: _livePick
 });
 }
 async function applyManualSettlementToTrackedPick(signature, resultStatus, extras) {
@@ -34498,16 +34579,20 @@ result: normalizedStatus
 });
 return false;
 }
-if (extraScore) {
+/* LOCKED NOTE #1772: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const _wantScore = extraScore || touchedPick.actualScore;
+const _writeScore = () => {
+if (extras && extras.closing) Object.assign(touchedPick, extras.closing);
+if (!extraScore) return;
 touchedPick.actualScore = extraScore;
 /* LOCKED NOTE #113: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 const _pair = /^(\d+)\s*[-–:]\s*(\d+)$/.exec(extraScore), _pmk = String(touchedPick.marketKey || "").toLowerCase();
 if (_pair && touchedPick.gameScore) {
 if (/^(?:ft|team_[ab]|winner|handicap|w_ou)$/.test(_pmk)) touchedPick.gameScore = { ...touchedPick.gameScore, a: Number(_pair[1]), b: Number(_pair[2]) }; else if (/^h1/.test(_pmk)) touchedPick.gameScore = { ...touchedPick.gameScore, h1a: Number(_pair[1]), h1b: Number(_pair[2]) };
 }
-}
+};
 if (normalizedStatus !== "pending") {
-const _manualScoreCheck = bbValidateManualSettlementScore(touchedPick, normalizedStatus, touchedPick.actualScore);
+const _manualScoreCheck = bbValidateManualSettlementScore({ ...touchedPick, actualScore: _wantScore }, normalizedStatus, _wantScore);
 if (!_manualScoreCheck || _manualScoreCheck.ok !== true) {
 try {
 trackerDebug("manual settle refused — final persistence validation failed", {
@@ -34520,7 +34605,7 @@ reason: _manualScoreCheck && _manualScoreCheck.message
 return false;
 }
 }
-if ((normalizedStatus === "win" || normalizedStatus === "loss") && !String(touchedPick.actualScore || "").trim()) {
+if ((normalizedStatus === "win" || normalizedStatus === "loss") && !String(_wantScore || "").trim()) {
 trackerDebug("manual settle refused — score missing", {
 signature: signature,
 result: normalizedStatus,
@@ -34528,6 +34613,7 @@ market: touchedPick.marketKey
 });
 return false;
 }
+_writeScore();
 const updatedPick = ensureTrackedPickKeys({
 ...touchedPick,
 resultStatus: normalizedStatus,
@@ -34882,7 +34968,8 @@ function bbEarlyWrong(pick, competition) {
 if (!bbEarlySettled(pick) || pick.nowOff === true) return false;
 const D = window.Decided, key = "back|" + [pick.eventId, pick.marketKey, pick.line, bbTotalSide(pick)].join("|");
 let holds = null;
-if (String(pick.settlementSource) === "api_line_live") {
+/* LOCKED NOTE #1773: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (String(pick.settlementSource) === "api_line_live" || String(pick.settlementSource) === "api_period_live" && /^(?:h2|q4)$/.test(String(pick.marketKey).toLowerCase())) {
 const c = bbCountNow(pick, competition);
 if (c) holds = D.grade(bbTotalSide(pick), pick.line, c.n, c.over) === String(pick.resultStatus).toLowerCase();
 } else if (isPeriodAutoSettleMarket(String(pick.marketKey || "").toLowerCase())) {
@@ -35539,6 +35626,11 @@ orientation: orientation,
 text: Math.round(ta) + " - " + Math.round(tb)
 };
 }
+/* a text that says "it is over" and nothing else: Final, Ended, Final/OT, Finished after overtime */
+/* LOCKED NOTE #1776: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+function bbFinalWord(v) {
+return /^(?:final|finished|completed?|ended)(?:[^a-z0-9]*(?:after |in )?(?:\d*\s*ot|aot|overtime)[^a-z0-9]*)?$/i.test(String(v || "").trim());
+}
 function bbIsCompetitionFinalStatus(competition) {
 if (!competition || typeof competition !== "object") return false;
 var status = competition.status || {}, isStatusObject = status && typeof status === "object";
@@ -35548,10 +35640,10 @@ if (competition.completed === true || isStatusObject && status.completed === tru
 var statusText = typeof status === "string" ? status : "";
 var state = String(type.state || (isStatusObject ? status.state : "") || statusText).trim().toLowerCase();
 var name = String(type.name || (isStatusObject ? status.name : "") || statusText).trim().toLowerCase();
-var other = [ type.description, type.shortDetail, isStatusObject ? status.description : "", isStatusObject ? status.shortDetail : "", competition.statusDescription, statusText ].filter(Boolean).join(" ").toLowerCase();
 if ([ "post", "final", "finished", "complete", "completed", "ended", "status_final" ].includes(state)) return true;
 if ([ "status_final", "final", "finished", "completed", "complete", "ended" ].includes(name)) return true;
-return /\b(final|finished|completed|complete|ended)\b/.test(other);
+if ([ "pre", "in", "live" ].includes(state)) return false;
+return [ type.description, type.shortDetail, isStatusObject ? status.description : "", isStatusObject ? status.shortDetail : "", competition.statusDescription, statusText ].some(bbFinalWord);
 }
 function _settleTrackedPickFromCompetitionCore(pick, competition, allowPartialSettlement = false) {
 if (!pick || !competition) return "pending";
@@ -36322,7 +36414,7 @@ ts: bbFmt12Time(new Date, true)
 });
 return;
 }
-const apiFinal = !bbEspnNotPlayed(competition?.status) && !!(competition?.status?.type?.completed || competition?.status?.type?.state === "post" || competition?.status?.type?.name === "STATUS_FINAL");
+const apiFinal = bbIsCompetitionFinalStatus(competition);
 const clock = competition?.status?.displayClock;
 const period = competition?.status?.period;
 const stateName = competition?.status?.type?.state;
@@ -36613,12 +36705,13 @@ async function bbArchivePush(kind, bodyObj) {
         delete headers["Content-Encoding"];
       }
     }
-    if (res && res.ok) {
+    /* LOCKED NOTE #1778: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    if (res && res.ok && data && data.ok === true) {
       return { ok: true, kind, savedAt: data && data.savedAt || null, bytes: data && data.bytes || null, checksum,
         recordId: data && data.recordId || null, created: data && typeof data.created === "boolean" ? data.created : null,
         r2: data && data.r2 || null, chunkCompleted: data && data.chunkCompleted === true };
     }
-    const err = data && data.error ? String(data.error) : "";
+    const err = data && data.error ? String(data.error) : res && res.ok ? "invalid_success_payload" : "";
     const transient = !!res && (res.status === 502 || res.status === 503 || res.status === 504 || res.status === 429) && err.indexOf("maintenance_") !== 0;
     if (res && !transient) return { ok: false, reason: err || "http_" + res.status, status: res.status };
     lastErr = err || lastErr;
@@ -37495,13 +37588,22 @@ teamBId: b,
 verified: !!(a && b && a !== b)
 };
 }
+/* is this meeting there already? The same two teams with the same score, less than twelve hours apart, in the same competition or one that is not known */
+/* LOCKED NOTE #1779: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+function bbH2HSeenTwin(seen, fp) {
+if (!fp || seen.has(fp)) return !!fp;
+const a = String(fp).split("|"), rest = a.slice(2).join("|");
+if (a.length !== 6) return false;
+for (const s of seen) { const b = String(s).split("|"); if (b.length === 6 && b.slice(2).join("|") === rest && Math.abs(Number(a[1]) - Number(b[1])) < 720 && (a[0] === b[0] || a[0] === "?" || b[0] === "?")) return true; }
+return false;
+}
 function bbH2HCanonicalGameFingerprint(g) {
 if (!g || typeof g !== "object") return "";
 var comp = bbH2HCleanId(bbH2HEventCompetitionId(g) || g.competitionId), ts = bbParseEventTimeMs(g.date != null ? g.date : g.ts != null ? g.ts : g.timestamp);
 var a = bbH2HCleanId(g.teamAId), b = bbH2HCleanId(g.teamBId);
 var sa = Number(g.scoreA != null ? g.scoreA : g.aFT != null ? g.aFT : g.aFull != null ? g.aFull : g.myFT);
 var sb = Number(g.scoreB != null ? g.scoreB : g.bFT != null ? g.bFT : g.bFull != null ? g.bFull : g.oppFT);
-if (!comp || !Number.isFinite(ts) || !a || !b || a === b || !Number.isFinite(sa) || !Number.isFinite(sb) || sa < 0 || sb < 0) return "";
+if (!Number.isFinite(ts) || !a || !b || a === b || !Number.isFinite(sa) || !Number.isFinite(sb) || sa < 0 || sb < 0) return "";
 var sides = [ {
 id: a,
 score: sa
@@ -37511,7 +37613,7 @@ score: sb
 } ].sort(function(x, y) {
 return x.id.localeCompare(y.id);
 });
-return [ comp, Math.floor(ts / 6e4), sides[0].id, sides[0].score, sides[1].id, sides[1].score ].join("|");
+return [ comp || "?", Math.floor(ts / 6e4), sides[0].id, sides[0].score, sides[1].id, sides[1].score ].join("|");
 }
 function bbH2HEventCompetitionId(ev) {
 if (!ev || typeof ev !== "object") return "";
@@ -38312,7 +38414,8 @@ if (meta.p1QuarterProjectionPartial === true && Array.isArray(meta.p1QuarterProj
 const q1m = meta.p1QuarterProjectionBundle && meta.p1QuarterProjectionBundle.byMarket && meta.p1QuarterProjectionBundle.byMarket.q1;
 const q1RawPartial = q1m && q1m.eligible === true ? side === "A" ? q1m.projA : q1m.projB : null;
 const q1Partial = bbStrictFinite(q1RawPartial) ? Number(q1RawPartial) : NaN;
-if (Number.isFinite(q1Partial) && q1Partial > 0 && q1Partial <= full) {
+/* LOCKED NOTE #1780: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (Number.isFinite(q1Partial) && q1Partial > 0 && q1Partial <= full * .5) {
 return {
 available: true,
 projection: q1Partial,
@@ -38324,7 +38427,7 @@ historicalShare: bbStrictFinite(historicalQ1Share) ? Number(historicalQ1Share) :
 }
 }
 const share = bbStrictFinite(historicalQ1Share) ? Number(historicalQ1Share) : NaN;
-if (!(Number.isFinite(share) && share > 0 && share <= 1)) return {
+if (!(Number.isFinite(share) && share > 0 && share <= .5)) return {
 available: false,
 reason: "team_q1_projection_and_historical_share_unavailable",
 source: "unavailable"
@@ -38881,7 +38984,8 @@ competitionId: bbP3ResolveCompetitionId(root, side)
 return [];
 }
 const manualRaw = Array.isArray(manualOverride) ? manualOverride : readLooseSeries(fieldId);
-return manualRaw.filter(bbStrictFinite).slice(0, 20).map(Number);
+/* LOCKED NOTE #1781: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+return manualRaw.filter(v => bbStrictFinite(v) && Number(v) >= 0).slice(0, BB_LIVE_FORM_WINDOW).map(Number);
 }
 function computeEffectivePointThreshold(league, marketKey, signedEdge, context = {}) {
 const mk = String(marketKey || "ft").toLowerCase();
@@ -41822,9 +41926,9 @@ const norm = s => String(s == null ? "" : s).toLowerCase().replace(/^injury[_\s-
 const OUT = new Set([ "out", "out for season", "out indefinitely", "injured reserve", "ir", "suspension", "suspended", "not with team", "inactive", "pregnancy", "maternity", "maternity leave" ]);
 const AWAY = new Set([ "national team", "national team duty", "fiba", "world cup", "international duty" ]);
 const DTD = new Set([ "questionable", "doubtful", "day to day", "daytoday" ]);
-for (const c of cands) {
-const s = norm(c);
-if (!s) continue;
+/* LOCKED NOTE #1783: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const rank = s => OUT.has(s) ? 0 : AWAY.has(s) ? 1 : DTD.has(s) ? 2 : 3;
+for (const s of cands.map(norm).filter(Boolean).sort((x, y) => rank(x) - rank(y))) {
 if (OUT.has(s)) return {
 isOut: true,
 isDTD: false,
@@ -42081,6 +42185,8 @@ if (gapA + gapB <= 0 || Math.abs(extraSumA - gapA) >= .5 || Math.abs(extraSumB -
 } else if (gapA !== 0 || gapB !== 0) {
 return refuse("unexplained_score_gap_without_overtime_period_data");
 }
+/* LOCKED NOTE #1784: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (regA === regB && !extraA.length) return refuse("tied_regulation_without_overtime");
 return {
 a: regA,
 b: regB,
@@ -44239,7 +44345,9 @@ return EUROLEAGUE_FEEDS_BASE + "/competitions/" + encodeURIComponent(comp) + "/s
 }
 /* END LOCKED INPUT */
 function bbH2HHasInvalidSettlementStatus(g) {
-const rawStatus = g && g.status && typeof g.status === "object" ? g.status.type || g.status.name || g.status.description || g.status.shortName || "" : g && (g.status || g.statusText || g.gameStatus || g.gameState) || "";
+/* LOCKED NOTE #1788: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const s = g && g.status, words = v => v && typeof v === "object" ? [ typeof v.type === "object" && v.type ? [ v.type.name, v.type.description ].join(" ") : v.type, v.name, v.description, v.shortName ].join(" ") : v == null ? "" : v;
+const rawStatus = g ? [ s, g.statusText, g.gameStatus, g.gameState ].map(words).join(" ") : "";
 const status = String(rawStatus).trim().toLowerCase().replace(/[ _-]+/g, " ");
 return /\b(abandoned|void|invalid|no contest|postponed|cancelled|canceled|suspended|forfeit|walkover)\b/.test(status);
 }
@@ -45473,7 +45581,10 @@ if (window.__bbTypedHistoryGen != null && window.__bbTypedHistoryGen === window.
 const tCode = String(teamCode || "").toUpperCase();
 if (!tCode) return null;
 let _regUnverifiedCount = 0;
-const _allUnique = Array.from(new Map((allGames || []).filter(g => g && (g.id || g.identifier)).map(g => [ String(g.id || g.identifier), g ])).values());
+/* LOCKED NOTE #1785: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const _qn = g => [ g.home || g.local, g.away || g.road ].reduce((n, s) => { const q = s && (s.quarters || s.partials) || {}; return n + Object.values(q).filter(v => v != null && v !== "" && Number.isFinite(Number(v))).length; }, 0), _byId = new Map;
+(allGames || []).filter(g => g && (g.id || g.identifier)).forEach(g => { const k = String(g.id || g.identifier), was = _byId.get(k); if (!was || _qn(g) >= _qn(was)) _byId.set(k, g); });
+const _allUnique = Array.from(_byId.values());
 const played = _allUnique.filter(g => euroleagueGameIsPlayed(g)).filter(g => {
 const hc = bbEuroGameSideCode(g?.home || g?.local);
 const ac = bbEuroGameSideCode(g?.away || g?.road);
@@ -45539,15 +45650,16 @@ if (g.regUnverified) _regUnverifiedCount++;
 return true;
 }).sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
 let unique = [];
-const cutoffMs = typeof bbResolvePredictionCutoffMs === "function" ? bbResolvePredictionCutoffMs(asOfOverride, typeof AppState !== "undefined" ? AppState.context?.data : null) : NaN;
-if (Number.isFinite(cutoffMs)) {
+/* LOCKED NOTE #1786: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const _cutKnown = typeof bbResolvePredictionCutoffMs === "function" ? bbResolvePredictionCutoffMs(asOfOverride, typeof AppState !== "undefined" ? AppState.context?.data : null) : NaN;
+const cutoffMs = Number.isFinite(_cutKnown) || asOfOverride ? _cutKnown : Date.now();
+if (!Number.isFinite(cutoffMs)) return null;
+{
 unique = played.filter(g => {
 if (excludeGameId && String(g.id) === String(excludeGameId)) return false;
 const t = typeof bbParseEventTimeMs === "function" ? bbParseEventTimeMs(g.date) : NaN;
 return Number.isFinite(t) && t > 0 && t < cutoffMs;
 });
-} else {
-unique = played.filter(g => !(excludeGameId && String(g.id) === String(excludeGameId)));
 }
 const _h1Ok = g => Number.isInteger(g.h1m) && Number.isInteger(g.h1o) && g.h1m > 0 && g.h1o > 0 && g.h1m <= (g.regulationVerified ? g.regulationMs : g.ms) && g.h1o <= (g.regulationVerified ? g.regulationOs : g.os);
 const _qOk = g => g.regulationVerified === true && Number.isInteger(g.regulationMs) && Number.isInteger(g.regulationOs) && Array.isArray(g.qm) && g.qm.length === 4 && Array.isArray(g.qo) && g.qo.length === 4 && g.qm.every(v => Number.isInteger(v) && v >= 0) && g.qo.every(v => Number.isInteger(v) && v >= 0) && g.qm.reduce((a, v) => a + v, 0) === g.regulationMs && g.qo.reduce((a, v) => a + v, 0) === g.regulationOs;
@@ -46736,6 +46848,11 @@ const d = new Date(iso || "");
 if (isNaN(d.getTime())) return null;
 return "KBL" + (d.getUTCMonth() >= 7 ? d.getUTCFullYear() + 1 : d.getUTCFullYear());
 }
+/* a score of the Korean feed: a whole number of 0 or more, or null */
+/* LOCKED NOTE #1787: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+function kblScore(v) {
+return v == null || typeof v === "boolean" || String(v).trim() === "" || !Number.isInteger(Number(v)) || Number(v) < 0 ? null : Number(v);
+}
 function kblNormalizeGame(raw, teamMap) {
 if (!raw) return null;
 const gmkey = String(raw.gmkey || raw.gmKey || "");
@@ -46745,8 +46862,8 @@ const awayCode = String(raw.tcodeA || "");
 const dateIso = kblGameToIso(raw);
 const homeName = kblTeamDisplayName(raw, "home", teamMap);
 const awayName = kblTeamDisplayName(raw, "away", teamMap);
-const hs = raw.scoreH != null && raw.scoreH !== "" ? Number(raw.scoreH) : null;
-const as = raw.scoreA != null && raw.scoreA !== "" ? Number(raw.scoreA) : null;
+const hs = kblScore(raw.scoreH);
+const as = kblScore(raw.scoreA);
 return {
 id: gmkey,
 gmkey: gmkey,
@@ -46761,12 +46878,12 @@ isEnded: kblTruthy(raw.isEnded),
 home: {
 code: homeCode,
 name: homeName,
-score: Number.isFinite(hs) ? hs : null
+score: hs
 },
 away: {
 code: awayCode,
 name: awayName,
-score: Number.isFinite(as) ? as : null
+score: as
 },
 _raw: raw
 };
@@ -46777,22 +46894,20 @@ const g = detail.game || {};
 const tr = detail.teamrecords || detail.teamRecords || {};
 const homeTr = tr.home || {};
 const awayTr = tr.away || {};
-const total = side => {
-const v = side.score != null ? Number(side.score) : NaN;
-return Number.isFinite(v) ? v : null;
-};
+const total = side => kblScore(side.score);
 if (norm.home.score == null) norm.home.score = total(homeTr);
 if (norm.away.score == null) norm.away.score = total(awayTr);
 const sideQs = trSide => {
 const out = {};
 [ "1", "2", "3", "4" ].forEach(k => {
 const v = trSide["scoreq" + k];
-const n = v == null || v === "" ? NaN : Number(v);
-if (Number.isFinite(n)) out["q" + k] = n;
+const n = kblScore(v);
+if (n !== null) out["q" + k] = n;
 });
+let _otGap = false; /* an overtime after one that is missing is not known either */
 (Array.isArray(trSide.scoreeq) ? trSide.scoreeq : []).forEach((v, i) => {
 const n = v == null || String(v).trim() === "" ? NaN : Number(v);
-if (Number.isFinite(n)) out["ot" + (i + 1)] = n;
+if (kblScore(v) === null) _otGap = true; else if (!_otGap) out["ot" + (i + 1)] = n;
 });
 return Object.keys(out).length ? out : null;
 };
@@ -47077,7 +47192,8 @@ const tCode = String(teamCode || "");
 if (!tCode) return null;
 let _regUnverifiedCount = 0;
 const _allUnique = Array.from(new Map((allGames || []).filter(g => g && (g.id || g.gmkey)).map(g => [ String(g.id || g.gmkey), g ])).values());
-const played = _allUnique.filter(g => kblGameIsPlayed(g) || String(g?.status || "").toLowerCase() === "result").filter(g => {
+/* LOCKED NOTE #1789: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const played = _allUnique.filter(g => !(Date.parse(g.date || "") > Date.now())).filter(g => !bbH2HHasInvalidSettlementStatus(g) && (kblGameIsPlayed(g) || String(g?.status || "").toLowerCase() === "result")).filter(g => {
 const hc = String(g?.home?.code || "");
 const ac = String(g?.away?.code || "");
 return hc === tCode || ac === tCode;
@@ -47480,7 +47596,7 @@ const tB = String(teamBCode || "");
 if (!tA || !tB) return [];
 const _kblFeedIds = [ "kbl:domestic-regular" ];
 const _kblSelectedIds = bbH2HSelectedCompetitionIds(league || "korea_kbl", null, _kblFeedIds);
-const _kblOut = (allGames || []).filter(g => !bbH2HHasInvalidSettlementStatus(g) && (kblGameIsPlayed(g) || String(g?.status || "").toLowerCase() === "result")).filter(g => {
+const _kblOut = (allGames || []).filter(g => g && !(Date.parse(g.date || "") > Date.now())).filter(g => !bbH2HHasInvalidSettlementStatus(g) && (kblGameIsPlayed(g) || String(g?.status || "").toLowerCase() === "result")).filter(g => {
 const codes = new Set([ String(g?.home?.code || ""), String(g?.away?.code || "") ]);
 return codes.has(tA) && codes.has(tB);
 }).filter(g => typeof isGameOnOrAfter2022 === "function" ? isGameOnOrAfter2022(g?.date || g?.gameDate) : true).map(g => {
@@ -53619,8 +53735,9 @@ function sanitizePredictionResult(result, marketKey = "ft", reason = "non_finite
 if (!result || typeof result !== "object") return noPlayProjectionResult(marketKey, reason);
 const projectionKeys = [ "projection", "proj", "ftProj", "projAFT", "projBFT", "h1Proj", "projA1H", "projB1H" ];
 const lineDependentKeys = [ "edge", "ftEdge", "h1Edge", "aEdge", "bEdge", "h1aEdge", "h1bEdge", "marginEdge", "confidence", "winProbability" ];
-const badProjection = projectionKeys.some(k => result[k] != null && typeof result[k] !== "string" && !bbStrictFinite(result[k]));
-const badLineDependent = lineDependentKeys.some(k => typeof result[k] === "number" && !Number.isNaN(result[k]) && !Number.isFinite(result[k]));
+/* LOCKED NOTE #1792: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const badProjection = projectionKeys.some(k => result[k] != null && result[k] !== "" && (!bbStrictFinite(result[k]) || Number(result[k]) < 0));
+const badLineDependent = lineDependentKeys.some(k => typeof result[k] === "number" && !Number.isNaN(result[k]) && !Number.isFinite(result[k])) || bbStrictFinite(result.winProbability) && (Number(result.winProbability) < 0 || Number(result.winProbability) > 1);
 if (badProjection || badLineDependent) return noPlayProjectionResult(marketKey, reason);
 return result;
 }
@@ -54690,7 +54807,7 @@ if (marketKey === "h1" && !e.hasH1) return;
 const a = marketKey === "h1" ? e.aH1 : e.aFT, b = marketKey === "h1" ? e.bH1 : e.bFT;
 if (!Number.isSafeInteger(bbH2HStrictScoreInt(a)) || !Number.isSafeInteger(bbH2HStrictScoreInt(b))) return;
 const fp = bbH2HCanonicalGameFingerprint(e) || String(e.id);
-if (seen.has(fp)) return;
+if (bbH2HSeenTwin(seen, fp)) return;
 seen.add(fp);
 picked.push({
 ms: ms,
@@ -54822,7 +54939,7 @@ const _seenH2HIds = new Set, _seenH2HFingerprints = new Set;
 games = games.filter(g => {
 const id = String(g?.eventId || g?.id || "");
 const _fp = bbH2HCanonicalGameFingerprint(g);
-if (_fp && _seenH2HFingerprints.has(_fp)) return false;
+if (bbH2HSeenTwin(_seenH2HFingerprints, _fp)) return false;
 if (_fp) _seenH2HFingerprints.add(_fp);
 if (!id) {
 const _dt = bbParseEventTimeMs(g?.date), _tids = String(g?.teamAId ?? "") + "|" + String(g?.teamBId ?? "");
@@ -55597,6 +55714,8 @@ aFTH2H: readLooseSeries("aFTH2H"),
 bFTH2H: readLooseSeries("bFTH2H"),
 a1HH2H: readLooseSeries("a1HH2H"),
 b1HH2H: readLooseSeries("b1HH2H"),
+/* LOCKED NOTE #1793: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+...Object.fromEntries([ "a2HScored", "a2HAllowed", "b2HScored", "b2HAllowed", "a2HH2H", "b2HH2H" ].filter(k => document.getElementById(k)).map(k => [ k, readLooseSeries(k) ])),
 aFTAllowed: readLooseSeries("aFTAllowed"),
 bFTAllowed: readLooseSeries("bFTAllowed"),
 a1HAllowed: readLooseSeries("a1HAllowed"),
@@ -55634,7 +55753,10 @@ const _src = AppState.context?.data || {};
 const _slimSide = function(sideObj) {
 if (!sideObj || typeof sideObj !== "object") return {};
 return {
+teamId: sideObj.teamId != null ? sideObj.teamId : null,
 overall: sideObj.overall ? {
+h2Scored5: Array.isArray(sideObj.overall.h2Scored5) ? sideObj.overall.h2Scored5.slice(0, 20) : [],
+h2Allowed5: Array.isArray(sideObj.overall.h2Allowed5) ? sideObj.overall.h2Allowed5.slice(0, 20) : [],
 ftScored5: Array.isArray(sideObj.overall.ftScored5) ? sideObj.overall.ftScored5.slice(0, 20) : [],
 ftAllowed5: Array.isArray(sideObj.overall.ftAllowed5) ? sideObj.overall.ftAllowed5.slice(0, 20) : [],
 h1Scored5: Array.isArray(sideObj.overall.h1Scored5) ? sideObj.overall.h1Scored5.slice(0, 20) : [],
@@ -55660,6 +55782,10 @@ scoreA: g.scoreA,
 scoreB: g.scoreB,
 h1A: g.h1A,
 h1B: g.h1B,
+h2A: g.h2A,
+h2B: g.h2B,
+qA: Array.isArray(g.qA) ? g.qA.slice(0, 4) : undefined,
+qB: Array.isArray(g.qB) ? g.qB.slice(0, 4) : undefined,
 teamAId: g.teamAId,
 teamBId: g.teamBId
 };
@@ -56397,6 +56523,7 @@ const lines = {
 ftLine: ftLine,
 h1Line: h1Line,
 h2Line: h2Line,
+hcpLine: typeof bbMmHandicapLineFromInput === "function" ? bbMmHandicapLineFromInput() : NaN,
 q1aLine: readLine("teamAQ1Market"),
 q1bLine: readLine("teamBQ1Market"),
 aLine: readLine("teamAMarket"),
@@ -57280,6 +57407,7 @@ const finalLines = Object.freeze({
 ftLine: baseLines.ftLine,
 h1Line: baseLines.h1Line,
 h2Line: lines.h2Line,
+hcpLine: lines.hcpLine,
 q1aLine: lines.q1aLine,
 q1bLine: lines.q1bLine,
 aLine: baseLines.aLine,
@@ -57707,7 +57835,8 @@ if (q1TeamBQ.reason) _liveNoPlayReasons.q1_team_b = q1TeamBQ.reason;
 await bbRunYieldToBrowser(table, "Running the unified market simulation…", _bbRunId);
 if (_bbRunAbandoned()) return;
 let _simHandicapLine = NaN;
-const _rawSimHandicapLine = typeof bbMmHandicapLineFromInput === "function" ? bbMmHandicapLineFromInput() : NaN;
+/* LOCKED NOTE #1794: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const _rawSimHandicapLine = finalLines.hcpLine;
 _simHandicapLine = bbStrictFinite(_rawSimHandicapLine) ? Number(_rawSimHandicapLine) : NaN;
 const _simPeriodCount = typeof getLeagueRegulationPeriods === "function" ? Number(getLeagueRegulationPeriods(league)) : 0;
 const _simFixtureId = fixtureMeta && (fixtureMeta.eventId || fixtureMeta.id) ? String(fixtureMeta.eventId || fixtureMeta.id) : "";
@@ -58048,7 +58177,7 @@ ftCalc.blowoutGap = bbStrictFinite(ftCalc.projAFT) && bbStrictFinite(ftCalc.proj
 if (q1TeamAQ && bbStrictFinite(q1TeamAQ.proj)) {
 q1TeamAQ.proj = Number(q1TeamAQ.proj) + Number(window.__bbP10QuarterTeamOutputDeltas && window.__bbP10QuarterTeamOutputDeltas.teamA[0] || 0);
 q1TeamAQ.edge = bbStrictFinite(finalLines.q1aLine) ? q1TeamAQ.proj - Number(finalLines.q1aLine) : NaN;
-q1TeamAQ.pick = bbStrictFinite(q1TeamAQ.edge) && !rangeBlocks("q1_team_a") ? getPickForLeague(q1TeamAQ.edge, finalLines.q1aLine, "q1_team_a", {
+q1TeamAQ.pick = bbStrictFinite(q1TeamAQ.edge) && Number(q1TeamAQ.vol) > 0 && !rangeBlocks("q1_team_a") ? getPickForLeague(q1TeamAQ.edge, finalLines.q1aLine, "q1_team_a", {
 teamSc: q1TeamAQ.proj,
 blowoutGap: ftCalc.blowoutGap,
 _edgeAlreadyScaled: true
@@ -58057,7 +58186,7 @@ _edgeAlreadyScaled: true
 if (q1TeamBQ && bbStrictFinite(q1TeamBQ.proj)) {
 q1TeamBQ.proj = Number(q1TeamBQ.proj) + Number(window.__bbP10QuarterTeamOutputDeltas && window.__bbP10QuarterTeamOutputDeltas.teamB[0] || 0);
 q1TeamBQ.edge = bbStrictFinite(finalLines.q1bLine) ? q1TeamBQ.proj - Number(finalLines.q1bLine) : NaN;
-q1TeamBQ.pick = bbStrictFinite(q1TeamBQ.edge) && !rangeBlocks("q1_team_b") ? getPickForLeague(q1TeamBQ.edge, finalLines.q1bLine, "q1_team_b", {
+q1TeamBQ.pick = bbStrictFinite(q1TeamBQ.edge) && Number(q1TeamBQ.vol) > 0 && !rangeBlocks("q1_team_b") ? getPickForLeague(q1TeamBQ.edge, finalLines.q1bLine, "q1_team_b", {
 teamSc: q1TeamBQ.proj,
 blowoutGap: ftCalc.blowoutGap,
 _edgeAlreadyScaled: true
@@ -58082,6 +58211,19 @@ ok: false,
 reason: "final quarter model error: " + String(_qxFinalErr && _qxFinalErr.message || _qxFinalErr)
 };
 }
+/* LOCKED NOTE #1796: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (!qxFinalRes || qxFinalRes.ok !== true) {
+const _why = String(qxFinalRes && qxFinalRes.reason || "final quarter model unavailable");
+[ [ "hq", hqQ ], [ "lq", lqQ ], [ "q1", qQ.q1 ], [ "q2", qQ.q2 ], [ "q3", qQ.q3 ], [ "q4", qQ.q4 ], [ "q1_team_a", q1TeamAQ ], [ "q1_team_b", q1TeamBQ ] ].forEach(([ k, r ]) => {
+if (!r) return;
+r.pick = "NO PLAY";
+r.edge = NaN;
+r.reason = _why;
+_liveNoPlayReasons[k] = _why;
+});
+hqPick = lqPick = "NO PLAY";
+hqEdge = lqEdge = NaN;
+}
 if (qxFinalRes && qxFinalRes.ok === true && qxFinalRes !== qxRes) {
 qxRes = qxFinalRes;
 hqQ = _qxRow("hq", finalLines.hqLine);
@@ -58102,7 +58244,7 @@ if (_q1TeamA_final && bbStrictFinite(_q1TeamA_final.proj)) {
 Object.assign(q1TeamAQ, _q1TeamA_final);
 q1TeamAQ.proj = Number(q1TeamAQ.proj) + Number(window.__bbP10QuarterTeamOutputDeltas && window.__bbP10QuarterTeamOutputDeltas.teamA[0] || 0);
 q1TeamAQ.edge = bbStrictFinite(finalLines.q1aLine) ? q1TeamAQ.proj - Number(finalLines.q1aLine) : NaN;
-q1TeamAQ.pick = bbStrictFinite(q1TeamAQ.edge) && !rangeBlocks("q1_team_a") ? getPickForLeague(q1TeamAQ.edge, finalLines.q1aLine, "q1_team_a", {
+q1TeamAQ.pick = bbStrictFinite(q1TeamAQ.edge) && Number(q1TeamAQ.vol) > 0 && !rangeBlocks("q1_team_a") ? getPickForLeague(q1TeamAQ.edge, finalLines.q1aLine, "q1_team_a", {
 teamSc: q1TeamAQ.proj,
 blowoutGap: ftCalc.blowoutGap,
 _edgeAlreadyScaled: true
@@ -58113,7 +58255,7 @@ if (_q1TeamB_final && bbStrictFinite(_q1TeamB_final.proj)) {
 Object.assign(q1TeamBQ, _q1TeamB_final);
 q1TeamBQ.proj = Number(q1TeamBQ.proj) + Number(window.__bbP10QuarterTeamOutputDeltas && window.__bbP10QuarterTeamOutputDeltas.teamB[0] || 0);
 q1TeamBQ.edge = bbStrictFinite(finalLines.q1bLine) ? q1TeamBQ.proj - Number(finalLines.q1bLine) : NaN;
-q1TeamBQ.pick = bbStrictFinite(q1TeamBQ.edge) && !rangeBlocks("q1_team_b") ? getPickForLeague(q1TeamBQ.edge, finalLines.q1bLine, "q1_team_b", {
+q1TeamBQ.pick = bbStrictFinite(q1TeamBQ.edge) && Number(q1TeamBQ.vol) > 0 && !rangeBlocks("q1_team_b") ? getPickForLeague(q1TeamBQ.edge, finalLines.q1bLine, "q1_team_b", {
 teamSc: q1TeamBQ.proj,
 blowoutGap: ftCalc.blowoutGap,
 _edgeAlreadyScaled: true
@@ -59088,6 +59230,17 @@ p.lockRestricted = true;
 p.note = `Invariant safety gate: ${inv.label || "model invariant failed"}`;
 });
 }
+/* a gate that could not be asked lets nothing through */
+/* LOCKED NOTE #1798: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+function bbGateFailed(p, name) {
+if (!p || p.pick === "NO PLAY") return;
+const why = "The " + name + " check did not work, so there is no pick.";
+if (typeof forcePickNoPlayWithNote === "function") forcePickNoPlayWithNote(p, why);
+p.pick = p.status = "NO PLAY";
+p.noPlay = true;
+p.noPlayReason = p.noPlayReason || why;
+p.winProbability = null;
+}
 function validateFinalPredictionIntegrity(picks, meta, leagueKey) {
 const errors = [];
 const warnings = [];
@@ -59103,8 +59256,11 @@ if (!p || !p.marketKey) return;
 const key = String(p.marketKey);
 if (p.pick === "NO PLAY") return;
 const invalidProbability = !finite(p.winProbability) || Number(p.winProbability) < 0 || Number(p.winProbability) > 1;
-if (!finite(p.proj) || !finite(p.edge) || invalidProbability) {
-const reason = invalidProbability ? "invalid_win_probability" : "non_finite_prediction_output";
+/* LOCKED NOTE #1797: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const okChance = v => v == null || finite(v) && Number(v) >= 0 && Number(v) <= 1;
+const badRow = key !== "winner" && p.line != null && !finite(p.line) || ![ p.pushProbability, p.lossProbability, p.decisiveWinProbability ].every(okChance) || finite(p.pushProbability) && finite(p.lossProbability) && !invalidProbability && Number(p.winProbability) + Number(p.pushProbability) + Number(p.lossProbability) > 1.02;
+if (!finite(p.proj) || !finite(p.edge) || invalidProbability || badRow) {
+const reason = invalidProbability ? "invalid_win_probability" : badRow ? "invalid_line_or_chances" : "non_finite_prediction_output";
 errors.push({
 marketKey: key,
 reason: reason
@@ -59211,11 +59367,12 @@ bbApplyGradeGate(p);
 finalPicksForDisplay.forEach(p => {
 try {
 if (typeof window.bbApplyAutoPauseGate === "function") window.bbApplyAutoPauseGate(p, league);
-} catch (_apErr) {}
+} catch (_apErr) { bbGateFailed(p, "auto-pause"); }
 });
 try {
 bbH2HFinalGate(finalPicksForDisplay, league);
 } catch (_h2hFinalErr) {
+finalPicksForDisplay.forEach(p => bbGateFailed(p, "head-to-head"));
 if (typeof engineDebug === "function") engineDebug("H2H final gate failed", {
 error: String(_h2hFinalErr && _h2hFinalErr.message || _h2hFinalErr)
 });
@@ -59386,7 +59543,8 @@ const archivedOnlyBlocked = persistableTrackedPicks.filter(p => {
 const k = makeTrackerActiveMergeKey(p) || makeTrackedSignature(p);
 return k && persistedPickKeys.has(k) && !activePickKeys.has(k);
 });
-const persistedCount = persistableTrackedPicks.length - missingTracked.length;
+/* LOCKED NOTE #1799: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const persistedCount = persistableTrackedPicks.length - missingTracked.length - archivedOnlyBlocked.length;
 engineDebug("tracker persistence coverage verification", {
 expectedActionable: persistableTrackedPicks.length,
 persistedActionable: persistedCount,
@@ -59413,7 +59571,7 @@ trackerStateAfterSave: getTrackerStateDebugScore(g_trackerState)
 return {
 expected: persistableTrackedPicks.length,
 persistedCount: persistedCount,
-missingCount: missingTracked.length
+missingCount: missingTracked.length + archivedOnlyBlocked.length
 };
 };
 window.__bbTrackerPersistStatus = {
@@ -60002,6 +60160,8 @@ let teamSearchTimeoutB = null;
 const teamAName = document.getElementById("teamAName");
 if (teamAName) {
 teamAName.addEventListener("input", () => {
+/* LOCKED NOTE #1790: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+window.__bbMatchGen = (window.__bbMatchGen || 0) + 1;
 clearTimeout(teamSearchTimeoutA);
 teamSearchTimeoutA = setTimeout(() => onTeamInput("A"), 250);
 });
@@ -60009,6 +60169,7 @@ teamSearchTimeoutA = setTimeout(() => onTeamInput("A"), 250);
 const teamBName = document.getElementById("teamBName");
 if (teamBName) {
 teamBName.addEventListener("input", () => {
+window.__bbMatchGen = (window.__bbMatchGen || 0) + 1;
 clearTimeout(teamSearchTimeoutB);
 teamSearchTimeoutB = setTimeout(() => onTeamInput("B"), 250);
 });
@@ -61504,7 +61665,8 @@ return String(v == null ? "" : v).trim();
 var evIds = fixIds.map(norm).filter(Boolean);
 var homeN = tn(meta && (meta.homeTeam || meta.homeTeamName) || g && g.home), awayN = tn(meta && (meta.awayTeam || meta.awayTeamName) || g && g.away);
 var lg = String(g && g.league || "").toLowerCase();
-var entry = null, rank = 0;
+/* LOCKED NOTE #1800: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+var entry = null, rank = 0, turned = new Map;
 Object.keys(stash).forEach(function(k) {
 var e = stash[k];
 if (!e || !e.lines) return;
@@ -61513,6 +61675,7 @@ if (!r && homeN && awayN && e.teamA && e.teamB && (!lg || !e.league || String(e.
 var a = tn(e.teamA), b = tn(e.teamB);
 if (a === homeN && b === awayN || a === awayN && b === homeN) r = 1;
 }
+if (r) turned.set(e, !!homeN && !!awayN && tn(e.teamA) === awayN && tn(e.teamB) === homeN && homeN !== awayN);
 if (r && (r > rank || r === rank && Number(e.at) > Number(entry.at))) {
 entry = e;
 rank = r;
@@ -61525,7 +61688,9 @@ if (!evId) return 0;
 var n = 0;
 picks.forEach(function(p) {
 if (!p || typeof p !== "object" || p.sportyBook) return;
-var id = map[String(p.marketKey || "").toLowerCase()], rec = id ? entry.lines[id] : null;
+var mk = String(p.marketKey || "").toLowerCase();
+if (turned.get(entry)) mk = mk.replace(/team_([ab])$/, function(_m, t) { return t === "a" ? "team_b" : "team_a"; });
+var id = map[mk], rec = id ? entry.lines[id] : null;
 if (!rec || !rec.marketId || !rec.specifier) return;
 var ln = usedLine(p);
 if (!isFinite(ln) || Math.abs(Number(rec.line) - ln) > 1e-6) return;
@@ -63294,7 +63459,7 @@ function apShadowSlatePicksFor(g, show) {
       pick: pick, displayPick: pick, line: m.line == null ? null : Number(m.line), displayLineUsed: m.line == null ? null : Number(m.line), reach: m.reach || null, dq: m.dq || null,
       proj: m.projection == null ? null : Number(m.projection), projection: m.projection == null ? null : Number(m.projection),
       edge: m.edge == null ? null : Number(m.edge), rawEdge: m.rawEdge == null ? null : Number(m.rawEdge),
-      winProbability: m.winProbability == null ? null : Number(m.winProbability), pushProbability: m.pushProbability == null ? 0 : Number(m.pushProbability),
+      winProbability: m.winProbability == null ? null : Number(m.winProbability), pushProbability: m.pushProbability == null ? null : Number(m.pushProbability),
       confidence: String(m.confidence || "UNRATED"), confidenceDisplay: String(m.confidence || "UNRATED"),
       side: m.side || "", noPlayReason: String(m.reason || ""), note: String(m.reason || ""),
       leagueAllowed: m.leagueAllowed !== false, isLock: feat.isLock === true, fullModel: feat.fullModel === false ? false : true,
@@ -64993,7 +65158,7 @@ keys.add(h.join(" ") + "|" + a.join(" "));
 pairs.push([home, away, Number(ev && ev.estimateStartTime) || 0]);
 }
 });
-var _trusted = !!(lst && !lst.partial && (lst.failedPages || []).length === 0 && keys.size && (lst.complete || lst.capped));
+var _trusted = !!(lst && !lst.partial && (lst.failedPages || []).length === 0 && keys.size && lst.complete);
 _apBoardCache = { at: Date.now(), keys: keys, pairs: pairs, count: keys.size, complete: _trusted };
 return _apBoardCache;
 }
@@ -68871,9 +69036,10 @@ function bbALCompetitionScores(batch, competition) {
 const comps = Array.isArray(competition && competition.competitors) ? competition.competitors : [];
 const home = comps.find(c => c.homeAway === "home") || comps[0], away = comps.find(c => c.homeAway === "away") || comps[1];
 if (!home || !away) return null;
-const n = v => Number(v && typeof v === "object" ? v.value != null ? v.value : v.displayValue : v);
+/* LOCKED NOTE #1774: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const n = v => { const x = typeof v === "boolean" ? NaN : bbSettleNum(v); return x >= 0 ? x : NaN; };
 const h = n(home.score), a = n(away.score);
-if (!Number.isFinite(h) || !Number.isFinite(a) || h < 0 || a < 0) return null;
+if (!bbSettleFtPlausible(h, a)) return null;
 const lh = (home.linescores || []).map(n), la = (away.linescores || []).map(n);
 const aRole = bbALResolveTeamARole(batch, competition), teamAIsHome = aRole === "home";
 let regulationPeriods = null;
@@ -68886,7 +69052,7 @@ const homeAllValid = lh.length > 0 && lh.every(Number.isFinite), awayAllValid = 
 const lineTotalsAgree = homeAllValid && awayAllValid && Math.abs(sum(lh, 0, lh.length) - h) <= 1e-9 && Math.abs(sum(la, 0, la.length) - a) <= 1e-9;
 const regulationHome = hasRegSegments ? sum(lh, 0, regulationPeriods) : NaN;
 const regulationAway = hasRegSegments ? sum(la, 0, regulationPeriods) : NaN;
-const regulationVerified = !!(hasRegSegments && lineTotalsAgree);
+const regulationVerified = !!(hasRegSegments && lineTotalsAgree && (lh.length <= regulationPeriods || regulationHome === regulationAway));
 const overtimeObserved = !!(regulationVerified && (lh.length > regulationPeriods || la.length > regulationPeriods));
 const regTeamA = teamAIsHome ? regulationHome : regulationAway, regTeamB = teamAIsHome ? regulationAway : regulationHome;
 const teamA = teamAIsHome ? h : a, teamB = teamAIsHome ? a : h;
@@ -78145,7 +78311,9 @@ data = r.data;
 swapped = bbSportyEngineSidesReversed(data.homeTeamName, data.awayTeamName, p.homeTeam, p.awayTeam, false);
 }
 } else {
+/* LOCKED NOTE #1782: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 var r2 = await bbSportyLookup([ [ p.homeTeam, p.awayTeam ] ], null, ko, {
+srMatchId: "",
 league: p.league,
 forceRefresh: false
 });

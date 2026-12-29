@@ -8,7 +8,7 @@ const slim = new Function(cut("const BB_TRACKER_SETTLED_DROP", "function ensureT
 const now = Date.now(), H = 36e5, iso = (h) => new Date(now + h * H).toISOString();
 const base = (i, x) => ({ pickId: "p" + i, signature: "p" + i, eventId: "e" + i, league: "nba", homeTeam: "A" + i, awayTeam: "B" + i, marketKey: "game", side: "Over", line: 220.5, createdAt: iso(-50), eventDate: iso(-48), resultStatus: "win", grade: "A", edgePct: 5, actualScore: 230, ...x });
 const heavy = { windowIdentities: { a: "x".repeat(3000) }, resolvedConfig: { b: "y".repeat(500) }, h2hCompetition: { c: "z".repeat(800) }, evPerUnit: 0.1, oppositePrice: 1.9, godsEyeMemory: { pace: 98, netA: 1, edgePct: 5, notes: "n".repeat(500) } };
-const s1 = slim(base(1, heavy), now), p1 = slim(base(2, { ...heavy, resultStatus: "pending", eventDate: iso(5), createdAt: iso(-1), snapshot: { q: 1 } }), now), o1 = slim(base(3, { createdAt: iso(-200), eventDate: iso(-190), snapshot: { q: 1 } }), now);
+const s1 = slim(base(1, heavy), now), p1 = slim(base(2, { ...heavy, resultStatus: "pending", eventDate: iso(5), createdAt: iso(-1), snapshot: { q: 1 } }), now), o1 = slim(base(3, { createdAt: iso(-200), eventDate: iso(-190), snapshot: { q: 1 }, _hasSnap: true }), now);
 ok("a settled pick drops its working data", JSON.stringify(s1).length < 500 && s1.line === 220.5 && s1.grade === "A" && s1.actualScore === 230 && s1.godsEyeMemory.pace === 98, String(JSON.stringify(s1).length));
 ok("no price stays on a settled pick", !("evPerUnit" in s1) && !("oppositePrice" in s1)); ok("a pick that is still to play keeps everything", !!p1.windowIdentities && !!p1.snapshot); ok("an old settled pick has no line-up copy", !("snapshot" in o1));
 /* results are asked for only when a game can be over */
