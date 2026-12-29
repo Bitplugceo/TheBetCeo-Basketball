@@ -14063,3 +14063,15 @@ Before: The server had stopped waiting, but the turn stayed taken for a minute a
 Now: It is given back at once.  
 Where: `new-worker.js`  
 Behaviour test: `tests/order2.test.mjs`
+
+**#2459 No prediction stays old: made again after three hours, or when the line moves half a point**  
+Before: A stored prediction was made again only when the line had moved by a point and a half, and in a league on hold not even then. Age never counted, so a prediction could stand for 13 hours and longer.  
+Now: Owner's order of 29 December 2026. Basketball: a line that moved half a point counts after one hour, a prediction of three hours is made again in any case, in leagues on hold too, and the stats behind it are fetched anew after six hours. The background run looks every hour.  
+Where: `shared/bb-compact.js`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2460 The recent form counts games of this season and the last one, nothing older**  
+Before: Asked for all engines.  
+Now: Owner's order of 29 December 2026: "Anything older than last season should be counted out but if it's still within the range of this current season and last then it's acceptable". One shared rule in all engines: a game of the last twelve months always counts, one older than two years never, and between them the breaks between seasons are counted (tennis: calendar years). The meetings of the two teams have their own rule, and the team ratings weigh old games down by themselves. Basketball is stricter by an older order (notes #68 and #1431): its last ten are of this season only.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`

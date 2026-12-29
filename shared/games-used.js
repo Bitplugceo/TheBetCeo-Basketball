@@ -20,6 +20,17 @@
   function playedSince(list, savedAt, now, start, long) { long = long || 2.25 * HOUR; return (list || []).some(function (g) { var t = Number(g && g.t), end = t + long; return !!g && !g.done && !g.other && t > 0 && end > savedAt && end <= now && !(start > 0 && t >= start - HOUR); }); }
   /* Design: after 75 days without a game a new season has begun. Marks the games of the seasons before it, and says how many of the list belong to this one. rows: the newest first */
   function season(rows, start, gap) { var t = Number(start) || Date.now(), n = 0, now = true; (rows || []).forEach(function (g) { if (now && t - Number(g.t) > (gap || 75) * DAY) now = false; if (now) n++; else g.old = true; t = Number(g.t); }); return n; }
+  /* Design (owner's order of 29 Dec 2026): the recent form counts games of this season and of the last one, nothing older. A game of the last twelve months always counts, one of more than two
+     years never; between them the breaks of more than 75 days are counted back from this match: after the second one the season before last begins. at(row) = its start in ms; year: seasons are calendar years, as in tennis */
+  /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  function recent(rows, start, at, year) {
+    var end = Number(start) || Date.now(), t = end, back = 0, when = at || function (g) { return Number(g.t); }, keep = [];
+    (rows || []).slice().sort(function (a, b) { return when(b) - when(a); }).forEach(function (g) {
+      var x = when(g), gap = (t - x) / DAY; if (!(x > 0)) return; if (gap > 0) { back += gap > 365 ? 2 : gap > 75 ? 1 : 0; t = x; }
+      if (year ? new Date(x).getUTCFullYear() >= new Date(end).getUTCFullYear() - 1 : end - x <= 365 * DAY || end - x <= 730 * DAY && back < 2) keep.push(g);
+    });
+    return keep;
+  }
   /* the words beside a box of the match that is shown: marks = { a: { all: games of this season in the box, venue: the same for the home or away box }, b }; "" = the engine's own words fit */
   function label(id, n, need) { var s = !/H2H/.test(id) && MARKS && MARKS[String(id).charAt(0)], k = s ? (/(Home|Away)$/.test(id) ? s.venue : s.all) : null; return k == null || !(n > k) ? "" : count({ n: n, need: need, season: k }); }
   /* the count beside a box. x = { n: numbers in the box, need, season: finished games of this season, whole: how many of the last ten have all their period scores }; "" = the engine's own words fit */
@@ -39,6 +50,6 @@
   /* Design choice of the owner: no list "Games used" on the page, in no engine. What stood in it is kept here for the engine; null forgets it */
   function show(under, x) { MARKS = x && x.marks || null; LAST = under && x ? x : null; var el = root.document && root.document.getElementById("gamesUsed"); if (el) el.remove(); return null; }
   function known() { return LAST ? html(LAST) : ""; }
-  return { day: day, last: last, rest: rest, apart: apart, playedSince: playedSince, season: season, label: label, count: count, html: html, show: show, known: known };
+  return { day: day, last: last, rest: rest, apart: apart, playedSince: playedSince, season: season, recent: recent, label: label, count: count, html: html, show: show, known: known };
 });
 /* === GAMES-USED END === */
