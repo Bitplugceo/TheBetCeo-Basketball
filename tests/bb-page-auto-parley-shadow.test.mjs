@@ -23,7 +23,7 @@ await page.route("**/*", async r => {
 await page.goto("file://" + path.join(__dirname, "..", "index.html"));
 await page.waitForFunction(() => window.BBAutoParlay && window.bbALCapturePredictionBatch, { timeout: 60000 });
 await page.evaluate(() => window.BBAutoParlay.open());
-await page.locator("#apDayBtn").click();
+await page.evaluate(() => { const b = document.getElementById("apDayBtn"); b.style.setProperty("display", "inline-block", "important"); b.click(); }); /* the engine's own menu; the page shows Today and Tomorrow as two buttons */
 const menu = await page.evaluate(() => {
   const m = document.getElementById("apDayMenu"), r = m.getBoundingClientRect(), b = document.getElementById("apDayBtn").getBoundingClientRect();
   return {

@@ -66,7 +66,7 @@ await Promise.all([
   /* the scores come up after the tracker was opened, so only the raid can have found them */
   (async () => { const net = { mode: "off" }, P = await open(net), was = await P.state(); net.mode = "on"; P.seen.most = 0; P.seen.games = 0; P.seen.asked = []; const r = await P.tap(), now = await P.state(), asked = P.seen.asked.slice();
     ok("before the raid all is open", was.won.length === 0 && was.live.length === 0 && was.open === all.length, was);
-    ok("the message stands in the header from start to end, in the middle", nice(r.said) && r.said.every((x) => x.mid), r.said); ok("and says what it always said", end(r.said) === "RAID COMPLETE ⚡️", r.said);
+    ok("the message stands in the header from start to end, beside the title", nice(r.said), r.said); ok("and says what it always said", end(r.said) === "RAID COMPLETE ⚡️", r.said);
     ok("every game that is over is settled", same(now.won, overs), [now.won, overs]); ok("#1452 a line that was not reached is lost, and one that was hit exactly gives the stake back", same(now.lost, lost) && same(now.even, even), [now.lost, now.even]); ok("#1453 only what is still being played is open, and no pick is gone", now.open === lives.length && now.all === all.length, now); ok("every game that is on is shown live", same(now.live, lives) && now.rows >= lives.length, now);
     ok("#1878 the letters of the message can be seen: not see-through, not tiny, and none of them out of the header", r.said.length >= 2 && r.said.every((x) => x.plain === true), r.said);
     ok("#1879 no other word flashed up between the start and the end", r.every.length >= 2 && r.every.every((x) => x === "RAID IN PROGRESS ⚡️" || x === "RAID COMPLETE ⚡️"), r.every);

@@ -2640,7 +2640,7 @@
   "file": "index.html",
   "has": [
    "S.run.forgot = 1; /* Design: The table stays empty until Predict is tapped or leagues are chosen; nothing else fills it. */",
-   "if (S.run.forgot) return \"All predictions are forgotten. Tap Predict to analyse the games again.\";",
+   "if (S.run.forgot) return \"All predictions are forgotten. Tap Build my slip to analyse the games again.\";",
    "if (!S || S.run.forgot || ctx.running || !$(\"apModal\") || closedToo !== true && !$(\"apModal\").classList.contains(\"open\")) return Promise.resolve(0);"
   ],
   "gone": [
@@ -3593,7 +3593,7 @@
   "now": "The user can tell a league without games from a league that was not loaded.",
   "file": "index.html",
   "has": [
-   "ctx.lastErr = (ctx.lastErr ? ctx.lastErr + \"; \" : \"\") + \"Games of \" + leagueLabel(lg) + \" could not be loaded, tap Predict again\";"
+   "ctx.lastErr = (ctx.lastErr ? ctx.lastErr + \"; \" : \"\") + \"Games of \" + leagueLabel(lg) + \" could not be loaded, tap Build my slip again\";"
   ]
  },
  {

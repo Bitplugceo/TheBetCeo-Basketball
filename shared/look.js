@@ -7,8 +7,8 @@
   "use strict";
   var doc = root.document; if (!doc || root.Look) return;
   var html = doc.documentElement, KEY = (doc.currentScript && doc.currentScript.getAttribute("data-engine")) || "bb", robot = root.__bbShadowRun === true || root.IH_SHADOW === true;
-  /* key, name in the address, ball, name, short name; then its server and where its unlock is kept */
-  var ALL = [["bb", "basketball", "🏀", "Basketball", "Basket", "thebetceo-engine.ridwantunde636", "BB_LOCK_TOKEN_V2"], ["ih", "ice-hockey", "🏒", "Ice hockey", "Hockey", "thebetceo-icehockey.dianatiaseca06", "IH_LOCK_TOKEN_V3"], ["af", "american-football", "🏈", "American football", "Am. foot", "thebetceo-tabletennis.dianatiaseca06", "AF_LOCK_TOKEN_V3"], ["tn", "tennis", "🎾", "Tennis", "Tennis", "thebetceo-tennis.dianatiaseca6", "TN_LOCK_TOKEN_V3"], ["bz", "baseball", "⚾", "Baseball", "Baseball", "thebetceo-baseball.dianatiaseca6", "BZ_LOCK_TOKEN_V3"], ["fb", "football", "⚽", "Football", "Football", "thebetceo-football.thebetceo-football", "FB_LOCK_TOKEN_V3"]];
+  /* key, name in the address, ball, name, short name, its server */
+  var ALL = [["bb", "basketball", "🏀", "Basketball", "Basket", "thebetceo-engine.ridwantunde636"], ["ih", "ice-hockey", "🏒", "Ice hockey", "Hockey", "thebetceo-icehockey.dianatiaseca06"], ["af", "american-football", "🏈", "American football", "Am. foot", "thebetceo-tabletennis.dianatiaseca06"], ["tn", "tennis", "🎾", "Tennis", "Tennis", "thebetceo-tennis.dianatiaseca6"], ["bz", "baseball", "⚾", "Baseball", "Baseball", "thebetceo-baseball.dianatiaseca6"], ["fb", "football", "⚽", "Football", "Football", "thebetceo-football.thebetceo-football"]];
   var ME = ALL.filter(function (e) { return e[0] === KEY; })[0] || ALL[0];
   function $(id) { return doc.getElementById(id); }
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
@@ -38,12 +38,13 @@
   function goTo(e) { if (e[0] === ME[0]) return sheet(false); var b = $("lkGo"); if (b) { b.innerHTML = "<span>" + e[2] + "</span><b>" + esc(e[3]) + "</b>"; b.classList.add("on"); } root.setTimeout(function () { root.location.href = addressOf(e); }, 30); }
 
   /* one PIN opens all six: after an unlock on the shared address the other five are unlocked too, each at its own server. A server that says no is asked only once; there the PIN is asked when you open that sport. */
-  function held(e) { try { var t = JSON.parse(get(e[6]) || "null"); return !!(t && t.token && Number(t.exp) > Date.now() + 36e5); } catch (_e) { return false; } }
+  function unlockOf(e) { return e[0].toUpperCase() + "_LOCK_TOKEN_V" + (e[0] === "bb" ? 2 : 3); } /* where this engine keeps its unlock */
+  function held(e) { try { var t = JSON.parse(get(unlockOf(e)) || "null"); return !!(t && t.token && Number(t.exp) > Date.now() + 36e5); } catch (_e) { return false; } }
   function openRest(pin) {
     if (!shared || !/^\d{4,8}$/.test(pin)) return Promise.resolve(0);
     return Promise.all(ALL.filter(function (e) { return e[0] !== ME[0] && !held(e); }).map(function (e) {
       return root.fetch("https://" + e[5] + ".workers.dev/lock/v1/unlock", { method: "POST", cache: "no-store", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ pin: pin }) }).then(function (r) { return r.json(); }).then(function (j) {
-        if (!j || !j.ok || !j.token) return 0; var left = Number(j.exp) - Date.now(); put(e[6], JSON.stringify({ token: String(j.token), exp: left > 6e4 && left < 4326e4 ? Number(j.exp) : Date.now() + 432e5 })); put(e[6] + "_LEN", String(pin.length)); return 1;
+        if (!j || !j.ok || !j.token) return 0; var left = Number(j.exp) - Date.now(); put(unlockOf(e), JSON.stringify({ token: String(j.token), exp: left > 6e4 && left < 4326e4 ? Number(j.exp) : Date.now() + 432e5 })); put(unlockOf(e) + "_LEN", String(pin.length)); return 1;
       }).catch(function () { return 0; });
     })).then(function (l) { return l.reduce(function (a, b) { return a + b; }, 0); });
   }
@@ -172,12 +173,12 @@
   var ACT = {
     raid: function () { go("picks"); root.setTimeout(function () { click("trackerMilitaryRaidBtn"); }, 400); },
     debug: function () { click("afdbBtn"); }, copy: function () { click("inputsCopyBtn"); }, bell: function () { if (root.appNotifyPanel) root.appNotifyPanel(); },
-    lock: function () { if (shared) ALL.forEach(function (e) { if (e[0] !== ME[0]) put(e[6], null); }); click("engineRelockBtn"); }, dark: function () { setDark(!isDark()); },
+    lock: function () { if (shared) ALL.forEach(function (e) { if (e[0] !== ME[0]) put(unlockOf(e), null); }); click("engineRelockBtn"); }, dark: function () { setDark(!isDark()); },
     report: function () { go("picks"); root.setTimeout(function () { click("trackerHeadTitle"); }, 400); },
     learn: function () { go("picks"); root.setTimeout(function () { click("trackerHeadTitle"); root.setTimeout(function () { click("trackerConfigBtn"); }, 150); }, 400); },
     backup: function () { ACT.learn(); var n = 0, t = root.setInterval(function () { var d = Array.prototype.filter.call(doc.querySelectorAll("#trackerModal details, #view details"), function (x) { var s = x.querySelector("summary"); return s && /data safety|backup/i.test(s.textContent); })[0]; if (d) { d.open = true; d.scrollIntoView({ block: "center" }); } if (d || ++n > 25) root.clearInterval(t); }, 200); },
     moregames: function () { H.shown += 30; home(); }, leagues: function () { H.leagues = !H.leagues; home(); }, hand: function () { view("hand"); root.scrollTo(0, 0); }, back: function () { var h = html.getAttribute("data-lk"); view(h === "more" ? "more" : "home"); root.scrollTo(0, 0); },
-    nums: function () { if (html.classList.toggle("lk-nums")) { var w = doc.querySelector("body>.wrapper"); if (w) Element.prototype.scrollIntoView.call(w, { block: "start", behavior: "smooth" }); } }, again: function () { if (!M) return; waiting(""); listen(); if (root.MatchOpen) root.MatchOpen.open(M); else { var g = doc.querySelector('#lkGames [data-open="' + M.id + '"]'); if (g) g.click(); } }, sport: function () { sheet(!$("lkSheet").classList.contains("on")); }, refresh: function (b) { b.classList.add("spin"); root.setTimeout(function () { b.classList.remove("spin"); }, 21000); fresh(); }
+    nums: function () { if (html.classList.toggle("lk-nums")) { var w = doc.querySelector("body>.wrapper"); if (w) Element.prototype.scrollIntoView.call(w, { block: "start", behavior: "smooth" }); } }, again: function () { if (!M) return; waiting(""); listen(); if (root.MatchOpen) root.MatchOpen.open(M); else { var g = doc.querySelector('#lkGames [data-open="' + M.id + '"]'); if (g) g.click(); } }, sport: function () { sheet(!$("lkSheet").classList.contains("on")); }, refresh: function (b) { b.classList.add("spin"); fresh(); var f = doc.querySelector('button[id$="RefreshFab"]'), t = root.setInterval(function () { if (f && f.disabled) return; root.clearInterval(t); b.classList.remove("spin"); }, 250); }
   };
   function fresh() { var f = doc.querySelector('button[id$="RefreshFab"]'); if (f) { f.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" })); } else root.location.reload(); }
   function sheet(on) { var s = $("lkSheet"); if (!s) return; s.classList.toggle("on", !!on); var b = $("lkSport"); if (b) b.setAttribute("aria-expanded", on ? "true" : "false"); }
