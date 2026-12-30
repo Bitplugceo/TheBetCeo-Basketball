@@ -33,12 +33,10 @@
     var el = document.getElementById("trackerStatusLabel"), title = document.getElementById("trackerHeadTitle"); if (!el) return; clearTimeout(clear);
     el.textContent = text; el.style.color = color || ""; el.style.left = "50%"; if (title) title.style.visibility = "";
     if (!text || !el.getBoundingClientRect || !el.parentNode) return;
-    /* the message never lies over the title or a button: with little room it takes the title's place while it is shown */
-    var head = el.parentNode.getBoundingClientRect(), acts = el.parentNode.querySelector(".tracker-head-actions"), me = el.getBoundingClientRect(); if (!me.width || !acts) return;
-    var from = title ? title.getBoundingClientRect().right + 4 : head.left + 4, to = acts.getBoundingClientRect().left - 4;
-    if (me.left >= from && me.right <= to) return;
-    if (to - from < me.width) { from = head.left + 8; if (title) title.style.visibility = "hidden"; }
-    el.style.left = Math.max(from + me.width / 2, Math.min((from + to) / 2, to - me.width / 2)) - head.left + "px";
+    /* the message stands exactly in the middle of the page (owner's order of 30 Dec 2026). Where the title reaches into it, the title makes room while the message is shown; only a button on a very narrow phone may push it aside */
+    var head = el.parentNode.getBoundingClientRect(), acts = el.parentNode.querySelector(".tracker-head-actions"), me = el.getBoundingClientRect(); if (!me.width) return;
+    var to = acts ? acts.getBoundingClientRect().left - 4 : head.right - 4; if (me.right > to) el.style.left = Math.max(me.width / 2 + 8, to - me.width / 2 - head.left) + "px";
+    if (title && title.getBoundingClientRect().width) { var r = document.createRange(); r.selectNodeContents(title); if (r.getBoundingClientRect().right + 4 > el.getBoundingClientRect().left) title.style.visibility = "hidden"; }
   }
   function wait(ms) { return new Promise(function (f) { setTimeout(f, ms); }); }
   async function run(cfg) {

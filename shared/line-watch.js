@@ -144,12 +144,24 @@
       if (!isOff(p) && Math.abs(s.line - line) < EPS) return false;
       c.move(p, Object.assign({ play: true, line: s.line, at: at, first: first, m: w.m }, carry(w.m || {}, w.side, s.line))); return true;
     }
+    /* Owner's order of 30 Dec 2026: a new line replaces the pick, it never stands beside it. Two open picks of one game and market (made on two phones, or before the saved picks had come in)
+       become one again: the one made first stays, it has the opening line. The others go out, on every phone. */
+    function doubles() {
+      var groups = [], of = {}, out = [];
+      (c.picks() || []).forEach(function (p) {
+        if (!p || !c.open(p) || !hard(c.side(p)) || num(c.line(p)) === null || !(num(c.start(p)) > Date.now())) return;
+        var keys = c.ids(p).map(bare).filter(function (i) { return i && !/^manual/i.test(i); }).map(function (i) { return i + "|" + low(c.market(p)); }), g = keys.map(function (k) { return of[k]; }).filter(Boolean)[0];
+        if (!keys.length) return; if (!g) groups.push(g = []); g.push(p); keys.forEach(function (k) { if (!of[k]) of[k] = g; });
+      });
+      groups.forEach(function (g) { if (g.length < 2) return; var keep = firstOf(g.map(function (p) { return { at: c.at(p), p: p }; })).p; g.forEach(function (p) { if (p !== keep) out.push(p); }); }); return out;
+    }
     /* all open picks; one that is NO PLAY when its game starts goes out */
     function follow() {
       if (!c.move || c.quiet && c.quiet()) return false; var did = false, out = [];
       /* hold: the page weighs its lists of predictions once for all picks */
       if (c.hold) c.hold(true);
       try {
+        var two = doubles(); if (two.length && (c.twin || c.drop)(two) !== false) did = true;
         (c.picks() || []).slice().forEach(function (p) { if (!p || !c.open(p)) return; if (isOff(p) && num(c.start(p)) > 0 && c.start(p) <= Date.now()) out.push(p); else if (step(p)) did = true; });
       } finally { if (c.hold) c.hold(false); }
       if (out.length && c.drop(out) !== false) did = true; return did;

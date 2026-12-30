@@ -283,9 +283,8 @@ if (n > 0 && n < 10) venueLabels.push(sideName + " " + venue + " " + mkt + " " +
 });
 });
 if (!labels.length && !venueLabels.length) return;
-/* the game has its ready prediction on screen: nothing has to be typed in, one short line is enough */
-const ready = document.getElementById("bbReadyCard");
-if (ready && ready.style.display !== "none" && ready.textContent.trim()) { if (typeof setStatusHTML === "function") setStatusHTML('<div style="font-size:11px;opacity:.7">Statistics could not be loaded just now</div>', ""); return; }
+/* the game is predicted already and stands in Auto Parlay: nothing has to be typed in, one short line is enough */
+if (window.bbFastRepredict && window.bbFastRepredict.predicted(document.getElementById("fixtureSelect")?.value)) { if (typeof setStatusHTML === "function") setStatusHTML('<div style="font-size:11px;opacity:.7">Statistics could not be loaded just now</div>', ""); return; }
 let msg = "⚠️ Provider data incomplete after auto-fetch" + (retried ? " and one clean retry" : "");
 const isQuarter = l => /\bQ[1-4]\b|quarter/i.test(l), typed = labels.filter(l => !isQuarter(l));
 if (typed.length) msg += ". " + typed.length + " required series need manual entry: " + typed.join(", ") + ".";

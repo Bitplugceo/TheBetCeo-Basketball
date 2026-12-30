@@ -1,7 +1,7 @@
 /* PART of index.html. */
 /* Design: The ready predictions. The background run predicts the games of today and tomorrow, and one finished file with all of them lies on the server (tools/ready-job.mjs).
-   The app loads that file when it starts, every ten minutes and when it comes back to the front, and keeps a copy on the phone, so the games stand in Auto Parlay, beside a
-   chosen match and in the tracker without a tap, also without a connection. */
+   The app loads that file when it starts, every ten minutes and when it comes back to the front, and keeps a copy on the phone, so the games stand in Auto Parlay, in the
+   list of matches and in the tracker without a tap, also without a connection. */
 (function bbReadyInstall() {
 "use strict";
 if (window.__bbShadowRun === true) return;
@@ -50,7 +50,6 @@ async function take(buf, tag, from) {
 /* the new rows reach every place that shows games */
 function use() {
   try { window.BBAutoParlay.ready.show(); } catch (_a) {}
-  card();
   join();
 }
 var joining = null;
@@ -143,34 +142,14 @@ function keepBooks(id, picks) {
   clearTimeout(keepBooks.t); keepBooks.t = setTimeout(function () { diskPut("books", books); }, 1500);
 }
 
-/* Design: a chosen match shows its ready prediction at once, while the stats are still being fetched. Run takes it away, because then the newest one stands below. */
-function card() {
-  var host = $("fetchStatus"), sel = $("fixtureSelect"), ls = $("leagueSelect"), box = $("bbReadyCard"), opt = sel && sel.options[sel.selectedIndex], r = null;
-  if (!host || window.__bbAutoParlayRunning === true) return;
-  if (opt && opt.value && ls && ls.value) { var d = opt.dataset; try { r = window.BBAutoParlay.ready.of({ league: ls.value, value: opt.value, home: d.home || "", away: d.away || "", eventDate: d.eventDate || "", srMatchId: d.srMatchId || d.sportyEventId || "" }); } catch (_r) {} }
-  if (!r || r.broken) { if (box) box.style.display = "none"; return; }
-  if (!box) { box = document.createElement("div"); box.id = "bbReadyCard"; host.parentNode.insertBefore(box, host.nextSibling); }
-  var min = Math.max(1, Math.round((Date.now() - r.at) / 6e4)), old = min < 90 ? min + " min" : Math.round(min / 60) + " h", line = function (cls, text) { var el = document.createElement("div"); el.className = cls; (Array.isArray(text) ? text : [text]).forEach(function (t) { var s = document.createElement("span"); s.textContent = t; el.appendChild(s); }); box.appendChild(el); };
-  box.textContent = ""; box.style.display = "";
-  line("bbRdHead", "⚡ Ready prediction, made " + old + " ago");
-  r.picks.forEach(function (p) { line("bbRdRow", [p.market, p.pick, Math.round(p.win * 100) + "%", p.grade]); if (p.note) line("bbRdNone", p.note); });
-  (r.held || []).forEach(function (t) { line("bbRdNone", t); });
-  if (!r.picks.length) line("bbRdNone", "No pick in this game.");
-  else if (r.none.length) line("bbRdNone", "No pick: " + r.none.join(", "));
-}
-var css = document.createElement("style");
-css.textContent = "#bbReadyCard{margin:8px 0;padding:10px 12px;border:1px solid #1f9d55;border-radius:10px;font-size:13px;line-height:1.35}#bbReadyCard .bbRdHead{font-weight:800;margin-bottom:4px}#bbReadyCard .bbRdRow{display:grid;grid-template-columns:1.2fr 1.3fr auto 18px;gap:8px;padding:3px 0;font-weight:700}#bbReadyCard .bbRdRow span:nth-child(n+3){text-align:right}#bbReadyCard .bbRdNone{margin-top:4px;font-size:12px;opacity:.75}";
-document.head.appendChild(css);
-function watch() {
-  var sel = $("fixtureSelect"), t = 0, soon = function () { clearTimeout(t); t = setTimeout(card, 60); }, hide = function () { var b = $("bbReadyCard"); if (b) b.style.display = "none"; };
-  if (!sel) return;
-  sel.addEventListener("change", soon);
-  new MutationObserver(soon).observe(sel, { childList: true });
-  if ($("runBtn")) $("runBtn").addEventListener("click", hide, true);
-}
-if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", watch); else watch();
-
-window.bbReady = { state: st, pull: pull, joined: joined, extra: extra, bookOf: bookOf, keepBooks: keepBooks, card: card };
+/* the games of a league that are predicted already stand in the list of matches at once, before the schedule of that league has come (shared/match-list.js) */
+window.matchListKnown = function (league) {
+  var sm = document.getElementById("fixturesTomorrowBtn"), day = new Date(); day.setHours(0, 0, 0, 0); if (sm && sm.classList.contains("active")) day.setDate(day.getDate() + 1); var from = Math.max(Date.now(), day.getTime()), to = new Date(day); to.setDate(to.getDate() + 1);
+  return st.rows.filter(function (r) { var t = Number(r.eventDateMs); return r.readyInputs && t > from && t < to.getTime() && normalizeLeagueKey(r.league) === normalizeLeagueKey(league); }).map(function (r) {
+    return { value: String(r.eventId), home: r.homeTeam || "", away: r.awayTeam || "", text: formatFixtureTime(new Date(Number(r.eventDateMs)).toISOString()) + " — " + (r.homeTeam || "") + " vs " + (r.awayTeam || "") };
+  });
+};
+window.bbReady = { state: st, pull: pull, joined: joined, extra: extra, bookOf: bookOf, keepBooks: keepBooks };
 setTimeout(function () { pull(true); }, 3000);
 setInterval(function () { if (!document.hidden) pull(false); }, EVERY_MS);
 document.addEventListener("visibilitychange", function () { if (!document.hidden) pull(false); });

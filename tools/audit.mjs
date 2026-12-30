@@ -6,7 +6,7 @@
    When a file is changed its clean audits no longer count: it opens again by itself. The paths between the files are checked after the files, with "path-1" and so on in place of FILE.
    This text is the same in all six engines. */
 import fs from "node:fs"; import path from "node:path"; import { createHash } from "node:crypto"; import { fileURLToPath } from "node:url"; import { ROOT, targets, pieces } from "./build.mjs";
-const at = (f) => path.join(ROOT, f), read = (f) => fs.readFileSync(at(f), "utf8"), STATE = "tools/audit-state.json", MAP = "MAP.md", sha = (s) => createHash("sha256").update(s).digest("hex").slice(0, 16);
+const at = (f) => path.join(ROOT, f), read = (f) => fs.readFileSync(at(f), "utf8"), STATE = "tools/audit-state.json", MAP = "MAP.md", FRONT = "README.md", sha = (s) => createHash("sha256").update(s).digest("hex").slice(0, 16);
 const SUBJECTS = {
   "01-start": "Start of the page: first safety, addresses, storage, buttons", "02-pin-lock": "PIN lock", "03-leagues-and-teams": "Leagues and teams", "04-data-sources": "Where games, results and statistics come from", "05-games-and-lines": "Games of the day and betting lines",
   "06-form-and-meetings": "Last matches (form) and head to head", "07-injuries-and-rest": "Injuries and rest days", "08-engine": "The engine: the numbers behind a prediction", "09-predict": "Predict page: from the numbers to the pick", "10-tracked-picks": "Tracked Picks page",
@@ -45,10 +45,21 @@ export function map() {
   add("## The paths between the files", "", "Checked after all files are finished: follow one real game through every step.", "", "| Path | From where to where | Subjects | Audit |", "|---|---|---|---|"); for (const p of paths(all)) add(`| ${p.file} | ${p.name} | ${p.subs.map((x) => x.slice(0, 2)).join(", ")} | ${word(cleanOf(p, s))} |`);
   return L.join("\n") + "\n";
 }
+/* Owner's order of 30 December 2026: the small files are seen at once on GitHub. The front page of the repository has a link to the folder of every subject and to every file in it. Only the text
+   between the two marks is written here; the rest of README.md is written by hand. A repository without a README.md, or without the marks, is left alone. */
+const FROM = "<!-- FILES START: written by node tools/audit.mjs --write -->", TO = "<!-- FILES END -->";
+export function front() {
+  if (!fs.existsSync(at(FRONT))) return null; const text = read(FRONT), a = text.indexOf(FROM), b = text.indexOf(TO); if (a < 0 || b < a) return null;
+  const all = files(), L = [FROM, "", "## 📂 The code, in small files", "", "Every subject stands alone in its own folder. Tap a folder to open it, or tap a file below.", "", "| | Subject | Folder | Files |", "|---|---|---|---|"], subs = Object.keys(SUBJECTS).map((k) => [k, all.filter((x) => x.subject === k)]).filter((x) => x[1].length);
+  const dirs = (own) => [...new Set(own.map((x) => path.posix.dirname(x.file)))].filter((d) => own.some((x) => path.posix.dirname(x.file) === d && !/ORDER-/.test(x.file)) && d !== "."), link = (f) => encodeURI(f).replace(/\(/g, "%28").replace(/\)/g, "%29").replace(/\[/g, "%5B").replace(/\]/g, "%5D");
+  for (const [k, own] of subs) L.push(`| ${k.slice(0, 2)} | **${SUBJECTS[k]}** | ${dirs(own).map((d) => `[\`${d}\`](${link(d)})`).join(", ") || "front folder"} | ${own.length} |`);
+  L.push("", "### Every file", ""); for (const [k, own] of subs) L.push("<details>", `<summary><b>${k.slice(0, 2)}. ${SUBJECTS[k]}</b> (${own.length})</summary>`, "", ...own.map((x) => `- [${x.file}](${link(x.file)})`), "", "</details>", "");
+  L.push("`" + targets().map((x) => x[0]).join("`, `") + "` are only joined from these small files by `node tools/build.mjs`, because the phone and the server ask for one file. Nobody works in them.", "", TO); return text.slice(0, a) + L.join("\n") + text.slice(b + TO.length);
+}
 if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url))) {
   const [what, file, count, ...more] = process.argv.slice(2), stop = (t) => { console.error(t + ": nothing was written"); process.exit(1); };
-  if (what === "--check") { const all = files(), known = new Set(all.concat(paths(all)).map((x) => x.file)), odd = Object.keys(state()).filter((f) => !known.has(f)), old = !fs.existsSync(at(MAP)) || read(MAP) !== map(); if (old) console.error("MAP.md is old: run node tools/audit.mjs --write"); if (odd.length) console.error("the audit list names files that are gone: " + odd.join(", ")); if (!old && !odd.length) console.log("MAP.md is up to date"); process.exit(old || odd.length ? 1 : 0); }
-  if (what === "--write" && !file) { const all = files(), known = new Set(all.concat(paths(all)).map((x) => x.file)), s = state(), keep = Object.fromEntries(Object.entries(s).filter(([f]) => known.has(f))); if (Object.keys(keep).length !== Object.keys(s).length) fs.writeFileSync(at(STATE), JSON.stringify(keep, null, 1) + "\n"); fs.writeFileSync(at(MAP), map()); console.log("MAP.md written"); process.exit(0); }
+  if (what === "--check") { const all = files(), known = new Set(all.concat(paths(all)).map((x) => x.file)), odd = Object.keys(state()).filter((f) => !known.has(f)), old = !fs.existsSync(at(MAP)) || read(MAP) !== map() || front() !== null && front() !== read(FRONT); if (old) console.error("MAP.md or README.md is old: run node tools/audit.mjs --write"); if (odd.length) console.error("the audit list names files that are gone: " + odd.join(", ")); if (!old && !odd.length) console.log("MAP.md is up to date"); process.exit(old || odd.length ? 1 : 0); }
+  if (what === "--write" && !file) { const all = files(), known = new Set(all.concat(paths(all)).map((x) => x.file)), s = state(), keep = Object.fromEntries(Object.entries(s).filter(([f]) => known.has(f))); if (Object.keys(keep).length !== Object.keys(s).length) fs.writeFileSync(at(STATE), JSON.stringify(keep, null, 1) + "\n"); fs.writeFileSync(at(MAP), map()); if (front() !== null) fs.writeFileSync(at(FRONT), front()); console.log("MAP.md written"); process.exit(0); }
   const all = files(), s = state(), list = all.concat(paths(all));
   if (what === "clean" || what === "found") {
     const x = list.find((y) => y.file === file); if (!x) stop("no such file in the audit: " + file); if (more.length || (what === "clean" ? count != null : !/^[1-9]\d*$/.test(count || ""))) stop(what === "clean" ? "say: clean FILE" : "say: found FILE NUMBER");

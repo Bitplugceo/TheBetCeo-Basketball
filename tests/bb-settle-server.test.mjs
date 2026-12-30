@@ -32,6 +32,11 @@ ok("the next pass reads only the open records, not all of them", reads === 3 && 
 put(P + "fresh", rec("fresh", "505", now - 3 * H), now + H);
 await scanAll(now + 2 * H);
 ok("a record saved since the last pass is read", g.settleSt.queue.some((q) => q.i === "505"), JSON.stringify(g.settleSt.queue));
+/* found on 30 Dec 2026: the page of a finished game had the score but no quarters; the server kept it like that, and every pick on a quarter waited for ever */
+{ const T = { home: { name: "A" }, away: { name: "B" } }, per = { p1: { home: 24, away: 19 }, p2: { home: 21, away: 20 }, p3: { home: 20, away: 18 }, p4: { home: 19, away: 27 } }, info = (o) => ({ status: 200, body: JSON.stringify({ doc: [{ data: { match: Object.assign({ _id: 700, teams: T, matchstatus: "result", status: { _id: 110 }, result: { home: 89, away: 97 }, periods: null }, o) } }] }) }), card = (r) => ({ status: 200, body: JSON.stringify({ doc: [{ data: { _id: 700, result: r, periods: per } }] }) });
+  const ask = async (o, second) => { asked = []; answer = (u) => (/stats_match_get/.test(u) ? second : info(o)); const r = await g.settleFetchSr("700"); return [r.ok, !!(r.payload && r.payload.periods && r.payload.periods.p2), asked.length].join(); };
+  const got = [await ask({}, card({ home: 89, away: 97 })), await ask({}, card({ home: 80, away: 97 })), await ask({}, { status: 500, body: "" }), await ask({ periods: per }, card({ home: 89, away: 97 }))];
+  ok("a finished game without quarters gets them from its match card, only at the same score, and else the final alone is kept", got.join(" ") === "true,true,2 true,false,2 true,false,2 true,true,1", got.join(" ")); }
 /* not over yet */
 g.settleSt.queue = [{ i: "501", l: "acb", k: now - 5 * H, a: 0 }]; g.settleSt.dead = {};
 answer = () => ({ status: 200, body: JSON.stringify({ doc: [{ data: { match: { teams: { home: {}, away: {} }, matchstatus: "live", status: { _id: 5 } } } }] }) });

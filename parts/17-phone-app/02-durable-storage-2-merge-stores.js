@@ -23,19 +23,6 @@ return false;
 st.madeRoom = (st.madeRoom || 0) + list.length;
 return list.length > 0;
 }
-/* the full copy of the screen stands in its own large storage; here only its fields stay */
-function shrinkScreenCopy() {
-try {
-var k = COPIES[0], raw = origGet.call(ls, k);
-if (!raw || raw.length <= SCREEN_CHARS) return;
-origRem.call(ls, k);
-var s = JSON.parse(raw);
-s.results = null;
-s.runtime = null;
-var small = JSON.stringify(s);
-if (small.length <= SCREEN_CHARS) origSet.call(ls, k, small);
-} catch (_e) {}
-}
 /* what takes the space, longest first */
 function spaceByKey(n) {
 var list = [];
@@ -80,7 +67,6 @@ if (st.idbOk || !st.hydrated && window.indexedDB) return;
 throw e;
 }
 };
-shrinkScreenCopy();
 Storage.prototype.getItem = function(k) {
 if (this === ls && hasOwn.call(overflow, k)) return overflow[k];
 return origGet.apply(this, arguments);

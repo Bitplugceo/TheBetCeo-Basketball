@@ -126,9 +126,18 @@ window.DATA_QUALITY_CFG = { full: "5 or more for each", thin: "few" };
   function word(p) { return isVoid(p) ? "VOID" : String(p && p.resultStatus || "pending").toUpperCase(); }
   function scoreHtml(t) { t = score(t); return t ? '<div class="tracker-status-score" style="font-size:9px; font-weight:800; line-height:1.15; margin-top:2px; color:inherit; opacity:0.95;">' + esc(t) + "</div>" : ""; }
   /* the line above Tracked Picks. c = { live, pending, wins, losses, pushes, voids, waiting (open, but no longer in the table) } */
+  /* Owner's order of 30 Dec 2026: the first count that is seen is the right one. What the phone kept from the last time is old, so until the server has answered (asking ... answered)
+     the line says that the count is being read. Without an answer the count of the phone is shown after twenty seconds, and the line says so. */
+  var ask = null, READING = "Reading the count…";
+  function asking(repaint) { var a = ask = { done: false, ok: false, paint: repaint }; setTimeout(function () { if (ask === a && !a.done) answered(false); }, 2e4); }
+  function answered(ok) { if (!ask || ask.done && (ask.ok || !ok)) return; ask.done = true; ask.ok = !!ok; try { ask.paint(); } catch (e) { console.error("the count line", e); } }
+  /* the server has answered (ok) and the games that ended meanwhile are being settled: that is waited for, eight seconds at most */
+  function answeredAfter(ok, work) { return Promise.race([Promise.resolve(work).catch(function () {}), new Promise(function (r) { setTimeout(r, 8e3); })]).then(function () { answered(ok); }); }
+  function sure() { return !ask || ask.done; }
   function counts(c) {
+    if (!sure()) return READING;
     var n = function (v, one, more) { return " • " + v + " " + (v === 1 ? one : more); };
-    return c.live + " live • " + c.pending + " pending" + n(c.wins, "win", "wins") + n(c.losses, "loss", "losses") + (c.pushes ? n(c.pushes, "push", "pushes") : "") + (c.voids ? n(c.voids, "void", "voids") : "") + (c.waiting ? " • " + c.waiting + " awaiting final score" : "");
+    return c.live + " live • " + c.pending + " pending" + n(c.wins, "win", "wins") + n(c.losses, "loss", "losses") + (c.pushes ? n(c.pushes, "push", "pushes") : "") + (c.voids ? n(c.voids, "void", "voids") : "") + (c.waiting ? " • " + c.waiting + " awaiting final score" : "") + (ask && !ask.ok ? " • count of this phone, the server has not answered yet" : "");
   }
   /* a pick stands in the table until ten hours after the start of its game, open or settled; the report, the archive and the counts keep it */
   var STAY = 10 * 36e5;
@@ -162,7 +171,7 @@ window.DATA_QUALITY_CFG = { full: "5 or more for each", thin: "few" };
     if (e.key !== "Enter" && e.key !== " " || !e.target || !e.target.matches || !e.target.matches(".tracker-disp-toggle,.tracker-custom-settle-btn,.tracker-settled-edit-btn,.tracker-delete-pick-btn,#trackerHeadTitle")) return;
     e.preventDefault(); e.target.click();
   });
-  return { num: num, shown: shown, edge: edge, hcp: hcp, team: team, hcpPick: hcpPick, side: side, margin: margin, score: score, isVoid: isVoid, word: word, scoreHtml: scoreHtml, counts: counts, onPage: onPage, stale: stale, empty: empty, why: why, toggle: toggle };
+  return { num: num, shown: shown, edge: edge, hcp: hcp, team: team, hcpPick: hcpPick, side: side, margin: margin, score: score, isVoid: isVoid, word: word, scoreHtml: scoreHtml, counts: counts, asking: asking, answered: answered, answeredAfter: answeredAfter, sure: sure, READING: READING, onPage: onPage, stale: stale, empty: empty, why: why, toggle: toggle };
 });
 /* === TABLE-VIEW END === */
 /* === GAMES-USED BEGIN === */
@@ -727,7 +736,7 @@ engineVolCache_v1: 1
    other save failed, and a failed save of the last ten games turned each pick into NO PLAY. So the copies below, which can be made or loaded again, stay
    small, make room for any save that does not fit, and are never brought back from the large storage. The caches may move to the large storage. What
    still does not fit is kept there and read from there, also after the next start. A full phone never costs a prediction. */
-var COPIES = [ "BB_PWA_WORKSPACE_V2", "BB_PWA_CONTINUITY_V1", "BB_SP_LIST_CACHE_V2", "BB_LAST20_V1" ], SCREEN_CHARS = 2e5;
+var COPIES = [ "BB_PWA_WORKSPACE_V2", "BB_PWA_CONTINUITY_V1", "BB_SP_LIST_CACHE_V2", "BB_LAST20_V1" ];
 var CACHES = /^(BB_EURO_BOXSCORE_CACHE_V1|BB_SR_PERIODS_V1|BB_SPORTY_MATCHES|BB_LIVE_SNAPSHOTS|bb_engine_line_memory_v1|BB_ESPN_STANDINGS_HISTORY_V1_.*)$/, LARGE_KEY = "BB_DUR_LARGE_ONLY";
 COPIES.forEach(function(k) {
 SKIP_EXACT[k] = 1;
@@ -1037,19 +1046,6 @@ return false;
 st.madeRoom = (st.madeRoom || 0) + list.length;
 return list.length > 0;
 }
-/* the full copy of the screen stands in its own large storage; here only its fields stay */
-function shrinkScreenCopy() {
-try {
-var k = COPIES[0], raw = origGet.call(ls, k);
-if (!raw || raw.length <= SCREEN_CHARS) return;
-origRem.call(ls, k);
-var s = JSON.parse(raw);
-s.results = null;
-s.runtime = null;
-var small = JSON.stringify(s);
-if (small.length <= SCREEN_CHARS) origSet.call(ls, k, small);
-} catch (_e) {}
-}
 /* what takes the space, longest first */
 function spaceByKey(n) {
 var list = [];
@@ -1094,7 +1090,6 @@ if (st.idbOk || !st.hydrated && window.indexedDB) return;
 throw e;
 }
 };
-shrinkScreenCopy();
 Storage.prototype.getItem = function(k) {
 if (this === ls && hasOwn.call(overflow, k)) return overflow[k];
 return origGet.apply(this, arguments);
@@ -2226,7 +2221,6 @@ status: function() {
 return st;
 },
 spaceByKey: spaceByKey,
-SCREEN_CHARS: SCREEN_CHARS,
 ready: hydrate,
 flushBig: flushBigStores,
 flush: function() {
@@ -2268,15 +2262,15 @@ button:not(:disabled):active, [role="button"]:active, summary:active, input[type
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#e41827" />
 <style id="look-css">
 /* === LOOK CSS BEGIN === */
-/* the same text in all six engines: shared/look.css. The header, the tabs, More, Results and the PIN; Home, Tracked Picks and Auto Parlay keep their own look (owner's order of 30 Dec 2026). */
-html.lk{--lk-bg:#f3f4f7;--lk-card:#fff;--lk-ink:#161b26;--lk-mute:#5f687b;--lk-line:#e7e9ef;--lk-red:#d9141f;--lk-soft:#fdebec;--lk-tab:#fff;--lk-win:#13773c;--lk-winb:#dcf3e4;--lk-loss:#c22330;--lk-lossb:#fbe1e3;--lk-grn:#13773c;--lk-chip:#eef0f5;--lk-head:linear-gradient(90deg,#8d0710,#e51a28 78%);--lk-tabs:calc(62px + env(safe-area-inset-bottom,0px));--lk-font:Inter,-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,system-ui,sans-serif;--lk-gap:0px;--lk-up:calc(var(--lk-tabs) - var(--lk-gap))}
+/* the same text in all six engines: shared/look.css. The header, the tabs on Home, More, Results and the PIN; Home, Tracked Picks and Auto Parlay keep their own look (owner's order of 30 Dec 2026). */
+html.lk{--lk-bg:#f3f4f7;--lk-card:#fff;--lk-ink:#161b26;--lk-mute:#5f687b;--lk-line:#e7e9ef;--lk-red:#d9141f;--lk-soft:#fdebec;--lk-tab:#fff;--lk-win:#13773c;--lk-winb:#dcf3e4;--lk-loss:#c22330;--lk-lossb:#fbe1e3;--lk-grn:#13773c;--lk-chip:#eef0f5;--lk-head:linear-gradient(90deg,#8d0710,#e51a28 78%);--lk-tabs:calc(62px + env(safe-area-inset-bottom,0px));--lk-font:Inter,-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,system-ui,sans-serif}
+html.lk.lk-in{--lk-tabs:env(safe-area-inset-bottom,0px)}
 html.lk.lk-dark{--lk-bg:#0d1017;--lk-card:#171c26;--lk-ink:#f1f3f8;--lk-mute:#98a2b6;--lk-line:#262d3a;--lk-red:#ff4350;--lk-soft:#3a171c;--lk-tab:#141923;--lk-win:#5fdc92;--lk-winb:#12331f;--lk-loss:#ff8a92;--lk-lossb:#3b181c;--lk-grn:#1a8846;--lk-chip:#222937;--lk-head:linear-gradient(90deg,#4d050b,#b9121e 80%)}
-/* An iPhone makes the page of an app from the home screen too short by the height of its status bar, but only while the page is not longer than the glass: then the tabs and the PIN screen hang above the bottom edge.
-   So the page is always longer by just that piece */
-html.lk-app{min-height:calc(100% + env(safe-area-inset-top,0px))!important}
+/* An iPhone makes the page of an app from the home screen too short by the height of its status bar, and draws nothing under it, as long as the page is not longer than the glass. So it is always a little longer */
+html.lk-app{min-height:calc(100% + env(safe-area-inset-top,0px) + 2px)!important;overscroll-behavior:none}html.lk-glass{min-height:calc(var(--lk-glass) + 2px)!important}
 html.lk body{padding-bottom:calc(var(--lk-tabs) + 18px)!important}html.lk[data-lk=more]:not(.v4-flow),html.lk[data-lk=more]:not(.v4-flow) body{background:var(--lk-bg)!important}
 /* the strip behind the clock of the phone has the colours of the header, on Home as on the full pages: then the header reaches the top */
-html.lk #v4TopStrip,html.lk body::before{background:#b3101c var(--lk-head)!important}html.lk{--bb-top-red:1px!important;--bb-bottom-gap:var(--lk-gap)!important;--ih-bottom-gap:var(--lk-gap)!important}
+html.lk #v4TopStrip,html.lk body::before{background:#b3101c var(--lk-head)!important}html.lk{--bb-top-red:1px!important;--bb-bottom-gap:0px!important;--ih-bottom-gap:0px!important}
 html.lk #lkPages,html.lk #lkPages button,#lkTabs button,#lkSheet,#lkSheet button,#lkGo,html.lk .lk-pin{font-family:var(--lk-font)}
 #lkPages button,#lkTabs button,#lkSheet button,.lk-hb,#lkSport,.lk-keys button{-webkit-tap-highlight-color:transparent;touch-action:manipulation;cursor:pointer}
 /* the header */
@@ -2284,33 +2278,35 @@ html.lk body .app-header{display:flex!important;flex-wrap:wrap;align-items:cente
 html.lk .app-header .brand-name{font:italic 900 23px/1.1 Nunito,var(--lk-font)!important;letter-spacing:-.4px!important;color:#fff!important;flex:none}
 html.lk .app-header .brand-right{display:contents}html.lk .app-header .header-center{position:absolute;left:50%;top:auto;bottom:14px;height:38px;transform:translateX(-50%);display:flex;align-items:center}
 html.lk .app-header #trackerToggleBtn,html.lk .app-header #engineRelockBtn{display:none!important}
-html.lk .app-header #headerErrorBtn{font-size:22px!important;padding:0!important;min-width:0!important}html.lk .app-header #afdbBtn{order:5;margin-left:auto!important;width:38px;height:38px;border-radius:50%!important;background:#ffffff26!important;font-size:18px!important;line-height:1!important;letter-spacing:0!important;display:inline-grid;place-items:center;flex:none}
-#lkSport{display:inline-flex;align-items:center;gap:3px;height:38px;padding:0 9px 0 7px;border:0;border-radius:20px;background:#ffffff24;color:#fff;margin:0}
+html.lk .app-header #headerErrorBtn{font-size:22px!important;padding:0!important;min-width:0!important}html.lk .app-header #afdbBtn{order:5;margin:0!important;width:38px;height:38px;border-radius:50%!important;background:#ffffff26!important;font-size:18px!important;line-height:1!important;letter-spacing:0!important;display:inline-grid;place-items:center;flex:none}
+#lkSport{order:4;display:inline-flex;align-items:center;gap:3px;height:38px;padding:0 9px 0 7px;border:0;border-radius:20px;background:#ffffff24;color:#fff;margin:0 0 0 auto;flex:none}
 #lkSport i{font-style:normal;font-size:23px;line-height:1}#lkSport svg{opacity:.85}
 #lkSport[aria-expanded=true] svg{transform:rotate(180deg)}
 .lk-hb{width:38px;height:38px;min-height:0;border:0;border-radius:50%;background:#ffffff26;color:#fff;display:inline-grid;place-items:center;padding:0;margin:0;flex:none;box-shadow:none}
 html.lk .tracker-head .lk-hb,html.lk #apHead .lk-hb,html.lk #rvOverlay .rv-head .lk-hb{width:38px!important;height:38px!important;min-height:0!important;min-width:0!important;border:0!important;border-radius:50%!important;background:#ffffff26!important;color:#fff!important;padding:0!important;margin:0!important;box-shadow:none!important}
 .lk-hb.spin svg{animation:lkspin .8s linear infinite}@keyframes lkspin{to{transform:rotate(360deg)}}
-html.lk .app-header .lk-fresh{order:6}html.lk .app-header .lk-ti{display:none}
+html.lk .app-header .lk-fresh{order:6}html.lk .app-header .lk-back{order:7}.lk-hb.lk-back,html.lk .tracker-head .lk-hb.lk-back,html.lk #apHead .lk-hb.lk-back,html.lk #rvOverlay .rv-head .lk-hb.lk-back{display:none!important}@media (hover:hover) and (pointer:fine){html.lk[data-lk=more] .app-header .lk-back,html.lk .tracker-head .lk-hb.lk-back,html.lk #apHead .lk-hb.lk-back,html.lk #rvOverlay .rv-head .lk-hb.lk-back{display:inline-grid!important}html.lk .tracker-modal.lk-sub .tracker-head .lk-hb.lk-back{display:none!important}}html.lk .app-header .lk-ti{display:none}
 html.lk[data-lk=more] .app-header .brand-name,html.lk[data-lk=more] #lkSport,html.lk[data-lk=more] .app-header .header-center,html.lk[data-lk=more] .app-header #afdbBtn{display:none!important}
 html.lk[data-lk=more] .app-header .lk-ti{display:block;flex:1;font:800 23px/38px var(--lk-font);letter-spacing:-.5px;color:#fff}html.lk[data-lk=more] .lk-ti::after{content:"More"}
 /* a narrow page: the warning stays in the middle and touches nothing */
-@media (max-width:480px){html.lk .app-header .brand-name{font-size:17px!important}#lkSport{padding:0 5px;gap:1px}#lkSport i{font-size:21px}html.lk .app-header #headerErrorBtn{font-size:20px!important}}@media (max-width:389px){html.lk .app-header .brand-name{font-size:16px!important}}@media (max-width:374px){html.lk .app-header .brand-name{font-size:14px!important}#lkSport svg{display:none}}
+@media (max-width:480px){html.lk .app-header .brand-name{font-size:17px!important}#lkSport{padding:0 6px;gap:1px}#lkSport i{font-size:21px}html.lk .app-header #headerErrorBtn{font-size:20px!important}}@media (max-width:389px){html.lk .app-header .brand-name{font-size:16px!important}}@media (max-width:374px){html.lk .app-header .brand-name{font-size:14px!important}#lkSport{width:38px;justify-content:center;padding:0}#lkSport svg{display:none}html.lk body .app-header{gap:5px}}
+/* a page under the finger */
+html.lk-slide{overflow-x:clip}html.lk-slide body{overflow-x:clip}
 /* which piece stands on which page */
 #lkPages{display:none;padding:14px 14px 0;max-width:720px;margin:0 auto;color:var(--lk-ink)}html.lk[data-lk=more] #lkPages{display:block}
 html.lk[data-lk=more]:not(.v4-flow) body>.wrapper,html.lk[data-lk=more]:not(.v4-flow) body>.actions,html.lk[data-lk=more]:not(.v4-flow) body>.table-wrap{display:none!important}
 /* cards, chips and words */
 .lk-c{background:var(--lk-card);border:0;border-radius:18px;padding:14px 15px;margin:0 0 11px;box-shadow:0 1px 2px #1a22350d,0 0 0 1px var(--lk-line);color:var(--lk-ink);display:block;box-sizing:border-box;width:100%;text-align:left}
-.lk-lea{font-size:12px;font-weight:600;color:var(--lk-mute)}
 .lk-list{padding:4px 15px}.lk-li{display:flex;align-items:center;gap:13px;width:100%;padding:12px 0;border:0;border-bottom:1px solid var(--lk-line);background:none;color:var(--lk-ink);font-size:15px;font-weight:600;text-align:left;margin:0;border-radius:0;box-shadow:none}.lk-li:last-child{border-bottom:0}.lk-li>span:nth-child(2){flex:1}.lk-li small{display:block;font-size:12.5px;font-weight:500;color:var(--lk-mute);margin-top:1px}.lk-li em{color:var(--lk-mute);display:grid}.lk-ic{width:38px;height:38px;border-radius:12px;background:var(--lk-soft);color:var(--lk-red);display:grid;place-items:center;flex:none}
 .lk-sw{width:46px;height:27px;border-radius:14px;background:var(--lk-chip);box-shadow:inset 0 0 0 1px var(--lk-line);padding:3px;flex:none;box-sizing:border-box}.lk-sw::after{content:"";display:block;width:21px;height:21px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0005;transition:transform .15s}.lk-sw.on{background:var(--lk-grn)}.lk-sw.on::after{transform:translateX(19px)}
 .lk-six{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}.lk-six button{border:0;background:none;padding:0;margin:0;color:var(--lk-mute);font-size:10.5px;font-weight:600;min-width:0;box-shadow:none}.lk-six i{font-style:normal;display:grid;place-items:center;height:47px;border-radius:15px;font-size:24px;margin-bottom:5px;background:var(--lk-chip)}.lk-six .on i{background:var(--lk-soft);box-shadow:0 0 0 2px var(--lk-red)}.lk-six .on{color:var(--lk-ink)}
-/* 1. the tabs */
-#lkTabs{position:fixed;left:0;right:0;bottom:calc(0px - var(--lk-gap));z-index:10500;height:var(--lk-tabs);box-sizing:border-box;padding:7px 6px 0;background:var(--lk-tab);border-top:1px solid var(--lk-line);display:grid;grid-template-columns:repeat(5,1fr);margin:0}
+/* 1. the tabs, on Home alone (owner's order of 30 Dec 2026) */
+html.lk.lk-in #lkTabs{display:none}html.lk-glass #lkTabs{top:calc(var(--lk-glass) - var(--lk-tabs));bottom:auto}
+#lkTabs{position:fixed;left:0;right:0;bottom:0;z-index:10500;height:var(--lk-tabs);box-sizing:border-box;padding:7px 6px 0;background:var(--lk-tab);border-top:1px solid var(--lk-line);display:grid;grid-template-columns:repeat(5,1fr);margin:0}
 #lkTabs button{border:0;background:none;box-shadow:none;color:var(--lk-mute);font-size:11.5px;font-weight:600;padding:0;margin:0;height:53px;min-width:0;border-radius:0}#lkTabs i{display:grid;place-items:center;width:56px;height:31px;border-radius:16px;margin:0 auto 2px}#lkTabs .on{color:var(--lk-red);font-weight:700}#lkTabs .on i{background:var(--lk-soft)}
 html.lk:not(.v4-flow){scroll-padding-top:calc(env(safe-area-inset-top,0px) + 74px)}
 html.lk button[id$=RefreshFab]{display:none!important}
-html.lk #matchOpenNote{bottom:calc(var(--lk-up) + 12px)!important;border-radius:14px!important;font-family:var(--lk-font)}
+html.lk #matchOpenNote{bottom:calc(var(--lk-tabs) + 12px)!important;border-radius:14px!important;font-family:var(--lk-font)}
 html.lk:has(#trackerDeleteConfirm.open) #lkTabs,html.lk:has(#manualSettleOverlay.open) #lkTabs{z-index:1}
 /* 9. the other sports */
 #lkSheet{position:fixed;inset:0;z-index:10600;background:#0b0e1499;opacity:0;visibility:hidden;transition:opacity .15s;color:var(--lk-ink)}#lkSheet.on{opacity:1;visibility:visible}
@@ -2322,7 +2318,7 @@ html.lk .tracker-head,html.lk #apHead,html.lk #rvOverlay .rv-head{background:#b3
 html.lk #trackerHeadTitle,html.lk #apHead>span,html.lk #rvOverlay .rv-head>span{font:800 23px/38px var(--lk-font)!important;letter-spacing:-.5px;color:#fff!important;text-transform:none!important;flex:1;margin:0!important;padding:0!important;text-shadow:none!important}
 html.lk .tracker-head .tracker-head-actions{display:flex;align-items:center;gap:9px;margin:0}html.lk .tracker-head .tracker-insights-btn,html.lk #rvOverlay .rv-head .rv-tag,html.lk #trackerCloseBtn,html.lk #apClose,html.lk #rvOverlay .rv-head [data-rv=close]{width:38px!important;height:38px!important;min-width:0!important;min-height:0!important;border:0!important;border-radius:50%!important;background:#ffffff26!important;color:#fff!important;padding:0!important;margin:0!important;font-size:18px!important;line-height:1!important;place-items:center;display:grid;box-shadow:none!important}
 html.lk #trackerResultsBtn,html.lk #trackerAutoParlayBtn,html.lk .tracker-modal:not(.lk-sub) .engine-battery{display:none!important}
-/* the ✕ is not seen (the tabs close a page), a reader of the screen and the keyboard still find it */
+/* the ✕ is not seen (a slide to the right closes a page), a reader of the screen and the keyboard still find it */
 html.lk .tracker-modal:not(.lk-sub) #trackerCloseBtn,html.lk #apClose,html.lk #rvOverlay .rv-head [data-rv=close]{position:absolute!important;left:0;top:0;width:1px!important;height:1px!important;overflow:hidden!important;clip-path:inset(50%);pointer-events:none}html.lk .tracker-modal.lk-sub .lk-fresh{display:none}
 html.lk #rvOverlay{background:var(--lk-bg)!important;color:var(--lk-ink)}
 /* the slip words and the code button at the foot of Auto Parlay end above the tabs */
@@ -2342,17 +2338,15 @@ html.lk #rvOverlay td{display:block;border:0!important;padding:0!important;backg
 html.lk #rvOverlay td:nth-child(2){grid-area:2/1/3/3;font-size:13px;font-weight:700}html.lk #rvOverlay td:nth-child(3){grid-area:3/1/4/3;font-size:13px;font-weight:500;color:var(--lk-mute);margin-top:-3px}html.lk #rvOverlay td:nth-child(3)::before{content:"Came in: "}html.lk #rvOverlay .rv-lgpanel{background:var(--lk-bg);z-index:30}
 html.lk #rvOverlay .rv-more,html.lk #rvOverlay .rv-chip{border:0;box-shadow:0 0 0 1px var(--lk-line);background:var(--lk-card);color:var(--lk-ink)}html.lk #rvOverlay .rv-chip.on{background:var(--lk-ink);color:var(--lk-bg)}
 /* 8. the PIN */
-/* while the server is asked whether the unlock counts, no keys are shown: only the ball and the name, in the middle */
-.lk-wait .lk-dots,.lk-wait .lk-keys{display:none!important}.lk-wait .lk-ball{animation:lkbeat 1.1s ease-in-out infinite alternate}@keyframes lkbeat{to{transform:scale(1.09)}}
 html.lk .engine-lock-card:has(.lk-pin){background:transparent!important;border:0!important;box-shadow:none!important;padding:0!important;max-width:none!important;width:100%!important;color:#fff!important;text-align:center}html.lk :has(>.engine-lock-card .lk-pin){background:radial-gradient(120% 70% at 50% 0,#c51420,#5d060d 60%,#2b0307)!important;backdrop-filter:none!important}
 /* the PIN covers the whole glass of the phone, and what could still show under it has its colour */
-html.lk #engineLockOverlay{top:0!important;bottom:auto!important;height:calc(100% + var(--lk-gap))!important;max-height:none!important}html.lk:has(#engineLockOverlay:not(.hidden)),html.lk:has(#engineLockOverlay:not(.hidden)) body{background:#2b0307!important}
+html.lk #engineLockOverlay{top:0!important;bottom:auto!important;height:var(--lk-glass,100%)!important;max-height:none!important}html.lk:has(#engineLockOverlay:not(.hidden)),html.lk:has(#engineLockOverlay:not(.hidden)) body{background:#2b0307!important}
 html.lk .engine-lock-card:has(.lk-pin)>.engine-lock-title,html.lk .engine-lock-card:has(.lk-pin)>.engine-lock-sub,html.lk .engine-lock-card:has(.lk-pin)>button:is(.engine-lock-btn){display:none!important}html.lk .engine-lock-card:has(.lk-pin) .engine-lock-input{position:absolute!important;opacity:.01!important;width:1px!important;height:1px!important;padding:0!important;border:0!important;pointer-events:none}
 /* the keys are as big as those of the phone itself: a fifth of the width */
 .engine-lock-card:has(.lk-pin){--k:min(20.5vw,10.2vh,120px)}.lk-ball{font-size:calc(var(--k)*.66);line-height:1.1}.lk-logo{font:italic 900 calc(var(--k)*.4)/1.2 Nunito,var(--lk-font);letter-spacing:-.4px;margin-top:6px}.lk-ask{font-size:max(15px,calc(var(--k)*.2));font-weight:500;opacity:.9;margin-top:8px}.lk-dots{display:flex;gap:calc(var(--k)*.24);justify-content:center;margin:calc(var(--k)*.28) 0 10px;min-height:calc(var(--k)*.17)}.lk-dots i{width:calc(var(--k)*.17);height:calc(var(--k)*.17);border-radius:50%;box-shadow:inset 0 0 0 2px #ffffffb3}.lk-dots i.on{background:#fff}
 .lk-keys{display:grid;grid-template-columns:repeat(3,var(--k));gap:calc(var(--k)*.17) calc(var(--k)*.35);justify-content:center;margin-top:18px}html.lk .lk-keys button{width:var(--k);height:var(--k);min-height:0;border:0;border-radius:50%;background:#ffffff24;color:#fff;font:400 calc(var(--k)*.47)/1 var(--lk-font);padding:0;margin:0;box-shadow:none}html.lk .lk-keys button:active{background:#ffffff4d}html.lk .lk-keys .del{background:none}html.lk .lk-keys .ok{background:#fff;color:#b3101c}html.lk .engine-lock-card:has(.lk-pin) .engine-lock-error{color:#ffd9dc!important;font:600 13px/1.4 var(--lk-font)!important;min-height:20px;padding:0 24px}
 @media (min-width:760px){html.lk #rvOverlay .rv-body{max-width:760px;margin:0 auto!important;width:100%;box-sizing:border-box}}
-@media (prefers-reduced-motion:reduce){.lk-hb.spin svg,.lk-wait .lk-ball{animation:none}}
+@media (prefers-reduced-motion:reduce){.lk-hb.spin svg{animation:none}}
 /* === LOOK CSS END === */
 </style>
 <script id="look-js" data-engine="bb">
@@ -2368,8 +2362,8 @@ html.lk .engine-lock-card:has(.lk-pin)>.engine-lock-title,html.lk .engine-lock-c
 /* LOCKED NOTE #98: chosen by the owner, see LOCKED-NOTES.md. */
 /* === LOOK BEGIN === */
 /* the same text in all six engines: shared/look.js */
-/* Design (owner's orders of 29 and 30 Dec 2026): one frame for the six engines. Five tabs at the bottom, one header, Results as cards, a More page, a dark look by a switch, big keys for the PIN,
-   and the ball in the header that opens the other sports. Home, Tracked Picks and Auto Parlay are the engine's own pages.
+/* Design (owner's orders of 29 and 30 Dec 2026): one frame for the six engines. Five tabs at the bottom of Home, one header, Results as cards, a More page, a dark look by a switch, big keys for the PIN,
+   and the ball in the header that opens the other sports. The other pages have no tabs: a slide to the right goes one step back. Home, Tracked Picks and Auto Parlay are the engine's own pages.
    This part only dresses the pages: every tap goes to the engine's own button, and nothing is worked out a second time. The robots that open the page do not get it. */
 (function (root) {
   "use strict";
@@ -2403,18 +2397,18 @@ html.lk .engine-lock-card:has(.lk-pin)>.engine-lock-title,html.lk .engine-lock-c
   /* 9. one address: on basketball's own address the six stand side by side, so a tap stays inside the app and the app always starts with basketball. Opened from another address, an engine goes to the engines' own addresses. */
   var HOST = "thebetceo-basketball.pages.dev", shared = root.location && (root.location.hostname === HOST || /\.thebetceo-basketball\.pages\.dev$/.test(root.location.hostname));
   function addressOf(e) { return shared ? (e[0] === "bb" ? "/" : "/" + e[1] + "/") : "https://thebetceo-" + e[1] + ".pages.dev/"; }
-  function goTo(e) { if (e[0] === ME[0]) return sheet(false); var b = $("lkGo"); if (b) { b.innerHTML = "<span>" + e[2] + "</span><b>" + esc(e[3]) + "</b>"; b.classList.add("on"); } root.setTimeout(function () { root.location.href = addressOf(e); }, 30); }
+  function goTo(e) { if (e[0] === ME[0]) return sheet(false); var b = $("lkGo"); if (b) { b.innerHTML = "<span>" + e[2] + "</span><b>" + esc(e[3]) + "</b>"; b.classList.add("on"); } var t0 = Date.now(); (function gone() { if (opening && !held(e) && Date.now() - t0 < 3000) return root.setTimeout(gone, 80); /* the one PIN is just opening that sport too */ root.location.replace(addressOf(e)); })(); }
 
   /* one PIN opens all six: after an unlock on the shared address the other five are unlocked too, each at its own server. A server that says no is asked only once; there the PIN is asked when you open that sport. */
   function unlockOf(e) { return e[0].toUpperCase() + "_LOCK_TOKEN_V" + (e[0] === "bb" ? 2 : 3); } /* where this engine keeps its unlock */
   function held(e) { try { var t = JSON.parse(get(unlockOf(e)) || "null"); return !!(t && t.token && Number(t.exp) > Date.now() + 36e5); } catch (_e) { return false; } }
-  function openRest(pin) {
+  var opening = 0; function openRest(pin) {
     if (!shared || !/^\d{4,8}$/.test(pin)) return Promise.resolve(0);
-    return Promise.all(ALL.filter(function (e) { return e[0] !== ME[0] && !held(e); }).map(function (e) {
-      return root.fetch("https://" + e[5] + ".workers.dev/lock/v1/unlock", { method: "POST", cache: "no-store", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ pin: pin }) }).then(function (r) { return r.json(); }).then(function (j) {
+    opening = 1; return Promise.all(ALL.filter(function (e) { return e[0] !== ME[0] && !held(e); }).map(function (e) {
+      var ask = function (n) { return root.fetch("https://" + e[5] + ".workers.dev/lock/v1/unlock", { method: "POST", cache: "no-store", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ pin: pin }) }).then(function (r) { return r.json(); }).then(function (j) {
         if (!j || !j.ok || !j.token) return 0; var left = Number(j.exp) - Date.now(); put(unlockOf(e), JSON.stringify({ token: String(j.token), exp: left > 6e4 && left < 4326e4 ? Number(j.exp) : Date.now() + 432e5 })); return 1;
-      }).catch(function () { return 0; });
-    })).then(function (l) { return l.reduce(function (a, b) { return a + b; }, 0); });
+      }).catch(function () { return n > 1 ? new Promise(function (f) { root.setTimeout(f, 2000); }).then(function () { return ask(n - 1); }) : 0; }); }; return ask(3); /* a bad moment of the line: asked again, so that the other sport does not ask for the PIN */
+    })).then(function (l) { opening = 0; return l.reduce(function (a, b) { return a + b; }, 0); });
   }
   /* the other five are laid ready on this phone, one after the other, while nothing else happens: then a tap opens them at once, also without a connection */
   function layReady() {
@@ -2431,9 +2425,9 @@ html.lk .engine-lock-card:has(.lk-pin)>.engine-lock-title,html.lk .engine-lock-c
   var S = function (d, w) { return '<svg viewBox="0 0 24 24" width="' + (w || 23) + '" height="' + (w || 23) + '" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + "</svg>"; };
   var I = { home: S('<path d="M4 11.2 12 4l8 7.2V20h-5.4v-5.2H9.4V20H4z"/>'), parlay: S('<circle cx="12" cy="12" r="8.2"/><circle cx="12" cy="12" r="4.2"/><circle cx="12" cy="12" r=".8" fill="currentColor"/>'), picks: S('<path d="M8.5 6H20M8.5 12H20M8.5 18H20"/><path d="m3.4 6 .9.9L6 5.2M3.4 12l.9.9L6 11.2M3.4 18l.9.9L6 17.2"/>'),
     results: S('<path d="M7.5 4h9v5a4.500 4.500 0 0 1-9 0zM7.500 5.500H4.200c0 3 1.300 4.700 3.600 5M16.500 5.500h3.300c0 3-1.300 4.700-3.600 5M12 13.600V17M8.500 20h7M9.800 20c0-1.800.8-3 2.200-3s2.200 1.200 2.200 3"/>'), more: S('<circle cx="5" cy="12" r="1.300" fill="currentColor"/><circle cx="12" cy="12" r="1.300" fill="currentColor"/><circle cx="19" cy="12" r="1.300" fill="currentColor"/>'),
-    chev: S('<path d="m9 5 7 7-7 7"/>', 16), down: S('<path d="m5 9 7 7 7-7"/>', 16), refresh: S('<path d="M19.500 12a7.500 7.500 0 1 1-2.300-5.400M19.600 4v4h-4"/>', 21), lock: S('<rect x="5" y="10.500" width="14" height="9.500" rx="2.500"/><path d="M8 10.500V8a4 4 0 0 1 8 0v2.500"/>'),
+    chev: S('<path d="m9 5 7 7-7 7"/>', 16), down: S('<path d="m5 9 7 7 7-7"/>', 16), refresh: S('<path d="M19.500 12a7.500 7.500 0 1 1-2.300-5.400M19.600 4v4h-4"/>', 21),
         moon: S('<path d="M19.500 14.200A8 8 0 0 1 9.800 4.500a8 8 0 1 0 9.700 9.700z"/>'), save: S('<path d="M12 4v10.500M7.800 10.800 12 15l4.200-4.200M5 19.500h14"/>'), chart: S('<path d="M5 20V11M12 20V4M19 20v-6"/>'), brain: S('<path d="M12 5.500a3 3 0 0 0-5.700 1A3.200 3.200 0 0 0 4.600 12a3.300 3.300 0 0 0 2 5.300A3 3 0 0 0 12 18.500zM12 5.500a3 3 0 0 1 5.700 1A3.200 3.200 0 0 1 19.400 12a3.300 3.300 0 0 1-2 5.300A3 3 0 0 1 12 18.500z"/>'), bell: S('<path d="M6.500 16.500V11a5.500 5.500 0 0 1 11 0v5.500l1.500 1.500H5zM10 20.500h4"/>') };
-  var TABS = [["home", "Home"], ["parlay", "Parlay"], ["picks", "Picks"], ["results", "Results"], ["more", "More"]];
+  var TABS = [["home", "Home"], ["picks", "Picks"], ["results", "Results"], ["parlay", "Parlay"], ["more", "More"]];
   /* the flags of the countries that the leagues are named after */
   var FLAGS = {}; "Argentina AR,Australia AU,Austria AT,Belarus BY,Belgium BE,Bolivia BO,Bosnia and Herzegovina BA,Brazil BR,Bulgaria BG,Canada CA,Chile CL,China CN,Chinese Taipei TW,Colombia CO,Croatia HR,Cyprus CY,Czechia CZ,Czech Republic CZ,Denmark DK,Dominican Republic DO,Egypt EG,Estonia EE,Finland FI,France FR,Georgia GE,Germany DE,Greece GR,Hungary HU,Iceland IS,India IN,Indonesia ID,Iran IR,Ireland IE,Israel IL,Italy IT,Japan JP,Kazakhstan KZ,Kosovo XK,Latvia LV,Lebanon LB,Lithuania LT,Luxembourg LU,Mexico MX,Montenegro ME,Netherlands NL,New Zealand NZ,North Macedonia MK,Norway NO,Panama PA,Paraguay PY,Peru PE,Philippines PH,Poland PL,Portugal PT,Puerto Rico PR,Qatar QA,Republic of Korea KR,Romania RO,Russia RU,Saudi Arabia SA,Serbia RS,Singapore SG,Slovakia SK,Slovenia SI,South Africa ZA,South Korea KR,Spain ES,Sweden SE,Switzerland CH,Thailand TH,Tunisia TN,Turkiye TR,Turkey TR,Ukraine UA,United Kingdom GB,Uruguay UY,USA US,Venezuela VE,Vietnam VN"
     .split(",").forEach(function (x) { var i = x.lastIndexOf(" "); FLAGS[x.slice(0, i).toLowerCase()] = x.slice(i + 1); }); /* England, Scotland and Wales have no letters of their own */
@@ -2457,8 +2451,8 @@ html.lk .engine-lock-card:has(.lk-pin)>.engine-lock-title,html.lk .engine-lock-c
   function balls(cls) { return '<div class="lk-six ' + cls + '">' + ALL.map(function (e) { return '<button type="button" data-lk-engine="' + e[0] + '"' + (e[0] === ME[0] ? ' class="on" aria-current="page"' : "") + ' aria-label="' + e[3] + '"><i>' + e[2] + "</i>" + e[4] + "</button>"; }).join("") + "</div>"; }
   function more() {
     var m = $("lkMore"); if (!m) return;
-    m.innerHTML = '<div class="lk-c"><div class="lk-lea" style="margin-bottom:11px">MY ENGINES</div>' + balls("") + '</div><div class="lk-c lk-list">' + row("report", "chart", "Engine report", "Wins and losses by league, market and grade") + row("learn", "brain", "Learning page", "What the engine learned") + row("backup", "save", "Backup", "Save or restore everything") + row("bell", "bell", "Notifications", "When a pick is settled or a slip is ready") +
-      '</div><div class="lk-c lk-list">' + row("dark", "moon", "Dark look", "Easy on the eyes at night", '<i class="lk-sw' + (isDark() ? " on" : "") + '" role="switch" aria-checked="' + isDark() + '"></i>') + row("lock", "lock", "Lock now", "Two quick taps on the refresh button do the same") + "</div>";
+    m.innerHTML = '<div class="lk-c lk-list">' + row("report", "chart", "Engine report", "Wins and losses by league, market and grade") + row("learn", "brain", "Learning page", "What the engine learned") + row("backup", "save", "Backup", "Save or restore everything") + row("bell", "bell", "Notifications", "When a pick is settled or a slip is ready") +
+      '</div><div class="lk-c lk-list">' + row("dark", "moon", "Dark look", "Easy on the eyes at night", '<i class="lk-sw' + (isDark() ? " on" : "") + '" role="switch" aria-checked="' + isDark() + '"></i>') + "</div>";
   }
 
   /* ---- the way between the pages: always the engine's own buttons ---- */
@@ -2473,7 +2467,7 @@ html.lk .engine-lock-card:has(.lk-pin)>.engine-lock-title,html.lk .engine-lock-c
   function view(v) { html.setAttribute("data-lk", v); if (v === "more") more(); tabs(); edge(); }
   function picksView() { var t = $("trackerHeadTitle"); return !t || /^Tracked Picks/i.test(t.textContent.trim()); }
   function go(tab) {
-    sheet(false); if (busyGo) return; busyGo = true; root.setTimeout(function () { busyGo = false; }, 250);
+    came = ""; if (tab !== "picks") via = ""; sheet(false); if (busyGo) return; busyGo = true; root.setTimeout(function () { busyGo = false; }, 250);
     if (tab === "home" || tab === "more") { var was = html.getAttribute("data-lk"), under = open("rvOverlay") || open("apModal") || open("trackerModal"); fold(""); view(tab); if (!under || was !== tab) top(); else if (under) root.setTimeout(top, 60); return; }
     if (tab === "picks") { if (open("trackerModal") && picksView()) { fold("picks"); return top(); } if (open("trackerModal")) click("trackerCloseBtn"); fold("picks"); click("trackerToggleBtn"); }
     if (tab === "parlay") { if (open("apModal")) return top(); fold("parlay"); click("trackerAutoParlayBtn"); }
@@ -2483,14 +2477,52 @@ html.lk .engine-lock-card:has(.lk-pin)>.engine-lock-title,html.lk .engine-lock-c
   var busyGo = false; function top() { try { root.scrollTo({ top: 0, behavior: "smooth" }); } catch (_e) {} }
   function now() { return open("rvOverlay") ? "results" : open("apModal") ? "parlay" : open("trackerModal") ? (picksView() ? "picks" : "more") : html.getAttribute("data-lk") === "more" ? "more" : "home"; }
   function tabs() {
-    var on = now(), b = $("lkTabs"); if (!b) return; Array.prototype.forEach.call(b.children, function (x) { var y = x.getAttribute("data-lk-tab") === on; if (x.classList.contains("on") !== y) x.classList.toggle("on", y); if (y) x.setAttribute("aria-current", "page"); else x.removeAttribute("aria-current"); });
+    var on = now(), b = $("lkTabs"); if (!b) return; html.classList.toggle("lk-in", on !== "home" || open("afdbOverlay")); Array.prototype.forEach.call(b.children, function (x) { var y = x.getAttribute("data-lk-tab") === on; if (x.classList.contains("on") !== y) x.classList.toggle("on", y); if (y) x.setAttribute("aria-current", "page"); else x.removeAttribute("aria-current"); });
     var t = $("trackerModal"); if (t) t.classList.toggle("lk-sub", !picksView()); if (fitted !== root.innerWidth) fit();
   }
+  /* ---- one step back: a slide to the right, Escape, or the cross that a mouse sees ---- */
+  function seen(q) { return Array.prototype.filter.call(doc.querySelectorAll(q), function (e) { var c = root.getComputedStyle(e); return c.display !== "none" && c.visibility !== "hidden" && e.getClientRects().length > 0; })[0]; }
+  /* the small windows, the topmost first: what stands open, and the button of its own that closes it */
+  var SMALL = [["#lkSheet.on", ""], ["#mlBox.open", "#mlClose"], ["#appNotifyPanel", "[data-x]"], ["#trackerDeleteConfirm.open", "#trackerDeleteCancelBtn"], ["#manualSettleOverlay.open", "#manualSettleCancelBtn"], ["#trackerExportChooser.open", "#trackerExportCloseBtn"], ["#sheet.open", ""], ["#bbomInfoOverlay.open,#ihomInfoOverlay.open,#tnLearnInfoOverlay.open,#fbInfoOverlay.open", "[class$=info-close]"],
+    ["#bbEdgeLab.open,#ihEdgeLab.open,#edgeLab.open", ".el-x"], ["#rvLgPanel.open", "[data-rv=fclose]"], ["#bbLeagueModal.open,#ihLeagueModal.open,#afLeagueModal.open,#bzLeagueModal.open,#tnLeagueModal.open", "[id$=LeagueClose]"], ["#apDayMenu.open,#dayMenu.open", null], ["#apLeagueModal.open", "#apLeagueDone"]];
+  var via = "", came = ""; /* from where the report was opened; from which page a match was opened on Home */
+  function small() { for (var i = 0; i < SMALL.length; i++) { var w = seen(SMALL[i][0]); if (w) return [w, SMALL[i][1]]; } return null; }
+  function where() { var o = $("engineLockOverlay"); if (o && !o.classList.contains("hidden")) return ""; return small() ? "small" : open("afdbOverlay") ? "debug" : now() !== "home" ? "page" : came ? "match" : ""; }
+  function back() {
+    var w = small(), b; if (w) { if (w[0].id === "lkSheet") sheet(false); else if (w[1] === null) doc.body.click(); else { b = w[1] && w[0].querySelector(w[1]); if (b) b.click(); else w[0].click(); } tabs(); return true; }
+    if (open("afdbOverlay")) { var a = root.AFDB || root.BZDB; if (a && a.close) a.close(); tabs(); return true; }
+    var on = now(); if (on === "home") { if (!came) return false; b = came; came = ""; go(b); return true; }
+    if (open("trackerModal") && !picksView()) { if (via) { via = ""; view("more"); fold(""); tabs(); } else click("trackerHeadTitle"); return true; }
+    fold(""); view("home"); return true;
+  }
+  /* the finger takes the page along; let go far enough, the page leaves to the right and the one before stands there */
+  function slide() {
+    var x0 = 0, y0 = 0, t0 = 0, way = 0, el = null, calm = root.matchMedia && root.matchMedia("(prefers-reduced-motion:reduce)").matches;
+    var piece = function () { var w = small(); return w ? (w[1] === null ? null : w[0]) : open("afdbOverlay") ? $("afdbOverlay") : $({ results: "rvOverlay", parlay: "apModal", picks: "trackerModal", more: open("trackerModal") ? "trackerModal" : "lkPages" }[now()] || "") || null; };
+    var put = function (dx, ms) { if (!el) return; el.style.setProperty("transition", ms ? "transform " + ms + "ms ease-out" : "none", "important"); el.style.setProperty("transform", dx ? "translateX(" + dx + "px)" : "none", "important"); }, clean = function (e) { if (!e) return; e.style.removeProperty("transition"); e.style.removeProperty("transform"); html.classList.remove("lk-slide"); };
+    doc.addEventListener("touchstart", function (e) {
+      way = -1; clean(el); el = null; if (e.touches.length !== 1 || !where()) return; var t = e.target; if (t && t.closest && t.closest("input[type=range],.lk-keys")) return;
+      for (var p = t; p && p.nodeType === 1 && p !== doc.body; p = p.parentElement) if (p.scrollLeft > 0 && p.scrollWidth > p.clientWidth + 1) return; /* a wide table is first scrolled back to its start */
+      x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; t0 = Date.now(); way = 0;
+    }, { passive: true });
+    doc.addEventListener("touchmove", function (e) {
+      if (way < 0) return; if (e.touches.length !== 1) { way = -1; clean(el); return; } var dx = e.touches[0].clientX - x0, dy = Math.abs(e.touches[0].clientY - y0);
+      if (!way) { if (Math.abs(dx) < 12 && dy < 12) return; if (dx < 12 || dy > dx * 0.7) { way = -1; return; } way = 1; el = calm ? null : piece(); if (el) html.classList.add("lk-slide"); }
+      put(Math.max(0, dx - 12), 0);
+    }, { passive: true });
+    var end = function (e) {
+      if (way !== 1) { way = -1; return; } way = -1; var c = e.changedTouches && e.changedTouches[0], dx = c ? c.clientX - x0 : 0, far = e.type !== "touchcancel" && (dx > root.innerWidth * 0.3 || dx > 60 && dx / Math.max(1, Date.now() - t0) > 0.35), was = el;
+      if (far) { swallow = Date.now(); if (!was) return void back(); put(root.innerWidth, 140); root.setTimeout(function () { back(); clean(was); }, 140); } else if (was) { put(0, 140); root.setTimeout(function () { clean(was); }, 150); }
+    };
+    doc.addEventListener("touchend", end, { passive: true }); doc.addEventListener("touchcancel", end, { passive: true });
+  }
+  var swallow = 0;
   var ACT = {
+    back: function () { back(); },
     bell: function () { if (root.appNotifyPanel) root.appNotifyPanel(); },
     lock: function () { if (shared) ALL.forEach(function (e) { if (e[0] !== ME[0]) put(unlockOf(e), null); }); click("engineRelockBtn"); }, dark: function () { setDark(!isDark()); },
-    report: function () { go("picks"); root.setTimeout(function () { click("trackerHeadTitle"); }, 400); },
-    learn: function () { go("picks"); root.setTimeout(function () { click("trackerHeadTitle"); root.setTimeout(function () { click("trackerConfigBtn"); }, 150); }, 400); },
+    report: function () { sheet(false); fold(""); via = "more"; if (root.openVisualReportFromDebug) root.openVisualReportFromDebug(); tabs(); },
+    learn: function () { via = "more"; go("picks"); root.setTimeout(function () { click("trackerHeadTitle"); root.setTimeout(function () { click("trackerConfigBtn"); }, 150); }, 400); },
     backup: function () { ACT.learn(); var n = 0, t = root.setInterval(function () { var d = Array.prototype.filter.call(doc.querySelectorAll("#trackerModal details, #view details"), function (x) { var s = x.querySelector("summary"); return s && /data safety|backup/i.test(s.textContent); })[0]; if (d) { d.open = true; d.scrollIntoView({ block: "center" }); } if (d || ++n > 25) root.clearInterval(t); }, 200); },
     sport: function () { sheet(!$("lkSheet").classList.contains("on")); },
     /* Owner's order (30 Dec 2026): one tap refreshes, two quick taps lock all at once. So the refresh waits a third of a second for the second tap. */
@@ -2509,19 +2541,20 @@ html.lk .engine-lock-card:has(.lk-pin)>.engine-lock-title,html.lk .engine-lock-c
     Array.prototype.forEach.call(b.querySelectorAll("tbody tr"), function (r) { if (r.hasAttribute("data-lk-in")) return; r.setAttribute("data-lk-in", "1"); var n = r.cells[0] && r.cells[0].firstChild, l = r.querySelector(".rv-lg"); if (n && n.nodeType === 3) n.nodeValue = n.nodeValue.replace(/^#\d+ /, ""); if (l) { l.setAttribute("title", l.textContent); var lt = told(l.textContent); l.textContent = (flag(lt) + lt).replace(/\s[-–]\s/, " · "); } });
   }
 
-  /* An iPhone can give an app from the home screen a page that is as much too short as its status bar is high. What is fixed to the bottom then ends above the edge, with a strip under it.
-     The piece that is missing is measured, and the tabs and the PIN screen reach over it. */
+  /* An iPhone can give an app from the home screen a page that is as much too short as its status bar is high, and after a scroll it is suddenly whole again. What hangs on the bottom of that page stands too high, is cut off, or jumps.
+     So the tabs and the PIN screen hang on the top of the glass: its height is known and never changes. */
   function edge() {
-    var n = root.navigator, s = root.screen, g = 0, m = $("lkTall"); if (!m || n.standalone !== true || !s) return;
+    var n = root.navigator, s = root.screen, m = $("lkTall"), g = 0; if (!m || n.standalone !== true || !s) return;
     /* the phone counts its screen in its own points, the page in points that are bigger or smaller when the letters of Safari are set to another size */
-    var tall = root.innerHeight > root.innerWidth, one = root.innerWidth / (tall ? Math.min(s.width, s.height) : Math.max(s.width, s.height));
-    if (tall && one > 0) g = Math.max(s.width, s.height) * one - m.getBoundingClientRect().height; g = g > 1 && g <= 70 * one ? Math.ceil(g) + "px" : "0px"; if (html.style.getPropertyValue("--lk-gap") !== g) html.style.setProperty("--lk-gap", g);
+    var tall = root.innerHeight > root.innerWidth, one = root.innerWidth / (tall ? Math.min(s.width, s.height) : Math.max(s.width, s.height)), glass = Math.max(s.width, s.height) * one;
+    if (tall && one > 0) { g = glass - m.getBoundingClientRect().height; if (g > 70 * one || g < -1) glass = 0; } else glass = 0;
+    var v = glass ? Math.round(glass) + "px" : ""; if (html.style.getPropertyValue("--lk-glass") === v) return; if (v) html.style.setProperty("--lk-glass", v); else html.style.removeProperty("--lk-glass"); html.classList.toggle("lk-glass", !!v);
   }
 
-  /* the warning sign stands exactly in the middle of the header. A phone that shows the name in a wider font would push the ball under it: then the name gets a little smaller */
+  /* the warning sign stands exactly in the middle of the header. A phone that shows the name in a wider font would push it under the sign: then the name gets a little smaller */
   var fitted = 0; function fit() {
-    var n = doc.querySelector(".app-header .brand-name"), b = $("lkSport"); if (!n || !b || !b.getBoundingClientRect().width) return; fitted = root.innerWidth; n.style.removeProperty("font-size");
-    for (var z = parseFloat(root.getComputedStyle(n).fontSize); z > 10 && b.getBoundingClientRect().right > root.innerWidth / 2 - 14; ) { z -= 0.5; n.style.setProperty("font-size", z + "px", "important"); }
+    var n = doc.querySelector(".app-header .brand-name"); if (!n || !n.getBoundingClientRect().width) return; fitted = root.innerWidth; n.style.removeProperty("font-size");
+    for (var z = parseFloat(root.getComputedStyle(n).fontSize); z > 10 && n.getBoundingClientRect().right > root.innerWidth / 2 - 18; ) { z -= 0.5; n.style.setProperty("font-size", z + "px", "important"); }
   }
 
   /* ---- 8. the PIN: big keys that type into the engine's own box ---- */
@@ -2530,9 +2563,6 @@ html.lk .engine-lock-card:has(.lk-pin)>.engine-lock-title,html.lk .engine-lock-c
     var d = doc.createElement("div"); d.className = "lk-pin"; d.innerHTML = '<div class="lk-ball">' + ME[2] + '</div><div class="lk-logo">TheBetCeo</div><div class="lk-ask">Enter your PIN</div><div class="lk-dots" aria-hidden="true"></div>'; c.insertBefore(d, c.firstChild);
     var k = doc.createElement("div"); k.className = "lk-keys"; k.innerHTML = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "⌫", "0", "✓"].map(function (x) { return '<button type="button" data-lk-key="' + x + '" aria-label="' + (x === "⌫" ? "Delete" : x === "✓" ? "Unlock" : x) + '"' + (x === "✓" ? ' class="ok"' : x === "⌫" ? ' class="del"' : "") + ">" + x + "</button>"; }).join(""); c.appendChild(k);
     var dots = function () { var n = Math.max(6, box.value.length), h = ""; for (var i = 0; i < n; i++) h += '<i class="' + (i < box.value.length ? "on" : "") + '"></i>'; d.lastChild.innerHTML = h; }; dots(); box.addEventListener("input", dots); var typedPin = "", was = false, first = d.querySelector(".lk-ask"), line = c.querySelector(".engine-lock-sub");
-    /* the keys come only when a PIN is really needed: not while the server is asked about an unlock that this phone still holds. After ten seconds they come in any case */
-    var since = Date.now(), wait = function () { c.classList.toggle("lk-wait", !!line && /^checking your unlock/i.test(line.textContent.trim()) && Date.now() - since < 1e4); if (line && c.classList.contains("lk-wait")) first.textContent = line.textContent.trim(); };
-    wait(); if (line && root.MutationObserver) new MutationObserver(wait).observe(line, { childList: true, characterData: true, subtree: true }); root.setTimeout(wait, 10050);
     root.setInterval(function () {
       var on = !!c.offsetParent || c.getClientRects().length > 0, t = line ? line.textContent.trim() : ""; if (/^enter pin to unlock$/i.test(t) || !t) t = "Enter your PIN"; if (on && first.textContent !== t) first.textContent = t; if (on && d.lastChild.querySelectorAll(".on").length !== box.value.length) dots();
       if (was && !on && typedPin && held(ME)) openRest(typedPin); if (!on) typedPin = ""; was = on;
@@ -2542,24 +2572,26 @@ html.lk .engine-lock-card:has(.lk-pin)>.engine-lock-title,html.lk .engine-lock-c
 
   /* ---- taps ---- */
   doc.addEventListener("click", function (e) {
-    var t = e.target; if (!t || !t.closest) return; var a;
+    var t = e.target; if (!t || !t.closest) return; var a; if (e.isTrusted && Date.now() - swallow < 350) { e.preventDefault(); e.stopPropagation(); return; } /* the end of a slide is no tap */
     if ((a = t.closest("[data-lk-tab]"))) { e.preventDefault(); return go(a.getAttribute("data-lk-tab")); }
     if ((a = t.closest("[data-lk-engine]"))) { e.preventDefault(); return goTo(ALL.filter(function (x) { return x[0] === a.getAttribute("data-lk-engine"); })[0]); }
     if ((a = t.closest("[data-lk-act]"))) { e.preventDefault(); return ACT[a.getAttribute("data-lk-act")](a); }
     if (t.id === "lkSheet") return sheet(false);
     /* a match that is tapped anywhere is opened by the engine itself, on Home */
-    if (html.getAttribute("data-lk") === "more" && t.closest("[data-match-open],[data-open]")) view("home");
+    if (t.closest("[data-match-open],[data-open]")) { var from = now(); if (html.getAttribute("data-lk") === "more") view("home"); if (from !== "home" && from !== "more") root.setTimeout(function () { if (now() === "home") came = from; }, 600); }
   }, true);
-  doc.addEventListener("keydown", function (e) { if (e.key === "Escape") sheet(false); }, true);
+  doc.addEventListener("keydown", function (e) { if (e.key === "Escape" && !e.defaultPrevented) { if ($("lkSheet") && $("lkSheet").classList.contains("on")) sheet(false); else root.setTimeout(function () { var w = where(); if (w === at0) back(); }, 60); } }, true); /* the engine's own answer to the key comes first */
+  var at0 = ""; doc.addEventListener("keydown", function () { at0 = where(); }, true);
 
   /* ---- the pieces on the page: as soon as the header stands, so that nothing jumps ---- */
   var freshBtn = '<button type="button" class="lk-hb lk-fresh" data-lk-act="refresh" aria-label="Refresh to the newest version. Two quick taps lock the app">' + I.refresh + "</button>";
+  var backBtn = '<button type="button" class="lk-hb lk-back" data-lk-act="back" aria-label="Back">✕</button>'; /* seen only where there is a mouse and no finger */
   function paint() {
     if ($("lkTabs") || !doc.body) return; var head = doc.querySelector(".app-header"); if (!head) return;
     if (html.classList.contains("lk-dark") !== isDark()) tell(); /* on a full phone the choice comes from the large storage, a moment after the first line */
     var brand = head.querySelector(".brand-name"); if (brand) brand.textContent = "TheBetCeo";
-    var sp = doc.createElement("button"); sp.type = "button"; sp.id = "lkSport"; sp.setAttribute("data-lk-act", "sport"); sp.setAttribute("aria-haspopup", "true"); sp.setAttribute("aria-expanded", "false"); sp.setAttribute("aria-label", ME[3] + ". Tap for the other sports"); sp.innerHTML = "<i>" + ME[2] + "</i>" + I.down; if (brand) brand.after(sp); else head.prepend(sp);
-    head.insertAdjacentHTML("afterbegin", '<span class="lk-ti"></span>'); head.insertAdjacentHTML("beforeend", freshBtn);
+    var sp = doc.createElement("button"); sp.type = "button"; sp.id = "lkSport"; sp.setAttribute("data-lk-act", "sport"); sp.setAttribute("aria-haspopup", "true"); sp.setAttribute("aria-expanded", "false"); sp.setAttribute("aria-label", ME[3] + ". Tap for the other sports"); sp.innerHTML = "<i>" + ME[2] + "</i>" + I.down; head.appendChild(sp);
+    head.insertAdjacentHTML("afterbegin", '<span class="lk-ti"></span>'); head.insertAdjacentHTML("beforeend", backBtn); head.insertAdjacentHTML("beforeend", freshBtn);
     var pg = doc.createElement("main"); pg.id = "lkPages"; pg.innerHTML = '<div id="lkMore"></div>'; head.after(pg); more();
     var tb = doc.createElement("nav"); tb.id = "lkTabs"; tb.setAttribute("aria-label", "Pages"); tb.setAttribute("data-v4-skip", ""); tb.innerHTML = TABS.map(function (t) { return '<button type="button" data-lk-tab="' + t[0] + '"' + (t[0] === "home" ? ' class="on"' : "") + "><i>" + I[t[0]] + "</i>" + t[1] + "</button>"; }).join(""); doc.body.appendChild(tb);
     var sh = doc.createElement("div"); sh.id = "lkSheet"; sh.setAttribute("data-v4-skip", ""); sh.innerHTML = '<div role="dialog" aria-label="My engines"><b>My engines</b>' + balls("big") + "</div>"; doc.body.appendChild(sh);
@@ -2571,16 +2603,76 @@ html.lk .engine-lock-card:has(.lk-pin)>.engine-lock-title,html.lk .engine-lock-c
     var eye = function (el, opt, f) { if (el && root.MutationObserver) new MutationObserver(f).observe(el, opt); }, later = function (f) { return function () { if (f.q) return; f.q = true; (root.requestAnimationFrame || root.setTimeout)(function () { f.q = false; f(); }); }; };
     ["trackerModal", "apModal", "rvOverlay"].forEach(function (id) { eye($(id), { attributes: true, attributeFilter: ["class"] }, later(tabs)); }); eye($("trackerHeadTitle"), { childList: true, characterData: true, subtree: true }, later(tabs));
     eye(doc.body, { childList: true }, later(keys)); eye($("rvBody"), { childList: true }, results); results();
-    ["#apHead", ".tracker-head", "#rvOverlay .rv-head"].forEach(function (q) { var h = doc.querySelector(q); if (h && !h.querySelector(".lk-fresh")) h.insertAdjacentHTML("beforeend", freshBtn); });
+    ["#apHead", ".tracker-head", "#rvOverlay .rv-head"].forEach(function (q) { var h = doc.querySelector(q); if (h && !h.querySelector(".lk-fresh")) h.insertAdjacentHTML("beforeend", freshBtn + backBtn); }); slide(); eye($("afdbOverlay"), { attributes: true, attributeFilter: ["style", "class"] }, later(tabs));
     var ap = doc.querySelector("#apHead span"); if (ap) ap.textContent = "Auto Parlay";
     root.setTimeout(layReady, 15000); root.addEventListener("pageshow", function () { var g = $("lkGo"); if (g) g.classList.remove("on"); edge(); });
     ["resize", "orientationchange", "focus"].forEach(function (n) { root.addEventListener(n, function () { edge(); fit(); root.setTimeout(edge, 400); }); }); if (root.navigator.standalone === true) root.setInterval(function () { if (!doc.hidden) edge(); }, 1000); tabs(); edge(); fit();
   }
   if (doc.fonts && doc.fonts.ready) doc.fonts.ready.then(fit, fit);
-  root.Look = { paint: paint, go: go, view: view, setDark: setDark, isDark: isDark, addressOf: addressOf, all: ALL, me: ME, sheet: sheet, now: now, openRest: openRest, edge: edge };
+  root.Look = { paint: paint, go: go, view: view, setDark: setDark, isDark: isDark, addressOf: addressOf, all: ALL, me: ME, sheet: sheet, now: now, back: back, openRest: openRest, edge: edge };
   if (doc.readyState === "loading") doc.addEventListener("DOMContentLoaded", ready); else ready();
 })(typeof window !== "undefined" ? window : globalThis);
 /* === LOOK END === */
+/* === MATCH-LIST BEGIN === */
+/* the same text in all six engines: shared/match-list.js */
+/* Owner's order of 30 Dec 2026: "If you tap a league the matches must show at once". A tap on a league opens the list of its matches by itself. The list is the window of the leagues once more, not the
+   one of the phone: that one stays as it was opened, so who opened it while the matches were still loading saw none and had to try again. This one fills by itself. The box on the page looks as before. */
+(function (root) {
+  "use strict";
+  var doc = root.document; if (!doc) return;
+  var sel, box, list, open = false, back = null, wanted = null, wantedTill = 0;
+  var esc = function (v) { return String(v == null ? "" : v).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); };
+  var plain = function (v) { return String(v || "").toLowerCase().normalize("NFD").replace(/[^a-z0-9]+/g, ""); };
+  function games() { return Array.prototype.filter.call(sel.options, function (o) { return o.value; }); }
+  function head() { var o = sel.options[0]; return o && !o.value ? String(o.textContent || "").trim() : ""; }
+  function loading() { return !games().length && /loading|reading|…$|\.\.\.$/i.test(head()); }
+  /* what the engine already knows of this league before its list has come: root.matchListKnown(league) -> [{ value, text, home, away }] */
+  function known() { var l = doc.getElementById("leagueSelect"); try { return root.matchListKnown && l && l.value && root.matchListKnown(l.value) || []; } catch (_e) { return []; } }
+  function row(v, text, cls, extra) { return '<button type="button" class="mlo' + cls + '" data-v="' + esc(v) + '"' + (extra || "") + ">" + esc(text) + "</button>"; }
+  function draw() {
+    if (!open) return;
+    var g = games(), wait = !g.length && (loading() || !head() || /^[—–\- ]*select match/i.test(head())), k = g.length ? [] : known(), html = "";
+    if (g.length) html = g.map(function (o) { return row(o.value, o.textContent, (o.value === sel.value ? " sel" : "") + (o.disabled ? " off" : "")); }).join("");
+    else html = k.map(function (x) { return row(x.value, x.text, wanted && wanted.value === x.value ? " sel" : "", ' data-h="' + esc(x.home) + '" data-a="' + esc(x.away) + '"'); }).join("") +
+      '<div class="mln">' + (wait ? '<span class="spinner"></span>' + (k.length ? "Loading the other matches…" : "Loading matches…") : esc(head() || "No matches")) + "</div>";
+    if (list.__was !== html) { list.__was = html; list.innerHTML = html; }
+  }
+  /* a match that was tapped before the list had come is chosen as soon as it stands in the list */
+  function settle() {
+    if (!wanted) return; if (Date.now() > wantedTill) { wanted = null; return; }
+    var g = games(), o = g.filter(function (x) { return x.value === wanted.value; })[0] || g.filter(function (x) { return plain(x.dataset.home) === plain(wanted.home) && plain(x.dataset.away) === plain(wanted.away); })[0];
+    if (o) { wanted = null; choose(o.value); }
+  }
+  function choose(v) { sel.value = v; if (sel.value !== v) return; sel.dispatchEvent(new root.Event("input", { bubbles: true })); sel.dispatchEvent(new root.Event("change", { bubbles: true })); close(); }
+  function show() { if (open) return; open = true; back = doc.activeElement; wanted = null; list.__was = null; box.classList.add("open"); draw(); list.scrollTop = 0; var s = list.querySelector(".sel"); if (s) list.scrollTop = s.offsetTop - 80; doc.getElementById("mlClose").focus({ preventScroll: true }); }
+  function close() { if (!open) return; open = false; box.classList.remove("open"); if (back && back.focus) back.focus({ preventScroll: true }); }
+  function init() {
+    sel = doc.getElementById("fixtureSelect"); if (!sel || box) return;
+    box = doc.createElement("div"); box.id = "mlBox"; box.setAttribute("role", "dialog"); box.setAttribute("aria-modal", "true"); box.setAttribute("aria-label", "Choose a match");
+    box.innerHTML = '<div id="mlSheet"><div id="mlHead"><b>Select match</b><button type="button" id="mlClose">Close</button></div><div id="mlList"></div></div>'; doc.body.appendChild(box); list = doc.getElementById("mlList");
+    /* a clear button over the box of the page takes the tap, so the phone's own list does not open; the arrow keys still work on the box itself */
+    var hold = doc.createElement("span"), tap = doc.createElement("button"); hold.className = "ml-hold"; tap.type = "button"; tap.id = "mlOpen"; tap.tabIndex = -1; tap.setAttribute("aria-label", "Select match"); sel.parentNode.insertBefore(hold, sel); hold.appendChild(sel); hold.appendChild(tap);
+    tap.addEventListener("click", show); sel.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); show(); } });
+    doc.getElementById("mlClose").addEventListener("click", close); box.addEventListener("click", function (e) { if (e.target === box) close(); });
+    doc.addEventListener("keydown", function (e) { if (e.key === "Escape") close(); });
+    list.addEventListener("click", function (e) { var b = e.target.closest && e.target.closest(".mlo"); if (!b || b.classList.contains("off")) return; if (b.dataset.h == null) { choose(b.dataset.v); return; } wanted = { value: b.dataset.v, home: b.dataset.h, away: b.dataset.a }; wantedTill = Date.now() + 6e4; draw(); settle(); });
+    new root.MutationObserver(function () { settle(); draw(); }).observe(sel, { childList: true, subtree: true, characterData: true });
+    /* a tap on a league, by a finger: its matches show at once */
+    doc.addEventListener("click", function (e) { var l = e.target.closest && e.target.closest('[id$="LeagueList"] [data-v]'); if (!l || !l.dataset.v || l.closest("#apLeagueModal")) return; root.setTimeout(function () { var ls = doc.getElementById("leagueSelect"); if (ls && ls.value === l.dataset.v && getComputedStyle(sel.closest(".section") || sel).display !== "none") show(); }, 0); });
+    /* the page starts without a league and without a match: the browser is told not to put the last ones back */
+    ["leagueSelect", "fixtureSelect"].forEach(function (i) { var x = doc.getElementById(i); if (x) x.setAttribute("autocomplete", "off"); });
+  }
+  var css = doc.createElement("style"); css.textContent = ".ml-hold{position:relative;display:block}#mlOpen{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;border:0;opacity:0;cursor:pointer;touch-action:manipulation}" +
+    "#mlBox{position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.45);display:none}#mlBox.open{display:block}#mlSheet{position:absolute;left:0;right:0;bottom:0;top:6vh;background:#fff;border-radius:14px 14px 0 0;display:flex;flex-direction:column;color:#111}" +
+    "#mlHead{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px;border-bottom:1px solid #eee;font-size:16px}#mlClose{font-size:16px;padding:8px 12px;border:0;color:#111;background:#eef0f4;border-radius:8px}" +
+    "#mlList{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 10px calc(40px + env(safe-area-inset-bottom,0px))}#mlList .mlo{display:block;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid #f0f0f0;border-radius:0;color:#111;padding:13px 8px;font-size:15px;font-weight:400;box-shadow:none;cursor:pointer;touch-action:manipulation}" +
+    "#mlList .mlo.sel{background:#e8f0ff;font-weight:600}#mlList .mlo.off{color:#888}#mlList .mln{padding:16px 8px;font-size:15px;color:#555}" +
+    "body.dark-mode #mlSheet{background:#171b24;color:#f2f4f8}body.dark-mode #mlHead{border-color:#2a3040}body.dark-mode #mlClose{background:#2a3040;color:#f2f4f8}body.dark-mode #mlList .mlo{color:#f2f4f8;border-color:#2a3040}body.dark-mode #mlList .mlo.sel{background:#22304d}body.dark-mode #mlList .mln{color:#aab1c0}";
+  doc.head.appendChild(css);
+  if (doc.readyState === "loading") doc.addEventListener("DOMContentLoaded", init); else init();
+  root.MatchList = { open: show, close: close };
+})(typeof window !== "undefined" ? window : globalThis);
+/* === MATCH-LIST END === */
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -11758,8 +11850,8 @@ try {
 </div>
 <script>
 /* LOCKED NOTE #84: chosen by the owner, see LOCKED-NOTES.md. */
-/* Owner's order (29 Dec 2026): the page opens only when the server has said that the unlock of this device counts. Until then, and while the server can not be reached, the PIN screen stands over it; the unlock itself is kept. */
-(function () { try { var t = JSON.parse(localStorage.getItem("BB_LOCK_TOKEN_V2") || "null"); if (t && t.token && Number(t.exp) > Date.now() + 30000) document.querySelector("#engineLockOverlay .engine-lock-sub").textContent = "Checking your unlock…"; } catch (_e) {} })();</script>
+/* Owner's order (30 Dec 2026): one unlock counts for its 12 hours. While this phone holds one, the app opens at once and no lock is seen, at a new start and when the sport is changed. The server is asked meanwhile: when it says that the unlock does not count, the PIN screen comes. A server that can not be reached closes nothing. */
+(function () { try { var t = JSON.parse(localStorage.getItem("BB_LOCK_TOKEN_V2") || "null"); if (t && t.token && Number(t.exp) > Date.now() + 30000) document.getElementById("engineLockOverlay").classList.add("hidden"); } catch (_e) {} })();</script>
 <header class="app-header">
 <span class="brand-name">TheBetCeo ⚡️</span>
 <span class="header-center">
@@ -12783,7 +12875,7 @@ lockShow("Your unlock expired — enter your PIN");
 window.__bbLockEnded = lockEnded;
 setInterval(lockEnded, 15000);
 /* unlocked in another tab: this one opens too */
-window.addEventListener("storage", function(e) { if (e.key === LOCK_TOKEN_KEY && overlay && !overlay.classList.contains("hidden") && typeof window.__bbLockTokenNow === "function" && window.__bbLockTokenNow()) { lockTurn++; /* an older question no longer counts */ lockBootCheck(); } });
+window.addEventListener("storage", function(e) { if (e.key === LOCK_TOKEN_KEY && overlay && !overlay.classList.contains("hidden") && typeof window.__bbLockTokenNow === "function" && window.__bbLockTokenNow()) { lockTurn++; /* an older question no longer counts */ lockBootCheck(true); /* it opens only after the server has said yes */ } });
 document.addEventListener("visibilitychange", function() { if (!document.hidden) lockEnded(); });
 window.bbEngineRelock = function() { lockShow(""); };
 function lockOpened(tokObj) {
@@ -12793,13 +12885,15 @@ if (tokObj && tokObj.token) window.__bbLockTokenMem = { token: String(tokObj.tok
 overlay.classList.add("hidden");
 if (window.__bbLockBlocked > 0) { window.__bbLockBlocked = 0; setTimeout(function() { location.reload(); }, 150); }
 }
-window.__bbLockMode = "checking";
+window.__bbLockMode = lockHeld() ? "worker" : "checking";
+function lockHeld() { try { const t = JSON.parse(safeStorage.getItem(LOCK_TOKEN_KEY) || "null"); return !!(t && t.token && Number(t.exp) > Date.now() + 30000); } catch (_h) { return false; } }
 const LOCK_NO_PIN = "No PIN is saved on the server, so the engine stays locked";
 let lockAgain = 0;
-function lockLater(ms) { clearTimeout(lockAgain); lockAgain = setTimeout(function() { if (window.__bbLockMode !== "unreachable") return; if (document.hidden) return lockLater(5000); lockBootCheck(); }, ms); }
-window.addEventListener("online", function() { if (window.__bbLockMode === "unreachable") lockLater(500); });
+function lockLater(ms) { clearTimeout(lockAgain); lockAgain = setTimeout(function() { if (!window.__bbLockRetries) return; if (document.hidden) return lockLater(5000); lockBootCheck(); }, ms); }
+window.addEventListener("online", function() { if (window.__bbLockRetries) lockLater(500); });
 /* LOCKED NOTE #53: chosen by the owner, see LOCKED-NOTES.md. */
-async function lockBootCheck() {
+/* Owner's order (30 Dec 2026): one unlock counts for its 12 hours. While this phone holds one, the app opens at once and no lock is seen, at a new start and when the sport is changed. The server is asked meanwhile: when it says that the unlock does not count, the PIN screen comes. A server that can not be reached closes nothing. */
+async function lockBootCheck(other) {
 const turn = lockTurn;
 let tok = null;
 try { tok = JSON.parse(safeStorage.getItem(LOCK_TOKEN_KEY) || "null"); } catch (_t) { tok = null; }
@@ -12823,9 +12917,10 @@ safeStorage.removeItem("engineUnlocked"); safeStorage.removeItem(UNLOCK_TS_KEY);
 overlay.classList.remove("hidden"); if (lockSub) lockSub.textContent = LOCK_NO_PIN;
 return;
 }
-window.__bbLockMode = "unreachable";
-overlay.classList.remove("hidden");
-if (lockSub) lockSub.textContent = tok && Number(tok.exp) > Date.now() ? "Can't reach the server to check your unlock — trying again" : "Enter PIN to unlock (lock server not reachable — check your connection)";
+const stays = other !== true && lockHeld(); /* the unlock of this phone counts until its end; the question is asked again */
+window.__bbLockMode = stays ? "worker" : "unreachable";
+if (stays) overlay.classList.add("hidden"); else overlay.classList.remove("hidden");
+if (lockSub && !stays) lockSub.textContent = "Enter PIN to unlock (lock server not reachable — check your connection)";
 var _rem429b = typeof bbRate429RemainingMs === "function" ? bbRate429RemainingMs() : 0;
 if (_rem429b > 0 && lockSub) lockSub.textContent = "Server cooling down (rate limited) — retrying in " + Math.ceil(_rem429b / 1000) + "s";
 window.__bbLockRetries = (window.__bbLockRetries || 0) + 1;
@@ -32112,7 +32207,9 @@ await _bbLimit(hydrateTrackedPicks(forceHydrate), 25e3);
 } catch (_hy) {
 console.error("[BB Engine] hydrate failed; settling from local state", _hy);
 }
-await _bbLimit(refreshTrackedPickResults(), 9e4);
+const _settled = refreshTrackedPickResults();
+if (!g_bbHydrateGood) TableView.answered(false); else TableView.answeredAfter(true, _settled);
+await _bbLimit(_settled, 9e4);
 const _activeEids = new Set((g_trackerState.activePicks || []).filter(p => String(p?.resultStatus || "pending").toLowerCase() === "pending" && p?.eventId).map(p => String(p.eventId)));
 [ ...g_liveGameStatus.keys() ].forEach(eid => {
 if (!_activeEids.has(String(eid))) g_liveGameStatus.delete(eid);
@@ -32597,6 +32694,7 @@ stageCtx.signal.removeEventListener("abort", _stageAbort);
 if (_liveClockPollAbort === _ownPoll) _liveClockPollInFlight = false;
 }
 }
+let g_bbHydrateGood = false; /* the server has handed out the picks since the app was opened */
 let g_bbHydrateMiss = false; /* the server did not hand out the picks the last time */
 async function hydrateTrackedPicks(force = false) {
 if (g_trackerHydratePromise && !force) return g_trackerHydratePromise;
@@ -32674,7 +32772,7 @@ status: res.status
 return localState;
 }
 if (!data?.state) {
-trackerDebug("No server state — using local");
+trackerDebug("No server state — using local"); g_bbHydrateGood = true;
 return localState;
 }
 const serverState = data.state || {};
@@ -32698,6 +32796,7 @@ settled: Number(serverState?.stats?.settled || 0)
 });
 const serverHasState = Array.isArray(serverState.activePicks) && serverState.activePicks.length > 0 || Array.isArray(serverState.archivedPicks) && serverState.archivedPicks.length > 0;
 if (hadLocalState && !serverHasState) {
+g_bbHydrateGood = true;
 await forceTrackerSaveNow();
 return g_trackerState;
 }
@@ -32748,6 +32847,7 @@ await saveTrackerStateToLocal();
 console.error("[BB Engine] hydrateTrackedPicks merge push failed", pushErr);
 }
 }
+g_bbHydrateGood = true;
 return g_trackerState;
 } catch (err) {
 g_bbHydrateMiss = true;
@@ -33884,6 +33984,7 @@ awaitingResult: Math.max(0, buckets.pending - pendingOnPage),
 live: live
 };
 }
+TableView.asking(() => { bbRenderTrackerSummaryHeader(); if (window.__rvRepaint) window.__rvRepaint(); });
 function bbRenderTrackerSummaryHeader() {
 try {
 const summaryEl = document.getElementById("trackerSummary");
@@ -35867,7 +35968,8 @@ return "push";
 const _gate = bbSettleGate(pick, competition, allowPartialSettlement);
 if (!_gate.ok) {
 try {
-trackerDebug("settle refused (stays pending)", {
+/* the quarters are not there yet: no fault, the sources are asked again at the next refresh */
+trackerDebug(/missing_or_misaligned_final_period_scores/.test(_gate.reason) ? "waiting for the quarter scores of the source (stays pending)" : "settle refused (stays pending)", {
 eventId: pick && pick.eventId,
 market: pick && pick.marketKey,
 reason: _gate.reason
@@ -49976,14 +50078,22 @@ competitors: [ side("home"), side("away") ]
 };
 }
 /* END LOCKED INPUT */
+/* a finished game whose own page has the score but no quarters (seen on 27 December 2026 after an overtime): the match card has them. Only the same game with the same score counts */
+const srHasPeriods = m => [ "p1", "p2" ].every(k => { const p = m && m.periods && m.periods[k]; return !!p && bbStrictFinite(p.home) && bbStrictFinite(p.away); });
+async function srPeriodsFromCard(m, eventId) {
+const id = String(m && m._id || ""), d = id && id === String(eventId) ? await srGet("stats_match_get/" + encodeURIComponent(id), 6e4).catch(() => null) : null;
+const r = m.result || {}, x = d && d.result || {}, same = k => r[k] == null || Number(r[k]) === Number(x[k]);
+return d && String(d._id) === id && srHasPeriods(d) && x.home != null && x.away != null && same("home") && same("away") ? Object.assign({}, m, { result: Object.assign({}, r, x), periods: d.periods }) : m;
+}
 /* LOCKED INPUT fetchSportradarCompetitionForEvent: owner order, do not change. */
 async function fetchSportradarCompetitionForEvent(league, eventId) {
 const d = await srGet("match_info/" + encodeURIComponent(String(eventId)), 1e4);
-const m = d && (d.match || d);
+let m = d && (d.match || d);
 try {
+const st = String(m && m.matchstatus || ""), sid = Number(m && m.status && m.status._id), over = !!m && (st === "result" || sid === 100 || sid === 110 || sid === 120);
+if (over && !srHasPeriods(m)) m = await srPeriodsFromCard(m, eventId);
 const r = m && m.result || {};
-const st = String(m && m.matchstatus || ""), sid = Number(m && m.status && m.status._id);
-if (m && (r.home == null || r.away == null) && (st === "result" || sid === 100 || sid === 110 || sid === 120)) {
+if (over && (r.home == null || r.away == null || !srHasPeriods(m))) {
 const seasons = [ m._seasonid ].concat((SR_LEAGUES[typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(league || "") : String(league || "").toLowerCase().trim()] || {}).sids || []).filter(Boolean);
 for (const sid2 of [ ...new Set(seasons.map(String)) ]) {
 let fx = null;
@@ -49993,7 +50103,7 @@ fx = await srGet("stats_season_fixtures2/" + sid2 + "/1", 12e4);
 fx = null;
 }
 const hit = fx && Array.isArray(fx.matches) ? fx.matches.find(x => String(x && x._id) === String(m._id || eventId)) : null;
-if (hit && hit.result && hit.result.home != null && hit.result.away != null) {
+if (hit && hit.result && hit.result.home != null && hit.result.away != null && [ "home", "away" ].every(k => r[k] == null || Number(r[k]) === Number(hit.result[k]))) {
 return srMatchToEspnCompetition(Object.assign({}, m, {
 result: hit.result,
 periods: hit.periods || m.periods
@@ -52733,9 +52843,11 @@ bbVisibleWipe(true);
 bbAfterBlank(() => {
 setStatusHTML('<span class="spinner"></span>Match selected. Fetching stats...', "loading");
 const _fastP = window.bbFastRepredict && typeof window.bbFastRepredict.tryApplyForSelectedFixture === "function" ? window.bbFastRepredict.tryApplyForSelectedFixture() : null;
+if (_fastP && window.__bbShadowRun !== true) setStatusHTML('<span class="spinner"></span>Opening the prediction…', "loading");
 const _inputsP = _fastP || withErrorBoundary(fetchESPN, "fetchESPN_pickFixture")();
-const _linesP = bbAutoFetchLines();
+const _linesP = _fastP && _fastP.lines || bbAutoFetchLines(), _gen = Number(window.__bbMatchGen || 0);
 window.__bbFixtureFetchP = Promise.all([ _inputsP, _linesP ]).then(r => r[0]);
+window.__bbFixtureFetchP.then(() => bbShowPredicted(_gen)).catch(() => {});
 });
 }
 function bbSettleFetchAlerts() {
@@ -57523,7 +57635,7 @@ const q = { gen: gen, go: null, promise: null };
 q.promise = new Promise(resolve => { q.go = resolve; }).then(ok => {
 if (g_bbRunQueued === q) g_bbRunQueued = null;
 if (!ok || Number(window.__bbMatchGen || 0) !== gen) { if (!g_bbRunQueued && !window.__engineRunInProgress) bbRunHideProgress(); return false; }
-return runEngine();
+return bbRunFresh();
 });
 g_bbRunQueued = q;
 window.__bbLastRunAttempt = { at: Date.now(), status: "queued_until_inputs_arrive", fetchBusy: Number(window.__bbFetchBusy) || 0 };
@@ -57532,6 +57644,40 @@ return q.promise;
 }
 function bbRunReleaseQueued() {
 if (g_bbRunQueued && !(window.__bbFetchBusy > 0)) g_bbRunQueued.go(true);
+}
+/* Owner's order of 30 Dec 2026: Run reads only the lines of now and predicts again with the statistics that stand there. A line typed by hand stays. */
+const BB_LINES_NEW_MS = 6e4;
+let g_bbLinesReading = null;
+function bbLineBoxes() { return Array.from(document.querySelectorAll('input[id$="Market"]')).filter(el => el.dataset.bbAutoFill && String(el.value || "").trim()); }
+function bbLinesAt() { const m = window.__bbAutoFillMeta || {}, at = bbLineBoxes().map(el => Number((m[el.id] || {}).at) || 0); return at.length ? Math.min(...at) : null; }
+function bbRunFresh() {
+if (g_bbLinesReading) return g_bbLinesReading;
+if (window.__bbViewRunP) return window.__bbViewRunP.then(bbRunFresh);
+const at = bbLinesAt();
+if (window.__engineRunInProgress || window.__bbFetchBusy > 0 || at === null || Date.now() - at < BB_LINES_NEW_MS || typeof bbAutoFetchLines !== "function") return runEngine();
+bbRunShowProgress();
+return g_bbLinesReading = bbReadNewLines(at).then(same => { g_bbLinesReading = null; if (same) return runEngine(); bbRunHideProgress(); }, e => { g_bbLinesReading = null; bbRunHideProgress(); throw e; });
+}
+async function bbReadNewLines(at) {
+const gen = Number(window.__bbMatchGen || 0), meta = window.__bbAutoFillMeta || {}, old = bbLineBoxes().map(el => ({ el: el, v: el.value, src: el.dataset.bbAutoFill, m: meta[el.id] }));
+old.forEach(o => { o.el.value = ""; delete o.el.dataset.bbAutoFill; });
+const out = await bbAutoFetchLines();
+if (Number(window.__bbMatchGen || 0) !== gen) return false;
+const clock = t => new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+if (out && out.ok) { setStatusHTML("Lines of " + clock(Date.now()) + ".", "ok"); return true; }
+old.forEach(o => { if (String(o.el.value || "").trim()) return; o.el.value = o.v; o.el.dataset.bbAutoFill = o.src; if (o.m) meta[o.el.id] = o.m; });
+setStatusHTML("The newest lines could not be read just now. This is on the lines of " + clock(at) + ".", "err");
+return true;
+}
+/* A chosen match that is predicted already: its table comes by itself, as if Run was pressed. It only shows what is known: no pick is saved and the learner writes nothing. */
+async function bbShowPredicted(gen) {
+const same = () => Number(window.__bbMatchGen || 0) === gen && window.__bbRanGen !== gen && !g_bbRunQueued && !g_bbLinesReading;
+if (window.__bbShadowRun === true || window.__bbAutoParlayRunning === true || !window.bbFastRepredict || !window.bbFastRepredict.predicted(document.getElementById("fixtureSelect")?.value)) return;
+for (let i = 0; i < 100 && window.__engineRunInProgress && same(); i++) await new Promise(r => setTimeout(r, 100));
+if (!same() || window.__engineRunInProgress || window.__bbFetchBusy > 0 || bbLinesAt() === null || !["aFTScored", "bFTScored"].every(id => String(document.getElementById(id)?.value || "").trim())) return;
+window.__bbViewRun = true;
+window.__bbViewRunP = Promise.resolve(runEngine()).catch(() => {}).then(() => { window.__bbViewRun = false; window.__bbViewRunP = null; });
+return window.__bbViewRunP;
 }
 async function runEngine() {
 if (window.__engineRunInProgress) return;
@@ -57552,6 +57698,7 @@ engineDebug("runEngine: re-entry refused — a run is already in progress");
 return;
 }
 window.__engineRunInProgress = true;
+window.__bbRanGen = Number(window.__bbMatchGen || 0);
 const _bbRunId = window.__bbRunSeq = (window.__bbRunSeq || 0) + 1;
 window.__bbEvRunForm = window.__bbEvRunRate = null;
 const _bbRunStartedAt = bbRunPaintClock();
@@ -59947,7 +60094,7 @@ const actionablePicks = finalPicksForDisplay.filter(p => p && p.pick !== "NO PLA
 /* Design: The whole-slate run never writes the tracker itself; the app imports its picks. */
 const _bbTrackablePicks = trackedToSave.filter(p => p && p.pick !== "NO PLAY" && !p.isShadow && p.eventId);
 if (window.__bbShadowRun === true) { try { window.__bbShadowAutoPicks = JSON.parse(JSON.stringify(_bbTrackablePicks)); } catch (_ap) { window.__bbShadowAutoPicks = []; } }
-const persistableTrackedPicks = window.__bbShadowRun === true ? [] : _bbTrackablePicks;
+const persistableTrackedPicks = window.__bbShadowRun === true || window.__bbViewRun === true ? [] : _bbTrackablePicks;
 engineDebug("run output prepared", {
 lockIdx: lockIdx,
 trackerRowsBuilt: trackedToSave.length,
@@ -60088,6 +60235,8 @@ engineDebug("shadow run: tracker not written; picks kept for import", {
 shadowAutoPicks: _bbTrackablePicks.length,
 actionablePicks: actionablePicks.length
 });
+} else if (window.__bbViewRun === true) {
+window.__bbTrackerPersistStatus = { state: "shown_only", queuedAtMs: Date.now(), runId: _bbRunId, pickCount: 0, savedCount: 0, error: null };
 } else if (actionablePicks.length) {
 window.__bbTrackerPersistStatus = {
 state: "not_queued",
@@ -60305,9 +60454,6 @@ if (el) el.disabled = !fourPeriod;
 });
 }
 function onLeagueChange() {
-try {
-if (typeof window.bbPwaDropPendingState === "function") window.bbPwaDropPendingState();
-} catch (_pwaDropErr) {}
 if (!window.__bbLabelInit) {
 try {
 window.__bbLabelInit = bbLabelCapture();
@@ -60630,7 +60776,7 @@ teamSearchTimeoutB = setTimeout(() => onTeamInput("B"), 250);
 const fetchBtn = document.getElementById("fetchBtn");
 if (fetchBtn) fetchBtn.addEventListener("click", withErrorBoundary(fetchESPN, "fetchESPN"));
 const runBtn = document.getElementById("runBtn");
-if (runBtn) runBtn.addEventListener("click", withErrorBoundary(runEngine, "runEngine"));
+if (runBtn) runBtn.addEventListener("click", withErrorBoundary(bbRunFresh, "runEngine"));
 const clearBtn = document.getElementById("clearBtn");
 if (clearBtn) clearBtn.addEventListener("click", clearAll);
 document.querySelectorAll(".section").forEach(s => {
@@ -69070,6 +69216,7 @@ if (window.__bbShadowRun !== true || !eventId) return null;
 return (Array.isArray(g_bbAL.batches) ? g_bbAL.batches : []).filter(b => b && b.shadowSlate === true && String(b.eventId || "") === eventId && Number(b.eventDateMs) > nowMs && !(b.markets || []).some(m => m && m.result)).sort((x, y) => Number(y.capturedAtMs) - Number(x.capturedAtMs))[0] || null;
 }
 function bbALCapturePredictionBatch(args) {
+if (window.__bbViewRun === true) return null; /* a table that is only shown again (bbShowPredicted) */
 try {
 args = args || {};
 const finalPicks = Array.isArray(args.finalPicks) ? args.finalPicks : [];
@@ -80758,7 +80905,7 @@ if (window.bbEdgeLab && typeof window.bbEdgeLab.registerTab === "function") wind
      such fix this time is set to the moment of that fix. RULE: the rule of shared/one-rule.js in Hard; a prediction made under another one is due too. */
   var rules = { FIXED_AT_MS: Date.UTC(2026, 11, 29, 15, 0), RULE: "meetings-form-1" };
   /* Design: when the background run predicts a game again that has a stored prediction. One made before the last fix: at once. An answer that only says something was not read or not checked: two hours later.
-     One with a pick beside the bookmaker's main line: at once. One without a line: as soon as a line is there, else three hours later. A real one: when the bookmaker has moved its line by half a point (at the earliest after an hour), when it is three hours old, or when one of the
+     One with a pick beside the bookmaker's main line: at once. One without a line: as soon as a line is there, else three hours later. A real one: when the bookmaker has moved its line by half a point (at the next look, every ten minutes), when it is three hours old, or when one of the
      teams has played since; at once when a player was ruled out or came back since (the list may be 20 minutes old when a prediction reads it, so one made just after counts too). Returns the reason, or "" when the stored one
      stands. x is a light record; seen = { line: a line is there now, moved: how far it moved since x was made, played: a team has played since, missing: when the absences last changed its numbers }, null = not known. */
   function again(x, nowMs, seen) {
@@ -80772,7 +80919,7 @@ if (window.bbEdgeLab && typeof window.bbEdgeLab.registerTab === "function") wind
     if (Number(seen.missing) > Number(x.capturedAtMs) - 20 * 6e4) return "players out";
     /* a team that has played since: at once, its last ten games are other ones now */
 /* LOCKED NOTE #43: chosen by the owner, see LOCKED-NOTES.md. */
-    return seen.played ? "new result" : age >= 1 && Number(seen.moved) >= 0.5 ? "line moved" : age >= 3 ? "time is up" : "";
+    return seen.played ? "new result" : age >= 0.15 && Number(seen.moved) >= 0.5 ? "line moved" : age >= 3 ? "time is up" : "";
   }
   return Object.assign(rules, { VERSION: VERSION, MIN_AGE_MS: MIN_AGE_MS, ready: ready, compact: compact, mergeInto: mergeInto, technical: technical, pickOf: pickOf, offMain: offMain, onMain: onMain, broken: broken, hasLine: hasLine, light: light, better: better, again: again });
 });
@@ -84210,13 +84357,14 @@ function apply(snap) {
 /* the check on the clean page: every game starts from the clean page, so nothing of the game before can help it */
 var undoOf = null, ctxOf = null;
 function undo() { Object.keys(undoOf || {}).forEach(function (k) { if (undoOf[k] === undefined) delete window[k]; else window[k] = undoOf[k]; }); undoOf = null; pinOf = null; }
-function usable(snap, nowMs, startMs) {
+/* open: a match that was chosen on the page; the newest list of absences is read again before its table, so its inputs count until the start */
+function usable(snap, nowMs, startMs, open) {
   if (!snap || snap.v !== VERSION || snap.verified !== true) return false;
   var now = Number(nowMs) || Date.now();
   if (!(now - Number(snap.at) >= 0 && now - Number(snap.at) <= MAX_AGE_MS)) return false;
   if (isFinite(Number(startMs)) && Number(startMs) > 0 && now >= Number(startMs)) return false;
   /* shortly before the start late absences count: then only inputs of the last three hours */
-  if (Number(startMs) > 0 && Number(startMs) - now < NEAR_MS && now - Number(snap.at) > NEAR_MS) return false;
+  if (!open && Number(startMs) > 0 && Number(startMs) - now < NEAR_MS && now - Number(snap.at) > NEAR_MS) return false;
   /* Design: a game that was still to play when these numbers were saved and is over now counts too: then the stats are fetched again. A packed one is looked at once it is open. */
   /* LOCKED NOTE #33: chosen by the owner, see LOCKED-NOTES.md. */
   var known = snap.win && snap.win.__bbTeamGames;
@@ -84224,21 +84372,21 @@ function usable(snap, nowMs, startMs) {
   if (known && ["A", "B"].some(function (k) { return GamesUsed.playedSince((known[k] || []).map(function (g) { return g && Object.assign({}, g, { other: false }); }), Number(snap.at), now, Number(startMs) || Number(known.start)); })) return false;
   return true;
 }
-function find(eventId, nowMs, startMs) {
+function find(eventId, nowMs, startMs, open) {
   if (!eventId) return null;
   var st = window.__bbALState, list = st && Array.isArray(st.batches) ? st.batches : [], best = null;
   for (var i = 0; i < list.length; i++) {
     var b = list[i];
     if (!b || String(b.eventId || "") !== String(eventId) || !b.fastInputs) continue;
-    if (usable(b.fastInputs, nowMs, startMs) && (!best || b.fastInputs.at > best.at)) best = b.fastInputs;
+    if (usable(b.fastInputs, nowMs, startMs, open) && (!best || b.fastInputs.at > best.at)) best = b.fastInputs;
   }
   return best;
 }
 /* the ready prediction of a game says that checked inputs stand on the server; they are asked for only when the game is opened */
-function readyRow(eventId, startMs) {
+function readyRow(eventId, startMs, open) {
   var own = window.__bbALState && window.__bbALState.batches || [], more = window.bbReady && window.bbReady.extra ? window.bbReady.extra() : [], best = null;
   own.concat(more).forEach(function (b) {
-    if (!b || !b.readyInputs || String(b.eventId || "") !== String(eventId) || !usable({ v: VERSION, verified: true, at: b.readyInputs }, Date.now(), startMs)) return;
+    if (!b || !b.readyInputs || String(b.eventId || "") !== String(eventId) || !usable({ v: VERSION, verified: true, at: b.readyInputs }, Date.now(), startMs, open)) return;
     if (!best || Number(b.readyInputs) > Number(best.readyInputs)) best = b;
   });
   return best;
@@ -84257,14 +84405,33 @@ async function saved(id, eventId, startMs) {
   var own = find(eventId, Date.now(), startMs), snap = own ? await unseal(own) : id ? await ask({ id: id }) : null;
   return snap && usable(snap, Date.now(), startMs) && String(snap.fixture && snap.fixture.value || "") === String(eventId) ? snap : null;
 }
-function tell(snap) {
-  var mins = Math.max(1, Math.round((Date.now() - snap.at) / 60000));
-  try { setStatusHTML('Using the stats saved by the automatic prediction ' + (mins < 90 ? mins + " min" : Math.round(mins / 60) + " h") + ' ago (no stats fetch). Fetching current lines… <button type="button" id="bbFastRefreshBtn" style="margin-left:6px">Refresh stats</button>', "ok"); } catch (_s) {}
-  setTimeout(function () {
-    var btn = document.getElementById("bbFastRefreshBtn");
-    if (btn) btn.onclick = function () { window.__bbFastForceFull = true; try { onFixtureSelect(); } catch (_r) {} };
-  }, 0);
+/* Owner's order of 30 Dec 2026: a chosen match that is predicted already shows its numbers and its table at once, as if Run was pressed. So the boxes get the lines of that prediction too:
+   the newest ones known, those of a later prediction of the same match when there is one. Run reads the lines of now (parts/09-predict/12-run-engine.js). */
+var BOX = { ft: "ftMarket", handicap: "hcpMarket", h1: "h1Market", h2: "h2Market", team_a: "teamAMarket", team_b: "teamBMarket", h1_team_a: "h1TeamAMarket", h1_team_b: "h1TeamBMarket", q1_team_a: "teamAQ1Market", q1_team_b: "teamBQ1Market", q1: "q1Market", q2: "q2Market", q3: "q3Market", q4: "q4Market", hq: "hqMarket", lq: "lqMarket" };
+function linesOf(snap, eventId) {
+  var out = { at: Number(snap.at) || 0, of: {} }, newest = null;
+  Object.keys(snap.lines || {}).forEach(function (id) { if (String(snap.lines[id] || "").trim()) out.of[id] = String(snap.lines[id]); });
+  rowsOf(eventId).forEach(function (b) { if (Number(b.capturedAtMs) > out.at && (!newest || Number(b.capturedAtMs) > Number(newest.capturedAtMs))) newest = b; });
+  if (newest) {
+    var of = {};
+    (newest.markets || []).forEach(function (m) { var id = m && BOX[String(m.marketKey || "")], f = m && m.features || {}, n = Number(Number(f.bbBufSteps) > 0 ? f.bbBufMidLine : m && m.line); if (id && m.line != null && isFinite(n) && (n > 0 || id === "hcpMarket")) of[id] = (id === "hcpMarket" && n > 0 ? "+" : "") + n; });
+    if (Object.keys(of).length) out = { at: Number(newest.capturedAtMs), of: of };
+  }
+  return out;
 }
+function fillLines(l) {
+  var ids = Object.keys(l.of); window.__bbAutoFillMeta = window.__bbAutoFillMeta || {};
+  ids.forEach(function (id) { var el = document.getElementById(id); if (!el || el.disabled || el.readOnly || String(el.value || "").trim()) return; el.value = l.of[id]; el.dataset.bbAutoFill = "sportybet"; window.__bbAutoFillMeta[id] = { source: "sportybet", at: l.at }; });
+  if (ids.length) { try { bbAutoLinesShowTag(); } catch (_t) {} }
+  return ids.length > 0;
+}
+/* every stored prediction of this match: the learner's list and the ready ones */
+function rowsOf(eventId) {
+  var own = window.__bbALState && window.__bbALState.batches || [], more = window.bbReady && window.bbReady.extra ? window.bbReady.extra() : [];
+  return !eventId ? [] : own.concat(more).filter(function (b) { return b && String(b.eventId || "") === String(eventId) && Array.isArray(b.markets) && b.markets.length; });
+}
+function clock(at) { return new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); }
+function tell(at) { try { setStatusHTML(at ? "Lines of " + clock(at) + ". Run reads the newest ones." : "", "ok"); } catch (_s) {} }
 /* null = nothing saved, the stats are fetched as always; else a promise that ends when the inputs stand */
 function tryApplyForSelectedFixture() {
   try {
@@ -84275,27 +84442,30 @@ function tryApplyForSelectedFixture() {
       window.__bbFastVerifySnap = null;
       return apply(vs) ? Promise.resolve({ fast: true, verifying: true }) : null;
     }
-    if (window.__bbFastForceFull === true) { window.__bbFastForceFull = false; return null; }
     var o = typeof getSelectedFixtureOption === "function" ? getSelectedFixtureOption() : null;
     if (!o || !o.value) return null;
     var d = o.dataset || {}, raw = d.eventTimestamp || d.startTimestamp || d.eventDate || "", n = Number(raw);
     var startMs = isFinite(n) && n > 0 ? (n < 1e12 ? n * 1000 : n) : Date.parse(String(raw)), id = String(o.value);
-    var here = find(id, Date.now(), startMs), row = here ? null : readyRow(id, startMs);
+    var here = find(id, Date.now(), startMs, true), row = here ? null : readyRow(id, startMs, true), lines = null;
     if (!here && !row) return null;
     var gen = Number(window.__bbMatchGen) || 0, same = function () { return (Number(window.__bbMatchGen) || 0) === gen && chosen() === id; };
     window.__bbFetchBusy = (window.__bbFetchBusy || 0) + 1;
-    return (async function () {
-      var ok = false;
+    /* .lines: the saved lines, or those of now when nothing usable came; a run of Auto Parlay always asks for those of now */
+    var known = new Promise(function (go) { lines = go; }), all = (async function () {
+      var ok = false, now = function () { lines(bbAutoFetchLines()); };
       try {
         var snap = here ? await unseal(here) : await ask(row);
-        if (!same()) return { fast: true, left: true };
-        ok = !!snap && usable(snap, Date.now(), startMs) && String(snap.fixture && snap.fixture.value || "") === id && apply(snap);
-        if (ok) tell(snap);
+        if (!same()) { lines({ ok: false, stale: true }); return { fast: true, left: true }; }
+        ok = !!snap && usable(snap, Date.now(), startMs, true) && String(snap.fixture && snap.fixture.value || "") === id && apply(snap);
         /* nothing usable came: the stats are fetched as always, and only then Run is let go */
+        if (!ok) now();
         if (!ok) return await withErrorBoundary(fetchESPN, "fetchESPN_pickFixture")();
+        var l = window.__bbAutoParlayRunning === true ? null : linesOf(snap, id);
+        if (l && fillLines(l)) { tell(l.at); lines({ ok: true, saved: l.at }); } else { tell(0); now(); }
         return { fast: true, snapshotAt: snap.at };
-      } finally { window.__bbFetchBusy = Math.max(0, (window.__bbFetchBusy || 1) - 1); if (same()) try { bbRunReleaseQueued(); } catch (_q) {} }
+      } finally { lines(null); window.__bbFetchBusy = Math.max(0, (window.__bbFetchBusy || 1) - 1); if (same()) try { bbRunReleaseQueued(); } catch (_q) {} }
     })();
+    all.lines = known; return all;
   } catch (_e) { return null; }
 }
 function pruneExpired() {
@@ -84313,7 +84483,7 @@ if (window.__bbShadowRun !== true) {
   setTimeout(pruneExpired, 150000);
   setInterval(pruneExpired, 30 * 60000);
 }
-window.bbFastRepredict = { VERSION: VERSION, holds: function (data) { return !!data && data === ctxOf; }, pruneExpired: pruneExpired, MAX_AGE_MS: MAX_AGE_MS, baseline: baseline, capture: capture, apply: apply, usable: usable, find: find, signature: signature, seal: seal, unseal: unseal, pin: pin, pinned: pinned, own: own, undo: undo, saved: saved, readyRow: readyRow, tryApplyForSelectedFixture: tryApplyForSelectedFixture };
+window.bbFastRepredict = { VERSION: VERSION, holds: function (data) { return !!data && data === ctxOf; }, pruneExpired: pruneExpired, MAX_AGE_MS: MAX_AGE_MS, baseline: baseline, capture: capture, apply: apply, usable: usable, find: find, signature: signature, seal: seal, unseal: unseal, pin: pin, pinned: pinned, own: own, undo: undo, saved: saved, readyRow: readyRow, linesOf: linesOf, predicted: function (id) { return rowsOf(id).length > 0; }, tryApplyForSelectedFixture: tryApplyForSelectedFixture };
 })();
 </script>
  <script id="bb-learn-tidy-v1">
@@ -84562,12 +84732,24 @@ if (document.readyState === "loading") document.addEventListener("DOMContentLoad
       if (!isOff(p) && Math.abs(s.line - line) < EPS) return false;
       c.move(p, Object.assign({ play: true, line: s.line, at: at, first: first, m: w.m }, carry(w.m || {}, w.side, s.line))); return true;
     }
+    /* Owner's order of 30 Dec 2026: a new line replaces the pick, it never stands beside it. Two open picks of one game and market (made on two phones, or before the saved picks had come in)
+       become one again: the one made first stays, it has the opening line. The others go out, on every phone. */
+    function doubles() {
+      var groups = [], of = {}, out = [];
+      (c.picks() || []).forEach(function (p) {
+        if (!p || !c.open(p) || !hard(c.side(p)) || num(c.line(p)) === null || !(num(c.start(p)) > Date.now())) return;
+        var keys = c.ids(p).map(bare).filter(function (i) { return i && !/^manual/i.test(i); }).map(function (i) { return i + "|" + low(c.market(p)); }), g = keys.map(function (k) { return of[k]; }).filter(Boolean)[0];
+        if (!keys.length) return; if (!g) groups.push(g = []); g.push(p); keys.forEach(function (k) { if (!of[k]) of[k] = g; });
+      });
+      groups.forEach(function (g) { if (g.length < 2) return; var keep = firstOf(g.map(function (p) { return { at: c.at(p), p: p }; })).p; g.forEach(function (p) { if (p !== keep) out.push(p); }); }); return out;
+    }
     /* all open picks; one that is NO PLAY when its game starts goes out */
     function follow() {
       if (!c.move || c.quiet && c.quiet()) return false; var did = false, out = [];
       /* hold: the page weighs its lists of predictions once for all picks */
       if (c.hold) c.hold(true);
       try {
+        var two = doubles(); if (two.length && (c.twin || c.drop)(two) !== false) did = true;
         (c.picks() || []).slice().forEach(function (p) { if (!p || !c.open(p)) return; if (isOff(p) && num(c.start(p)) > 0 && c.start(p) <= Date.now()) out.push(p); else if (step(p)) did = true; });
       } finally { if (c.hold) c.hold(false); }
       if (out.length && c.drop(out) !== false) did = true; return did;
@@ -84944,6 +85126,8 @@ async function importAuto() {
   var T = A && A.tracker && A.tracker.state;
   var L = window.__bbALState;
   if (!T || !L || !Array.isArray(L.batches)) return 0;
+  /* found on 30 Dec 2026: a phone that had not read the saved picks yet took a new prediction in as a second pick beside the saved one. First the saved picks, then the new ones */
+  if (!g_bbHydrateGood) return 0;
   window.__bbAutoImportBusy = true;
   try {
     await toMainLine();
@@ -84967,8 +85151,8 @@ setInterval(importAuto, 10 * 60000);
 </script>
  <script id="bb-ready-v1">
 /* Design: The ready predictions. The background run predicts the games of today and tomorrow, and one finished file with all of them lies on the server (tools/ready-job.mjs).
-   The app loads that file when it starts, every ten minutes and when it comes back to the front, and keeps a copy on the phone, so the games stand in Auto Parlay, beside a
-   chosen match and in the tracker without a tap, also without a connection. */
+   The app loads that file when it starts, every ten minutes and when it comes back to the front, and keeps a copy on the phone, so the games stand in Auto Parlay, in the
+   list of matches and in the tracker without a tap, also without a connection. */
 (function bbReadyInstall() {
 "use strict";
 if (window.__bbShadowRun === true) return;
@@ -85017,7 +85201,6 @@ async function take(buf, tag, from) {
 /* the new rows reach every place that shows games */
 function use() {
   try { window.BBAutoParlay.ready.show(); } catch (_a) {}
-  card();
   join();
 }
 var joining = null;
@@ -85110,34 +85293,14 @@ function keepBooks(id, picks) {
   clearTimeout(keepBooks.t); keepBooks.t = setTimeout(function () { diskPut("books", books); }, 1500);
 }
 
-/* Design: a chosen match shows its ready prediction at once, while the stats are still being fetched. Run takes it away, because then the newest one stands below. */
-function card() {
-  var host = $("fetchStatus"), sel = $("fixtureSelect"), ls = $("leagueSelect"), box = $("bbReadyCard"), opt = sel && sel.options[sel.selectedIndex], r = null;
-  if (!host || window.__bbAutoParlayRunning === true) return;
-  if (opt && opt.value && ls && ls.value) { var d = opt.dataset; try { r = window.BBAutoParlay.ready.of({ league: ls.value, value: opt.value, home: d.home || "", away: d.away || "", eventDate: d.eventDate || "", srMatchId: d.srMatchId || d.sportyEventId || "" }); } catch (_r) {} }
-  if (!r || r.broken) { if (box) box.style.display = "none"; return; }
-  if (!box) { box = document.createElement("div"); box.id = "bbReadyCard"; host.parentNode.insertBefore(box, host.nextSibling); }
-  var min = Math.max(1, Math.round((Date.now() - r.at) / 6e4)), old = min < 90 ? min + " min" : Math.round(min / 60) + " h", line = function (cls, text) { var el = document.createElement("div"); el.className = cls; (Array.isArray(text) ? text : [text]).forEach(function (t) { var s = document.createElement("span"); s.textContent = t; el.appendChild(s); }); box.appendChild(el); };
-  box.textContent = ""; box.style.display = "";
-  line("bbRdHead", "⚡ Ready prediction, made " + old + " ago");
-  r.picks.forEach(function (p) { line("bbRdRow", [p.market, p.pick, Math.round(p.win * 100) + "%", p.grade]); if (p.note) line("bbRdNone", p.note); });
-  (r.held || []).forEach(function (t) { line("bbRdNone", t); });
-  if (!r.picks.length) line("bbRdNone", "No pick in this game.");
-  else if (r.none.length) line("bbRdNone", "No pick: " + r.none.join(", "));
-}
-var css = document.createElement("style");
-css.textContent = "#bbReadyCard{margin:8px 0;padding:10px 12px;border:1px solid #1f9d55;border-radius:10px;font-size:13px;line-height:1.35}#bbReadyCard .bbRdHead{font-weight:800;margin-bottom:4px}#bbReadyCard .bbRdRow{display:grid;grid-template-columns:1.2fr 1.3fr auto 18px;gap:8px;padding:3px 0;font-weight:700}#bbReadyCard .bbRdRow span:nth-child(n+3){text-align:right}#bbReadyCard .bbRdNone{margin-top:4px;font-size:12px;opacity:.75}";
-document.head.appendChild(css);
-function watch() {
-  var sel = $("fixtureSelect"), t = 0, soon = function () { clearTimeout(t); t = setTimeout(card, 60); }, hide = function () { var b = $("bbReadyCard"); if (b) b.style.display = "none"; };
-  if (!sel) return;
-  sel.addEventListener("change", soon);
-  new MutationObserver(soon).observe(sel, { childList: true });
-  if ($("runBtn")) $("runBtn").addEventListener("click", hide, true);
-}
-if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", watch); else watch();
-
-window.bbReady = { state: st, pull: pull, joined: joined, extra: extra, bookOf: bookOf, keepBooks: keepBooks, card: card };
+/* the games of a league that are predicted already stand in the list of matches at once, before the schedule of that league has come (shared/match-list.js) */
+window.matchListKnown = function (league) {
+  var sm = document.getElementById("fixturesTomorrowBtn"), day = new Date(); day.setHours(0, 0, 0, 0); if (sm && sm.classList.contains("active")) day.setDate(day.getDate() + 1); var from = Math.max(Date.now(), day.getTime()), to = new Date(day); to.setDate(to.getDate() + 1);
+  return st.rows.filter(function (r) { var t = Number(r.eventDateMs); return r.readyInputs && t > from && t < to.getTime() && normalizeLeagueKey(r.league) === normalizeLeagueKey(league); }).map(function (r) {
+    return { value: String(r.eventId), home: r.homeTeam || "", away: r.awayTeam || "", text: formatFixtureTime(new Date(Number(r.eventDateMs)).toISOString()) + " — " + (r.homeTeam || "") + " vs " + (r.awayTeam || "") };
+  });
+};
+window.bbReady = { state: st, pull: pull, joined: joined, extra: extra, bookOf: bookOf, keepBooks: keepBooks };
 setTimeout(function () { pull(true); }, 3000);
 setInterval(function () { if (!document.hidden) pull(false); }, EVERY_MS);
 document.addEventListener("visibilitychange", function () { if (!document.hidden) pull(false); });
@@ -85643,908 +85806,11 @@ setTimeout(function () {
 })();</script>
 
 
- <script>(function bbPwaContinuityInstall() {
-"use strict";
-if (window.__bbPwaContinuityInstalled) return;
-window.__bbPwaContinuityInstalled = true;
-var VERSION = 2;
-var LS_KEY = "BB_PWA_WORKSPACE_V2";
-var LEGACY_KEY = "BB_PWA_CONTINUITY_V1";
-var DB_NAME = "BB_PWA_WORKSPACE_V2";
-var DB_VERSION = 1;
-var saveTimer = null;
-var restoring = false;
-var lastStateText = "";
-var pendingSelects = [];
-var selectObserver = null;
-var resultObserver = null;
-var dbPromise = null;
-var startupState = null;
-var userInteracted = false;
-var startupTimers = [];
-/* Design: The whole screen is kept in the large storage; the small one, which every other save needs, gets only the fields when the screen is long. */
-var maxLocalChars = window.bbDurable && window.bbDurable.SCREEN_CHARS || 2e5;
-var dirty = false, firstDirtyAt = 0, lastFp = "", dirtySeq = 0, saveFailStreak = 0;
-function quickFingerprint() {
-var parts = [], nodes = document.querySelectorAll("input, select, textarea");
-for (var i = 0; i < nodes.length; i++) {
-var el = nodes[i];
-if (!isPersistableControl(el)) continue;
-parts.push((el.id || el.name || i) + "" + (el.type === "checkbox" || el.type === "radio" ? el.checked ? "1" : "0" : String(el.value == null ? "" : el.value)));
-}
-var t = document.getElementById("results");
-if (t) parts.push("#results" + t.getElementsByTagName("*").length + ":" + (t.textContent || "").length + ":" + t.className + ":" + (t.style && t.style.display));
-parts.push("#y" + Math.round(Number(window.scrollY || 0) / 40));
-return parts.join("");
-}
-function safeParse(raw) {
-try {
-return JSON.parse(raw || "null", function(key, value) {
-if (value && typeof value === "object" && value.__bbPwaNumber === "NaN") return NaN;
-if (value && typeof value === "object" && value.__bbPwaNumber === "Infinity") return Infinity;
-if (value && typeof value === "object" && value.__bbPwaNumber === "-Infinity") return -Infinity;
-return value;
-});
-} catch (_e) {
-return null;
-}
-}
-function safeStringify(value) {
-return JSON.stringify(value, function(key, v) {
-if (typeof v === "number" && !Number.isFinite(v)) {
-return {
-__bbPwaNumber: Number.isNaN(v) ? "NaN" : v > 0 ? "Infinity" : "-Infinity"
-};
-}
-if (typeof v === "function" || typeof v === "undefined") return undefined;
-if (v instanceof Error) return {
-name: v.name,
-message: v.message
-};
-return v;
-});
-}
-function cloneSafe(value) {
-try {
-var raw = safeStringify(value);
-return raw ? safeParse(raw) : null;
-} catch (_e) {
-return null;
-}
-}
-function openDb() {
-if (dbPromise) return dbPromise;
-var myP = null, failedSync = false;
-var p = new Promise(function(resolve) {
-if (!window.indexedDB) {
-resolve(null);
-return;
-}
-var request;
-try {
-request = indexedDB.open(DB_NAME, DB_VERSION);
-} catch (_e) {
-failedSync = true;
-resolve(null);
-return;
-}
-request.onupgradeneeded = function() {
-var db = request.result;
-if (!db.objectStoreNames.contains("workspace")) db.createObjectStore("workspace");
-};
-request.onsuccess = function() {
-var db = request.result;
-db.onversionchange = function() {
-try {
-db.close();
-} catch (_e) {}
-if (dbPromise === myP) dbPromise = null;
-};
-db.onclose = function() {
-if (dbPromise === myP) dbPromise = null;
-};
-resolve(db);
-};
-request.onerror = request.onblocked = function() {
-if (dbPromise === myP) dbPromise = null;
-resolve(null);
-};
-});
-myP = p;
-dbPromise = p;
-if (failedSync) dbPromise = null;
-return p;
-}
-function idbPut(state) {
-return openDb().then(function(db) {
-if (!db) return false;
-return new Promise(function(resolve) {
-try {
-var tx = db.transaction([ "workspace" ], "readwrite");
-tx.objectStore("workspace").put(state, "latest");
-tx.oncomplete = function() {
-resolve(true);
-};
-tx.onerror = tx.onabort = function() {
-resolve(false);
-};
-} catch (_e) {
-resolve(false);
-}
-});
-});
-}
-function idbGet() {
-return openDb().then(function(db) {
-if (!db) return null;
-return new Promise(function(resolve) {
-try {
-var tx = db.transaction([ "workspace" ], "readonly");
-var request = tx.objectStore("workspace").get("latest");
-request.onsuccess = function() {
-resolve(request.result || null);
-};
-request.onerror = function() {
-resolve(null);
-};
-} catch (_e) {
-resolve(null);
-}
-});
-});
-}
-function controlLocator(el, index) {
-return {
-id: el.id || "",
-name: el.name || "",
-index: index
-};
-}
-function isPersistableControl(el) {
-if (!el || el.closest && el.closest("[data-bb-pwa-exclude], #trackerModal, [role='dialog']")) return false;
-var tag = String(el.tagName || "").toUpperCase();
-if (tag !== "INPUT" && tag !== "SELECT" && tag !== "TEXTAREA") return false;
-var type = String(el.type || "").toLowerCase();
-return [ "password", "file", "button", "submit", "reset", "image" ].indexOf(type) < 0;
-}
-var WORK_GLOBALS = [ "__bbResolvedCompetitionId", "__bbResolvedSeasonType", "__bbQxActiveNamespace", "__bbQxEspnIds", "__h2hEntryCache", "__h2hGateRows", "__bbAutoH2H", "__bbAutoH2H1H", "__autoFetchEventMeta", "__lastRunParsed", "__lastRunFinalPicks", "__lastRunFinalLines", "__lastRunLeague", "__lastRunFixtureMeta", "__bbCrossLeague", "__bbMarketLineLookup", "__bbHandicapLookup", "__bbAutoH2HMeta", "__bbFetchStatsMeta", "__bbCurrentMatchMeta", "__bbL10Verified", "__bbL10StoreState" ];
-function collectControls() {
-var out = [], nodes = document.querySelectorAll("input, select, textarea"), nameCounts = {};
-for (var i = 0; i < nodes.length; i++) {
-var el = nodes[i];
-if (!isPersistableControl(el)) continue;
-var tag = String(el.tagName || "").toUpperCase();
-var type = String(el.type || "").toLowerCase();
-var name = String(el.name || "");
-var nameIndex = name ? nameCounts[name] || 0 : 0;
-if (name) nameCounts[name] = nameIndex + 1;
-var row = Object.assign(controlLocator(el, nameIndex), {
-tag: tag,
-type: type,
-disabled: !!el.disabled,
-readOnly: !!el.readOnly,
-value: String(el.value == null ? "" : el.value).slice(0, 1e5)
-});
-if (type === "checkbox" || type === "radio") row.checked = !!el.checked;
-if (tag === "SELECT") {
-row.multiple = !!el.multiple;
-row.selectedValues = Array.prototype.filter.call(el.options || [], function(o) {
-return !!o.selected;
-}).map(function(o) {
-return String(o.value);
-});
-var selected = el.options && el.selectedIndex >= 0 ? el.options[el.selectedIndex] : null;
-if (selected) {
-row.selectedOption = {
-value: String(selected.value),
-text: String(selected.textContent || ""),
-disabled: !!selected.disabled,
-data: {}
-};
-Array.prototype.forEach.call(selected.attributes || [], function(a) {
-if (a.name.indexOf("data-") === 0) row.selectedOption.data[a.name] = String(a.value);
-});
-}
-}
-out.push(row);
-}
-return out;
-}
-function collectSectionState() {
-var out = [];
-document.querySelectorAll(".section[id], details[id], [aria-expanded][id]").forEach(function(el) {
-var row = {
-id: el.id,
-tag: String(el.tagName || "").toUpperCase(),
-className: String(el.className || "")
-};
-if (row.tag === "DETAILS") row.open = !!el.open;
-if (el.hasAttribute("aria-expanded")) row.ariaExpanded = el.getAttribute("aria-expanded");
-out.push(row);
-});
-return out;
-}
-function collectResultState() {
-var table = document.getElementById("results");
-if (!table) return null;
-var detailState = [];
-table.querySelectorAll("details").forEach(function(el, i) {
-detailState.push({
-index: i,
-open: !!el.open
-});
-});
-return {
-html: String(table.innerHTML || ""),
-visible: table.style.display !== "none",
-className: String(table.className || ""),
-ariaBusy: table.getAttribute("aria-busy"),
-details: detailState
-};
-}
-function liteNcaaPair(pair) {
-try {
-if (!pair || typeof pair !== "object" || pair.verified !== true) return null;
-var A = pair.A || {}, B = pair.B || {};
-if (!A.id || !B.id) return null;
-var side = function(t) {
-return {
-id: String(t.id || ""),
-division: String(t.division || ""),
-canonicalName: String(t.canonicalName || t.name || ""),
-competitionId: String(t.competitionId || ""),
-appearances: t.appearances || 0,
-score: t.score || 0
-};
-};
-return {
-verified: true,
-lite: true,
-sport: pair.sport || "",
-asOf: pair.asOf || null,
-leagueKey: pair.leagueKey || "",
-pairCompetitionId: pair.pairCompetitionId || "",
-requestedNames: cloneSafe(pair.requestedNames || {}),
-bundle: null,
-A: side(A),
-B: side(B)
-};
-} catch (_liteErr) {
-return null;
-}
-}
-function compactNcaaPair(pair) {
-if (!pair || typeof pair !== "object") return null;
-var A = pair.A || {}, B = pair.B || {}, sourceBundle = pair.bundle || null, compactBundle = null;
-if (sourceBundle && typeof sourceBundle === "object") {
-var keepDivisions = Array.from(new Set([ String(A.division || ""), String(B.division || "") ].filter(Boolean)));
-var byDivision = {};
-keepDivisions.forEach(function(division) {
-var rows = sourceBundle.byDivision && sourceBundle.byDivision[division];
-if (Array.isArray(rows)) byDivision[division] = cloneSafe(rows);
-});
-compactBundle = {
-sport: sourceBundle.sport || pair.sport || "",
-years: cloneSafe(sourceBundle.years || []),
-byDivision: byDivision,
-errors: cloneSafe(sourceBundle.errors || []),
-requests: cloneSafe(sourceBundle.requests || []),
-availableDivisions: keepDivisions,
-loadingStrategy: sourceBundle.loadingStrategy || "restored-workspace-snapshot",
-at: sourceBundle.at || null
-};
-}
-return {
-verified: pair.verified === true,
-sport: pair.sport || "",
-asOf: pair.asOf || null,
-leagueKey: pair.leagueKey || "",
-pairCompetitionId: pair.pairCompetitionId || "",
-requestedNames: cloneSafe(pair.requestedNames || {}),
-bundle: compactBundle,
-A: pair.A ? {
-id: A.id || "",
-division: A.division || "",
-canonicalName: A.canonicalName || A.name || "",
-competitionId: A.competitionId || "",
-appearances: A.appearances || 0,
-score: A.score || 0
-} : null,
-B: pair.B ? {
-id: B.id || "",
-division: B.division || "",
-canonicalName: B.canonicalName || B.name || "",
-competitionId: B.competitionId || "",
-appearances: B.appearances || 0,
-score: B.score || 0
-} : null
-};
-}
-function collectRuntime() {
-var out = {};
-try {
-if (typeof AppState !== "undefined") {
-out.contextData = null;
-out.selection = {
-teamAId: AppState.selection && AppState.selection.teamAId,
-teamBId: AppState.selection && AppState.selection.teamBId,
-lastFetchedA: AppState.selection && AppState.selection.lastFetchedA,
-lastFetchedB: AppState.selection && AppState.selection.lastFetchedB,
-activeDrop: AppState.selection && AppState.selection.activeDrop
-};
-out.fetchMeta = cloneSafe({
-A: AppState.fetchMeta && AppState.fetchMeta.A,
-B: AppState.fetchMeta && AppState.fetchMeta.B
-});
-out.injuries = cloneSafe({
-A: AppState.injuries && AppState.injuries.A,
-B: AppState.injuries && AppState.injuries.B
-});
-out.alert = cloneSafe({
-needsReview: AppState.ui && AppState.ui.alertNeedsReview,
-lastLine: AppState.ui && AppState.ui.alertLastLine
-});
-}
-} catch (_appStateCollect) {}
-try {
-out.massacreFetchContext = cloneSafe(typeof g_massacreFetchContext !== "undefined" ? g_massacreFetchContext : null);
-} catch (_e) {}
-try {
-out.selectedTeamIds = cloneSafe(typeof selectedTeamIds !== "undefined" ? selectedTeamIds : null);
-} catch (_e) {}
-try {
-out.lastFetchedTeams = cloneSafe(typeof g_lastFetchedTeams !== "undefined" ? g_lastFetchedTeams : null);
-} catch (_e) {}
-try {
-out.fetchMetaLexical = cloneSafe(typeof g_fetchMeta !== "undefined" ? g_fetchMeta : null);
-} catch (_e) {}
-try {
-out.injA = cloneSafe(typeof g_injA !== "undefined" ? g_injA : null);
-out.injB = cloneSafe(typeof g_injB !== "undefined" ? g_injB : null);
-} catch (_e) {}
-try {
-out.activeDropTeam = cloneSafe(typeof activeDropTeam !== "undefined" ? activeDropTeam : null);
-} catch (_e) {}
-try {
-out.engineAlert = cloneSafe({
-needsReview: typeof g_engineAlertNeedsReview !== "undefined" ? g_engineAlertNeedsReview : false,
-lastLine: typeof g_engineAlertLastLine !== "undefined" ? g_engineAlertLastLine : ""
-});
-} catch (_e) {}
-try {
-out.fetchInputErrors = cloneSafe(typeof g_fetchInputErrors !== "undefined" ? g_fetchInputErrors : null);
-out.fetchAuditIssues = cloneSafe(typeof g_fetchAuditIssues !== "undefined" ? g_fetchAuditIssues : null);
-} catch (_e) {}
-var globals = WORK_GLOBALS;
-globals.forEach(function(key) {
-try {
-if (window[key] !== undefined) out[key] = cloneSafe(window[key]);
-} catch (_e) {}
-});
-out.__bbNcaaCurrentTeams = compactNcaaPair(window.__bbNcaaCurrentTeams);
-out.__bbNcaaPairLite = liteNcaaPair(window.__bbNcaaCurrentTeams);
-return out;
-}
-function makeState() {
-return {
-version: VERSION,
-savedAt: Date.now(),
-scrollX: Number(window.scrollX || 0),
-scrollY: Number((window.__v4Fullscreen && window.__v4Fullscreen.pageY ? window.__v4Fullscreen.pageY() : window.scrollY) || 0),
-controls: collectControls(),
-sections: collectSectionState(),
-results: collectResultState(),
-runtime: collectRuntime()
-};
-}
-/* which results a saved copy belongs to */
-function screenMark(state) {
-var t = String(state && state.results && state.results.html || ""), h = 5381;
-for (var i = 0; i < t.length; i++) h = (h * 33 ^ t.charCodeAt(i)) >>> 0;
-return t.length + ":" + h;
-}
-function liteState(state) {
-return {
-version: VERSION,
-savedAt: state.savedAt,
-scrollX: state.scrollX,
-scrollY: state.scrollY,
-controls: state.controls,
-sections: state.sections,
-results: null,
-runtime: null,
-mark: screenMark(state)
-};
-}
-async function saveNow() {
-if (restoring) return false;
-var mySeq = dirtySeq;
-try {
-lastFp = quickFingerprint();
-} catch (_fp) {}
-try {
-var state = makeState();
-var text = safeStringify(state);
-if (!text) return false;
-var compare = text.replace(/,"savedAt":\d+/, "");
-if (compare === lastStateText) {
-if (dirtySeq === mySeq) {
-dirty = false;
-firstDirtyAt = 0;
-}
-return true;
-}
-var localOk = false, idbOk = false;
-try {
-if (text.length <= maxLocalChars) localStorage.setItem(LS_KEY, text), localOk = true; else localStorage.setItem(LS_KEY, safeStringify(liteState(state))), 
-localOk = true;
-} catch (_lsFull) {
-try {
-localStorage.setItem(LS_KEY, safeStringify(liteState(state)));
-localOk = true;
-} catch (_lsLiteFull) {}
-}
-try {
-idbOk = await idbPut(state) === true;
-} catch (_idbErr) {
-idbOk = false;
-}
-if (!localOk && !idbOk) {
-if ((saveFailStreak = saveFailStreak + 1) <= 5) scheduleSave();
-return false;
-}
-saveFailStreak = 0;
-if (dirtySeq === mySeq) {
-dirty = false;
-firstDirtyAt = 0;
-}
-lastStateText = compare;
-return true;
-} catch (_e) {
-return false;
-}
-}
-function runDeferredSave() {
-saveTimer = null;
-if (restoring) return;
-var now = Date.now(), sinceTouch = now - (Number(window.__bbLastInteract) || 0);
-if (!document.hidden && sinceTouch < 1200 && firstDirtyAt && now - firstDirtyAt < 2e4) {
-saveTimer = setTimeout(runDeferredSave, 1200 - sinceTouch + 60);
-return;
-}
-if (document.hidden) {
-saveNow();
-return;
-}
-var go = function() {
-if (!restoring) saveNow();
-};
-if (typeof requestIdleCallback === "function") {
-try {
-requestIdleCallback(go, {
-timeout: 4e3
-});
-return;
-} catch (_ric) {}
-}
-setTimeout(go, 0);
-}
-function scheduleSave() {
-if (restoring) return;
-dirty = true;
-dirtySeq++;
-if (!firstDirtyAt) firstDirtyAt = Date.now();
-if (saveTimer) clearTimeout(saveTimer);
-saveTimer = setTimeout(runDeferredSave, 1200);
-}
-function findControl(saved) {
-if (!saved) return null;
-if (saved.id) {
-var byId = document.getElementById(saved.id);
-if (byId) return byId;
-}
-if (saved.name) {
-var matches = document.querySelectorAll("[name]");
-var same = [];
-for (var i = 0; i < matches.length; i++) if (matches[i].name === saved.name && isPersistableControl(matches[i])) same.push(matches[i]);
-return same[Number(saved.index) || 0] || null;
-}
-return null;
-}
-function ensureSelectedOption(el, saved) {
-if (!saved || !saved.selectedOption || String(el.tagName).toUpperCase() !== "SELECT") return;
-var opt = saved.selectedOption;
-var exists = Array.prototype.some.call(el.options || [], function(o) {
-return String(o.value) === String(opt.value);
-});
-if (exists || !opt.value) return;
-var node = document.createElement("option");
-node.value = String(opt.value);
-node.textContent = String(opt.text || opt.value);
-node.disabled = !!opt.disabled;
-Object.keys(opt.data || {}).forEach(function(key) {
-if (/^data-[a-z0-9_-]+$/i.test(key)) node.setAttribute(key, String(opt.data[key]));
-});
-el.add(node);
-}
-function applyControl(saved) {
-var el = findControl(saved);
-if (!el || !isPersistableControl(el)) return true;
-var tag = String(el.tagName || "").toUpperCase(), type = String(el.type || "").toLowerCase();
-if (tag === "SELECT") {
-ensureSelectedOption(el, saved);
-if (el.multiple && Array.isArray(saved.selectedValues)) {
-Array.prototype.forEach.call(el.options || [], function(o) {
-o.selected = saved.selectedValues.indexOf(String(o.value)) >= 0;
-});
-} else {
-var wanted = String(saved.value == null ? "" : saved.value);
-var hasOption = Array.prototype.some.call(el.options || [], function(o) {
-return String(o.value) === wanted;
-});
-if (wanted && !hasOption) return false;
-el.value = wanted;
-}
-} else if (type === "checkbox" || type === "radio") {
-el.checked = !!saved.checked;
-el.value = String(saved.value == null ? "" : saved.value);
-} else {
-el.value = String(saved.value == null ? "" : saved.value);
-}
-el.readOnly = !!saved.readOnly;
-el.disabled = !!saved.disabled;
-return true;
-}
-function restoreSections(rows) {
-(Array.isArray(rows) ? rows : []).forEach(function(saved) {
-if (!saved || !saved.id) return;
-var el = document.getElementById(saved.id);
-if (!el) return;
-if (saved.tag === "DETAILS" || saved.tag == null && String(el.tagName || "").toUpperCase() === "DETAILS") el.open = !!saved.open;
-if (saved.ariaExpanded != null) el.setAttribute("aria-expanded", String(saved.ariaExpanded));
-if (el.classList && el.classList.contains("section")) {
-if (String(saved.className || "").split(/\s+/).indexOf("collapsed") >= 0) el.classList.add("collapsed"); else el.classList.remove("collapsed");
-}
-});
-}
-function sanitizeResultsHtml(html) {
-var template = document.createElement("template");
-template.innerHTML = String(html || "");
-var allowedTags = {
-TABLE: 1,
-THEAD: 1,
-TBODY: 1,
-TFOOT: 1,
-TR: 1,
-TD: 1,
-TH: 1,
-COLGROUP: 1,
-COL: 1,
-DIV: 1,
-SPAN: 1,
-DETAILS: 1,
-SUMMARY: 1,
-UL: 1,
-OL: 1,
-LI: 1,
-P: 1,
-SMALL: 1,
-STRONG: 1,
-EM: 1,
-B: 1,
-I: 1,
-BR: 1,
-A: 1
-};
-template.content.querySelectorAll("script,iframe,object,embed,link,meta,style,form,input,button,svg,math").forEach(function(el) {
-el.remove();
-});
-template.content.querySelectorAll("*").forEach(function(el) {
-if (!allowedTags[String(el.tagName || "").toUpperCase()]) {
-el.replaceWith(document.createTextNode(el.textContent || ""));
-return;
-}
-Array.prototype.slice.call(el.attributes || []).forEach(function(attr) {
-var n = attr.name.toLowerCase(), v = String(attr.value || "");
-if ([ "class", "title", "style", "data-bb-mk", "data-bb-market-key", "aria-label", "aria-expanded", "open", "colspan", "rowspan", "href" ].indexOf(n) < 0 || n.indexOf("on") === 0) {
-el.removeAttribute(attr.name);
-return;
-}
-if (n === "style") {
-var looks = v.split(";").filter(function(d) {
-var name = d.split(":")[0].trim().toLowerCase(), value = d.slice(d.indexOf(":") + 1);
-if (/url|expression|javascript|import|image/i.test(value) || /\\/.test(d)) return false;
-if (name === "background") return /^\s*(?:#[0-9a-f]{3,8}|rgba?\([0-9.,\s%]+\)|var\(--[\w-]+\)|[a-z]+)\s*$/i.test(value);
-return /^(?:color|background-color|font-(?:weight|style|size)|text-(?:align|decoration)|padding(?:-\w+)?|margin(?:-\w+)?|border(?:-\w+)*|(?:max-|min-)?width|display|vertical-align|opacity|white-space|cursor|line-height)$/.test(name);
-});
-if (looks.length) el.setAttribute("style", looks.join(";")); else el.removeAttribute("style");
-}
-if (n === "href" && !/^\s*#/.test(v)) el.removeAttribute(attr.name);
-});
-});
-return template.innerHTML;
-}
-function restoreResults(saved) {
-if (!saved || typeof saved.html !== "string" || String(saved.ariaBusy) === "true") return;
-var table = document.getElementById("results");
-if (!table) return;
-table.innerHTML = sanitizeResultsHtml(saved.html);
-if (saved.className) table.className = String(saved.className).replace(/[^a-z0-9 _-]/gi, "");
-table.style.display = saved.visible ? "table" : "none";
-if (saved.ariaBusy == null) table.removeAttribute("aria-busy"); else table.setAttribute("aria-busy", String(saved.ariaBusy));
-(Array.isArray(saved.details) ? saved.details : []).forEach(function(x) {
-var ds = table.querySelectorAll("details"), el = ds[Number(x.index)];
-if (el) el.open = !!x.open;
-});
-if (table.dataset.bbPwaDelegated !== "1") {
-table.addEventListener("click", function(event) {
-var target = event.target && event.target.closest ? event.target.closest("td.pred-noplay span, td.pred-noplay summary, td.pred-noplay [data-bb-toggle-details]") : null;
-if (!target) return;
-var cell = target.closest("td.pred-noplay");
-var details = cell && cell.querySelector("details");
-if (details) {
-event.preventDefault();
-details.open = !details.open;
-}
-});
-table.dataset.bbPwaDelegated = "1";
-}
-}
-function restoreRuntime(runtime) {
-if (!runtime || typeof runtime !== "object") return;
-try {
-if (typeof AppState !== "undefined") {
-if (runtime.massacreFetchContext) AppState.context.data = runtime.massacreFetchContext; else if (runtime.contextData) AppState.context.data = runtime.contextData;
-if (runtime.selection && AppState.selection) {
-if (runtime.selection.teamAId != null) AppState.selection.teamAId = runtime.selection.teamAId;
-if (runtime.selection.teamBId != null) AppState.selection.teamBId = runtime.selection.teamBId;
-if (runtime.selection.lastFetchedA != null) AppState.selection.lastFetchedA = runtime.selection.lastFetchedA;
-if (runtime.selection.lastFetchedB != null) AppState.selection.lastFetchedB = runtime.selection.lastFetchedB;
-if (runtime.selection.activeDrop != null) AppState.selection.activeDrop = runtime.selection.activeDrop;
-}
-if (runtime.fetchMeta && AppState.fetchMeta) {
-AppState.fetchMeta.A = runtime.fetchMeta.A || AppState.fetchMeta.A;
-AppState.fetchMeta.B = runtime.fetchMeta.B || AppState.fetchMeta.B;
-}
-if (runtime.injuries && AppState.injuries) {
-AppState.injuries.A = runtime.injuries.A || AppState.injuries.A;
-AppState.injuries.B = runtime.injuries.B || AppState.injuries.B;
-}
-if (runtime.alert && AppState.ui) {
-AppState.ui.alertNeedsReview = !!runtime.alert.needsReview;
-AppState.ui.alertLastLine = runtime.alert.lastLine || "";
-}
-}
-} catch (_appStateRestore) {}
-try {
-if (runtime.selectedTeamIds && typeof selectedTeamIds !== "undefined") selectedTeamIds = runtime.selectedTeamIds;
-} catch (_e) {}
-try {
-if (runtime.lastFetchedTeams && typeof g_lastFetchedTeams !== "undefined") g_lastFetchedTeams = runtime.lastFetchedTeams;
-} catch (_e) {}
-try {
-if (runtime.fetchMetaLexical && typeof g_fetchMeta !== "undefined") g_fetchMeta = runtime.fetchMetaLexical;
-} catch (_e) {}
-try {
-if (runtime.injA && typeof g_injA !== "undefined") g_injA = runtime.injA;
-if (runtime.injB && typeof g_injB !== "undefined") g_injB = runtime.injB;
-} catch (_e) {}
-try {
-if (runtime.massacreFetchContext && typeof g_massacreFetchContext !== "undefined") {
-g_massacreFetchContext = runtime.massacreFetchContext;
-if (typeof AppState !== "undefined") AppState.context.data = runtime.massacreFetchContext;
-}
-} catch (_e) {}
-try {
-if (runtime.activeDropTeam !== undefined && typeof activeDropTeam !== "undefined") activeDropTeam = runtime.activeDropTeam;
-} catch (_e) {}
-try {
-if (runtime.engineAlert) {
-if (typeof g_engineAlertNeedsReview !== "undefined") g_engineAlertNeedsReview = !!runtime.engineAlert.needsReview;
-if (typeof g_engineAlertLastLine !== "undefined") g_engineAlertLastLine = runtime.engineAlert.lastLine || "";
-}
-} catch (_e) {}
-try {
-if (runtime.fetchInputErrors && typeof g_fetchInputErrors !== "undefined") g_fetchInputErrors = runtime.fetchInputErrors;
-if (runtime.fetchAuditIssues && typeof g_fetchAuditIssues !== "undefined") g_fetchAuditIssues = runtime.fetchAuditIssues;
-} catch (_e) {}
-WORK_GLOBALS.forEach(function(key) {
-try {
-if (key in runtime) window[key] = runtime[key];
-} catch (_e) {}
-});
-if (runtime.__bbNcaaCurrentTeams) window.__bbNcaaCurrentTeams = runtime.__bbNcaaCurrentTeams;
-if ((!window.__bbNcaaCurrentTeams || window.__bbNcaaCurrentTeams.verified !== true) && runtime.__bbNcaaPairLite && runtime.__bbNcaaPairLite.verified === true) window.__bbNcaaCurrentTeams = runtime.__bbNcaaPairLite;
-if (window.__bbNcaaCurrentTeams && window.__bbNcaaCurrentTeams.verified && window.__bbNcaaCurrentTeams.pairCompetitionId) {
-window.__bbResolvedCompetitionId = window.__bbNcaaCurrentTeams.pairCompetitionId;
-}
-}
-function restoreNow(state) {
-if (!state || state.version !== 1 && state.version !== VERSION) return false;
-restoring = true;
-try {
-pendingSelects = [];
-(Array.isArray(state.controls) ? state.controls : []).forEach(function(saved) {
-if (!saved) return;
-if (!applyControl(saved)) pendingSelects.push(saved);
-});
-restoreSections(state.sections || state.details);
-restoreRuntime(state.runtime || null);
-restoreResults(state.results);
-if (Number.isFinite(Number(state.scrollY))) {
-var sx = Number(state.scrollX) || 0, sy = Math.max(0, Number(state.scrollY) || 0);
-requestAnimationFrame(function() {
-try {
-window.scrollTo(sx, sy);
-} catch (_e) {}
-});
-}
-} catch (_restoreError) {
-try {
-console.warn("[BB PWA] workspace restore failed", _restoreError);
-} catch (_e) {}
-} finally {
-restoring = false;
-}
-try {
-lastStateText = safeStringify(state).replace(/,"savedAt":\d+/, "");
-} catch (_e) {}
-return true;
-}
-function loadLatestState() {
-return idbGet().then(function(indexed) {
-var local = null, old = null;
-try {
-local = safeParse(localStorage.getItem(LS_KEY));
-old = safeParse(localStorage.getItem(LEGACY_KEY));
-} catch (_e) {}
-var candidates = [ indexed, local, old ].filter(function(x) {
-return x && (x.version === VERSION || x.version === 1);
-});
-candidates.sort(function(a, b) {
-var at = Number(a.savedAt) || 0, bt = Number(b.savedAt) || 0;
-if (at !== bt) return bt - at;
-return Number(b.version || 0) - Number(a.version || 0);
-});
-var best = candidates[0] || null;
-if (best && best.mark && !best.results && indexed && indexed.results && screenMark(indexed) === best.mark) best = Object.assign({}, best, { results: indexed.results, runtime: indexed.runtime });
-return best;
-});
-}
-function retryPendingSelects() {
-if (!pendingSelects.length) return;
-var next = [];
-pendingSelects.forEach(function(saved) {
-if (!applyControl(saved)) next.push(saved);
-});
-pendingSelects = next;
-if (!pendingSelects.length && selectObserver) {
-try {
-selectObserver.disconnect();
-} catch (_e) {}
-selectObserver = null;
-}
-}
-function boot() {
-var markUserInteraction = function() {
-userInteracted = true;
-startupState = null;
-};
-document.addEventListener("pointerdown", markUserInteraction, {
-once: true,
-capture: true
-});
-document.addEventListener("keydown", markUserInteraction, {
-once: true,
-capture: true
-});
-document.addEventListener("wheel", markUserInteraction, {
-once: true,
-capture: true,
-passive: true
-});
-document.addEventListener("touchstart", markUserInteraction, {
-once: true,
-capture: true,
-passive: true
-});
-loadLatestState().then(function(state) {
-startupState = state || null;
-if (state && !userInteracted) restoreNow(state);
-if (pendingSelects.length && document.body && typeof MutationObserver === "function") {
-selectObserver = new MutationObserver(retryPendingSelects);
-selectObserver.observe(document.body, {
-childList: true,
-subtree: true
-});
-setTimeout(function() {
-if (selectObserver) {
-try {
-selectObserver.disconnect();
-} catch (_e) {}
-selectObserver = null;
-}
-}, 15e3);
-}
-document.addEventListener("input", scheduleSave, true);
-document.addEventListener("change", scheduleSave, true);
-document.addEventListener("toggle", scheduleSave, true);
-document.addEventListener("click", scheduleSave, true);
-window.addEventListener("scroll", scheduleSave, {
-passive: true
-});
-document.addEventListener("visibilitychange", function() {
-if (document.visibilityState === "hidden") saveNow();
-});
-window.addEventListener("pagehide", saveNow);
-window.addEventListener("freeze", saveNow);
-var table = document.getElementById("results");
-if (table && typeof MutationObserver === "function") {
-resultObserver = new MutationObserver(scheduleSave);
-resultObserver.observe(table, {
-childList: true,
-subtree: true,
-characterData: true,
-attributes: true,
-attributeFilter: [ "style", "class", "title", "open", "aria-busy" ]
-});
-}
-var sectionsRoot = document.querySelector(".wrapper") || document.body;
-if (sectionsRoot && typeof MutationObserver === "function") {
-var sectionObserver = new MutationObserver(scheduleSave);
-sectionObserver.observe(sectionsRoot, {
-attributes: true,
-subtree: true,
-attributeFilter: [ "class", "open", "aria-expanded" ]
-});
-}
-[ 1400, 3600, 6800 ].forEach(function(delay) {
-startupTimers.push(setTimeout(function() {
-if (startupState && !userInteracted) restoreNow(startupState);
-}, delay));
-});
-setTimeout(function() {
-startupState = null;
-saveNow();
-}, 7600);
-setInterval(function() {
-if (restoring || document.hidden || saveTimer) return;
-if (Date.now() - (Number(window.__bbLastInteract) || 0) < 2e3) return;
-var fp = "";
-try {
-fp = quickFingerprint();
-} catch (_q) {
-fp = String(Math.random());
-}
-if (!dirty && fp === lastFp) return;
-scheduleSave();
-}, 6e3);
-}).catch(function() {
-document.addEventListener("input", scheduleSave, true);
-document.addEventListener("change", scheduleSave, true);
-window.addEventListener("pagehide", saveNow);
-});
-}
-window.bbPwaDropPendingState = function() {
-startupState = null;
-pendingSelects = [];
-userInteracted = true;
-if (selectObserver) {
-try {
-selectObserver.disconnect();
-} catch (_e) {}
-selectObserver = null;
-}
-try {
-if (saveTimer) {
-clearTimeout(saveTimer);
-saveTimer = null;
-}
-} catch (_e) {}
-};
-if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot, {
-once: true
-}); else boot();
+ <script>/* Owner's order of 30 Dec 2026: "It should not return leagues again after I reload or refresh". The app starts empty: no league, no match, no numbers of the last visit, the day on Today.
+   What an older version kept of the last screen is taken from the phone. */
+(function () {
+  try { ["BB_PWA_WORKSPACE_V2", "BB_PWA_CONTINUITY_V1"].forEach(function (k) { localStorage.removeItem(k); }); } catch (_e) { /* storage blocked: there is nothing to take away */ }
+  try { if (window.indexedDB) indexedDB.deleteDatabase("BB_PWA_WORKSPACE_V2"); } catch (_e) { /* the same */ }
 })();</script> 
  
  <script>(function installRegulationOnlyIntegrityLayer() {
@@ -86831,9 +86097,8 @@ if (n > 0 && n < 10) venueLabels.push(sideName + " " + venue + " " + mkt + " " +
 });
 });
 if (!labels.length && !venueLabels.length) return;
-/* the game has its ready prediction on screen: nothing has to be typed in, one short line is enough */
-const ready = document.getElementById("bbReadyCard");
-if (ready && ready.style.display !== "none" && ready.textContent.trim()) { if (typeof setStatusHTML === "function") setStatusHTML('<div style="font-size:11px;opacity:.7">Statistics could not be loaded just now</div>', ""); return; }
+/* the game is predicted already and stands in Auto Parlay: nothing has to be typed in, one short line is enough */
+if (window.bbFastRepredict && window.bbFastRepredict.predicted(document.getElementById("fixtureSelect")?.value)) { if (typeof setStatusHTML === "function") setStatusHTML('<div style="font-size:11px;opacity:.7">Statistics could not be loaded just now</div>', ""); return; }
 let msg = "⚠️ Provider data incomplete after auto-fetch" + (retried ? " and one clean retry" : "");
 const isQuarter = l => /\bQ[1-4]\b|quarter/i.test(l), typed = labels.filter(l => !isQuarter(l));
 if (typed.length) msg += ". " + typed.length + " required series need manual entry: " + typed.join(", ") + ".";
@@ -88480,6 +87745,8 @@ html.v4-flow #v4TopStrip{display:block}
 
       }
       var html = '<div class="rv-seg"><button type="button" data-rv="mode" data-m="main" class="' + (all ? "" : "on") + '">Main picks</button><button type="button" data-rv="mode" data-m="all" class="' + (all ? "on" : "") + '">All picks</button></div>';
+      /* the first count that is seen is the right one, see TableView.asking */
+      if (window.TableView && !TableView.sure()) { put(body, html + '<div class="rv-empty">' + TableView.READING + "</div>"); return; }
       html += '<div class="rv-cards"><div class="rv-card"><span>Won</span><b style="color:#1f7a3a">' + c.win + '</b></div><div class="rv-card"><span>Lost</span><b style="color:#b3261e">' + c.loss + '</b></div><div class="rv-card"><span>Pending</span><b>' + c.pending + "</b></div></div>";
       html += '<div class="rv-sub">Today, ' + esc(dayLabel(Date.now())) + " · " + (all ? "all picks" : "main picks") + ": " + (hit == null ? "none settled yet" : hit + "% won of " + dec + " settled") + (c.push ? " · " + c.push + " push" : "") + (c.void ? " · " + c.void + " void" : "") +
         " · " + shownGames.length + (shownGames.length === 1 ? " game" : " games") + (useSel ? " in " + (sel.length === 1 ? esc(lgLabel[sel[0]] || sel[0]) : sel.length + " leagues") : "") + "</div>";
@@ -88511,6 +87778,7 @@ html.v4-flow #v4TopStrip{display:block}
     var from = null;
     function open() { if (!S.open) from = document.activeElement; S.open = true; S.shown = PAGE; ov.classList.add("open"); ov.setAttribute("aria-hidden", "false"); render(); var x = ov.querySelector("[data-rv=close]"); if (x) x.focus({ preventScroll: true }); if (!timer) timer = setInterval(function () { if (S.open && !document.hidden) render(); }, 10000); }
     function close() { if (S.open && from && from.focus) from.focus({ preventScroll: true }); from = null; S.open = false; S.filterOpen = false; ov.classList.remove("open"); ov.setAttribute("aria-hidden", "true"); if (timer) { clearInterval(timer); timer = null; } }
+    window.__rvRepaint = function () { if (S.open) render(); };
     function addButton() {
       var host = document.querySelector(cfg.headSelector || "#trackerModal .tracker-head-actions");
       if (!host || document.getElementById("trackerResultsBtn")) return !!host;
@@ -88624,12 +87892,10 @@ html.v4-flow #v4TopStrip{display:block}
     var el = document.getElementById("trackerStatusLabel"), title = document.getElementById("trackerHeadTitle"); if (!el) return; clearTimeout(clear);
     el.textContent = text; el.style.color = color || ""; el.style.left = "50%"; if (title) title.style.visibility = "";
     if (!text || !el.getBoundingClientRect || !el.parentNode) return;
-    /* the message never lies over the title or a button: with little room it takes the title's place while it is shown */
-    var head = el.parentNode.getBoundingClientRect(), acts = el.parentNode.querySelector(".tracker-head-actions"), me = el.getBoundingClientRect(); if (!me.width || !acts) return;
-    var from = title ? title.getBoundingClientRect().right + 4 : head.left + 4, to = acts.getBoundingClientRect().left - 4;
-    if (me.left >= from && me.right <= to) return;
-    if (to - from < me.width) { from = head.left + 8; if (title) title.style.visibility = "hidden"; }
-    el.style.left = Math.max(from + me.width / 2, Math.min((from + to) / 2, to - me.width / 2)) - head.left + "px";
+    /* the message stands exactly in the middle of the page (owner's order of 30 Dec 2026). Where the title reaches into it, the title makes room while the message is shown; only a button on a very narrow phone may push it aside */
+    var head = el.parentNode.getBoundingClientRect(), acts = el.parentNode.querySelector(".tracker-head-actions"), me = el.getBoundingClientRect(); if (!me.width) return;
+    var to = acts ? acts.getBoundingClientRect().left - 4 : head.right - 4; if (me.right > to) el.style.left = Math.max(me.width / 2 + 8, to - me.width / 2 - head.left) + "px";
+    if (title && title.getBoundingClientRect().width) { var r = document.createRange(); r.selectNodeContents(title); if (r.getBoundingClientRect().right + 4 > el.getBoundingClientRect().left) title.style.visibility = "hidden"; }
   }
   function wait(ms) { return new Promise(function (f) { setTimeout(f, ms); }); }
   async function run(cfg) {

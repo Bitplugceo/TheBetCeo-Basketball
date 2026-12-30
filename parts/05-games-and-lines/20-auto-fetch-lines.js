@@ -290,9 +290,11 @@ bbVisibleWipe(true);
 bbAfterBlank(() => {
 setStatusHTML('<span class="spinner"></span>Match selected. Fetching stats...', "loading");
 const _fastP = window.bbFastRepredict && typeof window.bbFastRepredict.tryApplyForSelectedFixture === "function" ? window.bbFastRepredict.tryApplyForSelectedFixture() : null;
+if (_fastP && window.__bbShadowRun !== true) setStatusHTML('<span class="spinner"></span>Opening the prediction…', "loading");
 const _inputsP = _fastP || withErrorBoundary(fetchESPN, "fetchESPN_pickFixture")();
-const _linesP = bbAutoFetchLines();
+const _linesP = _fastP && _fastP.lines || bbAutoFetchLines(), _gen = Number(window.__bbMatchGen || 0);
 window.__bbFixtureFetchP = Promise.all([ _inputsP, _linesP ]).then(r => r[0]);
+window.__bbFixtureFetchP.then(() => bbShowPredicted(_gen)).catch(() => {});
 });
 }
 function bbSettleFetchAlerts() {

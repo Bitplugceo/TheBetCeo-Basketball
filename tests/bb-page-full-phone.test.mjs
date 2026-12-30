@@ -10,7 +10,7 @@ page = context.pages()[0] || await context.newPage(); page.on("pageerror", (e) =
 /* the app is closed: the whole browser ends and starts again with the same phone behind it */
 const reopen = async () => { await context.close(); await start(); await open(); };
 await start();
-const open = async () => { await page.goto("http://phone.test/"); await page.waitForFunction(() => window.BBLast10 && window.bbDurable && window.bbDurable.status().hydrated && typeof bbApplyL10CompletenessGate === "function" && window.__bbPwaContinuityInstalled, { timeout: 40000 }); };
+const open = async () => { await page.goto("http://phone.test/"); await page.waitForFunction(() => window.BBLast10 && window.bbDurable && window.bbDurable.status().hydrated && typeof bbApplyL10CompletenessGate === "function", { timeout: 40000 }); };
 /* the phone as it was: a screen copy of four million characters, and other values up to the brim */
 await page.goto("http://phone.test/empty");
 const before = await page.evaluate(() => {
@@ -19,8 +19,8 @@ const before = await page.evaluate(() => {
   localStorage.setItem("BB_OLD_SETTING", "old"); localStorage.setItem("BB_SOMETHING_ELSE", "z".repeat(3e5)); let n = 1 << 20, i = 0; while (n >= 16) { try { localStorage.setItem("BB_FILL_" + i++, "f".repeat(n)); } catch (_e) { n >>= 1; } } let full = false; try { localStorage.setItem("BB_ONE_MORE", "1".repeat(64)); } catch (_e) { full = true; } let sum = 0; for (let k = 0; k < localStorage.length; k++) sum += localStorage.key(k).length + localStorage.getItem(localStorage.key(k)).length; return { full, sum }; });
 ok("the test's phone is full", before.full && before.sum > 4.9e6, before);
 await open();
-const screen = await page.evaluate(() => { const raw = localStorage.getItem("BB_PWA_WORKSPACE_V2") || ""; let s = null; try { s = JSON.parse(raw); } catch (_e) {} return { chars: raw.length, controls: s && s.controls && s.controls.length, value: s && s.controls && (s.controls.find((c) => c.id === "teamAName") || {}).value }; });
-ok("the copy of the screen shrinks when the app opens and keeps its fields", screen.chars < 2e5 && screen.controls > 0 && screen.value === "Tulane Green Wave", screen);
+const screen = await page.evaluate(() => ({ copy: localStorage.getItem("BB_PWA_WORKSPACE_V2"), name: document.getElementById("teamAName").value, league: document.getElementById("leagueSelect").value }));
+ok("the old copy of the screen goes when the app opens, and nothing of the last visit comes back", screen.copy === null && screen.name === "" && screen.league === "", screen);
 
 /* to the brim again, with values that are not the app's own copies: nothing can make room */
 const gate = await page.evaluate(() => {
@@ -59,7 +59,7 @@ ok("only the teams looked at last are kept", await page.evaluate(() => { for (le
 /* two open tabs on a full phone: the newer value of the other one counts, and its deletion too */
 await page.evaluate(() => { let n = 1 << 20, i = 0; while (n >= 8) { try { localStorage.setItem("BB_MORE_" + i++, "o".repeat(n)); } catch (_e) { n >>= 1; } if (window.bbDurable.status().fullSaves) break; } });
 const K = "BB_TWO_TABS_TEST", BIGV = 7e5, put = (p, w) => p.evaluate(async ([K, w, n]) => { localStorage.setItem(K, w + "x".repeat(n)); await window.bbDurable.flush(); }, [K, w, BIGV]), get = (p) => p.evaluate(([K, n]) => { const v = localStorage.getItem(K); return v === null ? "null" : ["first ", "second"].find((w) => v === w + "x".repeat(n)) || "another text of " + v.length; }, [K, BIGV]);
-await put(page, "first "); const other = await context.newPage(); other.on("pageerror", (e) => errors.push(String(e))); await other.goto("http://phone.test/"); await other.waitForFunction(() => window.bbDurable && window.bbDurable.status().hydrated && window.__bbPwaContinuityInstalled, { timeout: 40000 });
+await put(page, "first "); const other = await context.newPage(); other.on("pageerror", (e) => errors.push(String(e))); await other.goto("http://phone.test/"); await other.waitForFunction(() => window.bbDurable && window.bbDurable.status().hydrated, { timeout: 40000 });
 const had = await get(other); await put(other, "second"); await page.waitForFunction((K) => /^second/.test(String(localStorage.getItem(K))), K, { timeout: 8000 }).catch(() => null); const now2 = await get(page);
 await other.evaluate(async (K) => { localStorage.removeItem(K); await window.bbDurable.flush(); }, K); await page.waitForFunction((K) => localStorage.getItem(K) === null, K, { timeout: 8000 }).catch(() => null);
 ok("the newer value of another open tab counts", had === "first " && now2 === "second" && (await get(page)) === "null", { had, now2, then: await get(page) }); await other.close();

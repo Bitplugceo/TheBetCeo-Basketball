@@ -20,7 +20,9 @@ await _bbLimit(hydrateTrackedPicks(forceHydrate), 25e3);
 } catch (_hy) {
 console.error("[BB Engine] hydrate failed; settling from local state", _hy);
 }
-await _bbLimit(refreshTrackedPickResults(), 9e4);
+const _settled = refreshTrackedPickResults();
+if (!g_bbHydrateGood) TableView.answered(false); else TableView.answeredAfter(true, _settled);
+await _bbLimit(_settled, 9e4);
 const _activeEids = new Set((g_trackerState.activePicks || []).filter(p => String(p?.resultStatus || "pending").toLowerCase() === "pending" && p?.eventId).map(p => String(p.eventId)));
 [ ...g_liveGameStatus.keys() ].forEach(eid => {
 if (!_activeEids.has(String(eid))) g_liveGameStatus.delete(eid);

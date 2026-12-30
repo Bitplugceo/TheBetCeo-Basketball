@@ -1,0 +1,18 @@
+/* LOCKED #103: A count is shown only when it is right */
+/* found on 30 Dec 2026 (owner: "why is it showing 460 - 302 before the right one? Make sure it is always correct"): the line above Tracked Picks and the cards of Results showed what the phone
+   kept from the last time, and the right count a moment later. While the server has not answered they say that the count is being read. The same file in all six engines. */
+import { createRequire } from "module"; import fs from "fs"; import { serverSaysUnlocked } from "./page-unlocked.mjs"; const { chromium } = createRequire(import.meta.url)("playwright");
+const html = fs.readFileSync(new URL("../index.html", import.meta.url)), b = await chromium.launch(); let pass = 0, fail = 0; const ok = (c, m, x) => { if (c) pass++; else { fail++; console.log("  FAIL " + m + " — " + JSON.stringify(x)); } };
+const READ = "Reading the count…", COUNT = /^\d+ live • \d+ pending • /;
+async function open(wait) { const c = await b.newContext({ viewport: { width: 414, height: 896 }, serviceWorkers: "block" }), p = await c.newPage(); await p.addInitScript(serverSaysUnlocked, true); let free; const held = new Promise((r) => { free = r; });
+  await p.route("**/*", async (r) => { const u = new URL(r.request().url()); if (u.host === "app.test" && u.pathname === "/") return r.fulfill({ body: html, contentType: "text/html" }); if (wait) await held; await r.abort().catch(() => {}); });
+  await p.goto("https://app.test/", { waitUntil: "domcontentloaded" }); await p.waitForFunction(() => window.TableView && document.querySelector("#lkTabs")); await p.evaluate(() => document.querySelector('[data-lk-tab="picks"]').click()); await p.waitForTimeout(1200); return { c, p, free }; }
+const line = (p) => p.evaluate(() => (document.getElementById("trackerSummaryCounts") || {}).textContent), cards = (p) => p.evaluate(() => [document.querySelector("#rvBody").textContent.includes("Reading the count…"), !!document.querySelector("#rvBody .rv-cards")]);
+/* 1. the server lets wait: no number is seen; the rule itself: the right answer brings the count */
+{ const { c, p, free } = await open(true); ok((await line(p)) === READ, "no count is shown before the server has answered", await line(p));
+  await p.evaluate(() => window.Look.go("results")); await p.waitForTimeout(500); ok((await cards(p)).join() === "true,false", "Results: the same", await cards(p));
+  await p.evaluate(() => TableView.answered(true)); await p.waitForTimeout(300); ok((await cards(p)).join() === "false,true", "Results: the cards come with the answer", await cards(p)); await p.evaluate(() => window.Look.go("picks")); await p.waitForTimeout(500); ok(COUNT.test(await line(p)) && !/not answered/.test(await line(p)), "and the count above the picks", await line(p)); free(); await c.close(); }
+/* 2. no server: the count of the phone, and it says so; a later answer takes the words away */
+{ const { c, p } = await open(false); await p.waitForFunction(() => /not answered yet/.test((document.getElementById("trackerSummaryCounts") || {}).textContent || ""), null, { timeout: 25000 }).catch(() => {}); const t = await line(p); ok(COUNT.test(t) && t.includes("count of this phone, the server has not answered yet"), "without a server the count of the phone is shown and named so", t);
+  await p.evaluate(() => TableView.answered(true)); await p.waitForTimeout(300); ok(COUNT.test(await line(p)) && !/not answered/.test(await line(p)), "a later answer takes these words away", await line(p)); await c.close(); }
+await b.close(); console.log((fail ? "FAIL" : "PASS") + " the first count is the right one: " + pass + " passed, " + fail + " failed"); process.exit(fail || pass !== 6 ? 1 : 0);

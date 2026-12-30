@@ -14,7 +14,7 @@ const actionablePicks = finalPicksForDisplay.filter(p => p && p.pick !== "NO PLA
 /* Design: The whole-slate run never writes the tracker itself; the app imports its picks. */
 const _bbTrackablePicks = trackedToSave.filter(p => p && p.pick !== "NO PLAY" && !p.isShadow && p.eventId);
 if (window.__bbShadowRun === true) { try { window.__bbShadowAutoPicks = JSON.parse(JSON.stringify(_bbTrackablePicks)); } catch (_ap) { window.__bbShadowAutoPicks = []; } }
-const persistableTrackedPicks = window.__bbShadowRun === true ? [] : _bbTrackablePicks;
+const persistableTrackedPicks = window.__bbShadowRun === true || window.__bbViewRun === true ? [] : _bbTrackablePicks;
 engineDebug("run output prepared", {
 lockIdx: lockIdx,
 trackerRowsBuilt: trackedToSave.length,
@@ -155,6 +155,8 @@ engineDebug("shadow run: tracker not written; picks kept for import", {
 shadowAutoPicks: _bbTrackablePicks.length,
 actionablePicks: actionablePicks.length
 });
+} else if (window.__bbViewRun === true) {
+window.__bbTrackerPersistStatus = { state: "shown_only", queuedAtMs: Date.now(), runId: _bbRunId, pickCount: 0, savedCount: 0, error: null };
 } else if (actionablePicks.length) {
 window.__bbTrackerPersistStatus = {
 state: "not_queued",

@@ -33,9 +33,6 @@ if (el) el.disabled = !fourPeriod;
 });
 }
 function onLeagueChange() {
-try {
-if (typeof window.bbPwaDropPendingState === "function") window.bbPwaDropPendingState();
-} catch (_pwaDropErr) {}
 if (!window.__bbLabelInit) {
 try {
 window.__bbLabelInit = bbLabelCapture();

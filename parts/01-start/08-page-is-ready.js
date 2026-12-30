@@ -148,7 +148,7 @@ teamSearchTimeoutB = setTimeout(() => onTeamInput("B"), 250);
 const fetchBtn = document.getElementById("fetchBtn");
 if (fetchBtn) fetchBtn.addEventListener("click", withErrorBoundary(fetchESPN, "fetchESPN"));
 const runBtn = document.getElementById("runBtn");
-if (runBtn) runBtn.addEventListener("click", withErrorBoundary(runEngine, "runEngine"));
+if (runBtn) runBtn.addEventListener("click", withErrorBoundary(bbRunFresh, "runEngine"));
 const clearBtn = document.getElementById("clearBtn");
 if (clearBtn) clearBtn.addEventListener("click", clearAll);
 document.querySelectorAll(".section").forEach(s => {

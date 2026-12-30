@@ -32,7 +32,7 @@ Behaviour test: `tests/phase5-a.test.mjs`
 
 **#6 Two quick taps on the refresh button lock the app**  
 Before: The word PREDICTIONS in the header was the lock button.  
-Now: Owner's order of 30 December 2026: the refresh button stays at its place in the header of every page. One tap refreshes, two quick taps lock the app at once. So a refresh waits a third of a second for the second tap. The word PREDICTIONS is not shown any more; its button still stands in the page and does the locking. More has a row "Lock now" too. The same text in all six engines (shared/look.js and shared/look.css).  
+Now: Owner's order of 30 December 2026: the refresh button stays at its place in the header of every page. One tap refreshes, two quick taps lock the app at once. So a refresh waits a third of a second for the second tap. The word PREDICTIONS is not shown any more; its button still stands in the page and does the locking. The same text in all six engines (shared/look.js and shared/look.css).  
 Where: `index.html`  
 Behaviour test: `tests/look-page.test.mjs`
 
@@ -241,7 +241,7 @@ Behaviour test: `tests/order2.test.mjs`
 
 **#43 No prediction stays old: made again after three hours, or when the line moves half a point**  
 Before: A stored prediction was made again only when the line had moved by a point and a half, and in a league on hold not even then. Age never counted, so a prediction could stand for 13 hours and longer.  
-Now: Owner's order of 29 December 2026. Basketball: a line that moved half a point counts after one hour, a prediction of three hours is made again in any case, in leagues on hold too, and the stats behind it are fetched anew after six hours. The background run looks every hour.  
+Now: Owner's order of 29 December 2026. Basketball: a line that moved half a point counts at the next look (by the order of 30 December 2026 every ten minutes, before that after an hour), a prediction of three hours is made again in any case, in leagues on hold too, and the stats behind it are fetched anew after six hours. The background run looks at all games every hour.  
 Where: `shared/bb-compact.js`  
 Behaviour test: `tests/order2.test.mjs`
 
@@ -460,9 +460,9 @@ Now: Without a PIN nothing is answered but the lock's own two questions. No PIN 
 Where: `new-worker.js`  
 Behaviour test: `tests/no-pin-shut.test.mjs`
 
-**#84 Owner's order of 29 December 2026: the app opens only when the server has said that the unlock counts**  
-Before: A phone that held any saved unlock, also a made-up one, opened the app at once, also without the server. Somebody with the open phone in the hand could see what is saved on it.  
-Now: At each start the app is covered by the ball, the name and "Checking your unlock…" until the server has said yes, usually well under a second. By the owner's words of 30 December 2026 no PIN keys are shown meanwhile: they come only when a PIN is needed. While the server can not be reached the app stays shut, the unlock is kept, and it is asked again by itself (after 3, 6, 12, 24, then every 30 seconds, and as soon as the phone is online). An unlock from another tab is asked for too. A server without a PIN opens nothing. The owner knows and accepts that the app does not open while the server is down. All six engines the same.  
+**#84 One unlock counts for its 12 hours and the lock is never seen meanwhile**  
+Before: Since 29 December 2026 the app was covered at each start until the server had confirmed the unlock. The PIN screen or its cover flashed each time the sport was changed or the app was opened again.  
+Now: Owner's order of 30 December 2026: while this phone holds an unlock that has not ended, the app opens at once and no lock and no cover is seen, at a new start and when the sport is changed. The server is asked meanwhile: when it says that the unlock does not count, the PIN screen comes. A server that can not be reached closes nothing and is asked again by itself. An unlock from another tab opens a standing PIN screen only after the server has said yes. A server without a PIN opens nothing. This replaces the owner's order of 29 December 2026. All six engines the same.  
 Where: `index.html`  
 Behaviour test: `tests/lock-check-page.test.mjs`
 
@@ -490,15 +490,15 @@ Now: The owner said no to bigger ones on 29 December 2026. The invisible touch a
 Where: `index.html`  
 Behaviour test: `tests/touch-area-page.test.mjs`
 
-**#89 Design 1: five tabs at the bottom**  
-Before: The pages were reached with small buttons in the header, one inside the other.  
-Now: Home, Parlay, Picks, Results and More stand at the bottom of every page. The refresh button stands in the header, nothing floats over the page. The cross of a page is not seen any more, a keyboard and a screen reader still find it. The same text in all six engines (shared/look.js and shared/look.css).  
+**#89 Design 1: five tabs at the bottom of Home, a slide goes back**  
+Before: The tabs stood on every page and jumped or were cut on the phone. Their order was Home, Parlay, Picks, Results, More.  
+Now: Owner's order of 30 December 2026: Home, Picks, Results, Parlay and More, in this order, stand at the bottom of Home and of no other page. On every other page a slide to the right goes one step back, also from a page opened inside another. The refresh button stands in the header, nothing floats over the page. The cross of a page is not seen, a keyboard and a screen reader still find it. The same text in all six engines (shared/look.js and shared/look.css).  
 Where: `index.html`  
 Behaviour test: `tests/look-page.test.mjs`
 
 **#90 Home is the engine's own first page**  
 Before: The first page showed the games of the day as cards.  
-Now: Owner's order of 30 December 2026: the old Home is back: League Tier, the lines, both teams, H2H, and the buttons under them. The tabs at the bottom stay. The header, as on all pages, is a straight red band without round corners, up to the top of the glass (owner's words of 30 December 2026: "Header still round"), with the ball with the arrow, the warning sign exactly in the middle, the debug button and the refresh button. The same text in all six engines (shared/look.js and shared/look.css).  
+Now: Owner's order of 30 December 2026: the old Home is back: League Tier, the lines, both teams, H2H, and the buttons under them. The tabs at the bottom stay. The header, as on all pages, is a straight red band without round corners, up to the top of the glass (owner's words of 30 December 2026: "Header still round"), with the warning sign exactly in the middle, then the ball of the sport with its arrow immediately before the debug button, and the refresh button last. The same text in all six engines (shared/look.js and shared/look.css).  
 Where: `index.html`  
 Behaviour test: `tests/look-page.test.mjs`
 
@@ -522,7 +522,7 @@ Behaviour test: `tests/look-page.test.mjs`
 
 **#94 The debug button and Military Raid stand in the headers, More holds the rest**  
 Before: More held Military Raid, the debug page and copy too.  
-Now: Owner's order of 30 December 2026: the debug page opens with its microscope in the header of Home, Military Raid with its light in the header of Tracked Picks. More holds the six engines, the engine report, the learning page, backup, the notifications, the dark look and Lock now. The same text in all six engines (shared/look.js and shared/look.css).  
+Now: Owner's order of 30 December 2026: the debug page opens with its microscope in the header of Home, right after the ball of the sport, Military Raid with its light in the header of Tracked Picks; the message of Military Raid stands exactly in the middle of the page. More holds the engine report, the learning page, backup, the notifications and the dark look. It has no Lock now and no list of the engines: two quick taps on the refresh button lock, and the ball changes the sport. The same text in all six engines (shared/look.js and shared/look.css).  
 Where: `index.html`  
 Behaviour test: `tests/look-page.test.mjs`
 
@@ -546,7 +546,7 @@ Behaviour test: `tests/look-page.test.mjs`
 
 **#98 One PIN opens all six on the shared address**  
 Before: Each sport would have asked for the PIN again.  
-Now: After an unlock on basketball's address the five others are unlocked too, each by its own server. A server that says no is asked once, and that sport asks for its PIN itself. Lock now locks all six. The PIN is not kept, only the unlock that each server gave. The same text in all six engines (shared/look.js and shared/look.css).  
+Now: After an unlock on basketball's address the five others are unlocked too, each by its own server. A server that says no is asked once, and that sport asks for its PIN itself. Two quick taps on the refresh button lock all six. The PIN is not kept, only the unlock that each server gave. The same text in all six engines (shared/look.js and shared/look.css).  
 Where: `index.html`  
 Behaviour test: `tests/look-page.test.mjs`
 
@@ -561,3 +561,33 @@ Before: A page at another address opens with a browser bar inside an app on the 
 Now: functions/_side.js fetches the page, the worker, the manifest and the icons of an engine from that engine's own address, and from its repository when that does not answer. Nothing is copied, so a new version stands there at once. No other file can be read this way. Where no function runs, a small page leads to the engine's own address. Only basketball has this part, because its address is the first one.  
 Where: `functions/_side.js`  
 Behaviour test: `tests/six-sports.test.mjs`
+
+**#101 A tap on a league shows its matches at once**  
+Before: The matches often stood there only after a second or third tap. The league of the last visit came back after a reload.  
+Now: Owner's order of 30 December 2026: a tap on a league opens the list of its matches by itself, and the list fills by itself while the matches are still being read. After a reload or a refresh no league is chosen and the day is Today. The same text in all six engines (shared/match-list.js).  
+Where: `index.html`  
+Behaviour test: `tests/first-tap-page.test.mjs`
+
+**#102 A chosen match that is predicted already shows its table at once**  
+Before: The table came only after Run. A box told that saved stats were used and offered to read them again.  
+Now: Owner's order of 30 December 2026: choosing a match that is predicted already fills its boxes and shows its output table by itself, as if Run was pressed. It is only shown: no pick is saved and the learner sees nothing before Run. Run reads only the lines of now, at most once a minute, and predicts again. There is no card of the ready prediction, no text about saved stats and no button Refresh stats. All six engines the same.  
+Where: `index.html`  
+Behaviour test: `tests/bb-page-saved-inputs.test.mjs`
+
+**#103 A count is shown only when it is right**  
+Before: The numbers of the picks showed what the phone remembered and changed a moment later.  
+Now: Owner's order of 30 December 2026: the counts on Tracked Picks and Results wait until they are certain; a number that will change is never shown first. The same text in all six engines (shared/table-view.js).  
+Where: `index.html`  
+Behaviour test: `tests/first-count-page.test.mjs`
+
+**#104 A new line replaces the pick: one row for a game and market**  
+Before: The same game and market could stand in Tracked Picks two, three and four times, each with another opening line: a phone that had not read the saved picks yet took the newest prediction in as a second pick.  
+Now: Owner's order of 30 December 2026: the same market of the same game is one pick. A new line takes the place of the old one in the same row, and "Opening line" stays beside it. Two open picks of one game and market become one again on every phone: the one made first stays. When the new line gives NO PLAY the pick leaves the table at once, and it comes back when it plays again before the game starts.  
+Where: `shared/line-watch.js`  
+Behaviour test: `tests/one-row.test.mjs`
+
+**#105 Every predicted game is looked at again every ten minutes**  
+Before: Lines of games that were predicted already were looked at once an hour.  
+Now: Owner's order of 30 December 2026: "Every already predicted games should fetch new lines for all the matches already predicted every 30mins. Or even 5 or 10mins". The background job looks every ten minutes and predicts the games whose line moved. The phone takes the new pick over by itself.  
+Where: `.github/workflows/shadow-slate.yml`  
+Behaviour test: `tests/every-ten.test.mjs`

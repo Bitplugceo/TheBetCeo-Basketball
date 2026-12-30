@@ -106,6 +106,8 @@ async function importAuto() {
   var T = A && A.tracker && A.tracker.state;
   var L = window.__bbALState;
   if (!T || !L || !Array.isArray(L.batches)) return 0;
+  /* found on 30 Dec 2026: a phone that had not read the saved picks yet took a new prediction in as a second pick beside the saved one. First the saved picks, then the new ones */
+  if (!g_bbHydrateGood) return 0;
   window.__bbAutoImportBusy = true;
   try {
     await toMainLine();

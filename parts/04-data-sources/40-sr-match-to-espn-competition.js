@@ -187,14 +187,22 @@ competitors: [ side("home"), side("away") ]
 };
 }
 /* END LOCKED INPUT */
+/* a finished game whose own page has the score but no quarters (seen on 27 December 2026 after an overtime): the match card has them. Only the same game with the same score counts */
+const srHasPeriods = m => [ "p1", "p2" ].every(k => { const p = m && m.periods && m.periods[k]; return !!p && bbStrictFinite(p.home) && bbStrictFinite(p.away); });
+async function srPeriodsFromCard(m, eventId) {
+const id = String(m && m._id || ""), d = id && id === String(eventId) ? await srGet("stats_match_get/" + encodeURIComponent(id), 6e4).catch(() => null) : null;
+const r = m.result || {}, x = d && d.result || {}, same = k => r[k] == null || Number(r[k]) === Number(x[k]);
+return d && String(d._id) === id && srHasPeriods(d) && x.home != null && x.away != null && same("home") && same("away") ? Object.assign({}, m, { result: Object.assign({}, r, x), periods: d.periods }) : m;
+}
 /* LOCKED INPUT fetchSportradarCompetitionForEvent: owner order, do not change. */
 async function fetchSportradarCompetitionForEvent(league, eventId) {
 const d = await srGet("match_info/" + encodeURIComponent(String(eventId)), 1e4);
-const m = d && (d.match || d);
+let m = d && (d.match || d);
 try {
+const st = String(m && m.matchstatus || ""), sid = Number(m && m.status && m.status._id), over = !!m && (st === "result" || sid === 100 || sid === 110 || sid === 120);
+if (over && !srHasPeriods(m)) m = await srPeriodsFromCard(m, eventId);
 const r = m && m.result || {};
-const st = String(m && m.matchstatus || ""), sid = Number(m && m.status && m.status._id);
-if (m && (r.home == null || r.away == null) && (st === "result" || sid === 100 || sid === 110 || sid === 120)) {
+if (over && (r.home == null || r.away == null || !srHasPeriods(m))) {
 const seasons = [ m._seasonid ].concat((SR_LEAGUES[typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(league || "") : String(league || "").toLowerCase().trim()] || {}).sids || []).filter(Boolean);
 for (const sid2 of [ ...new Set(seasons.map(String)) ]) {
 let fx = null;
@@ -204,7 +212,7 @@ fx = await srGet("stats_season_fixtures2/" + sid2 + "/1", 12e4);
 fx = null;
 }
 const hit = fx && Array.isArray(fx.matches) ? fx.matches.find(x => String(x && x._id) === String(m._id || eventId)) : null;
-if (hit && hit.result && hit.result.home != null && hit.result.away != null) {
+if (hit && hit.result && hit.result.home != null && hit.result.away != null && [ "home", "away" ].every(k => r[k] == null || Number(r[k]) === Number(hit.result[k]))) {
 return srMatchToEspnCompetition(Object.assign({}, m, {
 result: hit.result,
 periods: hit.periods || m.periods

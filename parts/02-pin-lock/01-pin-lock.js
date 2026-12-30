@@ -109,7 +109,7 @@ lockShow("Your unlock expired — enter your PIN");
 window.__bbLockEnded = lockEnded;
 setInterval(lockEnded, 15000);
 /* unlocked in another tab: this one opens too */
-window.addEventListener("storage", function(e) { if (e.key === LOCK_TOKEN_KEY && overlay && !overlay.classList.contains("hidden") && typeof window.__bbLockTokenNow === "function" && window.__bbLockTokenNow()) { lockTurn++; /* an older question no longer counts */ lockBootCheck(); } });
+window.addEventListener("storage", function(e) { if (e.key === LOCK_TOKEN_KEY && overlay && !overlay.classList.contains("hidden") && typeof window.__bbLockTokenNow === "function" && window.__bbLockTokenNow()) { lockTurn++; /* an older question no longer counts */ lockBootCheck(true); /* it opens only after the server has said yes */ } });
 document.addEventListener("visibilitychange", function() { if (!document.hidden) lockEnded(); });
 window.bbEngineRelock = function() { lockShow(""); };
 function lockOpened(tokObj) {
@@ -119,13 +119,15 @@ if (tokObj && tokObj.token) window.__bbLockTokenMem = { token: String(tokObj.tok
 overlay.classList.add("hidden");
 if (window.__bbLockBlocked > 0) { window.__bbLockBlocked = 0; setTimeout(function() { location.reload(); }, 150); }
 }
-window.__bbLockMode = "checking";
+window.__bbLockMode = lockHeld() ? "worker" : "checking";
+function lockHeld() { try { const t = JSON.parse(safeStorage.getItem(LOCK_TOKEN_KEY) || "null"); return !!(t && t.token && Number(t.exp) > Date.now() + 30000); } catch (_h) { return false; } }
 const LOCK_NO_PIN = "No PIN is saved on the server, so the engine stays locked";
 let lockAgain = 0;
-function lockLater(ms) { clearTimeout(lockAgain); lockAgain = setTimeout(function() { if (window.__bbLockMode !== "unreachable") return; if (document.hidden) return lockLater(5000); lockBootCheck(); }, ms); }
-window.addEventListener("online", function() { if (window.__bbLockMode === "unreachable") lockLater(500); });
+function lockLater(ms) { clearTimeout(lockAgain); lockAgain = setTimeout(function() { if (!window.__bbLockRetries) return; if (document.hidden) return lockLater(5000); lockBootCheck(); }, ms); }
+window.addEventListener("online", function() { if (window.__bbLockRetries) lockLater(500); });
 /* LOCKED NOTE #53: chosen by the owner, see LOCKED-NOTES.md. */
-async function lockBootCheck() {
+/* Owner's order (30 Dec 2026): one unlock counts for its 12 hours. While this phone holds one, the app opens at once and no lock is seen, at a new start and when the sport is changed. The server is asked meanwhile: when it says that the unlock does not count, the PIN screen comes. A server that can not be reached closes nothing. */
+async function lockBootCheck(other) {
 const turn = lockTurn;
 let tok = null;
 try { tok = JSON.parse(safeStorage.getItem(LOCK_TOKEN_KEY) || "null"); } catch (_t) { tok = null; }
@@ -149,9 +151,10 @@ safeStorage.removeItem("engineUnlocked"); safeStorage.removeItem(UNLOCK_TS_KEY);
 overlay.classList.remove("hidden"); if (lockSub) lockSub.textContent = LOCK_NO_PIN;
 return;
 }
-window.__bbLockMode = "unreachable";
-overlay.classList.remove("hidden");
-if (lockSub) lockSub.textContent = tok && Number(tok.exp) > Date.now() ? "Can't reach the server to check your unlock — trying again" : "Enter PIN to unlock (lock server not reachable — check your connection)";
+const stays = other !== true && lockHeld(); /* the unlock of this phone counts until its end; the question is asked again */
+window.__bbLockMode = stays ? "worker" : "unreachable";
+if (stays) overlay.classList.add("hidden"); else overlay.classList.remove("hidden");
+if (lockSub && !stays) lockSub.textContent = "Enter PIN to unlock (lock server not reachable — check your connection)";
 var _rem429b = typeof bbRate429RemainingMs === "function" ? bbRate429RemainingMs() : 0;
 if (_rem429b > 0 && lockSub) lockSub.textContent = "Server cooling down (rate limited) — retrying in " + Math.ceil(_rem429b / 1000) + "s";
 window.__bbLockRetries = (window.__bbLockRetries || 0) + 1;

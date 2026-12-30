@@ -101,6 +101,7 @@ awaitingResult: Math.max(0, buckets.pending - pendingOnPage),
 live: live
 };
 }
+TableView.asking(() => { bbRenderTrackerSummaryHeader(); if (window.__rvRepaint) window.__rvRepaint(); });
 function bbRenderTrackerSummaryHeader() {
 try {
 const summaryEl = document.getElementById("trackerSummary");

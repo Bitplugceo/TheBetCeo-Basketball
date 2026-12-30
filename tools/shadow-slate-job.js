@@ -148,7 +148,7 @@ async function main() {
       page.on("pageerror", e => { if (pageErrors.length < 50) pageErrors.push(String(e && e.message || e).slice(0, 300)); });
       page.on("console", m => { const t = m.text(); if (/^\[shadow-slate\]/.test(t)) console.log(t); });
       const q2 = new URLSearchParams(params);
-      q2.set("budgetMin", String(Math.max(2, Math.round(sessionBudgetMs / 60000) - (FAST ? 30 : 6))));
+      q2.set("budgetMin", String(Math.max(2, sessionBudgetMs < 20 * 60000 ? Math.floor(sessionBudgetMs / 120000) /* a short look between two hourly runs: half the time for the games, half for the check */ : Math.round(sessionBudgetMs / 60000) - (FAST ? 30 : 6))));
       q2.set("workerCap", String(Math.max(50, runCap - wk.sent)));
       console.log("Shadow slate: opening the app headless (" + q2.toString() + ")");
       await page.goto("http://127.0.0.1:" + port + "/index.html?" + q2.toString(), { waitUntil: "load", timeout: 180000 });

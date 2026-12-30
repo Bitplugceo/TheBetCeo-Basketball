@@ -70,6 +70,7 @@ button:not(:disabled):active, [role="button"]:active, summary:active, input[type
 /* LOCKED NOTE #97: chosen by the owner, see LOCKED-NOTES.md. */
 /* LOCKED NOTE #98: chosen by the owner, see LOCKED-NOTES.md. */
 @@ shared/look.js
+@@ shared/match-list.js
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -158,8 +159,8 @@ body:has(#engineLockOverlay:not(.hidden)) .wrapper{visibility:hidden}</style>
 </div>
 <script>
 /* LOCKED NOTE #84: chosen by the owner, see LOCKED-NOTES.md. */
-/* Owner's order (29 Dec 2026): the page opens only when the server has said that the unlock of this device counts. Until then, and while the server can not be reached, the PIN screen stands over it; the unlock itself is kept. */
-(function () { try { var t = JSON.parse(localStorage.getItem("BB_LOCK_TOKEN_V2") || "null"); if (t && t.token && Number(t.exp) > Date.now() + 30000) document.querySelector("#engineLockOverlay .engine-lock-sub").textContent = "Checking your unlock…"; } catch (_e) {} })();</script>
+/* Owner's order (30 Dec 2026): one unlock counts for its 12 hours. While this phone holds one, the app opens at once and no lock is seen, at a new start and when the sport is changed. The server is asked meanwhile: when it says that the unlock does not count, the PIN screen comes. A server that can not be reached closes nothing. */
+(function () { try { var t = JSON.parse(localStorage.getItem("BB_LOCK_TOKEN_V2") || "null"); if (t && t.token && Number(t.exp) > Date.now() + 30000) document.getElementById("engineLockOverlay").classList.add("hidden"); } catch (_e) {} })();</script>
 <header class="app-header">
 <span class="brand-name">TheBetCeo ⚡️</span>
 <span class="header-center">
@@ -601,9 +602,7 @@ PREDICTIONS
 </script>
 
 
- <script>@@ parts/17-phone-app/06-continuity-1-compact-ncaa-pair.js
-@@ parts/17-phone-app/07-continuity-2-collect-runtime.js
-@@- parts/17-phone-app/08-continuity-3-restore-runtime.js
+ <script>@@- parts/17-phone-app/06-no-last-visit.js
 </script> 
  
  <script>@@- parts/06-form-and-meetings/36-regulation-only.js

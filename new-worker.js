@@ -1008,7 +1008,15 @@ export class SportyBetGate {
     if (!(ms === "result" || sid === 100 || sid === 110 || sid === 120)) return { ok: false, reason: "sr_not_final" };
     const r = m.result || {};
     if (![r.home, r.away].every(sbSettleWholeScore)) return { ok: false, reason: "sr_no_score" };
-    return { ok: true, source: "sportradar", payload: m };
+    return { ok: true, source: "sportradar", payload: await this.settlePeriods(m, id) };
+  }
+  /* a finished game whose own page has the score but no quarters (seen on 27 December 2026 after an overtime): the match card has them. Only the same game with the same score counts */
+  async settlePeriods(m, id) {
+    const has = (x) => ["p1", "p2"].every((k) => { const p = x && x.periods && x.periods[k]; return !!p && [p.home, p.away].every(sbSettleWholeScore); }); if (has(m)) return m;
+    const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 10000);
+    try { const res = await fetch(SB_SR_GISMO_BASE + "stats_match_get/" + encodeURIComponent(id), { headers: { "Accept": "application/json" }, signal: ctl.signal }), j = res.ok ? await res.json() : null, d = j && j.doc && j.doc[0] && j.doc[0].data, x = d && d.result || {};
+      return d && String(d._id) === id && has(d) && Number(x.home) === Number(m.result.home) && Number(x.away) === Number(m.result.away) ? Object.assign({}, m, { periods: d.periods }) : m;
+    } catch (_e) { return m; } finally { clearTimeout(to); }
   }
   async settleFetchEspn(slug, id) {
     if (!/^\d+$/.test(id)) return { ok: false, reason: "espn_non_numeric" };

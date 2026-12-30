@@ -48,6 +48,20 @@ ok("the second half (80), the last quarter (40) and team B (80) are without over
 ok("1st half is unaffected (80)", R.h1 === 80, JSON.stringify(R));
 ok("no overtime: regulation total as before (165)", R.ftNoOt === 165 && R.ftNoOtBy === "no_ot_verified", JSON.stringify(R));
 ok("an unrecognised scope is still refused", R.weird === null, JSON.stringify(R));
+/* found on 30 Dec 2026 (owner's alert: settle refused, missing_or_misaligned_final_period_scores): the page of a finished game had the score but no quarters, and no other source was asked. The numbers are those of the real game */
+const S = await page.evaluate(async () => {
+  const Q = { ft: { home: 84, away: 84 }, ot: { home: 89, away: 97 }, p1: { home: 24, away: 19 }, p2: { home: 21, away: 20 }, p3: { home: 20, away: 18 }, p4: { home: 19, away: 27 } }, T = { home: { uid: 1, name: "Synth Home" }, away: { uid: 2, name: "Synth Away" } }, real = srGet;
+  const info = (o) => ({ match: Object.assign({ _id: 700, _seasonid: 9, numberofperiods: 4, matchstatus: "result", status: { _id: 110, name: "AET" }, result: { home: 89, away: 97 }, periods: null, teams: T }, o) }), asked = [];
+  const run = async (o, card, season) => { asked.length = 0; srGet = async (p) => { asked.push(p.split("/")[0]); if (/^match_info/.test(p)) return info(o); if (/^stats_match_get/.test(p)) { if (!card) throw new Error("down"); return card; } return { matches: season || [] }; }; const c = await fetchSportradarCompetitionForEvent("denmark_bliga", "700"); const pick = { eventId: "700", league: "denmark_bliga", marketKey: "q2", side: "UNDER", pick: "UNDER 44.5", predictionText: "UNDER 44.5", line: 44.5, lineAtPick: 44.5, homeTeam: "Synth Home", awayTeam: "Synth Away", eventDate: new Date(Date.now() - 864e5).toISOString() }; return { r: settleTrackedPickFromCompetition(pick, c, true), gate: bbSettleGate(pick, c, true).reason || "", n: c.competitors[0].linescores.length, asked: asked.join() }; };
+  const card = { _id: 700, result: { home: 89, away: 97 }, periods: Q }, out = {};
+  out.card = await run({}, card); out.season = await run({}, null, [{ _id: 700, result: { home: 89, away: 97 }, periods: Q }]); out.other = await run({}, Object.assign({}, card, { result: { home: 80, away: 97 } })); out.has = await run({ periods: Q }, card); out.live = await run({ matchstatus: "live", status: { _id: 14, name: "2nd quarter" } }, card);
+  out.word = getDebugSeverity("[x] waiting for the quarter scores of the source (stays pending) | {}"); srGet = real; return out;
+});
+ok("a finished game without quarters: they are read from its match card, and the second quarter is settled", S.card.r === "win" && S.card.n === 5, JSON.stringify(S));
+ok("else from the list of its season", S.season.r === "win", JSON.stringify(S));
+ok("quarters of another score are not taken", S.other.r === "pending" && /missing_or_misaligned/.test(S.other.gate), JSON.stringify(S));
+ok("a game that has its quarters, and one that still runs, asks nothing more", S.has.r === "win" && S.has.asked === "match_info" && S.live.asked === "match_info", JSON.stringify(S));
+ok("quarters that are not there yet are no fault", S.word !== "error", JSON.stringify(S));
 ok("no page errors", errors.length === 0, errors.slice(0, 3).join(" | "));
 await browser.close();
 console.log(pass + " passed, " + fail + " failed"); if (fail) process.exit(1);

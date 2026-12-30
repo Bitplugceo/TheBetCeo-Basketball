@@ -1,13 +1,13 @@
 /* === LOOK CSS BEGIN === */
-/* the same text in all six engines: shared/look.css. The header, the tabs, More, Results and the PIN; Home, Tracked Picks and Auto Parlay keep their own look (owner's order of 30 Dec 2026). */
-html.lk{--lk-bg:#f3f4f7;--lk-card:#fff;--lk-ink:#161b26;--lk-mute:#5f687b;--lk-line:#e7e9ef;--lk-red:#d9141f;--lk-soft:#fdebec;--lk-tab:#fff;--lk-win:#13773c;--lk-winb:#dcf3e4;--lk-loss:#c22330;--lk-lossb:#fbe1e3;--lk-grn:#13773c;--lk-chip:#eef0f5;--lk-head:linear-gradient(90deg,#8d0710,#e51a28 78%);--lk-tabs:calc(62px + env(safe-area-inset-bottom,0px));--lk-font:Inter,-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,system-ui,sans-serif;--lk-gap:0px;--lk-up:calc(var(--lk-tabs) - var(--lk-gap))}
+/* the same text in all six engines: shared/look.css. The header, the tabs on Home, More, Results and the PIN; Home, Tracked Picks and Auto Parlay keep their own look (owner's order of 30 Dec 2026). */
+html.lk{--lk-bg:#f3f4f7;--lk-card:#fff;--lk-ink:#161b26;--lk-mute:#5f687b;--lk-line:#e7e9ef;--lk-red:#d9141f;--lk-soft:#fdebec;--lk-tab:#fff;--lk-win:#13773c;--lk-winb:#dcf3e4;--lk-loss:#c22330;--lk-lossb:#fbe1e3;--lk-grn:#13773c;--lk-chip:#eef0f5;--lk-head:linear-gradient(90deg,#8d0710,#e51a28 78%);--lk-tabs:calc(62px + env(safe-area-inset-bottom,0px));--lk-font:Inter,-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,system-ui,sans-serif}
+html.lk.lk-in{--lk-tabs:env(safe-area-inset-bottom,0px)}
 html.lk.lk-dark{--lk-bg:#0d1017;--lk-card:#171c26;--lk-ink:#f1f3f8;--lk-mute:#98a2b6;--lk-line:#262d3a;--lk-red:#ff4350;--lk-soft:#3a171c;--lk-tab:#141923;--lk-win:#5fdc92;--lk-winb:#12331f;--lk-loss:#ff8a92;--lk-lossb:#3b181c;--lk-grn:#1a8846;--lk-chip:#222937;--lk-head:linear-gradient(90deg,#4d050b,#b9121e 80%)}
-/* An iPhone makes the page of an app from the home screen too short by the height of its status bar, but only while the page is not longer than the glass: then the tabs and the PIN screen hang above the bottom edge.
-   So the page is always longer by just that piece */
-html.lk-app{min-height:calc(100% + env(safe-area-inset-top,0px))!important}
+/* An iPhone makes the page of an app from the home screen too short by the height of its status bar, and draws nothing under it, as long as the page is not longer than the glass. So it is always a little longer */
+html.lk-app{min-height:calc(100% + env(safe-area-inset-top,0px) + 2px)!important;overscroll-behavior:none}html.lk-glass{min-height:calc(var(--lk-glass) + 2px)!important}
 html.lk body{padding-bottom:calc(var(--lk-tabs) + 18px)!important}html.lk[data-lk=more]:not(.v4-flow),html.lk[data-lk=more]:not(.v4-flow) body{background:var(--lk-bg)!important}
 /* the strip behind the clock of the phone has the colours of the header, on Home as on the full pages: then the header reaches the top */
-html.lk #v4TopStrip,html.lk body::before{background:#b3101c var(--lk-head)!important}html.lk{--bb-top-red:1px!important;--bb-bottom-gap:var(--lk-gap)!important;--ih-bottom-gap:var(--lk-gap)!important}
+html.lk #v4TopStrip,html.lk body::before{background:#b3101c var(--lk-head)!important}html.lk{--bb-top-red:1px!important;--bb-bottom-gap:0px!important;--ih-bottom-gap:0px!important}
 html.lk #lkPages,html.lk #lkPages button,#lkTabs button,#lkSheet,#lkSheet button,#lkGo,html.lk .lk-pin{font-family:var(--lk-font)}
 #lkPages button,#lkTabs button,#lkSheet button,.lk-hb,#lkSport,.lk-keys button{-webkit-tap-highlight-color:transparent;touch-action:manipulation;cursor:pointer}
 /* the header */
@@ -15,33 +15,35 @@ html.lk body .app-header{display:flex!important;flex-wrap:wrap;align-items:cente
 html.lk .app-header .brand-name{font:italic 900 23px/1.1 Nunito,var(--lk-font)!important;letter-spacing:-.4px!important;color:#fff!important;flex:none}
 html.lk .app-header .brand-right{display:contents}html.lk .app-header .header-center{position:absolute;left:50%;top:auto;bottom:14px;height:38px;transform:translateX(-50%);display:flex;align-items:center}
 html.lk .app-header #trackerToggleBtn,html.lk .app-header #engineRelockBtn{display:none!important}
-html.lk .app-header #headerErrorBtn{font-size:22px!important;padding:0!important;min-width:0!important}html.lk .app-header #afdbBtn{order:5;margin-left:auto!important;width:38px;height:38px;border-radius:50%!important;background:#ffffff26!important;font-size:18px!important;line-height:1!important;letter-spacing:0!important;display:inline-grid;place-items:center;flex:none}
-#lkSport{display:inline-flex;align-items:center;gap:3px;height:38px;padding:0 9px 0 7px;border:0;border-radius:20px;background:#ffffff24;color:#fff;margin:0}
+html.lk .app-header #headerErrorBtn{font-size:22px!important;padding:0!important;min-width:0!important}html.lk .app-header #afdbBtn{order:5;margin:0!important;width:38px;height:38px;border-radius:50%!important;background:#ffffff26!important;font-size:18px!important;line-height:1!important;letter-spacing:0!important;display:inline-grid;place-items:center;flex:none}
+#lkSport{order:4;display:inline-flex;align-items:center;gap:3px;height:38px;padding:0 9px 0 7px;border:0;border-radius:20px;background:#ffffff24;color:#fff;margin:0 0 0 auto;flex:none}
 #lkSport i{font-style:normal;font-size:23px;line-height:1}#lkSport svg{opacity:.85}
 #lkSport[aria-expanded=true] svg{transform:rotate(180deg)}
 .lk-hb{width:38px;height:38px;min-height:0;border:0;border-radius:50%;background:#ffffff26;color:#fff;display:inline-grid;place-items:center;padding:0;margin:0;flex:none;box-shadow:none}
 html.lk .tracker-head .lk-hb,html.lk #apHead .lk-hb,html.lk #rvOverlay .rv-head .lk-hb{width:38px!important;height:38px!important;min-height:0!important;min-width:0!important;border:0!important;border-radius:50%!important;background:#ffffff26!important;color:#fff!important;padding:0!important;margin:0!important;box-shadow:none!important}
 .lk-hb.spin svg{animation:lkspin .8s linear infinite}@keyframes lkspin{to{transform:rotate(360deg)}}
-html.lk .app-header .lk-fresh{order:6}html.lk .app-header .lk-ti{display:none}
+html.lk .app-header .lk-fresh{order:6}html.lk .app-header .lk-back{order:7}.lk-hb.lk-back,html.lk .tracker-head .lk-hb.lk-back,html.lk #apHead .lk-hb.lk-back,html.lk #rvOverlay .rv-head .lk-hb.lk-back{display:none!important}@media (hover:hover) and (pointer:fine){html.lk[data-lk=more] .app-header .lk-back,html.lk .tracker-head .lk-hb.lk-back,html.lk #apHead .lk-hb.lk-back,html.lk #rvOverlay .rv-head .lk-hb.lk-back{display:inline-grid!important}html.lk .tracker-modal.lk-sub .tracker-head .lk-hb.lk-back{display:none!important}}html.lk .app-header .lk-ti{display:none}
 html.lk[data-lk=more] .app-header .brand-name,html.lk[data-lk=more] #lkSport,html.lk[data-lk=more] .app-header .header-center,html.lk[data-lk=more] .app-header #afdbBtn{display:none!important}
 html.lk[data-lk=more] .app-header .lk-ti{display:block;flex:1;font:800 23px/38px var(--lk-font);letter-spacing:-.5px;color:#fff}html.lk[data-lk=more] .lk-ti::after{content:"More"}
 /* a narrow page: the warning stays in the middle and touches nothing */
-@media (max-width:480px){html.lk .app-header .brand-name{font-size:17px!important}#lkSport{padding:0 5px;gap:1px}#lkSport i{font-size:21px}html.lk .app-header #headerErrorBtn{font-size:20px!important}}@media (max-width:389px){html.lk .app-header .brand-name{font-size:16px!important}}@media (max-width:374px){html.lk .app-header .brand-name{font-size:14px!important}#lkSport svg{display:none}}
+@media (max-width:480px){html.lk .app-header .brand-name{font-size:17px!important}#lkSport{padding:0 6px;gap:1px}#lkSport i{font-size:21px}html.lk .app-header #headerErrorBtn{font-size:20px!important}}@media (max-width:389px){html.lk .app-header .brand-name{font-size:16px!important}}@media (max-width:374px){html.lk .app-header .brand-name{font-size:14px!important}#lkSport{width:38px;justify-content:center;padding:0}#lkSport svg{display:none}html.lk body .app-header{gap:5px}}
+/* a page under the finger */
+html.lk-slide{overflow-x:clip}html.lk-slide body{overflow-x:clip}
 /* which piece stands on which page */
 #lkPages{display:none;padding:14px 14px 0;max-width:720px;margin:0 auto;color:var(--lk-ink)}html.lk[data-lk=more] #lkPages{display:block}
 html.lk[data-lk=more]:not(.v4-flow) body>.wrapper,html.lk[data-lk=more]:not(.v4-flow) body>.actions,html.lk[data-lk=more]:not(.v4-flow) body>.table-wrap{display:none!important}
 /* cards, chips and words */
 .lk-c{background:var(--lk-card);border:0;border-radius:18px;padding:14px 15px;margin:0 0 11px;box-shadow:0 1px 2px #1a22350d,0 0 0 1px var(--lk-line);color:var(--lk-ink);display:block;box-sizing:border-box;width:100%;text-align:left}
-.lk-lea{font-size:12px;font-weight:600;color:var(--lk-mute)}
 .lk-list{padding:4px 15px}.lk-li{display:flex;align-items:center;gap:13px;width:100%;padding:12px 0;border:0;border-bottom:1px solid var(--lk-line);background:none;color:var(--lk-ink);font-size:15px;font-weight:600;text-align:left;margin:0;border-radius:0;box-shadow:none}.lk-li:last-child{border-bottom:0}.lk-li>span:nth-child(2){flex:1}.lk-li small{display:block;font-size:12.5px;font-weight:500;color:var(--lk-mute);margin-top:1px}.lk-li em{color:var(--lk-mute);display:grid}.lk-ic{width:38px;height:38px;border-radius:12px;background:var(--lk-soft);color:var(--lk-red);display:grid;place-items:center;flex:none}
 .lk-sw{width:46px;height:27px;border-radius:14px;background:var(--lk-chip);box-shadow:inset 0 0 0 1px var(--lk-line);padding:3px;flex:none;box-sizing:border-box}.lk-sw::after{content:"";display:block;width:21px;height:21px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0005;transition:transform .15s}.lk-sw.on{background:var(--lk-grn)}.lk-sw.on::after{transform:translateX(19px)}
 .lk-six{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}.lk-six button{border:0;background:none;padding:0;margin:0;color:var(--lk-mute);font-size:10.5px;font-weight:600;min-width:0;box-shadow:none}.lk-six i{font-style:normal;display:grid;place-items:center;height:47px;border-radius:15px;font-size:24px;margin-bottom:5px;background:var(--lk-chip)}.lk-six .on i{background:var(--lk-soft);box-shadow:0 0 0 2px var(--lk-red)}.lk-six .on{color:var(--lk-ink)}
-/* 1. the tabs */
-#lkTabs{position:fixed;left:0;right:0;bottom:calc(0px - var(--lk-gap));z-index:10500;height:var(--lk-tabs);box-sizing:border-box;padding:7px 6px 0;background:var(--lk-tab);border-top:1px solid var(--lk-line);display:grid;grid-template-columns:repeat(5,1fr);margin:0}
+/* 1. the tabs, on Home alone (owner's order of 30 Dec 2026) */
+html.lk.lk-in #lkTabs{display:none}html.lk-glass #lkTabs{top:calc(var(--lk-glass) - var(--lk-tabs));bottom:auto}
+#lkTabs{position:fixed;left:0;right:0;bottom:0;z-index:10500;height:var(--lk-tabs);box-sizing:border-box;padding:7px 6px 0;background:var(--lk-tab);border-top:1px solid var(--lk-line);display:grid;grid-template-columns:repeat(5,1fr);margin:0}
 #lkTabs button{border:0;background:none;box-shadow:none;color:var(--lk-mute);font-size:11.5px;font-weight:600;padding:0;margin:0;height:53px;min-width:0;border-radius:0}#lkTabs i{display:grid;place-items:center;width:56px;height:31px;border-radius:16px;margin:0 auto 2px}#lkTabs .on{color:var(--lk-red);font-weight:700}#lkTabs .on i{background:var(--lk-soft)}
 html.lk:not(.v4-flow){scroll-padding-top:calc(env(safe-area-inset-top,0px) + 74px)}
 html.lk button[id$=RefreshFab]{display:none!important}
-html.lk #matchOpenNote{bottom:calc(var(--lk-up) + 12px)!important;border-radius:14px!important;font-family:var(--lk-font)}
+html.lk #matchOpenNote{bottom:calc(var(--lk-tabs) + 12px)!important;border-radius:14px!important;font-family:var(--lk-font)}
 html.lk:has(#trackerDeleteConfirm.open) #lkTabs,html.lk:has(#manualSettleOverlay.open) #lkTabs{z-index:1}
 /* 9. the other sports */
 #lkSheet{position:fixed;inset:0;z-index:10600;background:#0b0e1499;opacity:0;visibility:hidden;transition:opacity .15s;color:var(--lk-ink)}#lkSheet.on{opacity:1;visibility:visible}
@@ -53,7 +55,7 @@ html.lk .tracker-head,html.lk #apHead,html.lk #rvOverlay .rv-head{background:#b3
 html.lk #trackerHeadTitle,html.lk #apHead>span,html.lk #rvOverlay .rv-head>span{font:800 23px/38px var(--lk-font)!important;letter-spacing:-.5px;color:#fff!important;text-transform:none!important;flex:1;margin:0!important;padding:0!important;text-shadow:none!important}
 html.lk .tracker-head .tracker-head-actions{display:flex;align-items:center;gap:9px;margin:0}html.lk .tracker-head .tracker-insights-btn,html.lk #rvOverlay .rv-head .rv-tag,html.lk #trackerCloseBtn,html.lk #apClose,html.lk #rvOverlay .rv-head [data-rv=close]{width:38px!important;height:38px!important;min-width:0!important;min-height:0!important;border:0!important;border-radius:50%!important;background:#ffffff26!important;color:#fff!important;padding:0!important;margin:0!important;font-size:18px!important;line-height:1!important;place-items:center;display:grid;box-shadow:none!important}
 html.lk #trackerResultsBtn,html.lk #trackerAutoParlayBtn,html.lk .tracker-modal:not(.lk-sub) .engine-battery{display:none!important}
-/* the ✕ is not seen (the tabs close a page), a reader of the screen and the keyboard still find it */
+/* the ✕ is not seen (a slide to the right closes a page), a reader of the screen and the keyboard still find it */
 html.lk .tracker-modal:not(.lk-sub) #trackerCloseBtn,html.lk #apClose,html.lk #rvOverlay .rv-head [data-rv=close]{position:absolute!important;left:0;top:0;width:1px!important;height:1px!important;overflow:hidden!important;clip-path:inset(50%);pointer-events:none}html.lk .tracker-modal.lk-sub .lk-fresh{display:none}
 html.lk #rvOverlay{background:var(--lk-bg)!important;color:var(--lk-ink)}
 /* the slip words and the code button at the foot of Auto Parlay end above the tabs */
@@ -73,15 +75,13 @@ html.lk #rvOverlay td{display:block;border:0!important;padding:0!important;backg
 html.lk #rvOverlay td:nth-child(2){grid-area:2/1/3/3;font-size:13px;font-weight:700}html.lk #rvOverlay td:nth-child(3){grid-area:3/1/4/3;font-size:13px;font-weight:500;color:var(--lk-mute);margin-top:-3px}html.lk #rvOverlay td:nth-child(3)::before{content:"Came in: "}html.lk #rvOverlay .rv-lgpanel{background:var(--lk-bg);z-index:30}
 html.lk #rvOverlay .rv-more,html.lk #rvOverlay .rv-chip{border:0;box-shadow:0 0 0 1px var(--lk-line);background:var(--lk-card);color:var(--lk-ink)}html.lk #rvOverlay .rv-chip.on{background:var(--lk-ink);color:var(--lk-bg)}
 /* 8. the PIN */
-/* while the server is asked whether the unlock counts, no keys are shown: only the ball and the name, in the middle */
-.lk-wait .lk-dots,.lk-wait .lk-keys{display:none!important}.lk-wait .lk-ball{animation:lkbeat 1.1s ease-in-out infinite alternate}@keyframes lkbeat{to{transform:scale(1.09)}}
 html.lk .engine-lock-card:has(.lk-pin){background:transparent!important;border:0!important;box-shadow:none!important;padding:0!important;max-width:none!important;width:100%!important;color:#fff!important;text-align:center}html.lk :has(>.engine-lock-card .lk-pin){background:radial-gradient(120% 70% at 50% 0,#c51420,#5d060d 60%,#2b0307)!important;backdrop-filter:none!important}
 /* the PIN covers the whole glass of the phone, and what could still show under it has its colour */
-html.lk #engineLockOverlay{top:0!important;bottom:auto!important;height:calc(100% + var(--lk-gap))!important;max-height:none!important}html.lk:has(#engineLockOverlay:not(.hidden)),html.lk:has(#engineLockOverlay:not(.hidden)) body{background:#2b0307!important}
+html.lk #engineLockOverlay{top:0!important;bottom:auto!important;height:var(--lk-glass,100%)!important;max-height:none!important}html.lk:has(#engineLockOverlay:not(.hidden)),html.lk:has(#engineLockOverlay:not(.hidden)) body{background:#2b0307!important}
 html.lk .engine-lock-card:has(.lk-pin)>.engine-lock-title,html.lk .engine-lock-card:has(.lk-pin)>.engine-lock-sub,html.lk .engine-lock-card:has(.lk-pin)>button:is(.engine-lock-btn){display:none!important}html.lk .engine-lock-card:has(.lk-pin) .engine-lock-input{position:absolute!important;opacity:.01!important;width:1px!important;height:1px!important;padding:0!important;border:0!important;pointer-events:none}
 /* the keys are as big as those of the phone itself: a fifth of the width */
 .engine-lock-card:has(.lk-pin){--k:min(20.5vw,10.2vh,120px)}.lk-ball{font-size:calc(var(--k)*.66);line-height:1.1}.lk-logo{font:italic 900 calc(var(--k)*.4)/1.2 Nunito,var(--lk-font);letter-spacing:-.4px;margin-top:6px}.lk-ask{font-size:max(15px,calc(var(--k)*.2));font-weight:500;opacity:.9;margin-top:8px}.lk-dots{display:flex;gap:calc(var(--k)*.24);justify-content:center;margin:calc(var(--k)*.28) 0 10px;min-height:calc(var(--k)*.17)}.lk-dots i{width:calc(var(--k)*.17);height:calc(var(--k)*.17);border-radius:50%;box-shadow:inset 0 0 0 2px #ffffffb3}.lk-dots i.on{background:#fff}
 .lk-keys{display:grid;grid-template-columns:repeat(3,var(--k));gap:calc(var(--k)*.17) calc(var(--k)*.35);justify-content:center;margin-top:18px}html.lk .lk-keys button{width:var(--k);height:var(--k);min-height:0;border:0;border-radius:50%;background:#ffffff24;color:#fff;font:400 calc(var(--k)*.47)/1 var(--lk-font);padding:0;margin:0;box-shadow:none}html.lk .lk-keys button:active{background:#ffffff4d}html.lk .lk-keys .del{background:none}html.lk .lk-keys .ok{background:#fff;color:#b3101c}html.lk .engine-lock-card:has(.lk-pin) .engine-lock-error{color:#ffd9dc!important;font:600 13px/1.4 var(--lk-font)!important;min-height:20px;padding:0 24px}
 @media (min-width:760px){html.lk #rvOverlay .rv-body{max-width:760px;margin:0 auto!important;width:100%;box-sizing:border-box}}
-@media (prefers-reduced-motion:reduce){.lk-hb.spin svg,.lk-wait .lk-ball{animation:none}}
+@media (prefers-reduced-motion:reduce){.lk-hb.spin svg{animation:none}}
 /* === LOOK CSS END === */

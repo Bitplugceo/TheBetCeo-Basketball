@@ -75,7 +75,7 @@ status: res.status
 return localState;
 }
 if (!data?.state) {
-trackerDebug("No server state — using local");
+trackerDebug("No server state — using local"); g_bbHydrateGood = true;
 return localState;
 }
 const serverState = data.state || {};
@@ -99,6 +99,7 @@ settled: Number(serverState?.stats?.settled || 0)
 });
 const serverHasState = Array.isArray(serverState.activePicks) && serverState.activePicks.length > 0 || Array.isArray(serverState.archivedPicks) && serverState.archivedPicks.length > 0;
 if (hadLocalState && !serverHasState) {
+g_bbHydrateGood = true;
 await forceTrackerSaveNow();
 return g_trackerState;
 }
@@ -149,6 +150,7 @@ await saveTrackerStateToLocal();
 console.error("[BB Engine] hydrateTrackedPicks merge push failed", pushErr);
 }
 }
+g_bbHydrateGood = true;
 return g_trackerState;
 } catch (err) {
 g_bbHydrateMiss = true;

@@ -206,4 +206,5 @@ stageCtx.signal.removeEventListener("abort", _stageAbort);
 if (_liveClockPollAbort === _ownPoll) _liveClockPollInFlight = false;
 }
 }
+let g_bbHydrateGood = false; /* the server has handed out the picks since the app was opened */
 let g_bbHydrateMiss = false; /* the server did not hand out the picks the last time */

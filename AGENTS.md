@@ -33,7 +33,7 @@ This repository is **basketball**.
 ## Rule 3: where the code stands
 
 - The code stands in small files in `parts/`, one folder for each subject, in the order of the audit. `MAP.md` lists every file, what stands in it and which files it works with.
-- Never change a joined file. Change the part, then run `node tools/build.mjs` (it joins the big files) and `node tools/audit.mjs --write` (it writes the map).
+- Never change a joined file. Change the part, then run `node tools/build.mjs` (it joins the big files) and `node tools/audit.mjs --write` (it writes the map and the list with links in `README.md`, the front page on GitHub).
 - `node tools/build.mjs --where index.html:1234` names the part that a line of the page comes from.
 - A new part is named in the `parts/ORDER-` file of its big file, at the place where it has to stand. Keep a part under about 400 lines, one subject in each.
 - Files in `shared/` with the same name in several engines hold the same text. Change all of them, then join in each engine.

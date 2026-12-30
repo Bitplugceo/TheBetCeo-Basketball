@@ -8,24 +8,25 @@ const SAME = {
   "decided.js": "a21dd1a77e67b883",
   "edge-lab.js": "f8cb416e6b2f54e7",
   "games-used.js": "ffc75a74d6bc8e1b",
-  "line-watch.js": "b1d358c463987930",
-  "look.css": "5fc79a589b87d8b6",
-  "look.js": "1790e80f39f5e07b",
+  "line-watch.js": "86a941e49066480f",
+  "look.css": "32478d97c03f0c09",
+  "look.js": "1560d7bcdfbdddd3",
+  "match-list.js": "4da663fccb807356",
   "match-open.js": "2b9ae95bab0faddd",
   "one-rule.js": "12ec3e8860e315ed",
   "phone-room.js": "dc040d4a6b09e1bc",
   "price-rule.js": "e867182cb3a61aea",
-  "raid.js": "a20a6dece24f44f8",
+  "raid.js": "0892f5dbef2e2fa6",
   "slip-book.js": "8cf5c3a811113425",
-  "table-view.js": "32804f716930888d",
+  "table-view.js": "2dc146e42c3ab81b",
 };
 const dir = new URL("../shared/", import.meta.url), print = (f) => createHash("sha256").update(fs.readFileSync(new URL(f, dir))).digest("hex").slice(0, 16), here = fs.readdirSync(dir).filter((f) => f in SAME); let bad = 0;
 /* the shared files this engine has: one that is gone, or a new one, is told */
-const EXPECTED = ["absences.js", "brain-watch.js", "data-quality.js", "decided.js", "games-used.js", "line-watch.js", "look.css", "look.js", "match-open.js", "one-rule.js", "price-rule.js", "raid.js", "slip-book.js", "table-view.js"];
+const EXPECTED = ["absences.js", "brain-watch.js", "data-quality.js", "decided.js", "games-used.js", "line-watch.js", "look.css", "look.js", "match-list.js", "match-open.js", "one-rule.js", "price-rule.js", "raid.js", "slip-book.js", "table-view.js"];
 if (JSON.stringify(here.slice().sort()) !== JSON.stringify(EXPECTED)) { bad++; console.error("FAIL the shared files are not the expected ones: " + EXPECTED.filter((f) => !here.includes(f)).concat(here.filter((f) => !EXPECTED.includes(f)))); }
 if (process.argv.includes("--show")) { here.forEach((f) => console.log(`  "${f}": "${print(f)}",`)); process.exit(0); }
 for (const f of here) if (print(f) !== SAME[f]) { bad++; console.error(`FAIL shared/${f} is not the text the other engines have: change it in all five, then this list in all five`); }
 const page = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8"); for (const f of here) if (!page.includes(fs.readFileSync(new URL(f, dir), "utf8").trim())) { bad++; console.error(`FAIL the page does not hold shared/${f} word for word`); }
 /* the tools that join, map and check are the same text too */
-{ const TOOLS = { "tools/build.mjs": "99f80e7c0ba179b4", "tools/audit.mjs": "f616f3450325b723", "tests/parts.test.mjs": "710cc3c15cc87b76", "tools/locked-notes.mjs": "f7b1915fb9f60359" }; for (const [f, p] of Object.entries(TOOLS)) if (createHash("sha256").update(fs.readFileSync(new URL("../" + f, import.meta.url))).digest("hex").slice(0, 16) !== p) { bad++; console.error(`FAIL ${f} is not the text the other engines have: change it in all six, then this line in all six`); } }
+{ const TOOLS = { "tools/build.mjs": "99f80e7c0ba179b4", "tools/audit.mjs": "91d394fe6dd26930", "tests/parts.test.mjs": "7779e68493adac6d", "tools/locked-notes.mjs": "f7b1915fb9f60359" }; for (const [f, p] of Object.entries(TOOLS)) if (createHash("sha256").update(fs.readFileSync(new URL("../" + f, import.meta.url))).digest("hex").slice(0, 16) !== p) { bad++; console.error(`FAIL ${f} is not the text the other engines have: change it in all six, then this line in all six`); } }
 console.log(`shared files: ${here.length} checked, ${bad} failed`); process.exit(bad ? 1 : 0);

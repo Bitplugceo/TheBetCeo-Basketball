@@ -1,5 +1,6 @@
 /* PART of index.html. Inside installBBAutonomousLearner, piece 11 of 26. */
 function bbALCapturePredictionBatch(args) {
+if (window.__bbViewRun === true) return null; /* a table that is only shown again (bbShowPredicted) */
 try {
 args = args || {};
 const finalPicks = Array.isArray(args.finalPicks) ? args.finalPicks : [];

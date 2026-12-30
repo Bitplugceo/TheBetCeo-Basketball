@@ -116,7 +116,8 @@ return "push";
 const _gate = bbSettleGate(pick, competition, allowPartialSettlement);
 if (!_gate.ok) {
 try {
-trackerDebug("settle refused (stays pending)", {
+/* the quarters are not there yet: no fault, the sources are asked again at the next refresh */
+trackerDebug(/missing_or_misaligned_final_period_scores/.test(_gate.reason) ? "waiting for the quarter scores of the source (stays pending)" : "settle refused (stays pending)", {
 eventId: pick && pick.eventId,
 market: pick && pick.marketKey,
 reason: _gate.reason

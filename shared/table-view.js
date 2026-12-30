@@ -38,9 +38,18 @@
   function word(p) { return isVoid(p) ? "VOID" : String(p && p.resultStatus || "pending").toUpperCase(); }
   function scoreHtml(t) { t = score(t); return t ? '<div class="tracker-status-score" style="font-size:9px; font-weight:800; line-height:1.15; margin-top:2px; color:inherit; opacity:0.95;">' + esc(t) + "</div>" : ""; }
   /* the line above Tracked Picks. c = { live, pending, wins, losses, pushes, voids, waiting (open, but no longer in the table) } */
+  /* Owner's order of 30 Dec 2026: the first count that is seen is the right one. What the phone kept from the last time is old, so until the server has answered (asking ... answered)
+     the line says that the count is being read. Without an answer the count of the phone is shown after twenty seconds, and the line says so. */
+  var ask = null, READING = "Reading the count…";
+  function asking(repaint) { var a = ask = { done: false, ok: false, paint: repaint }; setTimeout(function () { if (ask === a && !a.done) answered(false); }, 2e4); }
+  function answered(ok) { if (!ask || ask.done && (ask.ok || !ok)) return; ask.done = true; ask.ok = !!ok; try { ask.paint(); } catch (e) { console.error("the count line", e); } }
+  /* the server has answered (ok) and the games that ended meanwhile are being settled: that is waited for, eight seconds at most */
+  function answeredAfter(ok, work) { return Promise.race([Promise.resolve(work).catch(function () {}), new Promise(function (r) { setTimeout(r, 8e3); })]).then(function () { answered(ok); }); }
+  function sure() { return !ask || ask.done; }
   function counts(c) {
+    if (!sure()) return READING;
     var n = function (v, one, more) { return " • " + v + " " + (v === 1 ? one : more); };
-    return c.live + " live • " + c.pending + " pending" + n(c.wins, "win", "wins") + n(c.losses, "loss", "losses") + (c.pushes ? n(c.pushes, "push", "pushes") : "") + (c.voids ? n(c.voids, "void", "voids") : "") + (c.waiting ? " • " + c.waiting + " awaiting final score" : "");
+    return c.live + " live • " + c.pending + " pending" + n(c.wins, "win", "wins") + n(c.losses, "loss", "losses") + (c.pushes ? n(c.pushes, "push", "pushes") : "") + (c.voids ? n(c.voids, "void", "voids") : "") + (c.waiting ? " • " + c.waiting + " awaiting final score" : "") + (ask && !ask.ok ? " • count of this phone, the server has not answered yet" : "");
   }
   /* a pick stands in the table until ten hours after the start of its game, open or settled; the report, the archive and the counts keep it */
   var STAY = 10 * 36e5;
@@ -74,6 +83,6 @@
     if (e.key !== "Enter" && e.key !== " " || !e.target || !e.target.matches || !e.target.matches(".tracker-disp-toggle,.tracker-custom-settle-btn,.tracker-settled-edit-btn,.tracker-delete-pick-btn,#trackerHeadTitle")) return;
     e.preventDefault(); e.target.click();
   });
-  return { num: num, shown: shown, edge: edge, hcp: hcp, team: team, hcpPick: hcpPick, side: side, margin: margin, score: score, isVoid: isVoid, word: word, scoreHtml: scoreHtml, counts: counts, onPage: onPage, stale: stale, empty: empty, why: why, toggle: toggle };
+  return { num: num, shown: shown, edge: edge, hcp: hcp, team: team, hcpPick: hcpPick, side: side, margin: margin, score: score, isVoid: isVoid, word: word, scoreHtml: scoreHtml, counts: counts, asking: asking, answered: answered, answeredAfter: answeredAfter, sure: sure, READING: READING, onPage: onPage, stale: stale, empty: empty, why: why, toggle: toggle };
 });
 /* === TABLE-VIEW END === */

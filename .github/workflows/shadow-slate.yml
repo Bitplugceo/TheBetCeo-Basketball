@@ -138,6 +138,14 @@ jobs:
           path: shadow-slate-status.json
           if-no-files-found: ignore
           retention-days: 14
+      - name: Look at the lines again every ten minutes, and predict the games whose line moved
+        if: ${{ !cancelled() && steps.guard.outputs.skip != '1' && steps.cf.outputs.over != '1' && github.event.inputs.dry_run != '1' && github.event.inputs.leagues == '' }}
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACC: c5da7775c48475130285f1ebafd15c20
+          BB_ENGINE_PIN: ${{ secrets.BB_ENGINE_PIN }}
+          BB_ADMIN_TOKEN: ${{ secrets.BB_ADMIN_TOKEN }}
+        run: node tools/every-ten.mjs "$T0" -- bash tools/lines-again.sh
       - name: Start the next slate run
         # also after a run that sent nothing because the day's allowance was used up: the next hours only look, and predict again after midnight UTC
         if: always() && steps.guard.outputs.skip != '1' && github.ref == 'refs/heads/main' && github.event.inputs.dry_run != '1' && github.event.inputs.leagues == ''

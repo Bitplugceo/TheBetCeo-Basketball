@@ -57,7 +57,7 @@
   "n": 6,
   "title": "Two quick taps on the refresh button lock the app",
   "was": "The word PREDICTIONS in the header was the lock button.",
-  "now": "Owner's order of 30 December 2026: the refresh button stays at its place in the header of every page. One tap refreshes, two quick taps lock the app at once. So a refresh waits a third of a second for the second tap. The word PREDICTIONS is not shown any more; its button still stands in the page and does the locking. More has a row \"Lock now\" too. The same text in all six engines (shared/look.js and shared/look.css).",
+  "now": "Owner's order of 30 December 2026: the refresh button stays at its place in the header of every page. One tap refreshes, two quick taps lock the app at once. So a refresh waits a third of a second for the second tap. The word PREDICTIONS is not shown any more; its button still stands in the page and does the locking. The same text in all six engines (shared/look.js and shared/look.css).",
   "file": "index.html",
   "has": [
    "if (tapped) { root.clearTimeout(tapped); tapped = 0;"
@@ -116,8 +116,8 @@
   "file": "index.html",
   "has": [
    "maximum-scale=1, user-scalable=no",
-   "html.lk #engineLockOverlay{top:0!important;bottom:auto!important;height:calc(100% + var(--lk-gap))!important",
-   "html.lk-app{min-height:calc(100% + env(safe-area-inset-top,0px))!important}"
+   "html.lk #engineLockOverlay{top:0!important;bottom:auto!important;height:var(--lk-glass,100%)!important",
+   "html.lk-app{min-height:calc(100% + env(safe-area-inset-top,0px) + 2px)!important"
   ],
   "test": "tests/look-page.test.mjs"
  },
@@ -481,10 +481,10 @@
   "n": 43,
   "title": "No prediction stays old: made again after three hours, or when the line moves half a point",
   "was": "A stored prediction was made again only when the line had moved by a point and a half, and in a league on hold not even then. Age never counted, so a prediction could stand for 13 hours and longer.",
-  "now": "Owner's order of 29 December 2026. Basketball: a line that moved half a point counts after one hour, a prediction of three hours is made again in any case, in leagues on hold too, and the stats behind it are fetched anew after six hours. The background run looks every hour.",
+  "now": "Owner's order of 29 December 2026. Basketball: a line that moved half a point counts at the next look (by the order of 30 December 2026 every ten minutes, before that after an hour), a prediction of three hours is made again in any case, in leagues on hold too, and the stats behind it are fetched anew after six hours. The background run looks at all games every hour.",
   "file": "shared/bb-compact.js",
   "has": [
-   "return seen.played ? \"new result\" : age >= 1 && Number(seen.moved) >= 0.5 ? \"line moved\" : age >= 3 ? \"time is up\" : \"\";",
+   "return seen.played ? \"new result\" : age >= 0.15 && Number(seen.moved) >= 0.5 ? \"line moved\" : age >= 3 ? \"time is up\" : \"\";",
    "if (!seen) return age >= 3 ? \"time is up\" : \"\";"
   ],
   "test": "tests/order2.test.mjs"
@@ -606,7 +606,7 @@
   "now": "The owner decided it on 29 December 2026: it stays shut. Since #83 and #84 the server is shut then too, and the other five engines do the same.",
   "file": "index.html",
   "has": [
-   "async function lockBootCheck() {"
+   "async function lockBootCheck(other) {"
   ],
   "test": "tests/order2.test.mjs"
  },
@@ -921,17 +921,16 @@
  },
  {
   "n": 84,
-  "title": "Owner's order of 29 December 2026: the app opens only when the server has said that the unlock counts",
-  "was": "A phone that held any saved unlock, also a made-up one, opened the app at once, also without the server. Somebody with the open phone in the hand could see what is saved on it.",
-  "now": "At each start the app is covered by the ball, the name and \"Checking your unlock…\" until the server has said yes, usually well under a second. By the owner's words of 30 December 2026 no PIN keys are shown meanwhile: they come only when a PIN is needed. While the server can not be reached the app stays shut, the unlock is kept, and it is asked again by itself (after 3, 6, 12, 24, then every 30 seconds, and as soon as the phone is online). An unlock from another tab is asked for too. A server without a PIN opens nothing. The owner knows and accepts that the app does not open while the server is down. All six engines the same.",
+  "title": "One unlock counts for its 12 hours and the lock is never seen meanwhile",
+  "was": "Since 29 December 2026 the app was covered at each start until the server had confirmed the unlock. The PIN screen or its cover flashed each time the sport was changed or the app was opened again.",
+  "now": "Owner's order of 30 December 2026: while this phone holds an unlock that has not ended, the app opens at once and no lock and no cover is seen, at a new start and when the sport is changed. The server is asked meanwhile: when it says that the unlock does not count, the PIN screen comes. A server that can not be reached closes nothing and is asked again by itself. An unlock from another tab opens a standing PIN screen only after the server has said yes. A server without a PIN opens nothing. This replaces the owner's order of 29 December 2026. All six engines the same.",
   "file": "index.html",
   "has": [
-   "\"Checking your unlock…\"",
-   "lockBootCheck(); } });",
-   "trying again\" : \"Enter PIN to unlock"
+   "const stays = other !== true && lockHeld();",
+   "window.__bbLockMode = lockHeld() ? \"worker\" : \"checking\";"
   ],
   "gone": [
-   "bb-lock-pre"
+   "Checking your unlock"
   ],
   "test": "tests/lock-check-page.test.mjs"
  },
@@ -981,13 +980,13 @@
  },
  {
   "n": 89,
-  "title": "Design 1: five tabs at the bottom",
-  "was": "The pages were reached with small buttons in the header, one inside the other.",
-  "now": "Home, Parlay, Picks, Results and More stand at the bottom of every page. The refresh button stands in the header, nothing floats over the page. The cross of a page is not seen any more, a keyboard and a screen reader still find it. The same text in all six engines (shared/look.js and shared/look.css).",
+  "title": "Design 1: five tabs at the bottom of Home, a slide goes back",
+  "was": "The tabs stood on every page and jumped or were cut on the phone. Their order was Home, Parlay, Picks, Results, More.",
+  "now": "Owner's order of 30 December 2026: Home, Picks, Results, Parlay and More, in this order, stand at the bottom of Home and of no other page. On every other page a slide to the right goes one step back, also from a page opened inside another. The refresh button stands in the header, nothing floats over the page. The cross of a page is not seen, a keyboard and a screen reader still find it. The same text in all six engines (shared/look.js and shared/look.css).",
   "file": "index.html",
   "has": [
-   "if (tab === \"parlay\") { if (open(\"apModal\")) return top(); fold(\"parlay\"); click(\"trackerAutoParlayBtn\"); }",
-   "html.lk .tracker-modal:not(.lk-sub) #trackerCloseBtn,html.lk #apClose,html.lk #rvOverlay .rv-head [data-rv=close]{position:absolute!important;"
+   "var TABS = [[\"home\", \"Home\"], [\"picks\", \"Picks\"], [\"results\", \"Results\"], [\"parlay\", \"Parlay\"], [\"more\", \"More\"]];",
+   "html.lk.lk-in #lkTabs{display:none}"
   ],
   "test": "tests/look-page.test.mjs"
  },
@@ -995,7 +994,7 @@
   "n": 90,
   "title": "Home is the engine's own first page",
   "was": "The first page showed the games of the day as cards.",
-  "now": "Owner's order of 30 December 2026: the old Home is back: League Tier, the lines, both teams, H2H, and the buttons under them. The tabs at the bottom stay. The header, as on all pages, is a straight red band without round corners, up to the top of the glass (owner's words of 30 December 2026: \"Header still round\"), with the ball with the arrow, the warning sign exactly in the middle, the debug button and the refresh button. The same text in all six engines (shared/look.js and shared/look.css).",
+  "now": "Owner's order of 30 December 2026: the old Home is back: League Tier, the lines, both teams, H2H, and the buttons under them. The tabs at the bottom stay. The header, as on all pages, is a straight red band without round corners, up to the top of the glass (owner's words of 30 December 2026: \"Header still round\"), with the warning sign exactly in the middle, then the ball of the sport with its arrow immediately before the debug button, and the refresh button last. The same text in all six engines (shared/look.js and shared/look.css).",
   "file": "index.html",
   "has": [
    "html.lk .app-header .header-center{position:absolute;left:50%;",
@@ -1041,10 +1040,11 @@
   "n": 94,
   "title": "The debug button and Military Raid stand in the headers, More holds the rest",
   "was": "More held Military Raid, the debug page and copy too.",
-  "now": "Owner's order of 30 December 2026: the debug page opens with its microscope in the header of Home, Military Raid with its light in the header of Tracked Picks. More holds the six engines, the engine report, the learning page, backup, the notifications, the dark look and Lock now. The same text in all six engines (shared/look.js and shared/look.css).",
+  "now": "Owner's order of 30 December 2026: the debug page opens with its microscope in the header of Home, right after the ball of the sport, Military Raid with its light in the header of Tracked Picks; the message of Military Raid stands exactly in the middle of the page. More holds the engine report, the learning page, backup, the notifications and the dark look. It has no Lock now and no list of the engines: two quick taps on the refresh button lock, and the ball changes the sport. The same text in all six engines (shared/look.js and shared/look.css).",
   "file": "index.html",
   "has": [
-   "html.lk .app-header #afdbBtn{order:5;margin-left:auto!important;"
+   "html.lk .app-header #afdbBtn{order:5;margin:0!important;",
+   "#lkSport{order:4;"
   ],
   "test": "tests/look-page.test.mjs"
  },
@@ -1086,7 +1086,7 @@
   "n": 98,
   "title": "One PIN opens all six on the shared address",
   "was": "Each sport would have asked for the PIN again.",
-  "now": "After an unlock on basketball's address the five others are unlocked too, each by its own server. A server that says no is asked once, and that sport asks for its PIN itself. Lock now locks all six. The PIN is not kept, only the unlock that each server gave. The same text in all six engines (shared/look.js and shared/look.css).",
+  "now": "After an unlock on basketball's address the five others are unlocked too, each by its own server. A server that says no is asked once, and that sport asks for its PIN itself. Two quick taps on the refresh button lock all six. The PIN is not kept, only the unlock that each server gave. The same text in all six engines (shared/look.js and shared/look.css).",
   "file": "index.html",
   "has": [
    "if (!shared || !/^\\d{4,8}$/.test(pin)) return Promise.resolve(0);"
@@ -1114,5 +1114,65 @@
    "const FILES = /^(index\\.html|sw-app\\.js|manifest\\.(?:json|webmanifest)|apple-touch-icon\\.png|icons\\/[a-z0-9-]+\\.png)$/;"
   ],
   "test": "tests/six-sports.test.mjs"
+ },
+ {
+  "n": 101,
+  "title": "A tap on a league shows its matches at once",
+  "was": "The matches often stood there only after a second or third tap. The league of the last visit came back after a reload.",
+  "now": "Owner's order of 30 December 2026: a tap on a league opens the list of its matches by itself, and the list fills by itself while the matches are still being read. After a reload or a refresh no league is chosen and the day is Today. The same text in all six engines (shared/match-list.js).",
+  "file": "index.html",
+  "has": [
+   "A tap on a league opens the list of its matches by itself."
+  ],
+  "test": "tests/first-tap-page.test.mjs"
+ },
+ {
+  "n": 102,
+  "title": "A chosen match that is predicted already shows its table at once",
+  "was": "The table came only after Run. A box told that saved stats were used and offered to read them again.",
+  "now": "Owner's order of 30 December 2026: choosing a match that is predicted already fills its boxes and shows its output table by itself, as if Run was pressed. It is only shown: no pick is saved and the learner sees nothing before Run. Run reads only the lines of now, at most once a minute, and predicts again. There is no card of the ready prediction, no text about saved stats and no button Refresh stats. All six engines the same.",
+  "file": "index.html",
+  "has": [
+   "bbRunFresh",
+   "bbShowPredicted(_gen)"
+  ],
+  "test": "tests/bb-page-saved-inputs.test.mjs",
+  "gone": [
+   "Using the stats saved"
+  ]
+ },
+ {
+  "n": 103,
+  "title": "A count is shown only when it is right",
+  "was": "The numbers of the picks showed what the phone remembered and changed a moment later.",
+  "now": "Owner's order of 30 December 2026: the counts on Tracked Picks and Results wait until they are certain; a number that will change is never shown first. The same text in all six engines (shared/table-view.js).",
+  "file": "index.html",
+  "has": [
+   "function sure() { return !ask || ask.done; }",
+   "if (!sure()) return READING;"
+  ],
+  "test": "tests/first-count-page.test.mjs"
+ },
+ {
+  "n": 104,
+  "title": "A new line replaces the pick: one row for a game and market",
+  "was": "The same game and market could stand in Tracked Picks two, three and four times, each with another opening line: a phone that had not read the saved picks yet took the newest prediction in as a second pick.",
+  "now": "Owner's order of 30 December 2026: the same market of the same game is one pick. A new line takes the place of the old one in the same row, and \"Opening line\" stays beside it. Two open picks of one game and market become one again on every phone: the one made first stays. When the new line gives NO PLAY the pick leaves the table at once, and it comes back when it plays again before the game starts.",
+  "file": "shared/line-watch.js",
+  "has": [
+   "function doubles()"
+  ],
+  "test": "tests/one-row.test.mjs"
+ },
+ {
+  "n": 105,
+  "title": "Every predicted game is looked at again every ten minutes",
+  "was": "Lines of games that were predicted already were looked at once an hour.",
+  "now": "Owner's order of 30 December 2026: \"Every already predicted games should fetch new lines for all the matches already predicted every 30mins. Or even 5 or 10mins\". The background job looks every ten minutes and predicts the games whose line moved. The phone takes the new pick over by itself.",
+  "file": ".github/workflows/shadow-slate.yml",
+  "has": [
+   "node tools/every-ten.mjs"
+  ],
+  "test": "tests/every-ten.test.mjs"
  }
 ]

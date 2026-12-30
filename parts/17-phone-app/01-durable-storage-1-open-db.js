@@ -15,7 +15,7 @@ engineVolCache_v1: 1
    other save failed, and a failed save of the last ten games turned each pick into NO PLAY. So the copies below, which can be made or loaded again, stay
    small, make room for any save that does not fit, and are never brought back from the large storage. The caches may move to the large storage. What
    still does not fit is kept there and read from there, also after the next start. A full phone never costs a prediction. */
-var COPIES = [ "BB_PWA_WORKSPACE_V2", "BB_PWA_CONTINUITY_V1", "BB_SP_LIST_CACHE_V2", "BB_LAST20_V1" ], SCREEN_CHARS = 2e5;
+var COPIES = [ "BB_PWA_WORKSPACE_V2", "BB_PWA_CONTINUITY_V1", "BB_SP_LIST_CACHE_V2", "BB_LAST20_V1" ];
 var CACHES = /^(BB_EURO_BOXSCORE_CACHE_V1|BB_SR_PERIODS_V1|BB_SPORTY_MATCHES|BB_LIVE_SNAPSHOTS|bb_engine_line_memory_v1|BB_ESPN_STANDINGS_HISTORY_V1_.*)$/, LARGE_KEY = "BB_DUR_LARGE_ONLY";
 COPIES.forEach(function(k) {
 SKIP_EXACT[k] = 1;

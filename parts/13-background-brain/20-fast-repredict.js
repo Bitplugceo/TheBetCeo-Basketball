@@ -164,13 +164,14 @@ function apply(snap) {
 /* the check on the clean page: every game starts from the clean page, so nothing of the game before can help it */
 var undoOf = null, ctxOf = null;
 function undo() { Object.keys(undoOf || {}).forEach(function (k) { if (undoOf[k] === undefined) delete window[k]; else window[k] = undoOf[k]; }); undoOf = null; pinOf = null; }
-function usable(snap, nowMs, startMs) {
+/* open: a match that was chosen on the page; the newest list of absences is read again before its table, so its inputs count until the start */
+function usable(snap, nowMs, startMs, open) {
   if (!snap || snap.v !== VERSION || snap.verified !== true) return false;
   var now = Number(nowMs) || Date.now();
   if (!(now - Number(snap.at) >= 0 && now - Number(snap.at) <= MAX_AGE_MS)) return false;
   if (isFinite(Number(startMs)) && Number(startMs) > 0 && now >= Number(startMs)) return false;
   /* shortly before the start late absences count: then only inputs of the last three hours */
-  if (Number(startMs) > 0 && Number(startMs) - now < NEAR_MS && now - Number(snap.at) > NEAR_MS) return false;
+  if (!open && Number(startMs) > 0 && Number(startMs) - now < NEAR_MS && now - Number(snap.at) > NEAR_MS) return false;
   /* Design: a game that was still to play when these numbers were saved and is over now counts too: then the stats are fetched again. A packed one is looked at once it is open. */
   /* LOCKED NOTE #33: chosen by the owner, see LOCKED-NOTES.md. */
   var known = snap.win && snap.win.__bbTeamGames;
@@ -178,21 +179,21 @@ function usable(snap, nowMs, startMs) {
   if (known && ["A", "B"].some(function (k) { return GamesUsed.playedSince((known[k] || []).map(function (g) { return g && Object.assign({}, g, { other: false }); }), Number(snap.at), now, Number(startMs) || Number(known.start)); })) return false;
   return true;
 }
-function find(eventId, nowMs, startMs) {
+function find(eventId, nowMs, startMs, open) {
   if (!eventId) return null;
   var st = window.__bbALState, list = st && Array.isArray(st.batches) ? st.batches : [], best = null;
   for (var i = 0; i < list.length; i++) {
     var b = list[i];
     if (!b || String(b.eventId || "") !== String(eventId) || !b.fastInputs) continue;
-    if (usable(b.fastInputs, nowMs, startMs) && (!best || b.fastInputs.at > best.at)) best = b.fastInputs;
+    if (usable(b.fastInputs, nowMs, startMs, open) && (!best || b.fastInputs.at > best.at)) best = b.fastInputs;
   }
   return best;
 }
 /* the ready prediction of a game says that checked inputs stand on the server; they are asked for only when the game is opened */
-function readyRow(eventId, startMs) {
+function readyRow(eventId, startMs, open) {
   var own = window.__bbALState && window.__bbALState.batches || [], more = window.bbReady && window.bbReady.extra ? window.bbReady.extra() : [], best = null;
   own.concat(more).forEach(function (b) {
-    if (!b || !b.readyInputs || String(b.eventId || "") !== String(eventId) || !usable({ v: VERSION, verified: true, at: b.readyInputs }, Date.now(), startMs)) return;
+    if (!b || !b.readyInputs || String(b.eventId || "") !== String(eventId) || !usable({ v: VERSION, verified: true, at: b.readyInputs }, Date.now(), startMs, open)) return;
     if (!best || Number(b.readyInputs) > Number(best.readyInputs)) best = b;
   });
   return best;
@@ -211,14 +212,33 @@ async function saved(id, eventId, startMs) {
   var own = find(eventId, Date.now(), startMs), snap = own ? await unseal(own) : id ? await ask({ id: id }) : null;
   return snap && usable(snap, Date.now(), startMs) && String(snap.fixture && snap.fixture.value || "") === String(eventId) ? snap : null;
 }
-function tell(snap) {
-  var mins = Math.max(1, Math.round((Date.now() - snap.at) / 60000));
-  try { setStatusHTML('Using the stats saved by the automatic prediction ' + (mins < 90 ? mins + " min" : Math.round(mins / 60) + " h") + ' ago (no stats fetch). Fetching current lines… <button type="button" id="bbFastRefreshBtn" style="margin-left:6px">Refresh stats</button>', "ok"); } catch (_s) {}
-  setTimeout(function () {
-    var btn = document.getElementById("bbFastRefreshBtn");
-    if (btn) btn.onclick = function () { window.__bbFastForceFull = true; try { onFixtureSelect(); } catch (_r) {} };
-  }, 0);
+/* Owner's order of 30 Dec 2026: a chosen match that is predicted already shows its numbers and its table at once, as if Run was pressed. So the boxes get the lines of that prediction too:
+   the newest ones known, those of a later prediction of the same match when there is one. Run reads the lines of now (parts/09-predict/12-run-engine.js). */
+var BOX = { ft: "ftMarket", handicap: "hcpMarket", h1: "h1Market", h2: "h2Market", team_a: "teamAMarket", team_b: "teamBMarket", h1_team_a: "h1TeamAMarket", h1_team_b: "h1TeamBMarket", q1_team_a: "teamAQ1Market", q1_team_b: "teamBQ1Market", q1: "q1Market", q2: "q2Market", q3: "q3Market", q4: "q4Market", hq: "hqMarket", lq: "lqMarket" };
+function linesOf(snap, eventId) {
+  var out = { at: Number(snap.at) || 0, of: {} }, newest = null;
+  Object.keys(snap.lines || {}).forEach(function (id) { if (String(snap.lines[id] || "").trim()) out.of[id] = String(snap.lines[id]); });
+  rowsOf(eventId).forEach(function (b) { if (Number(b.capturedAtMs) > out.at && (!newest || Number(b.capturedAtMs) > Number(newest.capturedAtMs))) newest = b; });
+  if (newest) {
+    var of = {};
+    (newest.markets || []).forEach(function (m) { var id = m && BOX[String(m.marketKey || "")], f = m && m.features || {}, n = Number(Number(f.bbBufSteps) > 0 ? f.bbBufMidLine : m && m.line); if (id && m.line != null && isFinite(n) && (n > 0 || id === "hcpMarket")) of[id] = (id === "hcpMarket" && n > 0 ? "+" : "") + n; });
+    if (Object.keys(of).length) out = { at: Number(newest.capturedAtMs), of: of };
+  }
+  return out;
 }
+function fillLines(l) {
+  var ids = Object.keys(l.of); window.__bbAutoFillMeta = window.__bbAutoFillMeta || {};
+  ids.forEach(function (id) { var el = document.getElementById(id); if (!el || el.disabled || el.readOnly || String(el.value || "").trim()) return; el.value = l.of[id]; el.dataset.bbAutoFill = "sportybet"; window.__bbAutoFillMeta[id] = { source: "sportybet", at: l.at }; });
+  if (ids.length) { try { bbAutoLinesShowTag(); } catch (_t) {} }
+  return ids.length > 0;
+}
+/* every stored prediction of this match: the learner's list and the ready ones */
+function rowsOf(eventId) {
+  var own = window.__bbALState && window.__bbALState.batches || [], more = window.bbReady && window.bbReady.extra ? window.bbReady.extra() : [];
+  return !eventId ? [] : own.concat(more).filter(function (b) { return b && String(b.eventId || "") === String(eventId) && Array.isArray(b.markets) && b.markets.length; });
+}
+function clock(at) { return new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); }
+function tell(at) { try { setStatusHTML(at ? "Lines of " + clock(at) + ". Run reads the newest ones." : "", "ok"); } catch (_s) {} }
 /* null = nothing saved, the stats are fetched as always; else a promise that ends when the inputs stand */
 function tryApplyForSelectedFixture() {
   try {
@@ -229,27 +249,30 @@ function tryApplyForSelectedFixture() {
       window.__bbFastVerifySnap = null;
       return apply(vs) ? Promise.resolve({ fast: true, verifying: true }) : null;
     }
-    if (window.__bbFastForceFull === true) { window.__bbFastForceFull = false; return null; }
     var o = typeof getSelectedFixtureOption === "function" ? getSelectedFixtureOption() : null;
     if (!o || !o.value) return null;
     var d = o.dataset || {}, raw = d.eventTimestamp || d.startTimestamp || d.eventDate || "", n = Number(raw);
     var startMs = isFinite(n) && n > 0 ? (n < 1e12 ? n * 1000 : n) : Date.parse(String(raw)), id = String(o.value);
-    var here = find(id, Date.now(), startMs), row = here ? null : readyRow(id, startMs);
+    var here = find(id, Date.now(), startMs, true), row = here ? null : readyRow(id, startMs, true), lines = null;
     if (!here && !row) return null;
     var gen = Number(window.__bbMatchGen) || 0, same = function () { return (Number(window.__bbMatchGen) || 0) === gen && chosen() === id; };
     window.__bbFetchBusy = (window.__bbFetchBusy || 0) + 1;
-    return (async function () {
-      var ok = false;
+    /* .lines: the saved lines, or those of now when nothing usable came; a run of Auto Parlay always asks for those of now */
+    var known = new Promise(function (go) { lines = go; }), all = (async function () {
+      var ok = false, now = function () { lines(bbAutoFetchLines()); };
       try {
         var snap = here ? await unseal(here) : await ask(row);
-        if (!same()) return { fast: true, left: true };
-        ok = !!snap && usable(snap, Date.now(), startMs) && String(snap.fixture && snap.fixture.value || "") === id && apply(snap);
-        if (ok) tell(snap);
+        if (!same()) { lines({ ok: false, stale: true }); return { fast: true, left: true }; }
+        ok = !!snap && usable(snap, Date.now(), startMs, true) && String(snap.fixture && snap.fixture.value || "") === id && apply(snap);
         /* nothing usable came: the stats are fetched as always, and only then Run is let go */
+        if (!ok) now();
         if (!ok) return await withErrorBoundary(fetchESPN, "fetchESPN_pickFixture")();
+        var l = window.__bbAutoParlayRunning === true ? null : linesOf(snap, id);
+        if (l && fillLines(l)) { tell(l.at); lines({ ok: true, saved: l.at }); } else { tell(0); now(); }
         return { fast: true, snapshotAt: snap.at };
-      } finally { window.__bbFetchBusy = Math.max(0, (window.__bbFetchBusy || 1) - 1); if (same()) try { bbRunReleaseQueued(); } catch (_q) {} }
+      } finally { lines(null); window.__bbFetchBusy = Math.max(0, (window.__bbFetchBusy || 1) - 1); if (same()) try { bbRunReleaseQueued(); } catch (_q) {} }
     })();
+    all.lines = known; return all;
   } catch (_e) { return null; }
 }
 function pruneExpired() {
@@ -267,5 +290,5 @@ if (window.__bbShadowRun !== true) {
   setTimeout(pruneExpired, 150000);
   setInterval(pruneExpired, 30 * 60000);
 }
-window.bbFastRepredict = { VERSION: VERSION, holds: function (data) { return !!data && data === ctxOf; }, pruneExpired: pruneExpired, MAX_AGE_MS: MAX_AGE_MS, baseline: baseline, capture: capture, apply: apply, usable: usable, find: find, signature: signature, seal: seal, unseal: unseal, pin: pin, pinned: pinned, own: own, undo: undo, saved: saved, readyRow: readyRow, tryApplyForSelectedFixture: tryApplyForSelectedFixture };
+window.bbFastRepredict = { VERSION: VERSION, holds: function (data) { return !!data && data === ctxOf; }, pruneExpired: pruneExpired, MAX_AGE_MS: MAX_AGE_MS, baseline: baseline, capture: capture, apply: apply, usable: usable, find: find, signature: signature, seal: seal, unseal: unseal, pin: pin, pinned: pinned, own: own, undo: undo, saved: saved, readyRow: readyRow, linesOf: linesOf, predicted: function (id) { return rowsOf(id).length > 0; }, tryApplyForSelectedFixture: tryApplyForSelectedFixture };
 })();

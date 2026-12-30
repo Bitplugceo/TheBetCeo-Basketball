@@ -113,7 +113,7 @@
      such fix this time is set to the moment of that fix. RULE: the rule of shared/one-rule.js in Hard; a prediction made under another one is due too. */
   var rules = { FIXED_AT_MS: Date.UTC(2026, 11, 29, 15, 0), RULE: "meetings-form-1" };
   /* Design: when the background run predicts a game again that has a stored prediction. One made before the last fix: at once. An answer that only says something was not read or not checked: two hours later.
-     One with a pick beside the bookmaker's main line: at once. One without a line: as soon as a line is there, else three hours later. A real one: when the bookmaker has moved its line by half a point (at the earliest after an hour), when it is three hours old, or when one of the
+     One with a pick beside the bookmaker's main line: at once. One without a line: as soon as a line is there, else three hours later. A real one: when the bookmaker has moved its line by half a point (at the next look, every ten minutes), when it is three hours old, or when one of the
      teams has played since; at once when a player was ruled out or came back since (the list may be 20 minutes old when a prediction reads it, so one made just after counts too). Returns the reason, or "" when the stored one
      stands. x is a light record; seen = { line: a line is there now, moved: how far it moved since x was made, played: a team has played since, missing: when the absences last changed its numbers }, null = not known. */
   function again(x, nowMs, seen) {
@@ -127,7 +127,7 @@
     if (Number(seen.missing) > Number(x.capturedAtMs) - 20 * 6e4) return "players out";
     /* a team that has played since: at once, its last ten games are other ones now */
 /* LOCKED NOTE #43: chosen by the owner, see LOCKED-NOTES.md. */
-    return seen.played ? "new result" : age >= 1 && Number(seen.moved) >= 0.5 ? "line moved" : age >= 3 ? "time is up" : "";
+    return seen.played ? "new result" : age >= 0.15 && Number(seen.moved) >= 0.5 ? "line moved" : age >= 3 ? "time is up" : "";
   }
   return Object.assign(rules, { VERSION: VERSION, MIN_AGE_MS: MIN_AGE_MS, ready: ready, compact: compact, mergeInto: mergeInto, technical: technical, pickOf: pickOf, offMain: offMain, onMain: onMain, broken: broken, hasLine: hasLine, light: light, better: better, again: again });
 });

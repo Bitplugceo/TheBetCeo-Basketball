@@ -315,7 +315,6 @@ status: function() {
 return st;
 },
 spaceByKey: spaceByKey,
-SCREEN_CHARS: SCREEN_CHARS,
 ready: hydrate,
 flushBig: flushBigStores,
 flush: function() {
