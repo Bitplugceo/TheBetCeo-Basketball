@@ -89,7 +89,7 @@ The big files `index.html`, `new-worker.js`, `shared/bb-evidence-engine.js` are 
 | 57 | `parts/04-data-sources/11-fetch-t.js` 🔒 | 91 | bbSpListQuality, bbSpListStore, bbSpEventStore, bbFetchT, _timeoutError, _timedBodyReader, BB_SP_EVENT_CACHE_MAX, _keys and 8 more | 7, 58, 77, 86, 106, 110, 111, 112, 255, 258 | open |
 | 58 | `parts/04-data-sources/12-rd-proxy-fetch-net.js` 🔒 | 312 | _proxyFetchCacheEvictIfNeeded, proxyFetch, bbRdCacheable, bbRdDirectBlocked, _bbRdProxyFetchNet, proxyFetchCacheTtlMs, proxyFetchDirectLabel, fetchJson and 45 more | 7, 42, 47, 48, 53, 57, 60, 61, 62, 349 | open |
 | 59 | `parts/04-data-sources/13-prime-from-worker.js` 🔒 | 177 | bbEspnCompetitionIdentity, bbPackStampOf, bbPrimeFromWorker, slug, leagueId, stageRaw, stage, tournament and 32 more | 36, 41, 48, 49, 50, 53, 60, 61, 67, 95 | open |
-| 60 | `parts/04-data-sources/14-pack-ingest.js` | 167 | bbWorkerCaps, bbProbeWorker, bbWorkerReady, bbNetKey, bbNetPut, bbPackNetGet, bbPairKey, bbPackIngest and 23 more | 48, 58, 59, 127, 152, 157, 285, 345, 349 | open |
+| 60 | `parts/04-data-sources/14-pack-ingest.js` | 167 | bbWorkerCaps, bbProbeWorker, bbWorkerReady, bbNetKey, bbNetPut, bbPackNetGet, bbPairKey, bbPackIngest and 23 more | 48, 58, 59, 152, 157, 285, 345, 349 | open |
 | 61 | `parts/04-data-sources/15-fetch-schedule-core-1-unique-all.js` 🔒 | 190 | fetchScheduleCore, rules, _verifiedRegP, tId, _diag, gameRefs, currentSeason, summerRefs and 50 more | 7, 49, 50, 62, 63, 64, 65, 66, 150, 253 | open |
 | 62 | `parts/04-data-sources/16-fetch-schedule-core-2-summarize-ref.js` | 286 | _summarizeRef, ms, os, isHome, h1m, gotLS, qMine, qOpp and 59 more | 1, 52, 53, 61, 69, 70, 141, 163, 186, 401 | open |
 | 63 | `parts/04-data-sources/17-fetch-schedule-core-3-map-summary-to-ledger-row.js` | 237 | _needH1Complete, _needQComplete, _validFtGame, _hasH1Game, _hasQGame, _hasAlignedPeriodGame, _isCompleteGame, _allSummaries and 54 more | 36, 61, 62, 64, 65, 66, 70, 93, 95, 98 | open |
@@ -161,12 +161,12 @@ The big files `index.html`, `new-worker.js`, `shared/bb-evidence-engine.js` are 
 
 | No. | File | Lines | What stands in it | Works with | Audit |
 |---|---|---|---|---|---|
-| 122 | `parts/06-form-and-meetings/01-710-h2h-team-ids.js` | 162 | bb710H2HFromMs, bb710H2HTeamIds, bb710PrerequisiteReason, bb710RegulationRows, bb710FtSeries, league, pair, root and 36 more | 8, 12, 13, 36, 50, 70, 123, 127, 136, 169 | open |
+| 122 | `parts/06-form-and-meetings/01-710-h2h-team-ids.js` | 162 | bb710H2HFromMs, bb710H2HTeamIds, bb710PrerequisiteReason, bb710RegulationRows, bb710FtSeries, league, pair, root and 36 more | 8, 12, 13, 36, 50, 54, 70, 123, 136, 169 | open |
 | 123 | `parts/06-form-and-meetings/02-710-series.js` | 63 | bb710TeamTotalSeries, bb710Series, cut, ar, rows, S, teamA | 100, 122, 125, 128, 169 | open |
 | 124 | `parts/06-form-and-meetings/03-710-h2h.js` | 132 | bbH2HGateRowCompetitionVerified, bbH2HPossible, bb710H2H, rawLeague, rawCurrent, league, current, ids and 21 more | 8, 12, 36, 54, 56, 121, 125, 127, 146, 169 | open |
-| 125 | `parts/06-form-and-meetings/04-710-h2h-margins.js` | 123 | bb710FormSeries, bb710H2HMargins, bb710EvaluateMargin, S, out, fb, have, alt and 15 more | 8, 12, 56, 70, 121, 124, 127, 146, 169, 173 | open |
+| 125 | `parts/06-form-and-meetings/04-710-h2h-margins.js` | 123 | bb710FormSeries, bb710H2HMargins, bb710EvaluateMargin, S, out, fb, have, alt and 15 more | 8, 12, 56, 70, 121, 122, 124, 146, 169, 173 | open |
 | 126 | `parts/06-form-and-meetings/05-710-h2h-qualification.js` | 46 | bb710H2HQualification, rows, values, n, c, hits, decided, requiredHits | 169, 173, 231 | open |
-| 127 | `parts/06-form-and-meetings/06-bb-h2h-final-evaluate.js` | 367 | bbH2HFinalFin, bbH2HFinalQ4, bbH2HFinalFT, bbH2HFinalRowValue, bbH2HCurrentFixtureEventIds, bbH2HFinalMeetings, bbH2HFinalManual, bbH2HFinalObservations and 58 more | 108, 121, 122, 124, 125, 146, 153, 169, 173, 464 | open |
+| 127 | `parts/06-form-and-meetings/06-bb-h2h-final-evaluate.js` | 367 | bbH2HFinalFin, bbH2HFinalQ4, bbH2HFinalFT, bbH2HFinalRowValue, bbH2HCurrentFixtureEventIds, bbH2HFinalMeetings, bbH2HFinalManual, bbH2HFinalObservations and 58 more | 8, 12, 56, 108, 121, 124, 146, 153, 169, 173 | open |
 | 128 | `parts/06-form-and-meetings/07-build-opponent-period-context.js` | 265 | bbBuildOpponentPeriodContext, seasonKeyOf, addTeam, bbOpponentPreviousSeasonKey, bbOpponentAdjustedPeriodValue, ctx, keys, seenByMarket and 46 more | 1, 100, 101, 104, 121, 122, 123, 131, 135, 175 | open |
 | 129 | `parts/06-form-and-meetings/08-qx-league-sample.js` | 226 | bbQxIsKey, bbQxName, bbQxRec4, bbQxGame, bbQxCurrentCompetitionIdentity, bbQxSameComp, bbQxTeamGames, bbQxLeagueSample and 34 more | 8, 47, 52, 54, 55, 121, 128, 131, 136, 366 | open |
 | 130 | `parts/06-form-and-meetings/09-qx-team-scoring-shape.js` | 175 | bbQxTeamScoringShape, bbQxRng, bbQxSeedOf, bbQxSummarise, valid, own, allowed, home and 25 more | 54, 128, 131, 167, 178, 354 | open |
@@ -259,7 +259,7 @@ The big files `index.html`, `new-worker.js`, `shared/bb-evidence-engine.js` are 
 | 202 | `parts/09-predict/01-page-league-section.html` | 351 | #leagueSection, #leagueSelect |  | open |
 | 203 | `parts/09-predict/02-page-espn-section.html` | 131 | #espnSection, #fixtureToolbar, #fixturesTodayBtn, #fixturesTomorrowBtn, #fixtureSelectLabel, #fixtureSelect, #teamALabel, #teamAName and 54 more | 9, 34, 45, 52, 70, 114, 184, 279, 319 | open |
 | 204 | `parts/09-predict/03-page-a-2-h-section.html` | 135 | #a1HAllowed, #a1HScoredHome, #a1HAllowedHome, #a2HSection, #a2HScored, #a2HAllowed, #a2HScoredHome, #a2HAllowedHome and 57 more | 184, 279, 319 | open |
-| 205 | `parts/09-predict/04-page-h2h-section.html` | 173 | #bQ4ScoredLabel, #bQ4Scored, #bQ4Allowed, #bQ4ScoredAway, #bQ4AllowedAway, #h2hSection, #h2hAutoTag, #useFTH2HLabel and 37 more | 9, 127, 143, 184, 279, 286, 337, 353, 379 | open |
+| 205 | `parts/09-predict/04-page-h2h-section.html` | 173 | #bQ4ScoredLabel, #bQ4Scored, #bQ4Allowed, #bQ4ScoredAway, #bQ4AllowedAway, #h2hSection, #h2hAutoTag, #useFTH2HLabel and 37 more | 9, 143, 184, 279, 286, 337, 353, 379 | open |
 | 206 | `parts/09-predict/05-validate-fetch-section.js` | 52 | validateFetchSection, league, fetchBtn, _fetchRoute, teamAName, teamBName, fixtureOpt, hasActivity and 12 more | 8, 9, 35, 42, 45, 50, 53, 114, 119, 194 | open |
 | 207 | `parts/09-predict/06-wipe-match-state.js` | 124 | bbWipeMatchState, _rb, el, _dash, _bm, _snap, __bbMatchGen, __espnCoreFetchGen and 9 more | 8, 42, 45, 46, 50, 53, 58, 194, 395, 398 | open |
 | 208 | `parts/09-predict/07-get-pick-explanation-factors.js` | 126 | getPickExplanationFactors, bbLineNoteHtml, bbShortWhyFactors, buildPickExplanationDetails, getConfidenceClass, formatEdge, factors, _n and 40 more | 1, 53, 74, 108, 116, 152, 184, 201, 210, 468 | open |
@@ -267,7 +267,7 @@ The big files `index.html`, `new-worker.js`, `shared/bb-evidence-engine.js` are 
 | 210 | `parts/09-predict/09-build-result-rows.js` | 192 | buildResultRows, tracked, outputAllowedMarkets, leagueFinalPicks, isLock, isNoPlay, _isConditionalQ1Team, _q1TeamDisplayLine and 43 more | 1, 44, 152, 184, 197, 198, 208, 225, 315, 377 | open |
 | 211 | `parts/09-predict/10-extract-inputs.js` | 113 | withErrorBoundary, extractInputs, readLine, readSeries, bbCloneRunExtractedInputs, bbRunDataStamp, bbCaptureRunInputSnapshot, msg and 15 more | 8, 44, 192, 199, 215, 219, 220, 221, 222, 261 | open |
 | 212 | `parts/09-predict/11-validate-input-integrity-for-run.js` | 354 | validateInputIntegrityForRun, validateExtractedInputs, chk, bbRunPaintClock, bbRunClearWatchdog, bbRunArmWatchdog, bbRunRenderNaNTable, bbRunProgressRow and 82 more | 8, 44, 53, 121, 192, 213, 215, 219, 224, 228 | open |
-| 213 | `parts/09-predict/12-run-engine.js` | 155 | bbCtxCarryRestore, bbRunWhenInputsArrive, bbRunReleaseQueued, bbLineBoxes, bbLinesAt, bbRunFresh, bbReadNewLines, bbShowPredicted and 32 more | 9, 119, 212, 214, 227, 228, 301, 366, 368, 379 | open |
+| 213 | `parts/09-predict/12-run-engine.js` | 156 | bbCtxCarryRestore, bbRunWhenInputsArrive, bbRunReleaseQueued, bbLineBoxes, bbLinesAt, bbRunFresh, bbReadNewLines, bbShowPredicted and 32 more | 9, 119, 212, 214, 227, 228, 301, 366, 368, 379 | open |
 | 214 | `parts/09-predict/13-run-engine-1-typo.js` | 103 | bbRunEngineImpl, _countSeries, _currentRunMarket, _runMatchGeneration, _bbRunAbandoned, runBtn, table, leagueSelectEl and 14 more | 144, 213, 215, 219, 220, 224, 225, 227, 228, 394 | open |
 | 215 | `parts/09-predict/14-run-engine-1-policy-no-play-reason.js` | 358 | _localState, _merged, isWnbaRun, leagueAllowedMarkets, marketAllowedForLeague, _liveNoPlayReasons, _runMinValidGames, _policyNoPlayReason and 52 more | 195, 211, 212, 217, 219, 220, 221, 222, 223, 396 | open |
 | 216 | `parts/09-predict/15-run-engine-2.js` | 34 | _qxBase, _pre | 8, 131, 152, 195, 211, 214, 215, 403 | open |
@@ -392,7 +392,7 @@ The big files `index.html`, `new-worker.js`, `shared/bb-evidence-engine.js` are 
 | 320 | `parts/12-learner/46-omega-5-build-facts.js` | 304 | buildFacts, canonToks, canonIndex, resolveTeam, games, teamId, rawId, canonical and 50 more | 1, 3, 52, 94, 95, 119, 317, 319, 321, 322 | open |
 | 321 | `parts/12-learner/47-omega-6-mem-predict.js` | 274 | leagueBase, fixtureUt, teamSide, memPredict, playRows, segKeys, thetaGrid, upper and 41 more | 108, 191, 301, 316, 317, 319, 320, 322, 329, 334 | open |
 | 322 | `parts/12-learner/48-omega-7-run-lab.js` | 287 | evalTheta, breath, budgetYield, runLab, plays, diffs, M, r and 38 more | 3, 68, 69, 87, 152, 157, 316, 320, 321, 334 | open |
-| 323 | `parts/12-learner/49-omega-8-core-proj.js` | 298 | applyLabResult, captureSeries, bbOmegaQxSeriesIndex, bbOmegaQxPeriodPts, bbOmegaQxSeriesFor, extractSeries, bbMeetPairs, coreProj and 64 more | 127, 132, 133, 236, 238, 277, 279, 296, 324, 334 | open |
+| 323 | `parts/12-learner/49-omega-8-core-proj.js` | 298 | applyLabResult, captureSeries, bbOmegaQxSeriesIndex, bbOmegaQxPeriodPts, bbOmegaQxSeriesFor, extractSeries, bbMeetPairs, coreProj and 64 more | 132, 133, 236, 238, 277, 279, 296, 301, 324, 334 | open |
 | 324 | `parts/12-learner/50-omega-9-run-core-lab.js` | 291 | runCoreLab, compOf, f, v, out, lgOf, raw, latest and 63 more | 47, 56, 108, 212, 253, 275, 279, 316, 319, 323 | open |
 | 325 | `parts/12-learner/51-omega-10-core-canary.js` | 271 | coreCanary, coreWeight, tunerAutopilot, eceOf, logLoss, fitPlattLite, calibRows, refitCalibration and 59 more | 8, 54, 56, 104, 280, 301, 319, 328, 330, 334 | open |
 | 326 | `parts/12-learner/52-omega-11-catch-up-settle.js` | 275 | bbALMemoryCompetitionFor, fetchCompetitionFor, pendingLedgerEvents, catchUpSettle, bbSettleServerEnable, settleResultNotNeeded, b0, F and 40 more | 35, 42, 86, 271, 316, 319, 327, 330, 332, 334 | open |
@@ -424,7 +424,7 @@ The big files `index.html`, `new-worker.js`, `shared/bb-evidence-engine.js` are 
 | 347 | `parts/13-background-brain/01-shadow-slate-guard.js` | 91 | bbShadowSlateGuard, markedUpload, allowed, workerRoute, unneeded, on, nativeFetch, verifyingOnly and 12 more | 1, 3, 7, 119, 138, 163, 258, 366, 368, 369 | open |
 | 348 | `parts/13-background-brain/02-710-shadow-log-veto.js` | 63 | bb710ShadowMarginSide, bb710ShadowLogVeto, roleA, pickA, form, entry, h2h, pickText and 2 more | 108, 121, 167, 169, 173, 188, 189, 231 | open |
 | 349 | `parts/13-background-brain/03-resolve-team-venue-is-home.js` 🔒 | 212 | bbPackFetchPair, bbSlateResetForLeague, bbSlateCollect, bbSlateEligible, bbSlateFetch, bbPreloadSlate, bbPackTouch, bbSlateTimer and 26 more | 3, 7, 36, 48, 53, 58, 59, 60, 62, 72 | open |
-| 350 | `parts/13-background-brain/04-shadow-veto-lab.js` | 105 | esc, readArr, agg, stats, table, renderTab, a, settled and 17 more | 127, 189, 337, 340, 341, 366 | open |
+| 350 | `parts/13-background-brain/04-shadow-veto-lab.js` | 105 | esc, readArr, agg, stats, table, renderTab, a, settled and 17 more | 189, 337, 340, 341, 366 | open |
 | 351 | `parts/13-background-brain/05-point-in-time-window.js` | 265 | spendAlpha, num, isMs, lower, normName, mean, sd, round and 19 more | 47, 54, 56, 296, 332, 352, 355, 356, 357, 361 | open |
 | 352 | `parts/13-background-brain/06-flatten.js` | 267 | sideOf, gradeOf, pickActual, savedPickOf, actualOf, pairClean, seriesOf, seriesDepth and 14 more | 108, 184, 236, 301, 351, 353, 354, 355, 357, 361 | open |
 | 353 | `parts/13-background-brain/07-coverage-matrix.js` | 287 | tierOf, coverageMatrix, bucket, recencyBlendMean, coreProjection, wavg, fin, h2hWeight and 14 more | 1, 47, 52, 54, 56, 148, 352, 354, 358, 361 | open |
@@ -439,8 +439,8 @@ The big files `index.html`, `new-worker.js`, `shared/bb-evidence-engine.js` are 
 | 362 | `parts/13-background-brain/16-evidence-runner-1-live-changes-html.js` | 203 | bbEvidenceRunnerInstall, esc, pct, whole, trim, batches, thresholds, engineSource and 15 more | 3, 56, 80, 112, 119, 184, 357, 358, 363, 364 | open |
 | 363 | `parts/13-background-brain/17-evidence-runner-2-card-html.js` | 168 | ratingsHtml, formulaHtml, brainHtml, backtestHtml, cardHtml, render, evOpen, prevRender and 2 more | 34, 35, 56, 74, 80, 112, 184, 191, 337, 362 | open |
 | 364 | `parts/13-background-brain/18-evidence-promotion.js` | 248 | bbEvidencePromotionInstall, add, E, lower, killed, resting, parseSeries, seriesFor and 18 more | 3, 8, 116, 219, 307, 312, 333, 345, 359, 362 | open |
-| 365 | `parts/13-background-brain/19-specials.js` | 61 | pull, fresh, good, pair, sure, grade, word, why and 8 more | 3, 127, 132, 159, 200, 208, 210, 245, 296, 347 | open |
-| 366 | `parts/13-background-brain/20-fast-repredict.js` | 294 | bbFastRepredictInstall, fieldEls, marketEls, jclone, jsonOf, plainOf, baseline, storeSlice and 41 more | 35, 50, 119, 129, 135, 213, 301, 314, 368, 369 | open |
+| 365 | `parts/13-background-brain/19-specials.js` | 61 | pull, fresh, good, pair, sure, grade, word, why and 8 more | 3, 132, 159, 200, 208, 210, 245, 296, 347, 353 | open |
+| 366 | `parts/13-background-brain/20-fast-repredict.js` | 300 | bbFastRepredictInstall, fieldEls, marketEls, jclone, jsonOf, plainOf, baseline, storeSlice and 42 more | 35, 50, 119, 129, 135, 213, 301, 314, 368, 369 | open |
 | 367 | `parts/13-background-brain/21-ready.js` | 156 | bbReadyInstall, disk, take, use, join, joined, deleted, extra and 12 more | 9, 34, 35, 36, 194, 201, 263, 377, 378, 384 | open |
 | 368 | `parts/13-background-brain/22-shadow-slate-1-cloudbet-plan.js` | 235 | bbShadowSlateInstall, save, log, sleep, waitFor, withTimeout, lk, providerFor and 34 more | 3, 8, 35, 47, 114, 213, 301, 347, 366, 369 | open |
 | 369 | `parts/13-background-brain/23-shadow-slate-2-main.js` | 265 | main, nearWorkerCap, collectCapHit, finishSlate, predictAndUpload, awaitFastVerdicts, learnedSettings, verifyFast and 12 more | 3, 56, 114, 115, 119, 141, 192, 347, 366, 368 | open |
@@ -480,7 +480,7 @@ The big files `index.html`, `new-worker.js`, `shared/bb-evidence-engine.js` are 
 |---|---|---|---|---|---|
 | 389 | `parts/16-debug/01-cloudflare-count.js` | 17 | bbUsageFmt, bbUsageBadgeHtml, bbUsageRefresh, g_bbUsage | 3, 119, 184, 375, 379, 395 | open |
 | 390 | `parts/16-debug/02-early-debug.js` | 78 | earlyEngineDebug, replay, bbToDate12, bbFmt12Time, bbFmt12DateTime, queue, attempts, BB_MON_SHORT and 13 more | 1, 8, 47, 62, 63, 148, 168, 190, 194, 214 | open |
-| 391 | `parts/16-debug/03-710-build-form-window-diagnostics.js` | 49 | bb710BuildFormWindowDiagnostics, dirWord, S, summarize, seen, valid, isRecord, value and 2 more | 1, 122, 127, 128, 152, 169, 173, 236, 272, 277 | open |
+| 391 | `parts/16-debug/03-710-build-form-window-diagnostics.js` | 49 | bb710BuildFormWindowDiagnostics, dirWord, S, summarize, seen, valid, isRecord, value and 2 more | 1, 122, 128, 152, 169, 173, 236, 272, 277, 301 | open |
 | 392 | `parts/16-debug/04-classify-engine-diagnostic.js` | 140 | bbEngineDiagnosticContext, bbClassifyEngineDiagnostic, bbEngineDiagnosticSignature, bbCaptureEngineErrorNote, out, ls, fs, opt and 13 more | 7, 8, 56, 58, 66, 87, 104, 112, 381, 396 | open |
 | 393 | `parts/16-debug/05-loss-forensics.js` | 99 | bbLossForensics, fin, wilsonLow, p, out, list, plays, cats and 10 more | 167, 283, 328, 332, 333 | open |
 | 394 | `parts/16-debug/06-tracker-debug.js` | 63 | isTrackerPicksView, isTrackerReportView, isTrackerDebugView, isTrackerConfigsView, isTrackerHealthView, trackerDebug, renderTrackerDebugPanel, stamp and 8 more | 8, 9, 214, 236, 239, 241, 248, 395, 396, 398 | open |
@@ -565,10 +565,10 @@ The big files `index.html`, `new-worker.js`, `shared/bb-evidence-engine.js` are 
 | 453 | `shared/bb-compact.js` | 134 | features, lean, ready, compact, mergeInto, technical, pickOf, offMain and 11 more | 201, 263, 293, 301, 378, 428, 448, 512, 524, 533 | open |
 | 454 | `shared/bb-teams.js` | 167 | set, norm, women, youth, reserve, words, glue, near and 13 more | 88, 102, 114, 183, 271, 302, 469, 496, 501, 524 | open |
 | 455 | `shared/brain-watch.js` | 36 | pull, rows, BRAIN_WATCH_CFG, engineBrain | 1, 35, 87, 198, 208, 245, 263, 322, 332, 353 | open |
-| 456 | `shared/data-quality.js` | 25 | make, count, pack, level, why, html, DataQuality | 35, 127, 195, 196, 198, 301, 322, 342, 372, 380 | open |
+| 456 | `shared/data-quality.js` | 25 | make, count, pack, level, why, html, DataQuality | 35, 195, 196, 198, 301, 322, 342, 372, 380 | open |
 | 457 | `shared/decided.js` | 65 | num, grade, sure, forget, again, wait, game, Decided | 35, 74, 112, 192, 242, 253, 268, 322, 353, 376 | open |
 | 458 | `shared/games-used.js` | 51 | day, last, apart, rest, playedSince, season, recent, label and 7 more | 35, 70, 138, 161, 183, 366, 379 | open |
-| 459 | `shared/line-watch.js` | 204 | hard, half, noWhole, judge, open, stand, text, firstOf and 28 more | 3, 9, 10, 35, 107, 127, 168, 201, 210, 250 | open |
+| 459 | `shared/line-watch.js` | 204 | hard, half, noWhole, judge, open, stand, text, firstOf and 28 more | 3, 9, 10, 35, 107, 168, 183, 201, 210, 250 | open |
 | 460 | `shared/look.css` | 87 |  | 9, 35, 42, 80, 173, 184, 192, 250, 262, 375 | open |
 | 461 | `shared/look.js` | 253 | $, esc, get, put, chosen, phoneDark, isDark, mark and 42 more | 9, 35, 42, 46, 74, 80, 87, 184, 258, 379 | open |
 | 462 | `shared/match-list.js` | 60 | games, head, loading, known, row, draw, settle, choose and 4 more | 35, 80, 173, 184, 250, 262, 308, 337, 367, 379 | open |
@@ -576,14 +576,14 @@ The big files `index.html`, `new-worker.js`, `shared/bb-evidence-engine.js` are 
 | 464 | `shared/one-rule.js` | 56 | num, need, count, form, agree, reach, hard, paint and 2 more | 35, 127, 143, 169, 173, 201, 495, 512, 534, 537 | open |
 | 465 | `shared/price-rule.js` | 27 | price, shut, keeps, key, list, of, PriceRule | 35, 116, 117, 208, 262, 275, 301, 381 | open |
 | 466 | `shared/raid.js` | 75 | watch, end, say, wait, run, each, fetch, __fetchLimit and 1 more | 9, 35, 112, 141, 189, 201, 245, 263, 286, 296 | open |
-| 467 | `shared/slip-book.js` | 140 | refused, no, say, why, noAnswer, keyOf, idOf, lineIn and 9 more | 7, 35, 70, 127, 143, 201, 245, 263, 275, 381 | open |
+| 467 | `shared/slip-book.js` | 140 | refused, no, say, why, noAnswer, keyOf, idOf, lineIn and 9 more | 7, 35, 70, 143, 201, 245, 263, 275, 381, 382 | open |
 | 468 | `shared/table-view.js` | 88 | shown, num, edge, hcp, team, hcpPick, side, margin and 15 more | 7, 198, 208, 210, 234, 235, 236, 242, 248, 388 | open |
 
 ## 21. Server: its other files
 
 | No. | File | Lines | What stands in it | Works with | Audit |
 |---|---|---|---|---|---|
-| 469 | `worker/bb-line-history.js` | 170 | lhRow, lhMarkets, lhPackSporty, lhPackCloudbet, lhPackScores, lhCloudbetPath, lhNext, lhTick and 12 more | 454, 470, 501, 523, 525 | open |
+| 469 | `worker/bb-line-history.js` | 176 | lhRow, lhMarkets, lhPackSporty, lhPackCloudbet, lhPackScores, lhCloudbetPath, lhNext, lhTick and 13 more | 454, 470, 501, 523, 524, 525 | open |
 | 470 | `worker/bb-snapshot.js` 🔒 | 205 | bbsListPath, bbsBlocked, bbsMarket, bbsEvent, bbsRawCount, bbsMerge, bbsNextPage, bbsDue and 19 more | 469, 487 | open |
 | 471 | `worker/usage.js` | 28 | readUsage, usageRoute, USAGE_CACHE_S, FREE_DAILY |  | open |
 
@@ -625,7 +625,7 @@ The big files `index.html`, `new-worker.js`, `shared/bb-evidence-engine.js` are 
 | 498 | `tools/home-job.mjs` | 56 | withHome, learn, numbers, judge, round, run, WAYS, num and 5 more | 486, 510, 511, 520, 522, 528, 537, 539 | open |
 | 499 | `tools/honest-lab.js` | 66 | slope, winRate, lab, path, E, r3, FORMULA_CHANGE_MS, by and 1 more |  | open |
 | 500 | `tools/learner-sim.js` | 120 | useEngine, rng, game, history, freshRows, runOne, runRepeated, checkOpt and 6 more |  | open |
-| 501 | `tools/line-history-job.mjs` | 237 | fairLine, look, turn, turnBook, newStore, loadDay, gameAt, addLines and 23 more | 454, 469, 542, 545 | open |
+| 501 | `tools/line-history-job.mjs` | 237 | fairLine, look, turn, turnBook, newStore, loadDay, gameAt, addLines and 23 more | 454, 469, 524, 542, 545 | open |
 | 502 | `tools/line-recorder.mjs` | 95 | get, probe, names, shapes, market, CB_BASE, CB_MARKETS, HOUR and 4 more | 535, 546 | open |
 | 503 | `tools/lines-lab.mjs` | 29 | trust, measure, lg, fair, cell, tell | 510 | open |
 | 504 | `tools/lock-inputs.mjs` 🔒 | 30 | read, lockedFiles, unread, check, root, sha, skip |  | open |
@@ -648,7 +648,7 @@ The big files `index.html`, `new-worker.js`, `shared/bb-evidence-engine.js` are 
 | 521 | `tools/ratings-bench.mjs` | 46 | bench, judge, run, text, ALONE, used, GROUPS, WAYS | 486, 494, 520, 522, 528, 539 | open |
 | 522 | `tools/ratings-core.mjs` | 81 | prepare, track, blend, trackParts, follow, TOTAL, LEVEL, RATING and 2 more | 495, 498, 508, 510, 516, 521, 523, 530, 534, 537 | open |
 | 523 | `tools/ratings-job.mjs` | 105 | pastMiss, rateSaved, rateNext, baseSums, basesOf, seasonsMissing, playedBets, run and 4 more | 469, 486, 487, 494, 507, 520, 522, 528, 535, 539 | open |
-| 524 | `tools/ready-job.mjs` | 142 | newest, readyRow, openInputs, pack, unpack, stepsOf, readSlate, lineAt and 13 more | 453, 454, 488, 494, 512, 516, 520, 525, 533, 538 | open |
+| 524 | `tools/ready-job.mjs` | 152 | newest, readyRow, openInputs, pack, unpack, stepsOf, readSlate, lineAt and 14 more | 453, 454, 469, 488, 494, 501, 512, 516, 520, 525 | open |
 | 525 | `tools/record-job.mjs` | 46 | balanced, middle, besideMain, besideSporty, wonAt, run, E, tell | 469, 520, 524, 545 | open |
 | 526 | `tools/record-pack.js` | 44 | finished, empty, read, add, keepOnly, wants, write, path and 3 more |  | open |
 | 527 | `tools/run-end.js` | 25 | runFault, endRun, watchOwn, FEW | 532 | open |

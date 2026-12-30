@@ -53,7 +53,7 @@ g_bbRdSaveHold = null;
 }
 }
 function getDebugSeverity(line) {
-const text = String(line || "").toLowerCase().replace(/"[a-z0-9_]*(?:fail|error|mismatch|reject)[a-z0-9_]*"\s*:\s*(?:0|null|false|""|\[\]|\{\})(?=\s*[,}\]])/g, "").replace(/\b(?:no|not an?|without|zero|0)\s+(?:errors?|failures?|fails?|mismatches|rejections?)\b/g, "").replace(/\berror[- ]free\b/g, "");
+const text = String(line || "").toLowerCase().replace(/"[a-z0-9_]*(?:fail|error|mismatch|reject)[a-z0-9_]*"\s*:\s*(?:0|null|false|""|\[\]|\{\})(?=\s*[,}\]])/g, "").replace(/\b(?:no|not an?|without|zero|0)\s+(?:errors?|failures?|fails?|mismatches|rejections?)\b/g, "").replace(/\berror[- ]free\b|\bforecast[- ]errors?\b/g, "");
 if (!text) return "";
 const harmless = [ "rate limit active", "request skipped", "rate-limited", "no upcoming", "no matches shown", "not listed on sportybet", "slate incomplete", "fixtures for this date", "unified full-market simulation" ];
 const noStandings = text.includes("fetchleaguestandings failed") && text.includes("404");

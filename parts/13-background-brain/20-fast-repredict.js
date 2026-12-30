@@ -156,9 +156,13 @@ function apply(snap) {
   try { if (snap.base !== undefined) window.bbTeamRatings.fix(normalizeLeagueKey(snap.league), snap.base, snap.fixture && snap.fixture.value); } catch (_e) {}
   /* and who was missing then; a run in the next half hour counts the same */
   window.__bbAbsence = jclone(snap.absence) || null;
-  ["aAutoTag", "bAutoTag", "h2hAutoTag"].forEach(function (id) { var el = document.getElementById(id); if (el) el.style.display = ""; });
   window.__bbFastApplied = { at: Date.now(), snapshotAt: snap.at, eventId: snap.fixture && snap.fixture.eventId || "" };
+  /* found on 30 Dec 2026: the numbers of both teams come packed and were opened only by the run, so the boxes of the home and away games stood empty, and no label said "Auto-filled" */
+  try { bbCtxCarryRestore(true); } catch (_c) {}
+  var root = AppState.context.data || {}, has = function (id, n) { var el = document.getElementById(id); return !!el && String(el.value || "").split(",").filter(function (x) { return x.trim(); }).length >= n; };
+  [["aAutoTag", "aFTScored", 10], ["bAutoTag", "bFTScored", 10], ["h2hAutoTag", "aFTH2H", 1]].forEach(function (t) { var el = document.getElementById(t[0]); if (el) el.style.display = has(t[1], t[2]) ? "inline" : "none"; });
   try { bbRefreshHomeVenueReadouts(); } catch (_r) {}
+  ["A", "B"].forEach(function (s) { try { setTeamInputIntegrityTag(s, root[s] && (root[s].overall && root[s].overall.inputIntegrity ? root[s].overall : root[s])); } catch (_t) {} });
   return true;
 }
 /* the check on the clean page: every game starts from the clean page, so nothing of the game before can help it */
@@ -238,7 +242,9 @@ function rowsOf(eventId) {
   return !eventId ? [] : own.concat(more).filter(function (b) { return b && String(b.eventId || "") === String(eventId) && Array.isArray(b.markets) && b.markets.length; });
 }
 function clock(at) { return new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); }
-function tell(at) { try { setStatusHTML(at ? "Lines of " + clock(at) + ". Run reads the newest ones." : "", "ok"); } catch (_s) {} }
+/* the same words as after a fetch: how many meetings there are, then of when the lines are */
+function meetings() { var el = document.getElementById("aFTH2H"), n = el ? String(el.value || "").split(",").filter(function (x) { return x.trim(); }).length : 0; return n ? "H2H: " + n + " 2024+ games ✅<br>" : ""; }
+function tell(at) { try { setStatusHTML(meetings() + (at ? "Lines of " + clock(at) + ". Run reads the newest ones." : ""), "ok"); } catch (_s) {} }
 /* null = nothing saved, the stats are fetched as always; else a promise that ends when the inputs stand */
 function tryApplyForSelectedFixture() {
   try {

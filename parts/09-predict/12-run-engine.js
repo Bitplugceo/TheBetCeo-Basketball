@@ -1,10 +1,11 @@
 /* PART of index.html. */
-function bbCtxCarryRestore() {
+/* early: the boxes are filled; the run unpacks once more for itself */
+function bbCtxCarryRestore(early) {
 try {
 const fa = window.__bbFastApplied, c = window.__bbCtxCarry;
 if (!fa || !c || !c.data || window.__bbCtxCarryUsedFor === fa.at) return false;
 if (!(Math.abs(Number(fa.snapshotAt) - Number(c.at)) < 5 * 6e4)) return false;
-window.__bbCtxCarryUsedFor = fa.at;
+if (!early) window.__bbCtxCarryUsedFor = fa.at;
 const data = bbCtxCarryUnpack(c.data);
 if (!data || typeof data !== "object" || !data.A || !data.B || typeof AppState === "undefined" || !AppState.context) return false;
 AppState.context.data = data;

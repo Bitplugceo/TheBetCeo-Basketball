@@ -11,7 +11,7 @@
    Only totals are printed: no team, no line and no pick.
      CF_TOKEN=... CF_ACC=... node tools/ready-job.mjs [--write] [--loop=<minutes>] [--status=<file of the background run>]
      BB_ENGINE_PIN=... node tools/ready-job.mjs --ask */
-import { createRequire } from "module"; import { fileURLToPath } from "url"; import path from "path"; import fs from "fs"; import zlib from "zlib"; import crypto from "crypto"; import { openStore } from "./r2-store.mjs"; import { PLAY } from "./players-sport.mjs";
+import { createRequire } from "module"; import { fileURLToPath } from "url"; import path from "path"; import fs from "fs"; import zlib from "zlib"; import crypto from "crypto"; import { openStore } from "./r2-store.mjs"; import { PLAY } from "./players-sport.mjs"; import { LH_PREFIX, lhPackCloudbet } from "../worker/bb-line-history.js"; import { newStore, loadDay, foldPiece } from "./line-history-job.mjs";
 const need = createRequire(import.meta.url), BBCompact = need("../shared/bb-compact.js"), T = need("../shared/bb-teams.js"), HOUR = 36e5, DAY = 864e5, WOMEN = /women|femen|femin|damen|ladies|wnba|\bw\b/i, day = (ms) => new Date(ms).toISOString().slice(0, 10);
 
 const plain = (v) => String(v || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
@@ -94,11 +94,21 @@ export function triedOf(had, status, now) {
   for (const g of (st && st.games) || []) { if (!g.cloudId) continue; if (/^(NO_STATS|PREDICTED_NOT_CAPTURED|KEPT_OLDER)$/.test(g.outcome)) { if (g.startMs > now) out[g.cloudId] = [Number(st.finishedAtMs) || now, g.outcome, g.startMs]; } else if (g.outcome === "CAPTURED") delete out[g.cloudId]; }
   return out;
 }
+/* the recorder's day files, and on top of them the pieces the hourly job has not folded yet: they are only read here, never stored or deleted, so a look every ten minutes sees the line of now
+   (owner's order of 30 December 2026). A piece that can not be read is left out; the hourly job tells it. */
+export async function linesNow(store, now) {
+  const days = [-1, 0, 1, 2].map((d) => day(now + d * DAY)), files = await Promise.all(days.map((d) => store.json(LH_PREFIX + "days/" + d + ".json.gz").catch(() => null)));
+  if (!store.list || !store.get) return { files: files.filter(Boolean), pieces: 0 };
+  const at = (k) => Number((/-(\d+)\.json$/.exec(k) || [])[1]) || 0, st = newStore(); files.forEach((f, i) => { if (f) loadDay(st, days[i], f); });
+  const keys = (await store.list(LH_PREFIX + "raw/").catch(() => [])).filter(at).sort((a, b) => at(a) - at(b)); let n = 0;
+  for (let i = 0; i < keys.length; i += 6) for (const text of await Promise.all(keys.slice(i, i + 6).map((k) => store.get(k).then((b) => (b ? b.toString("utf8") : null), () => null)))) try { let p = JSON.parse(text); if (p.src === "cb" && p.raw) p = lhPackCloudbet(p.raw, p.at); if (p && p.v === 1 && Array.isArray(p.g)) { foldPiece(st, p); n++; } } catch (_e) { /* left out */ }
+  return { files: [...st.days.values()].map((games) => ({ games })), pieces: n };
+}
 async function writeAgain(store, base, rows, now, write, status) {
-  const files = await Promise.all([-1, 0, 1, 2].map((d) => store.json("bb-lines/v1/days/" + day(now + d * DAY) + ".json.gz").catch(() => null))), a = againOf(rows, lineBook(files.filter(Boolean), await store.json(PLAY).catch(() => null)), now);
+  const { files, pieces } = await linesNow(store, now), a = againOf(rows, lineBook(files, await store.json(PLAY).catch(() => null)), now);
   const had = await store.json(base + "again.json").catch(() => null), tried = triedOf(had && had.tried, status, now);
   if (write) await store.save(base + "again.json", { ok: true, v: 1, at: now, ids: a.ids, tried });
-  console.log("To be predicted once more: " + Object.keys(a.ids).length + " games " + JSON.stringify(a.why) + "; the recorder knows " + a.known + " of " + rows.length + "; tried without a result a short time ago: " + Object.keys(tried).length + ".");
+  console.log("To be predicted once more: " + Object.keys(a.ids).length + " games " + JSON.stringify(a.why) + "; new pieces of the recorder: " + pieces + "; the recorder knows " + a.known + " of " + rows.length + "; tried without a result a short time ago: " + Object.keys(tried).length + ".");
 }
 
 const kb = (n) => Math.round(n / 1024) + " kB";

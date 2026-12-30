@@ -133,24 +133,24 @@
     if (open("trackerModal") && !picksView()) { if (via) { via = ""; view("more"); fold(""); tabs(); } else click("trackerHeadTitle"); return true; }
     fold(""); view("home"); return true;
   }
-  /* the finger takes the page along; let go far enough, the page leaves to the right and the one before stands there */
+  /* the finger takes the page along; let go far enough, the page leaves on the side the finger went, right or left, and the one before stands there */
   function slide() {
-    var x0 = 0, y0 = 0, t0 = 0, way = 0, el = null, calm = root.matchMedia && root.matchMedia("(prefers-reduced-motion:reduce)").matches;
+    var x0 = 0, y0 = 0, t0 = 0, way = 0, no = {}, el = null, /* way: 1 = to the right, -1 = to the left, 0 = not known yet, 9 = no slide; no: the sides that a wide table keeps for itself */ calm = root.matchMedia && root.matchMedia("(prefers-reduced-motion:reduce)").matches;
     var piece = function () { var w = small(); return w ? (w[1] === null ? null : w[0]) : open("afdbOverlay") ? $("afdbOverlay") : $({ results: "rvOverlay", parlay: "apModal", picks: "trackerModal", more: open("trackerModal") ? "trackerModal" : "lkPages" }[now()] || "") || null; };
     var put = function (dx, ms) { if (!el) return; el.style.setProperty("transition", ms ? "transform " + ms + "ms ease-out" : "none", "important"); el.style.setProperty("transform", dx ? "translateX(" + dx + "px)" : "none", "important"); }, clean = function (e) { if (!e) return; e.style.removeProperty("transition"); e.style.removeProperty("transform"); html.classList.remove("lk-slide"); };
     doc.addEventListener("touchstart", function (e) {
-      way = -1; clean(el); el = null; if (e.touches.length !== 1 || !where()) return; var t = e.target; if (t && t.closest && t.closest("input[type=range],.lk-keys")) return;
-      for (var p = t; p && p.nodeType === 1 && p !== doc.body; p = p.parentElement) if (p.scrollLeft > 0 && p.scrollWidth > p.clientWidth + 1) return; /* a wide table is first scrolled back to its start */
+      way = 9; clean(el); el = null; no = {}; if (e.touches.length !== 1 || !where()) return; var t = e.target; if (t && t.closest && t.closest("input[type=range],.lk-keys")) return;
+      for (var p = t; p && p.nodeType === 1 && p !== doc.body; p = p.parentElement) if (p.scrollWidth > p.clientWidth + 1) { /* a wide table is first scrolled to its end on that side */ if (p.scrollLeft > 0) no[1] = 1; if (/auto|scroll/.test(root.getComputedStyle(p).overflowX) && p.scrollLeft + p.clientWidth < p.scrollWidth - 1) no[-1] = 1; }
       x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; t0 = Date.now(); way = 0;
     }, { passive: true });
     doc.addEventListener("touchmove", function (e) {
-      if (way < 0) return; if (e.touches.length !== 1) { way = -1; clean(el); return; } var dx = e.touches[0].clientX - x0, dy = Math.abs(e.touches[0].clientY - y0);
-      if (!way) { if (Math.abs(dx) < 12 && dy < 12) return; if (dx < 12 || dy > dx * 0.7) { way = -1; return; } way = 1; el = calm ? null : piece(); if (el) html.classList.add("lk-slide"); }
-      put(Math.max(0, dx - 12), 0);
+      if (way === 9) return; if (e.touches.length !== 1) { way = 9; clean(el); return; } var dx = e.touches[0].clientX - x0, dy = Math.abs(e.touches[0].clientY - y0);
+      if (!way) { if (Math.abs(dx) < 12 && dy < 12) return; if (Math.abs(dx) < 12 || dy > Math.abs(dx) * 0.7 || no[dx > 0 ? 1 : -1]) { way = 9; return; } way = dx > 0 ? 1 : -1; el = calm ? null : piece(); if (el) html.classList.add("lk-slide"); }
+      put(way * Math.max(0, way * dx - 12), 0);
     }, { passive: true });
     var end = function (e) {
-      if (way !== 1) { way = -1; return; } way = -1; var c = e.changedTouches && e.changedTouches[0], dx = c ? c.clientX - x0 : 0, far = e.type !== "touchcancel" && (dx > root.innerWidth * 0.3 || dx > 60 && dx / Math.max(1, Date.now() - t0) > 0.35), was = el;
-      if (far) { swallow = Date.now(); if (!was) return void back(); put(root.innerWidth, 140); root.setTimeout(function () { back(); clean(was); }, 140); } else if (was) { put(0, 140); root.setTimeout(function () { clean(was); }, 150); }
+      var to = way; way = 9; if (to !== 1 && to !== -1) return; var c = e.changedTouches && e.changedTouches[0], dx = c ? to * (c.clientX - x0) : 0, far = e.type !== "touchcancel" && (dx > root.innerWidth * 0.3 || dx > 60 && dx / Math.max(1, Date.now() - t0) > 0.35), was = el;
+      if (far) { swallow = Date.now(); if (!was) return void back(); put(to * root.innerWidth, 140); root.setTimeout(function () { back(); clean(was); }, 140); } else if (was) { put(0, 140); root.setTimeout(function () { clean(was); }, 150); }
     };
     doc.addEventListener("touchend", end, { passive: true }); doc.addEventListener("touchcancel", end, { passive: true });
   }

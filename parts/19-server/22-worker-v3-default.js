@@ -10,7 +10,7 @@ var worker_v3_default = {
     try { const _pw = await pushWatchTick(env, BB_PUSH_CFG); if (_pw && _pw.read) console.log("push watch", JSON.stringify(_pw)); } catch (_pwE) {}
     /* Design: Lines and final scores are recorded last, so nothing else ever waits for it. */
     try {
-      const _lh = await lhTick(env, { page: page, cloudbet: function (path) { return bbCbLines(env, path); }, scores: bbDayScores }, Date.now());
+      const _lh = await lhRound(env, { page: page, cloudbet: function (path) { return bbCbLines(env, path); }, scores: bbDayScores }, Date.now());
       if (_lh && !_lh.ok) console.log("line history", JSON.stringify(_lh));
     } catch (_lhE) { console.log("line history", String(_lhE && _lhE.message || _lhE)); }
   },

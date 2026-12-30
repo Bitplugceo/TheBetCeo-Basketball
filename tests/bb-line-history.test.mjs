@@ -1,4 +1,5 @@
 /* 27 Dec 2026: the Cloudbet fix round was reversed by the owner the same night (lines blanked live); this test stands as it stood before that round. Locked notes 1383-1394 and 1404-1405. */
+/* LOCKED #106: how often Cloudbet is asked, the owner's choice. */
 /* Design: the line history of both bookmakers and the final scores. Test data only, shaped like the real replies; everything outside is faked. */
 import http from "http"; import zlib from "zlib"; import fs from "fs"; import { spawn } from "child_process";
 import * as L from "../worker/bb-line-history.js"; import * as F from "../tools/line-history-job.mjs";
@@ -64,36 +65,37 @@ const someLines = { text: J(cbAnswer([cbGame(9001, T0 + 60 * H, "A", "B", { tota
 {
   const B = bucket(), calls = []; let t = 0;
   const deps = (page) => ({ page, cloudbet: async (path) => { calls.push([t, path]); return someLines; }, scores: async (d) => { calls.push([t, "sr " + d]); return srFeed([srGame(501, T0, "A", "B", done(100, 90, []))]); } });
-  const step = (min, page) => { t = T0 + min * M; return L.lhTick({ BRAIN_BUCKET: B }, deps(page), t); };
+  const step = (min, page) => { t = T0 + min * M; return L.lhRound({ BRAIN_BUCKET: B }, deps(page), t); };
   for (let m = 0; m < 48 * 60; m += 5) await step(m, m % 40 === 0 ? { body: sbBody([sbGame(501, T0 + m * M + 60 * H, "A", "B", ladder("225", 200.5))]), page: 1, at: T0 + m * M } : null);
   const q = (p, k) => Number(new RegExp("[?&]" + k + "=(\\d+)").exec(p)[1]) * 1000, win = (c) => [(q(c[1], "from") - c[0]) / H, (q(c[1], "to") - c[0]) / H, /2nd_half/.test(c[1]) ? "half" : "main"].join(" "), cbs = calls.filter((c) => c[1].startsWith("/events?")), day2 = (c) => c[0] >= T0 + D, count = (w) => cbs.filter((c) => day2(c) && win(c) === w).length;
-  ok("the timer: how often each part of the next days is read in 24 hours", J(["0 3 main", "0 3 half", "3 10 main", "10 20 main", "20 30 main", "30 78 main", "3 78 half"].map(count)) === J([96, 48, 32, 24, 24, 24, 8]) && calls.filter((c) => day2(c) && c[1].startsWith("sr ")).length === 12, [...new Set(cbs.map(win))].map((w) => [w, count(w)]));
-  ok("the timer: at most one read per run, and a SportyBet page is saved beside it", new Set(calls.map((c) => c[0])).size === calls.length && pieces(B).filter((k) => k.startsWith("sb-")).length === 72 && pieces(B).filter((k) => k.startsWith("cb-")).length === cbs.length, [calls.length, pieces(B).length]);
+  ok("the timer: how often each part of the next days is read in 24 hours", J(["0 3 main", "0 3 half", "3 10 main", "10 20 main", "20 30 main", "30 78 main", "3 78 half"].map(count)) === J([288, 48, 96, 24, 24, 24, 8]) && calls.filter((c) => day2(c) && c[1].startsWith("sr ")).length === 12, [...new Set(cbs.map(win))].map((w) => [w, count(w)]));
+  ok("the timer: at most two reads per run, never the same one twice, and a SportyBet page is saved beside it", calls.every((c, i) => i < 2 || calls[i - 2][0] !== c[0]) && new Set(calls.map(J)).size === calls.length && pieces(B).filter((k) => k.startsWith("sb-")).length === 72 && pieces(B).filter((k) => k.startsWith("cb-")).length === cbs.length, [calls.length, pieces(B).length]);
   const min = (w) => J([...new Set(cbs.filter((c) => day2(c) && win(c) === w).map((c) => new Date(c[0]).getUTCMinutes()))].sort((a, b) => a - b));
-  ok("the timer: the next games are read 5 minutes before the times games start", min("0 3 main") === "[10,25,40,55]" && min("0 3 half") === "[20,50]", [min("0 3 main"), min("0 3 half")]);
-  /* every start in the second day has a full-game look within 15 minutes and one more than 2 hours before */
+  ok("the timer: the next games are read at every run (owner's order of 30 December 2026)", min("0 3 main") === "[0,5,10,15,20,25,30,35,40,45,50,55]" && min("0 3 half") === "[20,50]", [min("0 3 main"), min("0 3 half")]);
+  /* every start in the second day has a full-game look within 5 minutes and one more than 2 hours before */
   let worst = 0, early = 1e9; for (let g = T0 + D + 6 * H; g < T0 + 2 * D; g += 5 * M) { const seen = cbs.filter((c) => c[0] < g && q(c[1], "from") <= g && q(c[1], "to") >= g && /half$/.test(win(c)) === false).map((c) => g - c[0]); worst = Math.max(worst, Math.min(...seen)); early = Math.min(early, Math.max(...seen)); }
-  ok("the timer: whenever a game starts, its last look is at most 15 minutes old and its first at least 12 hours", worst <= 15 * M && early >= 12 * H, [worst / M, early / H]);
+  ok("the timer: whenever a game starts, its last look is at most 5 minutes old and its first at least 12 hours", worst <= 5 * M && early >= 12 * H, [worst / M, early / H]);
   ok("the timer: at most 7 markets in one read, as Cloudbet allows", cbs.every((c) => (c[1].match(/&markets=/g) || []).length <= 7 && c[1].startsWith("/events?sport=basketball&from=")));
   const days = calls.filter((c) => c[1].startsWith("sr ")).map((c) => [(Date.parse(c[1].slice(3)) - Date.parse(day(c[0]))) / D]).flat(), c = (k) => days.filter((x) => x === k).length;
   ok("yesterday's games are read most often, today's and the day before too", days.length === 24 && c(-1) === 12 && c(0) === 6 && c(-2) === 6, days);
-  const s0 = stateOf(B); ok("the state says how many reads worked, today and the day before", s0.cb.before[0] === day(T0 + D) && s0.cb.before[1] === 256 && s0.cb.before[2] === 256 && s0.cb.day === day(T0 + 2 * D) && s0.cb.tries === s0.cb.oks && Object.keys(s0.last).length === 8, s0);
+  const s0 = stateOf(B); ok("the state says how many reads worked, today and the day before", s0.cb.before[0] === day(T0 + D) && s0.cb.before[1] === 512 && s0.cb.before[2] === 512 && s0.cb.day === day(T0 + 2 * D) && s0.cb.tries === s0.cb.oks && Object.keys(s0.last).length === 8, s0);
   const one = JSON.parse(B.m.get(L.LH_PREFIX + "raw/" + pieces(B).find((k) => k.startsWith("cb-"))));
   ok("Cloudbet's answer is saved as it came, with the time it was read", one.v === 1 && one.src === "cb" && one.at === T0 && one.task === "cb next" && J(one.raw) === someLines.text && L.lhPackCloudbet(one.raw, one.at).g.length === 1, one);
 }
 {
   const B = bucket(), env = { BRAIN_BUCKET: B }; let at = T0, asked = [];
+  const only = (task, min) => { const k = L.LH_PREFIX + "state.json", st = B.m.has(k) ? stateOf(B) : {}; st.last = Object.fromEntries(Object.keys(L.LH_READS).map((x) => [x, x === task ? 0 : T0 + min * M])); B.m.set(k, J(st)); };
   const run = (min, cloudbet, scores) => { at = T0 + min * M; return L.lhTick(env, { cloudbet: async (p) => { asked.push(p); return cloudbet(p); }, scores: scores || (async () => { throw new Error("sr_http_403"); }) }, at); };
   let r = await run(0, () => ({ error: "cloudbet_http_403" }));
   ok("Cloudbet refuses: nothing saved, the reason is kept", !r.ok && r.why === "cloudbet_http_403" && pieces(B).length === 0 && stateOf(B).cb.err === "cloudbet_http_403" && !stateOf(B).cb.okAt, r);
-  r = await run(5, () => ({ text: "<html>" })); ok("a page that is not an answer is a failure", !r.ok && r.task === "cb next half" && r.why === "unexpected_answer" && stateOf(B).cb.oks === 0, r);
+  only("cb next half", 5); r = await run(5, () => ({ text: "<html>" })); ok("a page that is not an answer is a failure", !r.ok && r.task === "cb next half" && r.why === "unexpected_answer" && stateOf(B).cb.oks === 0, r);
   const bare = { text: J(cbAnswer([cbGame(1, T0 + H, "A", "B", {})])) };
   r = await run(10, () => bare); ok("games without a single line are a failure: that is how the first version stayed blind for four hours", !r.ok && r.task === "cb next" && r.why === "games_without_lines" && pieces(B).length === 0 && stateOf(B).cb.oks === 0, r);
-  r = await run(20, () => bare); ok("only a few games have second-half lines, so none at all is no failure there", r.ok && r.task === "cb next half" && r.n === 0 && pieces(B).length === 0 && stateOf(B).cb.oks === 1, r);
-  r = await run(25, () => ({ text: '{"competitions":[]}' })); ok("hours without a game are an answer, not a failure, and save nothing", r.ok && r.n === 0 && pieces(B).length === 0 && stateOf(B).cb.oks === 2 && stateOf(B).cb.tries === 5, r);
+  only("cb next half", 20); r = await run(20, () => bare); ok("only a few games have second-half lines, so none at all is no failure there", r.ok && r.task === "cb next half" && r.n === 0 && pieces(B).length === 0 && stateOf(B).cb.oks === 1, r);
+  only("cb next", 25); r = await run(25, () => ({ text: '{"competitions":[]}' })); ok("hours without a game are an answer, not a failure, and save nothing", r.ok && r.n === 0 && pieces(B).length === 0 && stateOf(B).cb.oks === 2 && stateOf(B).cb.tries === 5, r);
   const st = stateOf(B); Object.keys(st.last).forEach((k) => { if (k !== "sr") st.last[k] = T0 + 25 * M; }); B.m.set(L.LH_PREFIX + "state.json", J(st));
-  r = await run(26, () => bare); ok("the scores' reason for a failure is kept too", r.task === "sr" && r.why === "sr_http_403" && stateOf(B).sr.err === "sr_http_403" && stateOf(B).sr.oks === 0, r);
-  asked = []; await Promise.race([run(40, () => new Promise(() => {})), new Promise((f) => setTimeout(f, 30))]); r = await run(41, () => someLines);
+  only("sr", 26); r = await run(26, () => bare); ok("the scores' reason for a failure is kept too", r.task === "sr" && r.why === "sr_http_403" && stateOf(B).sr.err === "sr_http_403" && stateOf(B).sr.oks === 0, r);
+  asked = []; await Promise.race([run(40, () => new Promise(() => {})), new Promise((f) => setTimeout(f, 30))]); { const x = stateOf(B); ok("the read that was cut off is noted as asked", x.last["cb next"] === T0 + 40 * M || Object.values(x.last).includes(T0 + 40 * M), x); } only("none", 40); r = await run(40.5, () => someLines);
   ok("a run that was cut off is not repeated at once and shows as a try without a success", asked.length === 1 && r.task === null && stateOf(B).cb.tries === 6 && stateOf(B).cb.oks === 2, [asked, r, stateOf(B)]);
   ok("without storage nothing happens", (await L.lhTick({}, {}, T0)).why === "no_store");
   r = await L.lhTick(env, { page: { body: sbBody([]), page: 3, at: T0 + 42 * M }, cloudbet: async () => someLines }, T0 + 42 * M);
@@ -114,11 +116,11 @@ const someLines = { text: J(cbAnswer([cbGame(9001, T0 + 60 * H, "A", "B", { tota
   const run = async () => { const n = asked.length; await W.scheduled({}, env, { waitUntil() {} }); return asked.slice(n); };
   const a = await run(), sb = pieces(B).filter((k) => k.startsWith("sb-"));
   const sbPiece = sb.length && JSON.parse(B.m.get(L.LH_PREFIX + "raw/" + sb[0]));
-  ok("timer: the page the snapshot read is recorded, beside one read of Cloudbet", a.length === 2 && a[0].includes("pcUpcomingEvents") && a[1].includes("cloudbet.com") && sb.length === 1 && sbPiece.g[0].m["225"].length === 5 && sbPiece.g[0].m["225"][2][1] === 5000, a);
+  ok("timer: the page the snapshot read is recorded, beside two reads of Cloudbet", a.length === 3 && a[2].includes("cloudbet.com") && a[0].includes("pcUpcomingEvents") && a[1].includes("cloudbet.com") && sb.length === 1 && sbPiece.g[0].m["225"].length === 5 && sbPiece.g[0].m["225"][2][1] === 5000, a);
   ok("timer: the snapshot itself is stored as before", JSON.parse(B.m.get("bb-sb-snapshot/v1/snap.json")).events.length === 1 && JSON.parse(B.m.get("bb-sb-snapshot/v1/meta.json")).lastCron.job === "snapshot" && !/probability/.test(B.m.get("bb-sb-snapshot/v1/snap.json")));
   const next = []; for (let i = 0; i < 9; i++) next.push(await run());
   const cb = pieces(B).filter((k) => k.startsWith("cb-")), cbPiece = cb.length && JSON.parse(B.m.get(L.LH_PREFIX + "raw/" + cb[0])), st = stateOf(B);
-  ok("timer: then one request per run until everything is read once, then none", J(next.map((x) => x.length)) === J([1, 1, 1, 1, 1, 1, 1, 0, 0]) && next.flat().filter((u) => u.includes("cloudbet.com")).length === 6 && next.flat().filter((u) => /sport_matches\/2\/\d{4}-\d\d-\d\d\/1$/.test(u)).length === 1 && keys.length === 7 && keys.every((k) => k === "test"), next);
+  ok("timer: then two requests per run until everything is read once, then none", J(next.map((x) => x.length)) === J([2, 2, 2, 0, 0, 0, 0, 0, 0]) && next.flat().filter((u) => u.includes("cloudbet.com")).length === 5 && next.flat().filter((u) => /sport_matches\/2\/\d{4}-\d\d-\d\d\/1$/.test(u)).length === 1 && keys.length === 7 && keys.every((k) => k === "test"), next);
   ok("timer: Cloudbet's answer is stored and gives the game's lines; every read counted as good", cb.length === 1 && L.lhPackCloudbet(cbPiece.raw, cbPiece.at).g[0].m["225"].length === vichy.m["225"].length && st.cb.tries === 7 && st.cb.oks === 7 && !st.cb.err && pieces(B).filter((k) => k.startsWith("sr-")).length === 1, [cb, st]);
   Date.now = realNow; globalThis.fetch = realFetch; ok("timer: the real fetch is put back", globalThis.fetch === realFetch);
 }

@@ -492,7 +492,7 @@ Behaviour test: `tests/touch-area-page.test.mjs`
 
 **#89 Design 1: five tabs at the bottom of Home, a slide goes back**  
 Before: The tabs stood on every page and jumped or were cut on the phone. Their order was Home, Parlay, Picks, Results, More.  
-Now: Owner's order of 30 December 2026: Home, Picks, Results, Parlay and More, in this order, stand at the bottom of Home and of no other page. On every other page a slide to the right goes one step back, also from a page opened inside another. The refresh button stands in the header, nothing floats over the page. The cross of a page is not seen, a keyboard and a screen reader still find it. The same text in all six engines (shared/look.js and shared/look.css).  
+Now: Owner's order of 30 December 2026: Home, Picks, Results, Parlay and More, in this order, stand at the bottom of Home and of no other page. On every other page a slide goes one step back, to the right as well as to the left (owner's order of 30 December 2026: both sides), also from a page opened inside another. The refresh button stands in the header, nothing floats over the page. The cross of a page is not seen, a keyboard and a screen reader still find it. The same text in all six engines (shared/look.js and shared/look.css).  
 Where: `index.html`  
 Behaviour test: `tests/look-page.test.mjs`
 
@@ -591,3 +591,9 @@ Before: Lines of games that were predicted already were looked at once an hour.
 Now: Owner's order of 30 December 2026: "Every already predicted games should fetch new lines for all the matches already predicted every 30mins. Or even 5 or 10mins". The background job looks every ten minutes and predicts the games whose line moved. The phone takes the new pick over by itself.  
 Where: `.github/workflows/shadow-slate.yml`  
 Behaviour test: `tests/every-ten.test.mjs`
+
+**#106 Cloudbet is asked more often**  
+Before: The games of the next three hours were read every 15 minutes and the ones after them every 45 minutes or less.  
+Now: Owner's order of 30 December 2026: "And yes let cloudbet be asked more often". Games that start within three hours are read every 5 minutes, the ones up to ten hours away every 15 minutes, later ones every half hour to every few hours. Each run of the timer makes two reads, so no part of the coming days waits. This changes only how often is asked; what was reversed on 27 December 2026 stays reversed.  
+Where: `worker/bb-line-history.js`  
+Behaviour test: `tests/bb-line-history.test.mjs`

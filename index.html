@@ -2495,24 +2495,24 @@ html.lk .engine-lock-card:has(.lk-pin)>.engine-lock-title,html.lk .engine-lock-c
     if (open("trackerModal") && !picksView()) { if (via) { via = ""; view("more"); fold(""); tabs(); } else click("trackerHeadTitle"); return true; }
     fold(""); view("home"); return true;
   }
-  /* the finger takes the page along; let go far enough, the page leaves to the right and the one before stands there */
+  /* the finger takes the page along; let go far enough, the page leaves on the side the finger went, right or left, and the one before stands there */
   function slide() {
-    var x0 = 0, y0 = 0, t0 = 0, way = 0, el = null, calm = root.matchMedia && root.matchMedia("(prefers-reduced-motion:reduce)").matches;
+    var x0 = 0, y0 = 0, t0 = 0, way = 0, no = {}, el = null, /* way: 1 = to the right, -1 = to the left, 0 = not known yet, 9 = no slide; no: the sides that a wide table keeps for itself */ calm = root.matchMedia && root.matchMedia("(prefers-reduced-motion:reduce)").matches;
     var piece = function () { var w = small(); return w ? (w[1] === null ? null : w[0]) : open("afdbOverlay") ? $("afdbOverlay") : $({ results: "rvOverlay", parlay: "apModal", picks: "trackerModal", more: open("trackerModal") ? "trackerModal" : "lkPages" }[now()] || "") || null; };
     var put = function (dx, ms) { if (!el) return; el.style.setProperty("transition", ms ? "transform " + ms + "ms ease-out" : "none", "important"); el.style.setProperty("transform", dx ? "translateX(" + dx + "px)" : "none", "important"); }, clean = function (e) { if (!e) return; e.style.removeProperty("transition"); e.style.removeProperty("transform"); html.classList.remove("lk-slide"); };
     doc.addEventListener("touchstart", function (e) {
-      way = -1; clean(el); el = null; if (e.touches.length !== 1 || !where()) return; var t = e.target; if (t && t.closest && t.closest("input[type=range],.lk-keys")) return;
-      for (var p = t; p && p.nodeType === 1 && p !== doc.body; p = p.parentElement) if (p.scrollLeft > 0 && p.scrollWidth > p.clientWidth + 1) return; /* a wide table is first scrolled back to its start */
+      way = 9; clean(el); el = null; no = {}; if (e.touches.length !== 1 || !where()) return; var t = e.target; if (t && t.closest && t.closest("input[type=range],.lk-keys")) return;
+      for (var p = t; p && p.nodeType === 1 && p !== doc.body; p = p.parentElement) if (p.scrollWidth > p.clientWidth + 1) { /* a wide table is first scrolled to its end on that side */ if (p.scrollLeft > 0) no[1] = 1; if (/auto|scroll/.test(root.getComputedStyle(p).overflowX) && p.scrollLeft + p.clientWidth < p.scrollWidth - 1) no[-1] = 1; }
       x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; t0 = Date.now(); way = 0;
     }, { passive: true });
     doc.addEventListener("touchmove", function (e) {
-      if (way < 0) return; if (e.touches.length !== 1) { way = -1; clean(el); return; } var dx = e.touches[0].clientX - x0, dy = Math.abs(e.touches[0].clientY - y0);
-      if (!way) { if (Math.abs(dx) < 12 && dy < 12) return; if (dx < 12 || dy > dx * 0.7) { way = -1; return; } way = 1; el = calm ? null : piece(); if (el) html.classList.add("lk-slide"); }
-      put(Math.max(0, dx - 12), 0);
+      if (way === 9) return; if (e.touches.length !== 1) { way = 9; clean(el); return; } var dx = e.touches[0].clientX - x0, dy = Math.abs(e.touches[0].clientY - y0);
+      if (!way) { if (Math.abs(dx) < 12 && dy < 12) return; if (Math.abs(dx) < 12 || dy > Math.abs(dx) * 0.7 || no[dx > 0 ? 1 : -1]) { way = 9; return; } way = dx > 0 ? 1 : -1; el = calm ? null : piece(); if (el) html.classList.add("lk-slide"); }
+      put(way * Math.max(0, way * dx - 12), 0);
     }, { passive: true });
     var end = function (e) {
-      if (way !== 1) { way = -1; return; } way = -1; var c = e.changedTouches && e.changedTouches[0], dx = c ? c.clientX - x0 : 0, far = e.type !== "touchcancel" && (dx > root.innerWidth * 0.3 || dx > 60 && dx / Math.max(1, Date.now() - t0) > 0.35), was = el;
-      if (far) { swallow = Date.now(); if (!was) return void back(); put(root.innerWidth, 140); root.setTimeout(function () { back(); clean(was); }, 140); } else if (was) { put(0, 140); root.setTimeout(function () { clean(was); }, 150); }
+      var to = way; way = 9; if (to !== 1 && to !== -1) return; var c = e.changedTouches && e.changedTouches[0], dx = c ? to * (c.clientX - x0) : 0, far = e.type !== "touchcancel" && (dx > root.innerWidth * 0.3 || dx > 60 && dx / Math.max(1, Date.now() - t0) > 0.35), was = el;
+      if (far) { swallow = Date.now(); if (!was) return void back(); put(to * root.innerWidth, 140); root.setTimeout(function () { back(); clean(was); }, 140); } else if (was) { put(0, 140); root.setTimeout(function () { clean(was); }, 150); }
     };
     doc.addEventListener("touchend", end, { passive: true }); doc.addEventListener("touchcancel", end, { passive: true });
   }
@@ -27289,7 +27289,7 @@ g_bbRdSaveHold = null;
 }
 }
 function getDebugSeverity(line) {
-const text = String(line || "").toLowerCase().replace(/"[a-z0-9_]*(?:fail|error|mismatch|reject)[a-z0-9_]*"\s*:\s*(?:0|null|false|""|\[\]|\{\})(?=\s*[,}\]])/g, "").replace(/\b(?:no|not an?|without|zero|0)\s+(?:errors?|failures?|fails?|mismatches|rejections?)\b/g, "").replace(/\berror[- ]free\b/g, "");
+const text = String(line || "").toLowerCase().replace(/"[a-z0-9_]*(?:fail|error|mismatch|reject)[a-z0-9_]*"\s*:\s*(?:0|null|false|""|\[\]|\{\})(?=\s*[,}\]])/g, "").replace(/\b(?:no|not an?|without|zero|0)\s+(?:errors?|failures?|fails?|mismatches|rejections?)\b/g, "").replace(/\berror[- ]free\b|\bforecast[- ]errors?\b/g, "");
 if (!text) return "";
 const harmless = [ "rate limit active", "request skipped", "rate-limited", "no upcoming", "no matches shown", "not listed on sportybet", "slate incomplete", "fixtures for this date", "unified full-market simulation" ];
 const noStandings = text.includes("fetchleaguestandings failed") && text.includes("404");
@@ -57609,12 +57609,13 @@ try { return res(p.tree, 0); } catch (_torn) { return null; }
 }
 window.bbCtxCarryPack = bbCtxCarryPack;
 window.bbCtxCarryUnpack = bbCtxCarryUnpack;
-function bbCtxCarryRestore() {
+/* early: the boxes are filled; the run unpacks once more for itself */
+function bbCtxCarryRestore(early) {
 try {
 const fa = window.__bbFastApplied, c = window.__bbCtxCarry;
 if (!fa || !c || !c.data || window.__bbCtxCarryUsedFor === fa.at) return false;
 if (!(Math.abs(Number(fa.snapshotAt) - Number(c.at)) < 5 * 6e4)) return false;
-window.__bbCtxCarryUsedFor = fa.at;
+if (!early) window.__bbCtxCarryUsedFor = fa.at;
 const data = bbCtxCarryUnpack(c.data);
 if (!data || typeof data !== "object" || !data.A || !data.B || typeof AppState === "undefined" || !AppState.context) return false;
 AppState.context.data = data;
@@ -84349,9 +84350,13 @@ function apply(snap) {
   try { if (snap.base !== undefined) window.bbTeamRatings.fix(normalizeLeagueKey(snap.league), snap.base, snap.fixture && snap.fixture.value); } catch (_e) {}
   /* and who was missing then; a run in the next half hour counts the same */
   window.__bbAbsence = jclone(snap.absence) || null;
-  ["aAutoTag", "bAutoTag", "h2hAutoTag"].forEach(function (id) { var el = document.getElementById(id); if (el) el.style.display = ""; });
   window.__bbFastApplied = { at: Date.now(), snapshotAt: snap.at, eventId: snap.fixture && snap.fixture.eventId || "" };
+  /* found on 30 Dec 2026: the numbers of both teams come packed and were opened only by the run, so the boxes of the home and away games stood empty, and no label said "Auto-filled" */
+  try { bbCtxCarryRestore(true); } catch (_c) {}
+  var root = AppState.context.data || {}, has = function (id, n) { var el = document.getElementById(id); return !!el && String(el.value || "").split(",").filter(function (x) { return x.trim(); }).length >= n; };
+  [["aAutoTag", "aFTScored", 10], ["bAutoTag", "bFTScored", 10], ["h2hAutoTag", "aFTH2H", 1]].forEach(function (t) { var el = document.getElementById(t[0]); if (el) el.style.display = has(t[1], t[2]) ? "inline" : "none"; });
   try { bbRefreshHomeVenueReadouts(); } catch (_r) {}
+  ["A", "B"].forEach(function (s) { try { setTeamInputIntegrityTag(s, root[s] && (root[s].overall && root[s].overall.inputIntegrity ? root[s].overall : root[s])); } catch (_t) {} });
   return true;
 }
 /* the check on the clean page: every game starts from the clean page, so nothing of the game before can help it */
@@ -84431,7 +84436,9 @@ function rowsOf(eventId) {
   return !eventId ? [] : own.concat(more).filter(function (b) { return b && String(b.eventId || "") === String(eventId) && Array.isArray(b.markets) && b.markets.length; });
 }
 function clock(at) { return new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); }
-function tell(at) { try { setStatusHTML(at ? "Lines of " + clock(at) + ". Run reads the newest ones." : "", "ok"); } catch (_s) {} }
+/* the same words as after a fetch: how many meetings there are, then of when the lines are */
+function meetings() { var el = document.getElementById("aFTH2H"), n = el ? String(el.value || "").split(",").filter(function (x) { return x.trim(); }).length : 0; return n ? "H2H: " + n + " 2024+ games ✅<br>" : ""; }
+function tell(at) { try { setStatusHTML(meetings() + (at ? "Lines of " + clock(at) + ". Run reads the newest ones." : ""), "ok"); } catch (_s) {} }
 /* null = nothing saved, the stats are fetched as always; else a promise that ends when the inputs stand */
 function tryApplyForSelectedFixture() {
   try {

@@ -982,7 +982,7 @@
   "n": 89,
   "title": "Design 1: five tabs at the bottom of Home, a slide goes back",
   "was": "The tabs stood on every page and jumped or were cut on the phone. Their order was Home, Parlay, Picks, Results, More.",
-  "now": "Owner's order of 30 December 2026: Home, Picks, Results, Parlay and More, in this order, stand at the bottom of Home and of no other page. On every other page a slide to the right goes one step back, also from a page opened inside another. The refresh button stands in the header, nothing floats over the page. The cross of a page is not seen, a keyboard and a screen reader still find it. The same text in all six engines (shared/look.js and shared/look.css).",
+  "now": "Owner's order of 30 December 2026: Home, Picks, Results, Parlay and More, in this order, stand at the bottom of Home and of no other page. On every other page a slide goes one step back, to the right as well as to the left (owner's order of 30 December 2026: both sides), also from a page opened inside another. The refresh button stands in the header, nothing floats over the page. The cross of a page is not seen, a keyboard and a screen reader still find it. The same text in all six engines (shared/look.js and shared/look.css).",
   "file": "index.html",
   "has": [
    "var TABS = [[\"home\", \"Home\"], [\"picks\", \"Picks\"], [\"results\", \"Results\"], [\"parlay\", \"Parlay\"], [\"more\", \"More\"]];",
@@ -1174,5 +1174,18 @@
    "node tools/every-ten.mjs"
   ],
   "test": "tests/every-ten.test.mjs"
+ },
+ {
+  "n": 106,
+  "title": "Cloudbet is asked more often",
+  "was": "The games of the next three hours were read every 15 minutes and the ones after them every 45 minutes or less.",
+  "now": "Owner's order of 30 December 2026: \"And yes let cloudbet be asked more often\". Games that start within three hours are read every 5 minutes, the ones up to ten hours away every 15 minutes, later ones every half hour to every few hours. Each run of the timer makes two reads, so no part of the coming days waits. This changes only how often is asked; what was reversed on 27 December 2026 stays reversed.",
+  "file": "worker/bb-line-history.js",
+  "has": [
+   "\"cb next\": [0, 3, 5, 1, CB_MAIN]",
+   "\"cb later\": [3, 10, 15, 0, CB_MAIN]",
+   "await lhTick(env, Object.assign({}, deps, { page: null }), now + 1)"
+  ],
+  "test": "tests/bb-line-history.test.mjs"
  }
 ]

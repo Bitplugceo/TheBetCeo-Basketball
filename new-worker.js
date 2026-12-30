@@ -3,7 +3,7 @@
    change, rename, refactor or "fix" it unless the owner asks for that change in their own words.
    tests/locked-inputs.test.mjs fails, and the worker is not deployed, when it is changed. */
 import * as BBS from "./worker/bb-snapshot.js";
-import { lhTick } from "./worker/bb-line-history.js";
+import { lhRound } from "./worker/bb-line-history.js";
 import { usageRoute as bbUsageRoute } from "./worker/usage.js";
 import BBCompact from "./shared/bb-compact.js";
 import BBTeams from "./shared/bb-teams.js";
@@ -5620,7 +5620,7 @@ var worker_v3_default = {
     try { const _pw = await pushWatchTick(env, BB_PUSH_CFG); if (_pw && _pw.read) console.log("push watch", JSON.stringify(_pw)); } catch (_pwE) {}
     /* Design: Lines and final scores are recorded last, so nothing else ever waits for it. */
     try {
-      const _lh = await lhTick(env, { page: page, cloudbet: function (path) { return bbCbLines(env, path); }, scores: bbDayScores }, Date.now());
+      const _lh = await lhRound(env, { page: page, cloudbet: function (path) { return bbCbLines(env, path); }, scores: bbDayScores }, Date.now());
       if (_lh && !_lh.ok) console.log("line history", JSON.stringify(_lh));
     } catch (_lhE) { console.log("line history", String(_lhE && _lhE.message || _lhE)); }
   },

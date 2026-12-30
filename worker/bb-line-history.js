@@ -107,11 +107,11 @@ export function lhPackScores(js, day, at) {
 }
 
 /* What a timer run may read. Cloudbet answers with every game that starts between two times and its lines, at most 7 markets in one read, so the
-   games that start next are read often and the others seldom: [from hour, to hour, every minutes, minutes the slot ends early, markets]. The slots of
-   the next games end just before :00, :15, :30 and :45, when games start, so the last line is a few minutes old at tip-off. */
+   games that start next are read often and the others seldom: [from hour, to hour, every minutes, minutes the slot ends early, markets]. By the owner's
+   order of 30 December 2026 the games of the next three hours are read at every run, five minutes apart, and those up to ten hours away every fifteen. */
 const CB_MAIN = ["totals", "handicap", "moneyline", "team_totals", "total_period_first_half", "1st_half_team_total", "quarter_totals"], CB_HALF = ["2nd_half_total", "total_period_second_half"];
 export const LH_READS = {
-  "cb next": [0, 3, 15, 5, CB_MAIN], "cb next half": [0, 3, 30, 10, CB_HALF], "cb later": [3, 10, 45, 0, CB_MAIN], "cb night": [10, 20, 60, 0, CB_MAIN],
+  "cb next": [0, 3, 5, 1, CB_MAIN], "cb next half": [0, 3, 30, 10, CB_HALF], "cb later": [3, 10, 15, 0, CB_MAIN], "cb night": [10, 20, 60, 0, CB_MAIN],
   "cb tomorrow": [20, 30, 60, 0, CB_MAIN], "cb days": [30, 78, 60, 0, CB_MAIN], "cb days half": [3, 78, 180, 0, CB_HALF], sr: [null, null, 120, 0, null],
 };
 export function lhCloudbetPath(task, now) {
@@ -134,6 +134,12 @@ export async function lhTick(env, deps, now) {
     if (pack.g.length) await save("sb", pack.at, JSON.stringify(pack)); else out.ok = false;
   }
   return out;
+}
+/* Design: one timer run makes two reads. The next games take the first one every time, and the second one is for the others, which would never have their turn otherwise. The page of
+   SportyBet goes with the first; when the first read had no answer the second is left out. */
+export async function lhRound(env, deps, now) {
+  const a = await lhTick(env, deps, now), b = a && a.task && a.ok ? await lhTick(env, Object.assign({}, deps, { page: null }), now + 1) : null;
+  return b && b.task ? Object.assign({}, a, { ok: b.ok, second: b }) : a;
 }
 async function lhRead(B, deps, now, save, json) {
   const key = LH_PREFIX + "state.json";

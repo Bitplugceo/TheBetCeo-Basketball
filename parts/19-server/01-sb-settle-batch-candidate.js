@@ -4,7 +4,7 @@
    change, rename, refactor or "fix" it unless the owner asks for that change in their own words.
    tests/locked-inputs.test.mjs fails, and the worker is not deployed, when it is changed. */
 import * as BBS from "./worker/bb-snapshot.js";
-import { lhTick } from "./worker/bb-line-history.js";
+import { lhRound } from "./worker/bb-line-history.js";
 import { usageRoute as bbUsageRoute } from "./worker/usage.js";
 import BBCompact from "./shared/bb-compact.js";
 import BBTeams from "./shared/bb-teams.js";
