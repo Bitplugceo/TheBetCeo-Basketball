@@ -5,6 +5,7 @@
 <meta charset="UTF-8" />
 <script id="time-limit-v1">/* phones whose browser does not know AbortSignal.timeout yet */ if (typeof AbortSignal !== "undefined" && typeof AbortController === "function" && !AbortSignal.timeout) AbortSignal.timeout = function (ms) { var c = new AbortController(); setTimeout(function () { c.abort(); }, ms); return c.signal; };</script>
 <script id="engine-one-rule-v1">@@ shared/one-rule.js
+@@ parts/01-start/09-one-rule-last5.js
 window.DATA_QUALITY_CFG = { full: "5 or more for each", thin: "few" };
 @@ shared/data-quality.js
 @@ shared/table-view.js
