@@ -91,12 +91,12 @@
  },
  {
   "n": 9,
-  "title": "Home-screen name is TheBetCeo 🏀",
+  "title": "Home-screen name is TheBetCeo \ud83c\udfc0",
   "was": "Add to Home Screen showed a different name (engine title/short name), so the owner had to rename it by hand on her phone.",
-  "now": "Owner order 26 Dec 2026: manifest name and short_name, apple-mobile-web-app-title and page title are all exactly \"TheBetCeo 🏀\", with the shared TheBetCeo engine icon, so Add to Home Screen shows that name and icon by itself. Existing home-screen icons keep their old name until removed and re-added.",
+  "now": "Owner order 26 Dec 2026: manifest name and short_name, apple-mobile-web-app-title and page title are all exactly \"TheBetCeo \ud83c\udfc0\", with the shared TheBetCeo engine icon, so Add to Home Screen shows that name and icon by itself. Existing home-screen icons keep their old name until removed and re-added.",
   "file": "index.html",
   "has": [
-   "content=\"TheBetCeo 🏀\""
+   "content=\"TheBetCeo \ud83c\udfc0\""
   ]
  },
  {
@@ -195,10 +195,10 @@
   "n": 18,
   "title": "A team with fewer than ten games of this season says how many it has",
   "was": "NBA, college and G League showed 0/10 or \"no data\" early in the season, also when a team had played six games.",
-  "now": "Owner's order of 27 December 2026: \"Yes, fix them all, then relock and push to main\". The box and the status say the real number, such as 6/10, and that there is no play until ten. Only in basketball: the last ten games of the other engines run on over the end of a season.",
+  "now": "Owner's order of 27 December 2026: \"Yes, fix them all, then relock and push to main\". The box and the status say the real number, such as 6/10, and that there is no play until ten. Only in basketball: the last ten games of the other engines run on over the end of a season. Superseded in number only by owner's strip order 31 Dec 2026: last 5 only, 5/5.",
   "file": "index.html",
   "has": [
-   "if (s.season != null && s.season < 10) return safeText(name)"
+   "if (s.season != null && s.season < 5) return safeText(name)"
   ],
   "test": "tests/bb-page-games-used.test.mjs"
  },
@@ -228,10 +228,10 @@
   "n": 21,
   "title": "A newer game without period scores is not passed over in silence",
   "was": "When the newest game had no period scores yet, an older one took its place while the box said 10/10.",
-  "now": "Owner's order of 27 December 2026: \"Yes, fix them all, then relock and push to main\". The box says 9/10 COMPLETE, the status says why there is no play, and the list names the game that is missing. Only in basketball: it alone needs the scores of every quarter. Ice hockey names a skipped game in its list.",
+  "now": "Owner's order of 27 December 2026: \"Yes, fix them all, then relock and push to main\". The box says 9/10 COMPLETE, the status says why there is no play, and the list names the game that is missing. Only in basketball: it alone needs the scores of every quarter. Ice hockey names a skipped game in its list. Superseded in number only by owner's strip order 31 Dec 2026: last 5 only, 5/5.",
   "file": "index.html",
   "has": [
-   "if (s.whole != null && s.whole < 10) return safeText(name)"
+   "if (s.whole != null && s.whole < 5) return safeText(name)"
   ],
   "test": "tests/bb-page-games-used.test.mjs"
  },
@@ -260,7 +260,7 @@
  {
   "n": 24,
   "title": "NaN where a value is missing is a locked design choice",
-  "was": "Missing values were shown with dash placeholders (\"—\", \"–\", \"--:--\" and \"-\" in report text), and an audit could report the word \"NaN\" as an issue.",
+  "was": "Missing values were shown with dash placeholders (\"\u2014\", \"\u2013\", \"--:--\" and \"-\" in report text), and an audit could report the word \"NaN\" as an issue.",
   "now": "Owner's order of 28 December 2026: remove all \"-\" placeholders, NaN back everywhere a missing value shows. This is a locked design choice in all engines: an audit must not report \"NaN\" where a value is missing, and must not reopen this choice. Only the owner can change it. Checks that read older records still accept both a dash and \"NaN\" as no value; separators, ranges, select labels and stored keys are unchanged.",
   "file": "shared/table-view.js",
   "has": [
@@ -899,7 +899,7 @@
   "now": "Owner's order of 30 December 2026: nine round keys as big as on the iPhone's own screen, a dot for each of the six digits, and the words of the lock above them. The key with the tick is the Unlock button, and the PIN is written nowhere. The same text in all six engines (shared/look.js and shared/look.css).",
   "file": "index.html",
   "has": [
-   "if (x === \"✓\") { var u = c.querySelector(\".engine-lock-btn, #engineLockBtn\"); if (u) u.click(); return; }",
+   "if (x === \"\u2713\") { var u = c.querySelector(\".engine-lock-btn, #engineLockBtn\"); if (u) u.click(); return; }",
    "--k:min(20.5vw,10.2vh,120px)"
   ],
   "test": "tests/look-page.test.mjs"
@@ -933,7 +933,7 @@
   "now": "Owner's order of 30 December 2026: with the old page its old name is back, on the button and in every message that names it. Football has no such button.",
   "file": "index.html",
   "has": [
-   "▶ Predict</button>"
+   "\u25b6 Predict</button>"
   ],
   "test": "tests/look-page.test.mjs"
  },
