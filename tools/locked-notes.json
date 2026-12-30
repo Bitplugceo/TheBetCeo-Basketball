@@ -1027,7 +1027,7 @@
   "file": "worker/books.js",
   "has": [
    "export const BOOKS = {",
-   "AHEAD_MS = 24 * HOUR, MAX_AGE_MS = 90 * MIN"
+   "AHEAD_MS = AHEAD_H * HOUR, MAX_AGE_MS = 90 * MIN"
   ],
   "test": "tests/books.test.mjs"
  }
