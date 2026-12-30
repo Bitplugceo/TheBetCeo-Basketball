@@ -33,7 +33,7 @@ ok: false,
 reason: "missing live fixture data"
 };
 var b = g.best, k = b.book, eventId = String(k.eventId || "").replace(/^sr:match:/, "");
-if (!eventId || !k.marketId || !k.specifier || !k.outcomeId) return {
+if (!eventId || !k.marketId || !k.specifier && !MoreMarkets.noLine(b.marketKey) || !k.outcomeId) return {
 ok: false,
 reason: "incomplete saved SportyBet identity"
 };
@@ -53,6 +53,8 @@ if (directFixture === reverseFixture) return {
 ok: false,
 reason: "live fixture teams are ambiguous or do not match the slip"
 };
+/* the markets without a box of their own stand in a list of their own */
+if (MoreMarkets.has(b.marketKey)) return MoreMarkets.lines(b.marketKey, data.more, reverseFixture).some(function(r) { return r.spec === String(k.specifier || "") && r.out[b.sel] === String(k.outcomeId); }) ? { ok: true } : { ok: false, reason: "live market or line is no longer offered" };
 var isHcpLeg = String(b.marketKey || "").toLowerCase() === "handicap";
 var specifierText = String(k.specifier || "");
 var specLine = isHcpLeg ? bbSportyParseHandicapSpecifier(specifierText) : function() {
@@ -213,7 +215,7 @@ if (!n) return snapshot;
 if (say) say.innerHTML = '<div class="apMuted">Finding ' + n + " game" + (n === 1 ? "" : "s") + " on SportyBet…</div>";
 return poolMap(snapshot, 4, async function(g) {
 if (!g || !g.best || apCompleteBook(g.best)) return g;
-var b = g.best, live = S.games && S.games[g.key], why = { follow: true }, p = { marketKey: b.marketKey, pick: b.pick, displayPick: b.pick, line: b.line, side: b.side };
+var b = g.best, live = S.games && S.games[g.key], why = { follow: true }, p = { marketKey: b.marketKey, sel: b.sel, pick: b.pick, displayPick: b.pick, line: b.line, side: b.side };
 try {
 await apResolveSportyBookAsync([ p ], { homeTeam: g.home, awayTeam: g.away, eventId: g.value, homeAwayReversedWarning: !!(live && live.sidesTurned) }, g, why);
 } catch (_e) {}

@@ -152,7 +152,7 @@
   "bbAutoResolveSportyEvent": "18fe4e19c1bb9fdc02ba",
   "bbAutoHandicapFallback": "b58cd4b5bfc70fc44193",
   "bbAutoFieldShown": "eea6e69ac809707a0f70",
-  "bbAutoApplyEvent": "85cb1fac335ba3a44975",
+  "bbAutoApplyEvent": "53817253429a474864c0",
   "bbAutoParseDiag": "19d6eab64e9e2ae6b8bb",
   "bbAutoFetchLines": "5d9a23da9611de4a3fa5",
   "onFixtureSelect": "9a1759ab4fab99dbd549",
@@ -161,7 +161,7 @@
   "resolveAutoFetchEventMeta": "89895021264d9ab19c26",
   "fetchESPNCore": "5eb8a7bb51dd97f91fd6",
   "getFetchedSeries": "3b5cf54de0eb54e4b4f5",
-  "bbSportyValidateLiveSelection": "e2ab584847dfcd242445",
+  "bbSportyValidateLiveSelection": "a100679076f667c71bb6",
   "bb10NormalizeFetchedHistories": "c4e478d97a1cf8203068",
   "srIdOf": "12c1b160f95c877972c5"
  },

@@ -6,12 +6,13 @@ why = why || {};
 var TB = window.bbTicketBook;
 if (!TB || typeof TB.identityFor !== "function" || typeof TB.teamsMatch !== "function" || !Array.isArray(picks)) return 0;
 var dirOf = function(p) {
+if (MoreMarkets.has(p && p.marketKey)) return MoreMarkets.words(p);
 if (String(p && p.marketKey || "").toLowerCase() === "handicap") return p.side === "home" || p.side === "away" ? p.side : bbPickSide(p);
 var m = /\b(OVER|UNDER)\b/.exec(String(p && (p.displayPick || p.pick) || "").toUpperCase());
 return m ? m[1] : "";
 };
 var need = picks.filter(function(p) {
-return p && typeof p === "object" && !p.sportyBook && apBookableMarketKey(p.marketKey) && dirOf(p) && isFinite(usedLine(p));
+return p && typeof p === "object" && !p.sportyBook && apBookableMarketKey(p.marketKey) && dirOf(p) && (isFinite(usedLine(p)) || MoreMarkets.noLine(p.marketKey));
 });
 if (!need.length) return 0;
 meta = meta || {};
@@ -93,6 +94,11 @@ if (!ev) return 0;
 var n = 0;
 need.forEach(function(p) {
 try {
+if (MoreMarkets.has(p.marketKey)) {
+var w = MoreMarkets.words(p), row = MoreMarkets.lines(p.marketKey, ev.more, orient === "reverse").filter(function(r) { return r.prices[w]; })[0], own = MoreMarkets.book(p.marketKey, row, w, ev.sbEventId || ev.eventId || ev.id);
+if (own) { p.sportyBook = own; n++; } else why.text = "SportyBet does not offer " + w + " in this market now";
+return;
+}
 var ln = usedLine(p), idn = TB.identityFor({
 follow: why.follow === true,
 marketKey: String(p.marketKey || "").toLowerCase(),
@@ -152,6 +158,7 @@ if (side === "home" || side === "team_a" || side === "a") return "HOME";
 if (side === "away" || side === "team_b" || side === "b") return "AWAY";
 return "";
 }
+if (MoreMarkets.has(mk) && c.sel) return /^TEAM A/.test(c.sel) ? "HOME" : /^TEAM B/.test(c.sel) ? "AWAY" : /^(OVER|UNDER)/.test(c.sel) ? c.sel.split(" ")[0] : "";
 var m = /^(OVER|UNDER)\b/i.exec(String(c && c.pick || "").trim());
 return m ? m[1].toUpperCase() : "";
 }

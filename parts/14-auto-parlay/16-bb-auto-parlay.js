@@ -61,6 +61,8 @@ root.BBAutoParlay = { _dayKey: dayKeyOf, _render: function () { render(); },
 leagueForTournament: function(t) {
 return bbMatchBookTournamentToLeague(t, leagueOptions());
 },
+_best: bestOfGame,
+_label: pickLabel,
 _state: function() {
 return S;
 },

@@ -66,7 +66,7 @@ const _normalizedGrade = typeof bbResultRowGrade === "function" ? bbResultRowGra
 const confText = isNoPlay || ![ "A", "B", "C" ].includes(_normalizedGrade) ? "NaN" : _normalizedGrade;
 const shownLine = _pickLineForDisplay;
 const shownEdge = p.edge;
-const _isMarginMarket = p.marketKey === "handicap";
+const _isMarginMarket = p.marketKey === "handicap" || MoreMarkets.has(p.marketKey) && MoreMarkets.def(p.marketKey).kind === "hcp";
 const row = table.insertRow();
 const tdPick = document.createElement("td");
 const _nameStr = String(p.name || "");
@@ -81,7 +81,7 @@ tdPick.textContent = _nameStr;
 }
 row.appendChild(tdPick);
 const tdProj = document.createElement("td");
-if (p.marketKey === "winner" || p.marketKey === "handicap") {
+if (p.marketKey === "winner" || _isMarginMarket) {
 const _rawPick = String(p.pick || p.displayPick || "").trim().toUpperCase();
 let _sideLabel = "NaN";
 if (_rawPick.startsWith("HOME") || _rawPick.startsWith("TEAM A")) _sideLabel = bbSideWord("HOME"); else if (_rawPick.startsWith("AWAY") || _rawPick.startsWith("TEAM B")) _sideLabel = bbSideWord("AWAY"); else {
@@ -187,6 +187,5 @@ bbEnforceGradeNaN(table);
 if (table.classList) table.classList.remove("bb-run-pending");
 table.style.display = "table";
 table.removeAttribute("aria-busy");
-if (window.bbSpecials) window.bbSpecials.rows(table, league, fixtureMeta);
 return tracked;
 }

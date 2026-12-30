@@ -18,7 +18,7 @@ marketKey: pickRow.marketKey || ""
 return null;
 }
 const exoticNoLineMarkets = [ "w_ou", "other", "winner" ];
-const isExoticNoLine = pickRow && exoticNoLineMarkets.includes(pickRow.marketKey);
+const isExoticNoLine = pickRow && (exoticNoLineMarkets.includes(pickRow.marketKey) || MoreMarkets.has(pickRow.marketKey));
 if (!fixtureMeta.eventDate) {
 fixtureMeta.eventDate = "";
 }

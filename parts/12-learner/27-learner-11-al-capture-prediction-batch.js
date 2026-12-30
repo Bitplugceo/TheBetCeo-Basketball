@@ -158,6 +158,7 @@ confidence: bbNormalizeGradeLabel(p.confidence || p.confidenceDisplay || "UNRATE
 winProbability: bbALNum(p.winProbability),
 winProbabilityRaw: bbALNum(p.winProbabilityRaw),
 paid: PriceRule.price(p.paid) || undefined,
+sportyBook: MoreMarkets.has(mk) && p.sportyBook || undefined,
 priceReceipt: p.priceReceipt && typeof p.priceReceipt === "object" ? bbALSafeClone(p.priceReceipt, 0, { nodes: 0, maxNodes: 80 }) : null,
 shadowPrice: p.shadowPrice && typeof p.shadowPrice === "object" ? bbALSafeClone(p.shadowPrice, 0, { nodes: 0, maxNodes: 40 }) : undefined,
 pushProbability: bbALNum(p.pushProbability),

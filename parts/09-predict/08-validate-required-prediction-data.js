@@ -20,6 +20,7 @@ var BB_MARKET_LABEL_RULES = [ [ /^winner\s*&\s*total\b/i, "w_ou" ], [ /^winner$/
 function bbMarketKeyFromLabel(label) {
 var n = String(label == null ? "" : label).replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
 if (!n) return "";
+var more = MoreMarkets.LIST.filter(function(d) { return d.name.toLowerCase() === n.toLowerCase(); })[0]; if (more) return more.k;
 for (var i = 0; i < BB_MARKET_LABEL_RULES.length; i++) {
 var m = BB_MARKET_LABEL_RULES[i][0].exec(n);
 if (m) return BB_MARKET_LABEL_RULES[i][1] === null ? "q" + m[1] : BB_MARKET_LABEL_RULES[i][1];

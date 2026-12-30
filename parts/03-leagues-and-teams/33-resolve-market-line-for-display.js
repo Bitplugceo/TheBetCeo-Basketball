@@ -26,7 +26,7 @@ reason: ""
 }
 function getAllowedMarketsForLeague(league) {
 const key = typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(league) : String(league || "").toLowerCase().trim();
-if (key === "ncaa") return new Set([ "ft", "h1", "h2", "team_a", "team_b", "handicap", "w_ou" ]);
+if (key === "ncaa") return new Set([ "ft", "h1", "h2", "team_a", "team_b", "handicap", "w_ou" ].concat(MoreMarkets.allowed(2)));
 const periods = getLeagueRegulationPeriods(key);
 const isWnba = BB_WNBA_FAMILY.has(key);
 /* LOCKED NOTE #7: chosen by the owner, see LOCKED-NOTES.md. */
@@ -48,6 +48,7 @@ _set.add(q);
 _set.add("q1_team_a");
 _set.add("q1_team_b");
 }
+MoreMarkets.allowed(periods).forEach(function(mk) { _set.add(mk); });
 return _set;
 }
 function bbResolveMarketLineForDisplay(pick, finalLines) {
@@ -74,7 +75,7 @@ var candidates = [ p.displayLineUsed, p.line, p.lineAtPick, map[mk], p.trackerLi
 for (var i = 0; i < candidates.length; i++) {
 if (candidates[i] == null || candidates[i] === "") continue;
 var n = bbStrictFinite(candidates[i]) ? Number(candidates[i]) : NaN;
-if (Number.isFinite(n) && (n > 0 || mk === "handicap")) return n;
+if (Number.isFinite(n) && (n > 0 || mk === "handicap" || MoreMarkets.has(mk) && MoreMarkets.def(mk).kind === "hcp")) return n;
 }
 return null;
 }

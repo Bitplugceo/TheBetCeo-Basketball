@@ -19,15 +19,15 @@ const line = (v) => { const n = v == null || String(v).trim() === "" ? NaN : Num
    "223|-9.5": [home, away], "219|": [home, away] } */
 function keep(out, key, sides, n) { const p = []; for (let i = 0; i < n; i++) p.push(price(sides[i])); if (p.every((x) => x !== null)) out[key] = p; }
 
-/* Bangbet: the same market and outcome numbers as SportyBet. MARKETS: { number: [outcome numbers, name of the line or null, name of the part or null] } */
+/* Bangbet: the same market and outcome numbers as SportyBet. MARKETS: { number: [outcome numbers, name of the line or null, name of the part or null, what else has to stand there: { name: value }] } */
 export function bangbetPrices(body, shut = {}) {
   const out = {}, groups = body && body.data && Array.isArray(body.data.marketList) ? body.data.marketList : [];
   const each = (m) => {
     if (!m || typeof m !== "object") return;
     if (!Array.isArray(m.outcomes)) { for (const k of Object.keys(m)) if (Array.isArray(m[k])) m[k].forEach(each); return; }
-    const M = own(MARKETS, String(m.id)); if (!M) return; const [ids, ln, part] = M;
+    const M = own(MARKETS, String(m.id)); if (!M) return; const [ids, ln, part, set] = M;
     const spec = {}; for (const x of String(m.specifiers || "").split(/[&|]/)) { const at = x.indexOf("="); if (at > 0) spec[x.slice(0, at)] = x.slice(at + 1); }
-    if (Object.keys(spec).some((k) => k !== ln && k !== part)) return; /* a line of something else */
+    if (Object.keys(spec).some((k) => k !== ln && k !== part && !(set && set[k] === spec[k])) || set && Object.keys(set).some((k) => spec[k] !== set[k])) return; /* a line of something else */
     const l = ln ? line(spec[ln]) : "", q = part ? (/^[1-9]$/.exec(spec[part] || "") || [])[0] : ""; if (l === null || q === undefined) return;
     const key = m.id + (q ? ":" + q : "") + "|" + l, side = (id) => m.outcomes.find((x) => x && String(x.id) === id);
     if (m.active !== false) keep(out, key, ids.map((id) => { const o = side(id); return o && o.active !== false ? o.odds : null; }), ids.length);
@@ -49,13 +49,13 @@ export function bangbetGames(body, now) {
   }
   return out;
 }
-/* Superbet: its own market numbers (SUPER.markets: { its number: [our number, where the part of the game stands: "" none, "first" as 2-55.5, "last" as -0.5-2] }); the side stands in "code", and where that is empty
+/* Superbet: its own market numbers (SUPER.markets: { its number: [our number, where the part of the game stands: "" none, "first" as 2-55.5, "last" as -0.5-2, "name" as Home Team-51.5] }); the side stands in "code", and where that is empty
    in the Polish name ("powyżej" is over, "poniżej" is under) or, for two teams, in the order they are listed in */
 export function superbetPrices(body) {
   const out = {}, e = body && Array.isArray(body.data) ? body.data[0] : null, lines = {}; if (!SUPER) return out;
   for (const o of e && Array.isArray(e.odds) ? e.odds : []) {
     const S = o && own(SUPER.markets, String(o.marketId)); if (!S || o.status !== "active") continue; const [id, where] = S, [ids, ln] = MARKETS[id], s = String(o.specialBetValue == null ? "" : o.specialBetValue);
-    let l = "", q = ""; if (where) { const m = (where === "first" ? /^([1-9])(?:-(-?\d+(?:\.\d+)?))?$/ : /^(-?\d+(?:\.\d+)?)-([1-9])$/).exec(s); if (!m) continue; q = where === "first" ? m[1] : m[2]; l = where === "first" ? m[2] : m[1]; } else l = s;
+    let l = "", q = ""; if (where === "name") l = (/-(\d+(?:\.\d+)?)$/.exec(s) || [])[1]; else if (where) { const m = (where === "first" ? /^([1-9])(?:-(-?\d+(?:\.\d+)?))?$/ : /^(-?\d+(?:\.\d+)?)-([1-9])$/).exec(s); if (!m) continue; q = where === "first" ? m[1] : m[2]; l = where === "first" ? m[2] : m[1]; } else l = s;
     if (ln) { l = line(l); if (l === null) continue; } else if (l) continue; else l = "";
     const code = String(o.code == null ? "" : o.code).trim(), name = String(o.name || "").toLowerCase(), teams = ids[0] !== "12"; let side;
     if (teams) { side = code ? { 1: 0, 2: 1 }[code] : undefined; if (!code && ln) { const m = /\((-?\d+(?:\.\d+)?)\)\s*$/.exec(name), first = String(e.matchName || "").toLowerCase().split("·")[0]; side = m && first && name.startsWith(first + " (") && Number(m[1]) === l ? 0 : m && Number(m[1]) === -l && !name.startsWith(first + " (") ? 1 : undefined; } }
@@ -112,8 +112,8 @@ async function round(env, deps, now, name, all) {
         if (gone.length && B.delete) await B.delete(gone.map((id) => PREFIX + name + "/" + id + ".json")); }
     }
   }
-  /* Superbet is asked only for a game Bangbet does not list, shows little of, or has given no answer for in 90 minutes */
-  const bang = all.bangbet && all.bangbet.games || {}, wanted = name === "superbet" ? (id, g) => { const b = bang[id]; return g.at - now <= 6 * HOUR && (!b || Number(all.bangbet.pausedUntil) > now || Number(b.r) > 0 && !(Number(b.n) >= FULL && now - Number(b.k) <= MAX_AGE_MS)); } : null;
+  /* Superbet is asked only for a game Bangbet does not list, shows little of, or has given no answer for in 90 minutes, and in the leagues of SUPER.always */
+  const bang = all.bangbet && all.bangbet.games || {}, wanted = name === "superbet" ? (id, g) => { const b = bang[id]; return g.at - now <= 6 * HOUR && (!b || (SUPER.always || []).includes(b.t) || Number(all.bangbet.pausedUntil) > now || Number(b.r) > 0 && !(Number(b.n) >= FULL && now - Number(b.k) <= MAX_AGE_MS)); } : null;
   for (const id of nextGames(m.games, now, set.perRun, wanted)) {
     if (m.reads >= set.dailyCap) return; m.reads++; const g = m.games[id]; g.r = now;
     const r = await readOf[name](deps, id, g); if (r.error === "other_game") { m.failed++; g.n = 0; continue; } /* the game was taken down: no refusal */
@@ -155,7 +155,7 @@ export async function booksNow(env, deps, rawId, now = Date.now(), maxAge = MIN)
     return running.get(k);
   };
   const put = (k) => { if (!k) return; const i = kept.findIndex((x) => x.book === k.book); if (i < 0) kept.push(k); else kept[i] = k; };
-  put(await one("bangbet")); const b = have("bangbet"); if (BOOKS.superbet && !(b && boxes(b.p) >= FULL)) put(await one("superbet"));
+  put(await one("bangbet")); const b = have("bangbet"), bg = all.bangbet && all.bangbet.games && all.bangbet.games[id]; if (BOOKS.superbet && !(b && boxes(b.p) >= FULL && !(bg && (SUPER.always || []).includes(bg.t)))) put(await one("superbet"));
   return kept;
 }
 export async function booksTick(env, deps, now) {

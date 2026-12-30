@@ -6,8 +6,18 @@ return (typeof isAutoFetchLeague === "function" ? isAutoFetchLeague(k) : false) 
 function isWinnerMarketKey(mk) {
 return String(mk || "").toLowerCase() === "winner";
 }
+/* the markets of shared/more-markets.js settled by hand: the points of that part of the game, one number, or YES or NO */
+function bbMoreManual(mk, text) {
+const d = MoreMarkets.def(mk), s = String(text == null ? "" : text).trim(), pair = /^(\d{1,3})\s*[-–:]\s*(\d{1,3})$/.exec(s), q = /^q([1-4])$/.exec(d.part || "");
+if (d.kind === "yes") return /^yes$/i.test(s) ? { q: [ [ 1, 0 ], [ 1, 0 ], [ 1, 0 ], [ 1, 0 ] ] } : /^no$/i.test(s) ? { q: [ [ 1, 0 ], [ 0, 1 ], [ 1, 0 ], [ 1, 0 ] ] } : null;
+if (d.stat) return /^\d{1,3}$/.test(s) ? { stat: { [d.stat]: Number(s) } } : null;
+if (!pair) return null;
+const two = [ Number(pair[1]), Number(pair[2]) ];
+return q ? { q: [ 0, 1, 2, 3 ].map(i => i === Number(q[1]) - 1 ? two : [ 0, 0 ]) } : { [d.part]: two };
+}
 function manualSettlePlaceholder(pick) {
 const mk = String(pick && (pick.marketKey || pick.snapshot?.marketKey) || "").toLowerCase();
+if (MoreMarkets.has(mk)) return MoreMarkets.def(mk).kind === "yes" ? "YES or NO" : MoreMarkets.def(mk).stat ? "12" : "25-20";
 if (isWinnerMarketKey(mk)) return "HOME/AWAY";
 if (mk === "team_a" || mk === "team_b") return "84-82";
 if (mk === "h1" || mk === "h1_team_a" || mk === "h1_team_b") return "42-40";
@@ -35,6 +45,7 @@ function normalizeManualSettleValue(pick, raw) {
 const s = String(raw == null ? "" : raw).trim();
 if (!s) return "";
 const _singleMk = String(pick && (pick.marketKey || pick.snapshot?.marketKey) || "").toLowerCase();
+if (MoreMarkets.has(_singleMk)) return bbMoreManual(_singleMk, s) ? s.toUpperCase().replace(/\s*[-–:]\s*/, " - ") : null;
 if (/^\d+$/.test(s) && /^(?:h2|q[1-4]|hq|lq|q1_team_[ab])$/.test(_singleMk)) {
 const n = Number(s);
 return Number.isSafeInteger(n) ? String(n) : null;
@@ -84,6 +95,7 @@ const away = pick.awayTeam && (pick.awayTeam !== "—" && pick.awayTeam !== "NaN
 const winner = isWinnerMarketKey(pick.marketKey || pick.snapshot?.marketKey);
 const _mk = String(pick.marketKey || pick.snapshot?.marketKey || "").toLowerCase();
 if (titleEl) titleEl.textContent = winner ? String(status || "SETTLE").toUpperCase() + " — Enter winner" : String(status || "SETTLE").toUpperCase() + " — Enter " + (({ h2: "second-half", hq: "highest-quarter", lq: "lowest-quarter", h1: "first-half", h1_team_a: "first-half", h1_team_b: "first-half", q1_team_a: "Q1", q1_team_b: "Q1" })[_mk] || (/^q[1-4]$/.test(_mk) ? _mk.toUpperCase() : "final")) + " score";
+if (titleEl && MoreMarkets.has(_mk)) titleEl.textContent = String(status || "SETTLE").toUpperCase() + " — " + MoreMarkets.def(_mk).name;
 if (matchEl) matchEl.textContent = home + " vs " + away;
 if (marketEl) marketEl.textContent = manualSettleMarketLabel(pick);
 inputEl.value = "";
@@ -145,9 +157,9 @@ if (_inB) _inB.setAttribute("aria-invalid", "true");
 if (titleEl) titleEl.textContent = "Enter a whole number for both teams";
 return;
 }
-if (teams && (_mk === "hq" || _mk === "lq")) {
+if (teams && (_mk === "hq" || _mk === "lq" || MoreMarkets.has(_mk) && !MoreMarkets.def(_mk).part || _mk === "sweep")) {
 if (!String(inputEl.value || "").trim()) {
-if (titleEl) titleEl.textContent = "Enter the one number of that quarter below, not both team scores";
+if (titleEl) titleEl.textContent = _mk === "sweep" ? "Enter YES or NO below" : MoreMarkets.has(_mk) ? "Enter the one number below, not both team scores" : "Enter the one number of that quarter below, not both team scores";
 return;
 }
 teams = "";
@@ -192,6 +204,11 @@ ok: true
 };
 const mk = String(pick && (pick.marketKey || pick.snapshot?.marketKey) || "").toLowerCase();
 const scoreText = String(score == null ? "" : score).trim();
+if (MoreMarkets.has(mk)) {
+const game = bbMoreManual(mk, scoreText), res = game ? MoreMarkets.result(mk, MoreMarkets.words(pick), game) : undefined, implied = res === true ? "win" : res === false ? "loss" : res === null ? "push" : "";
+if (!implied) return { ok: false, message: "Enter " + manualSettlePlaceholder(pick) + (MoreMarkets.def(mk).part && mk !== "sweep" ? ": the points of that part of the game, Team A first." : ".") };
+return implied === finalStatus ? { ok: true } : { ok: false, message: `Entered ${finalStatus.toUpperCase()} contradicts ${scoreText}; it implies ${implied.toUpperCase()}.` };
+}
 const isSingleScoreMarket = /^(?:h2|q[1-4]|hq|lq|q1_team_[ab])$/.test(mk);
 const isPairScoreMarket = /^(?:ft|h1|team_a|team_b|h1_team_a|h1_team_b|winner)$/.test(mk);
 const isWinnerAlias = mk === "winner" && /^(?:home|away|h|a)$/i.test(scoreText);

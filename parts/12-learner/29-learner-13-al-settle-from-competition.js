@@ -78,6 +78,7 @@ const aHome = scores.roleA === "home";
 batch.finalPeriods = { a: (aHome ? scores.linesHome : scores.linesAway).slice(), b: (aHome ? scores.linesAway : scores.linesHome).slice() };
 }
 let batchChanged = false;
+scores.eventId = batch.eventId;
 batch.markets.forEach(m => {
 const _again = final && bbALRecheckable(m) ? { result: m.result, actualValue: m.actualValue, actualMargin: m.actualMargin, settledAt: m.settledAt, settlementNote: m.settlementNote, forecastErrorFinalSource: m.forecastErrorFinalSource } : null;
 if (m.forecastErrorFinalVerified && !_again) return;
@@ -113,7 +114,7 @@ batchChanged = true;
 return;
 }
 const _settleMk = String(m.marketKey || "").toLowerCase();
-if (!/^(winner|handicap)$/.test(_settleMk) && (!Number.isFinite(Number(actual)) || Number(actual) < 0)) return;
+if (!/^(winner|handicap)$/.test(_settleMk) && !MoreMarkets.has(_settleMk) && (!Number.isFinite(Number(actual)) || Number(actual) < 0)) return;
 m.actualValue = Number(actual);
 m.settledAt = bbALNowIso();
 if (final) {
@@ -126,7 +127,7 @@ const _wouScope = String(m.marketSettlementScope || "").toLowerCase();
 m.actualMargin = _wouScope === "regulation_only" ? scores.regulationVerified ? scores.regulationTeamAMargin : null : _wouScope === "overtime_included" || m.scopeResolvedBy === "sportybet_incl_overtime" ? scores.teamAMargin : scores.regulationVerified && !scores.overtimeObserved ? scores.regulationTeamAMargin : null;
 if (!bbStrictFinite(m.actualMargin)) { if (_again) Object.assign(m, _again); return; }
 res = bbALScoreWinnerTotal(_frozenMarket, bbALNum(_frozenMarket.line), Number(actual), Number(m.actualMargin));
-} else res = bbALScoreResult(_frozenMarket, actual);
+} else if (MoreMarkets.has(_settleMk)) { const _r = MoreMarkets.result(_settleMk, String(_frozenMarket.pick || "").trim().toUpperCase(), bbALMoreGame(scores, batch.eventId)); res = _r === undefined ? null : _r === null ? "PUSH" : _r ? "WIN" : "LOSS"; } else res = bbALScoreResult(_frozenMarket, actual);
 if (!res && String(m.decision || "PLAY").toUpperCase() !== "NO PLAY" && !m.forecastOnly) {
 if (_again) { Object.assign(m, _again); return; }
 m.result = m.settledAt = m.settlementNote = null;

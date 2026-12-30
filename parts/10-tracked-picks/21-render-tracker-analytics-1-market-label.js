@@ -72,7 +72,7 @@ q4: "Q4 Total",
 hq: "Highest Quarter",
 lq: "Lowest Quarter"
 };
-return map[String(key || "").toLowerCase()] || String(key || "Other");
+return map[String(key || "").toLowerCase()] || (MoreMarkets.def(key) || {}).name || String(key || "Other");
 }
 function formatPct(value) {
 return bbStrictFinite(value) ? `${Number(value).toFixed(1)}%` : "NaN";

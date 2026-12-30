@@ -99,6 +99,7 @@ if (!fin(p.winProbability) || !(Number(p.winProbability) > 0 && Number(p.winProb
 var mkLine = String(p.marketKey || "").toLowerCase();
 if (mkLine === "winner") return false; /* a winner alone is never played here */
 var ln = usedLine(p);
+if (MoreMarkets.has(mkLine)) return !!MoreMarkets.words(p) && (MoreMarkets.noLine(mkLine) || isFinite(ln));
 if (!isFinite(ln) || (mkLine === "handicap" ? false : ln <= 0)) return false;
 return true;
 }
@@ -168,10 +169,10 @@ if (bbUnsupportedSplitSettlementLine(_candLine)) return "unsupported_split_settl
 if (!Number.isFinite(bbResolveKnownPushProbability(c))) return "push_probability_unavailable";
 if (o.requireBookIdentity) {
 var bk = c.book || {};
-if (!bk.eventId || !bk.marketId || !bk.specifier || !bk.outcomeId) return "incomplete_book";
 var mk = String(c.marketKey || "").toLowerCase();
-if (mk !== "winner" && !fin(c.line)) return "line_mismatch";
-if (mk !== "handicap" && fin(c.line)) {
+if (!apCompleteBook(c)) return "incomplete_book";
+if (mk !== "winner" && !MoreMarkets.noLine(mk) && !fin(c.line)) return "line_mismatch";
+if (mk !== "handicap" && !MoreMarkets.has(mk) && fin(c.line)) {
 var sm = /(?:^|[|,;&\s])total=(-?\d+(?:\.\d+)?)(?=$|[|,;&\s])/i.exec(String(bk.specifier));
 if (sm && Math.abs(Number(sm[1]) - Number(c.line)) > 1e-9) return "line_mismatch";
 }
@@ -184,7 +185,9 @@ return {
 market: marketName(p),
 marketKey: canonicalParlayMarketKey(p),
 pick: pickText(p, meta),
-line: isFinite(ln) && (String(p.marketKey || "").toLowerCase() === "handicap" || ln > 0) ? ln : null,
+line: isFinite(ln) && (String(p.marketKey || "").toLowerCase() === "handicap" || MoreMarkets.has(p.marketKey) || ln > 0) ? ln : null,
+sel: MoreMarkets.words(p) || undefined,
+paid: PriceRule.price(p.paid) || (p.fromTracked === true ? PriceRule.price(p.paidAtPick) : null),
 grade: bbCanonicalPredictionGrade(p),
 reach: engineRule.hard() ? p.reach || null : undefined,
 dq: DataQuality.pack(p),

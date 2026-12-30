@@ -75,7 +75,7 @@ setTimeout(goBack, 200); /* the page behind comes back a moment later */
 }
 let g_trackerRenderToken = 0;
 function isRetainedMarketKey(marketKey) {
-return new Set([ "ft", "h1", "h2", "team_a", "team_b", "h1_team_a", "h1_team_b", "hq", "lq", "q1", "q1_team_a", "q1_team_b", "q2", "q3", "q4", "handicap", "w_ou" ]).has(String(marketKey || "").toLowerCase());
+return new Set([ "ft", "h1", "h2", "team_a", "team_b", "h1_team_a", "h1_team_b", "hq", "lq", "q1", "q1_team_a", "q1_team_b", "q2", "q3", "q4", "handicap", "w_ou" ]).has(String(marketKey || "").toLowerCase()) || MoreMarkets.has(marketKey);
 }
 function bbTrackerLeagueLabel(key) {
 const k = String(key || "");

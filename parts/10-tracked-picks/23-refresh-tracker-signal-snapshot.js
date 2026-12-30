@@ -192,6 +192,7 @@ return "";
 }
 function formatMarginPickForDisplay(pickText, marketKey, homeTeamName, awayTeamName, marketLine) {
 const mk = String(marketKey || "").toLowerCase();
+if (MoreMarkets.has(mk)) return String(pickText || "").replace(/^TEAM A\b/i, () => homeTeamName || "Team A").replace(/^TEAM B\b/i, () => awayTeamName || "Team B").replace(/^BY /i, "").replace(/^YES$/i, "Yes");
 if (mk !== "winner" && mk !== "handicap" && mk !== "w_ou") return pickText;
 let text = String(pickText || "").trim();
 const upper = text.toUpperCase();

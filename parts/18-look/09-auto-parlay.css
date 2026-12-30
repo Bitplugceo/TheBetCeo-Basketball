@@ -117,37 +117,37 @@ padding:10px 12px 6px;font-size:11px;font-weight:900;
 letter-spacing:.5px;text-transform:uppercase;color:var(--muted,#666c75);
 }
 .apTblWrap{width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
-:is(#apAllTbl,#apSpecTbl){
+#apAllTbl{
 width:100%;border-collapse:collapse;table-layout:fixed;
 font-size:10px;background:var(--panel,#fff);
 }
-:is(#apAllTbl,#apSpecTbl) th{
+#apAllTbl th{
 background:#1a1a1a;color:#fff;font-weight:700;font-size:9px;
 padding:10px 2px;text-align:center;border:1px solid #2a2a2a;
 letter-spacing:.2px;text-transform:uppercase;
 }
-:is(#apAllTbl,#apSpecTbl) td{
+#apAllTbl td{
 background:var(--panel,#fff);color:var(--text,#1f2430);
 font-weight:600;font-size:10px;padding:10px 2px;
 text-align:center;vertical-align:middle;
 border:1px solid var(--panel-border,#e0e0e0);
 word-break:break-word;line-height:1.25;
 }
-:is(#apAllTbl,#apSpecTbl) th:nth-child(1),:is(#apAllTbl,#apSpecTbl) td:nth-child(1){width:11%}
-:is(#apAllTbl,#apSpecTbl) th:nth-child(2),:is(#apAllTbl,#apSpecTbl) td:nth-child(2){width:12%}
-:is(#apAllTbl,#apSpecTbl) th:nth-child(3),:is(#apAllTbl,#apSpecTbl) td:nth-child(3){width:18%}
-:is(#apAllTbl,#apSpecTbl) th:nth-child(4),:is(#apAllTbl,#apSpecTbl) td:nth-child(4){width:14%}
-:is(#apAllTbl,#apSpecTbl) th:nth-child(5),:is(#apAllTbl,#apSpecTbl) td:nth-child(5){width:9%}
-:is(#apAllTbl,#apSpecTbl) th:nth-child(6),:is(#apAllTbl,#apSpecTbl) td:nth-child(6){width:12%}
-:is(#apAllTbl,#apSpecTbl) th:nth-child(7),:is(#apAllTbl,#apSpecTbl) td:nth-child(7){width:10%}
-:is(#apAllTbl,#apSpecTbl) th:nth-child(8),:is(#apAllTbl,#apSpecTbl) td:nth-child(8){width:10%}
-:is(#apAllTbl,#apSpecTbl) td:nth-child(3){font-weight:800;text-transform:uppercase}
-:is(#apAllTbl,#apSpecTbl) td:nth-child(6){font-weight:900}
-body.dark-mode :is(#apAllTbl,#apSpecTbl) td,
-html.dark-mode :is(#apAllTbl,#apSpecTbl) td{
+#apAllTbl th:nth-child(1),#apAllTbl td:nth-child(1){width:11%}
+#apAllTbl th:nth-child(2),#apAllTbl td:nth-child(2){width:12%}
+#apAllTbl th:nth-child(3),#apAllTbl td:nth-child(3){width:18%}
+#apAllTbl th:nth-child(4),#apAllTbl td:nth-child(4){width:14%}
+#apAllTbl th:nth-child(5),#apAllTbl td:nth-child(5){width:9%}
+#apAllTbl th:nth-child(6),#apAllTbl td:nth-child(6){width:12%}
+#apAllTbl th:nth-child(7),#apAllTbl td:nth-child(7){width:10%}
+#apAllTbl th:nth-child(8),#apAllTbl td:nth-child(8){width:10%}
+#apAllTbl td:nth-child(3){font-weight:800;text-transform:uppercase}
+#apAllTbl td:nth-child(6){font-weight:900}
+body.dark-mode #apAllTbl td,
+html.dark-mode #apAllTbl td{
 background:#161616;color:#f2f2f2;border-color:#2a2a2a;
 }
-:is(#apAllTbl,#apSpecTbl) .apMk{display:block;font-size:9px;opacity:.65;font-weight:700;margin-top:2px}
+#apAllTbl .apMk{display:block;font-size:9px;opacity:.65;font-weight:700;margin-top:2px}
 .apEmpty{
 padding:28px 16px;text-align:center;font-size:13px;color:var(--muted,#666c75);font-weight:700;
 }

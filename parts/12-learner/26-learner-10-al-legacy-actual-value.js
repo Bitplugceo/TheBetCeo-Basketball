@@ -74,9 +74,10 @@ const currentPick = String(p && (p.pick || p.displayPick || p.bufferedPickText) 
 const currentIsPlay = currentPick && !/^NO PLAY$|^NAN$|^—$/.test(currentPick.toUpperCase());
 const sourceText = currentIsPlay ? currentPick : p && (p.blockedPick || currentPick) || "";
 const text = String(sourceText).trim().toUpperCase().replace(/^LEAN\s+/, "");
+if (MoreMarkets.has(mk) && /^(?:BY |YES$)/.test(text)) return "YES";
 if (/\bOVER\b/.test(text) || text.startsWith("OVER")) return "OVER";
 if (/\bUNDER\b/.test(text) || text.startsWith("UNDER")) return "UNDER";
-if (mk === "winner" || mk === "handicap") {
+if (mk === "winner" || mk === "handicap" || MoreMarkets.has(mk) && /^TEAM [AB]\b/.test(text)) {
 if (text.startsWith("TEAM A")) return "TEAM_A";
 if (text.startsWith("TEAM B")) return "TEAM_B";
 if (text.startsWith("HOME")) return roleA === "home" ? "TEAM_A" : roleA === "away" ? "TEAM_B" : null;

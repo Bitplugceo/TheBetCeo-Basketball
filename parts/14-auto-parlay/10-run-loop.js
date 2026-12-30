@@ -333,7 +333,6 @@ pill.className = running && !open ? "show" : "";
 pill.textContent = "🎯 Auto Parlay · " + done + "/" + c.total;
 }
 renderAllGames(dk, c);
-if (window.bbSpecials) window.bbSpecials.list($("apSpecials"), { leagues: S.cfg.leagues, day: S.cfg.day, dayOf: function(ms) { return typeof keyToOffset === "function" ? keyToOffset(getLocalDateKeyFromISO(new Date(ms).toISOString())) : NaN; }, games: scopeGames(dk), start: startMs, label: leagueLabel });
 try {
 renderBook();
 } catch (eBk) {}

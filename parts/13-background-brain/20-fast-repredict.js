@@ -67,7 +67,8 @@ function pin(store, eventId, own) {
 function pinned() { return pinOf && pinOf.event === chosen() ? pinOf.index : null; }
 function own(lk) { return pinOf && pinOf.own && pinOf.own.league === lk && pinOf.event === chosen() ? pinOf.own : null; }
 function signature(picks) {
-  var list = Array.isArray(picks) ? picks : [];
+  /* the markets of shared/more-markets.js also stand on numbers the server renews every hour; all others prove the inputs */
+  var list = (Array.isArray(picks) ? picks : []).filter(function (p) { return !(p && p.isMore); });
   function r(x, d) { var n = Number(x); return isFinite(n) ? Math.round(n * Math.pow(10, d)) / Math.pow(10, d) : null; }
   return list.map(function (p) {
     p = p || {};

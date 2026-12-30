@@ -12,7 +12,7 @@ const hasH2H = getHasH2HForMarket(marketKey, diagnostics);
 const volatilityValue = bbStrictFinite(pickRow.volatility) && bbStrictFinite(pickRow.volLimit) && Number(pickRow.volLimit) > 0 ? Number(pickRow.volatility) / Number(pickRow.volLimit) : NaN;
 const volatilityBucket = getVolatilityBucket(volatilityValue);
 const injuryBucket = getInjuryBucketForPayload(marketKey, diagnostics);
-const edgeBucket = marketKey === "handicap" ? "unknown" : getEdgeBucket(pickRow.edge, pickRow.line);
+const edgeBucket = marketKey === "handicap" || MoreMarkets.has(marketKey) ? "unknown" : getEdgeBucket(pickRow.edge, pickRow.line);
 const lineBucket = getLineBucket(marketKey, pickRow.line);
 const gamePaceGapRisk = getPaceRiskForMarket(marketKey, diagnostics);
 const gameDefensiveFloorFlag = getDefFloorForMarket(marketKey, diagnostics);
@@ -100,7 +100,7 @@ predictionText: formatMarginPickForDisplay(pickRow.bufferedPickText || pickRow.d
 originalPredictionText: pickRow.pick,
 inputSource: getTrackedInputSource(marketKey),
 edge: trackedEdge,
-edgePct: marketKey !== "handicap" && bbStrictFinite(trackedEdge) && bbStrictFinite(trackedLine) && trackedLine !== 0 ? Math.abs(trackedEdge / trackedLine * 100) : null,
+edgePct: marketKey !== "handicap" && !MoreMarkets.has(marketKey) && bbStrictFinite(trackedEdge) && bbStrictFinite(trackedLine) && trackedLine !== 0 ? Math.abs(trackedEdge / trackedLine * 100) : null,
 edgePctUnit: "percent",
 ...bbPickChances(pickRow),
 bbEvHonest: bbStrictFinite(pickRow.bbEvHonest) ? Number(pickRow.bbEvHonest) : null,

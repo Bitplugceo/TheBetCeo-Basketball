@@ -260,3 +260,9 @@ if (typeof engineDebug === "function") engineDebug("H2H final gate failed", {
 error: String(_h2hFinalErr && _h2hFinalErr.message || _h2hFinalErr)
 });
 }
+/* the markets without a box of their own come last in the table; each one brings its own line, price and checks */
+try {
+finalPicksForDisplay.push(...bbMorePicks(league, { ftCalc: ftCalc }, fixtureMeta));
+} catch (_moreErr) {
+if (typeof engineDebug === "function") engineDebug("the markets without a box could not be predicted", { error: String(_moreErr && _moreErr.message || _moreErr) });
+}

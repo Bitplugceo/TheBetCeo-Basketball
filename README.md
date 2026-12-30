@@ -15,7 +15,7 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 | 05 | **Games of the day and betting lines** | [`parts/05-games-and-lines`](parts/05-games-and-lines) | 23 |
 | 06 | **Last matches (form) and head to head** | [`parts/06-form-and-meetings`](parts/06-form-and-meetings) | 40 |
 | 07 | **Injuries and rest days** | [`parts/07-injuries-and-rest`](parts/07-injuries-and-rest) | 5 |
-| 08 | **The engine: the numbers behind a prediction** | [`parts/08-engine`](parts/08-engine) | 35 |
+| 08 | **The engine: the numbers behind a prediction** | [`parts/08-engine`](parts/08-engine) | 36 |
 | 09 | **Predict page: from the numbers to the pick** | [`parts/09-predict`](parts/09-predict) | 28 |
 | 10 | **Tracked Picks page** | [`parts/10-tracked-picks`](parts/10-tracked-picks) | 35 |
 | 11 | **Settling picks: win, loss, push** | [`parts/11-settle-picks`](parts/11-settle-picks) | 10 |
@@ -27,10 +27,10 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 | 17 | **Phone app: messages, storage, refresh, cloud copy** | [`parts/17-phone-app`](parts/17-phone-app) | 10 |
 | 18 | **Look: colours, sizes, places** | [`parts/18-look`](parts/18-look) | 12 |
 | 19 | **Server** | [`parts/19-server`](parts/19-server) | 27 |
-| 20 | **Files that all six engines share** | [`shared`](shared) | 18 |
+| 20 | **Files that all six engines share** | [`shared`](shared) | 19 |
 | 21 | **Server: its other files** | [`worker`](worker) | 6 |
 | 22 | **App: service worker and small pages** | [`american-football`](american-football), [`baseball`](baseball), [`football`](football), [`functions`](functions), [`functions/american-football`](functions/american-football), [`functions/baseball`](functions/baseball), [`functions/football`](functions/football), [`functions/ice-hockey`](functions/ice-hockey), [`functions/tennis`](functions/tennis), [`ice-hockey`](ice-hockey), [`tennis`](tennis) | 12 |
-| 23 | **Jobs and tools that run on GitHub** | [`tools`](tools) | 54 |
+| 23 | **Jobs and tools that run on GitHub** | [`tools`](tools) | 55 |
 | 24 | **Timers on GitHub** | [`.github/workflows`](.github/workflows) | 12 |
 
 ### Every file
@@ -245,7 +245,7 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 </details>
 
 <details>
-<summary><b>08. The engine: the numbers behind a prediction</b> (35)</summary>
+<summary><b>08. The engine: the numbers behind a prediction</b> (36)</summary>
 
 - [parts/08-engine/01-wnba-family-and-math.js](parts/08-engine/01-wnba-family-and-math.js)
 - [parts/08-engine/02-signal-model-params.js](parts/08-engine/02-signal-model-params.js)
@@ -282,6 +282,7 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 - [parts/08-engine/33-mm-wou-pick.js](parts/08-engine/33-mm-wou-pick.js)
 - [parts/08-engine/34-team-ratings.js](parts/08-engine/34-team-ratings.js)
 - [parts/08-engine/35-one-pick.js](parts/08-engine/35-one-pick.js)
+- [parts/08-engine/36-more-markets.js](parts/08-engine/36-more-markets.js)
 
 </details>
 
@@ -604,7 +605,7 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 </details>
 
 <details>
-<summary><b>20. Files that all six engines share</b> (18)</summary>
+<summary><b>20. Files that all six engines share</b> (19)</summary>
 
 - [shared/absences.js](shared/absences.js)
 - [shared/bb-compact.js](shared/bb-compact.js)
@@ -618,6 +619,7 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 - [shared/look.js](shared/look.js)
 - [shared/match-list.js](shared/match-list.js)
 - [shared/match-open.js](shared/match-open.js)
+- [shared/more-markets.js](shared/more-markets.js)
 - [shared/one-rule.js](shared/one-rule.js)
 - [shared/price-rule.js](shared/price-rule.js)
 - [shared/push-all.js](shared/push-all.js)
@@ -658,13 +660,14 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 </details>
 
 <details>
-<summary><b>23. Jobs and tools that run on GitHub</b> (54)</summary>
+<summary><b>23. Jobs and tools that run on GitHub</b> (55)</summary>
 
 - [tools/audit.mjs](tools/audit.mjs)
 - [tools/autopause-sim.js](tools/autopause-sim.js)
 - [tools/backtest-core.mjs](tools/backtest-core.mjs)
 - [tools/backtest-job.mjs](tools/backtest-job.mjs)
 - [tools/book-check.mjs](tools/book-check.mjs)
+- [tools/box-core.mjs](tools/box-core.mjs)
 - [tools/brain-open.mjs](tools/brain-open.mjs)
 - [tools/build.mjs](tools/build.mjs)
 - [tools/cf-usage.py](tools/cf-usage.py)

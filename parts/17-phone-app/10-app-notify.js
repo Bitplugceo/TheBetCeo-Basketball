@@ -99,7 +99,7 @@
      Team A is the home team, unless the game was opened with the teams turned round. */
   function turned(p) { var n = function (x) { return String(x || "").trim().toLowerCase(); }, a = n(p.teamAName), m = p.snapshot && p.snapshot.fixtureMeta || {}; return !!a && a !== n(p.homeTeam) && a === n(p.awayTeam) || !!m.homeTeam && n(m.homeTeam) !== n(m.awayTeam) && n(p.homeTeam) === n(m.awayTeam) && n(p.awayTeam) === n(m.homeTeam); }
   function hcapOf(p) {
-    if (!/^handicap(_h[12])?$/.test(String(p.marketKey || "").toLowerCase())) return null;
+    if (!/^(?:handicap(?:_h[12])?|(?:q[1-4]|h[12])_hcp)$/.test(String(p.marketKey || "").toLowerCase())) return null;
     var t = [p.originalPredictionText, p.pick, p.predictionText, String(p.side || "").replace("_", " ")].map(function (x) { var m = /^\s*(?:TEAM\s*([AB])|(HOME)|(AWAY))\b/i.exec(String(x || "")); return m ? (m[1] ? m[1].toUpperCase() : m[2] ? "A" : "B") : ""; }).filter(Boolean)[0], ln = Number(p.line);
     if (!t || p.line == null || !isFinite(ln)) return null;
     return { side: (t === "A") !== turned(p) ? "home" : "away", line: t === "A" ? ln : -ln };
@@ -120,6 +120,8 @@
     if (mk === "h1_team_b") return h1 && { s: B, p: h1 };
     if (mk === "handicap_h1" && hcap) return h1 && { s: "hcap", p: h1 };
     if (mk === "handicap_h2" && hcap) return h2 && { s: "hcap", p: h2 };
+    if (/^q[1-4]_hcp$/.test(mk) && hcap) return qp && { s: "hcap", p: qp };
+    if (/^h[12]_hcp$/.test(mk) && hcap) return (mk === "h1_hcp" ? h1 : h2) && { s: "hcap", p: mk === "h1_hcp" ? h1 : h2 };
     if (/^q[1-4]$/.test(mk)) return qp && { s: "sum", p: qp };
     if (/^q[1-4]_team_a$/.test(mk)) return qp && { s: A, p: qp };
     if (/^q[1-4]_team_b$/.test(mk)) return qp && { s: B, p: qp };

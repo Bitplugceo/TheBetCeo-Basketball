@@ -1,6 +1,7 @@
 /* Holds the owner's choices: LOCKED #7. */
 /* What the check of the audit fixes of 25 Dec 2026 found and put right in this engine. Real code on made-up data; nothing goes out to the net. */
 import fs from "node:fs"; import vm from "node:vm";
+await import("../shared/more-markets.js");
 const text = (f) => fs.readFileSync(new URL("../" + f, import.meta.url), "utf8"), page = text("index.html"); let pass = 0, fail = 0; const ok = (n, c, x) => { if (c) pass++; else { fail++; console.log("  FAIL " + n + (x === undefined ? "" : " " + JSON.stringify(x).slice(0, 400))); } };
 const bucket = (start) => { const m = new Map(Object.entries(start || {}).map(([k, v]) => [k, { b: v, e: "e0" }])); let n = 0; return { m, get: async (k) => (m.has(k) ? { etag: m.get(k).e, text: async () => m.get(k).b } : null), put: async (k, v, o) => { const w = o && o.onlyIf, has = m.has(k); if (w && w.etagDoesNotMatch === "*" && has) return null; if (w && w.etagMatches && (!has || m.get(k).e !== w.etagMatches)) return null; m.set(k, { b: v, e: "e" + ++n }); return { etag: "e" + n }; }, list: async () => ({ objects: [] }), delete: async (k) => { m.delete(k); } }; };
 const quiet = (name) => { const i = page.search(new RegExp("(?:async )?function " + name.replace(/\$/g, "\\$") + "\\(")); if (i < 0) throw new Error(name + " is not in the page"); for (let j = page.indexOf("}", i); j > 0; j = page.indexOf("}", j + 1)) { const t = page.slice(i, j + 1); try { new vm.Script("(" + t + ")"); return t; } catch (_e) {} } throw new Error(name); };

@@ -36,7 +36,7 @@ const BB_AL_THRESHOLD_MULT_MAX = 1.2;
 const BB_AL_MARKETS = new Set([ "ft", "h1", "h2", "team_a", "team_b", "h1_team_a", "h1_team_b", "q1", "q2", "q3", "q4", "q1_team_a", "q1_team_b", "hq", "lq", "winner", "handicap" ]);
 const BB_AL_TOTAL_MARKETS = new Set([ "ft", "h1", "h2", "hq", "lq", "q1", "q2", "q3", "q4" ]);
 const BB_AL_TEAM_MARKETS = new Set([ "team_a", "team_b", "h1_team_a", "h1_team_b", "q1_team_a", "q1_team_b" ]);
-const BB_AL_SETTLE_ONLY_MARKETS = new Set([ "w_ou" ]);
+const BB_AL_SETTLE_ONLY_MARKETS = new Set([ "w_ou" ].concat(MoreMarkets.LIST.map(d => d.k)));
 let bbALDB = null;
 let bbALInitPromise = null;
 let bbALInitGen = 0;

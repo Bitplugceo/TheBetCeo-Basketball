@@ -6,6 +6,7 @@
 import * as BBS from "./worker/bb-snapshot.js";
 import * as BOOKS from "./worker/books.js";
 import * as LINES from "./worker/book-lines.js";
+import { MORE } from "./worker/books-sport.js";
 import { lhTick, lhBooks } from "./worker/bb-line-history.js";
 import { usageRoute as bbUsageRoute } from "./worker/usage.js";
 import BBCompact from "./shared/bb-compact.js";

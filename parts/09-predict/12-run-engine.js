@@ -115,6 +115,7 @@ setTimeout(resolve, 60);
 } catch (_paintYieldError) {}
 /* the league averages of the server's file: at hand after the first start, else at most 8 seconds */
 try { if (window.bbTeamRatings && window.bbTeamRatings.ready) await window.bbTeamRatings.ready(); } catch (_baseWaitError) {}
+try { if (window.bbSpecials && !window.bbSpecials.state.file) await Promise.race([ window.bbSpecials.pull(false), new Promise(resolve => setTimeout(resolve, 8e3)) ]); } catch (_specialsWaitError) {}
 try { window.__bbAbsence = await bbRunAbsence(); } catch (_absenceError) { window.__bbAbsence = null; }
 /* the learner's records say which league or market is on hold: a run waits for them, at most 8 seconds (the phone's storage gives up after 7) */
 try { if (typeof window.bbALGetState === "function" && (window.bbALGetState() || {}).dbStatus === "opening") await Promise.race([ bbALInit(), new Promise(resolve => setTimeout(resolve, 8e3)) ]); } catch (_learnerWaitError) {}

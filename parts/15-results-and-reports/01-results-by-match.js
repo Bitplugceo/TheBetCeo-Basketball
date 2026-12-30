@@ -169,6 +169,7 @@
   function actualText(p, home, away) {
     var mk = String(p.marketKey || "").toLowerCase(), raw = p.actualScore;
     if (raw == null || raw === "" || !(raw = TableView.score(raw))) return "";
+    if (MoreMarkets.has(mk)) return "Result : " + String(raw);
     var fs = typeof parseFinalScore === "function" ? parseFinalScore(String(raw)) : { home: NaN, away: NaN, total: NaN };
     if (mk === "winner" || mk === "handicap" || mk === "w_ou") {
       if (!Number.isFinite(fs.home) || !Number.isFinite(fs.away)) return String(raw);
@@ -184,7 +185,7 @@
   function pickText(p, home, away) {
     var mk = String(p.marketKey || "").toLowerCase(), line = p.lineAtPick != null ? p.lineAtPick : p.line;
     var raw = p.predictionText || p.pick || "";
-    var t = /^(winner|handicap|w_ou)$/.test(mk) && typeof formatMarginPickForDisplay === "function"
+    var t = MoreMarkets.has(mk) ? raw : /^(winner|handicap|w_ou)$/.test(mk) && typeof formatMarginPickForDisplay === "function"
       ? (mk === "handicap" ? bbTableText(p) : formatMarginPickForDisplay(raw, mk, home, away, line)) : formatTotalsPickWithLine(raw, mk, line);
     t = String(t || "").replace(/^TEAM A\b/i, home).replace(/^TEAM B\b/i, away);
     var mn = String(p.marketName || "").split("<")[0].trim();

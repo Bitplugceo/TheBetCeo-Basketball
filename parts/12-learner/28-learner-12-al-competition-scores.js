@@ -102,6 +102,11 @@ teamBQ1: has4 ? ofB(lh[0], la[0]) : NaN,
 quarterTotals: quarterTotals
 };
 }
+/* the game as shared/more-markets.js reads it, Team A first */
+function bbALMoreGame(scores, eventId) {
+if (!scores || scores.roleA === "unknown") return { stat: scores && window.bbSpecials && window.bbSpecials.ended ? window.bbSpecials.ended(eventId) : null };
+return bbMoreGameOf(scores.linesHome, scores.linesAway, scores.homeScore, scores.awayScore, scores.roleA === "away", scores.regulationVerified ? scores.regulationPeriods : 0, eventId);
+}
 function bbALActualForMarket(m, scores, competition) {
 const mk = String(m && m.marketKey || "").toLowerCase();
 if (!scores) return null;
@@ -124,6 +129,7 @@ try { m.scopeResolvedBy = "sportybet_incl_overtime"; if (scores.overtimeObserved
 const useOT = scope === "overtime_included" || _otOfficial;
 if (_otOfficial && scores.regulationVerified) { try { m.actualValueRegulation = mk === "ft" || mk === "w_ou" ? scores.regulationTotal : mk === "team_a" ? (scores.regulationTeamAScore) : mk === "team_b" ? (scores.regulationTeamBScore)  : scores.regulationTeamAMargin; } catch (_rv) {} }
 if (mk === "ft") return useOT ? scores.fullTotal : scores.regulationVerified ? scores.regulationTotal : null;
+if (MoreMarkets.has(mk)) { const _n = MoreMarkets.value(mk, bbALMoreGame(scores, scores.eventId)); return Number.isFinite(_n) ? _n : null; }
 if (mk === "h1") return scores.h1Total;
 if (mk === "h2") return scores.h2Total;
 if ([ "team_a", "team_b", "h1_team_a", "h1_team_b", "q1_team_a", "q1_team_b", "winner", "handicap", "w_ou" ].includes(mk) && scores.roleA === "unknown") return null;

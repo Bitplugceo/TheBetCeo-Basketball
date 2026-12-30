@@ -92,7 +92,7 @@ verified: true
 });
 var mkCandidate = c.marketKey;
 if (mkCandidate === "other" || mkCandidate === "w_ou" || mkCandidate === "winner") return;
-if (!fin(c.line)) return;
+if (!fin(c.line) && !MoreMarkets.noLine(mkCandidate)) return;
 var allowed = typeof getAllowedMarketsForLeague === "function" ? getAllowedMarketsForLeague(g.league) : null;
 if (allowed && !allowed.has(mkCandidate)) return;
 if (typeof getLeagueMarketEligibility === "function") {
@@ -193,6 +193,7 @@ return selectParlayEx(games, legs, opts).sel;
 function pickLabel(b, g) {
 var raw = String(b && b.pick || "").trim(), t = raw, ln = b && b.line;
 var mk = String(b && b.marketKey || "").toLowerCase();
+if (MoreMarkets.has(mk)) return t.replace(/\bTEAM A\b/gi, function() { return String(g && g.home || "Team A"); }).replace(/\bTEAM B\b/gi, function() { return String(g && g.away || "Team B"); });
 if (g) t = t.replace(/\bTEAM A\b/gi, String(g.home || "Team A")).replace(/\bTEAM B\b/gi, String(g.away || "Team B"));
 if (ln == null || !isFinite(Number(ln))) return t;
 if (mk === "handicap") {
@@ -245,7 +246,7 @@ return !!mk && mk !== "winner" && mk !== "w_ou" && mk !== "other";
 }
 function apCompleteBook(c) {
 var b = c && c.book;
-return !!(b && b.eventId && b.marketId && b.specifier && b.outcomeId);
+return !!(b && b.eventId && b.marketId && (b.specifier || MoreMarkets.noLine(c.marketKey)) && b.outcomeId);
 }
 function leagueOptions() {
 var sel = $("leagueSelect");

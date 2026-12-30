@@ -225,13 +225,12 @@ return { line: swapped ? 0 - h.line : Number(h.line), a: PriceRule.price(swapped
 }
 /* the price of each pick at its own line, when the bookmaker shows one; a pick it can not pay is NO PLAY (shared/price-rule.js). The chance is the one the pick is played on */
 function bbPricePass(picks, league) {
-var stash = window.__bbLineStash, v = window.__bbSportyVerifiedEvent, fs = document.getElementById("fixtureSelect"), fv = String(fs && fs.value || ""), e = null, n = 0;
+var n = 0, now = null, e = null;
 if (!Array.isArray(picks)) return 0;
-if (!stash || !v || !fv || String(v.fixture) !== fv || String(v.league) !== String(league || "")) { picks.forEach(function(p) { bbAttachMissingReceipt(p, "NO_VERIFIED_LINE_STASH"); }); return 0; }
-Object.keys(stash).forEach(function(k) { var x = stash[k]; if (x && x.lines && String(x.eventId) === String(v.eventId) && String(x.fixture) === fv && (!e || Number(x.at) > Number(e.at))) e = x; });
-if (!e) { picks.forEach(function(p) { bbAttachMissingReceipt(p, "EVENT_NOT_IN_LINE_STASH"); }); return 0; }
+now = bbLineStashNow(league); e = now.e;
+if (!e) { picks.forEach(function(p) { bbAttachMissingReceipt(p, now.why); }); return 0; }
 picks.forEach(function(p) {
-if (!p || typeof p !== "object") return;
+if (!p || typeof p !== "object" || p.isMore === true) return; /* those bring their own price (parts/08-engine/36-more-markets.js) */
 var mk = String(p.marketKey || "").toLowerCase(), play = !/^(NO PLAY|NAN|—|)$/i.test(String(p.pick || p.displayPick || "").trim()), text = String(play ? p.pick || p.displayPick : p.blockedPick || "").toUpperCase();
 var ln = Number(p.displayLineUsed != null && p.displayLineUsed !== "" ? p.displayLineUsed : p.line), paid = null, opposite = null, receiptSide = "", outcomeId = null, marketId = null, specifier = null, mainLine = null, reason = "PRICE_NOT_PUBLISHED";
 if (!Number.isFinite(ln) || p.line == null) { bbAttachMissingReceipt(p, "LINE_MISSING"); return; }

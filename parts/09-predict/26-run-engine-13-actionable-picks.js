@@ -10,7 +10,7 @@ window.__lastRunFinalPicks = finalPicksForDisplay;
 window.__lastRunFinalLines = finalLines;
 window.__lastRunLeague = league;
 window.__lastRunFixtureMeta = fixtureMeta;
-const actionablePicks = finalPicksForDisplay.filter(p => p && p.pick !== "NO PLAY" && !p.note && bbStrictFinite(p.displayLineUsed ?? p.line) && (String(p.marketKey || "").toLowerCase() === "handicap" || (p.displayLineUsed ?? p.line) > 0));
+const actionablePicks = finalPicksForDisplay.filter(p => p && p.pick !== "NO PLAY" && !p.note && (MoreMarkets.has(p.marketKey) || bbStrictFinite(p.displayLineUsed ?? p.line) && (String(p.marketKey || "").toLowerCase() === "handicap" || (p.displayLineUsed ?? p.line) > 0)));
 /* Design: The whole-slate run never writes the tracker itself; the app imports its picks. */
 const _bbTrackablePicks = trackedToSave.filter(p => p && p.pick !== "NO PLAY" && !p.isShadow && p.eventId);
 if (window.__bbShadowRun === true) { try { window.__bbShadowAutoPicks = JSON.parse(JSON.stringify(_bbTrackablePicks)); } catch (_ap) { window.__bbShadowAutoPicks = []; } }

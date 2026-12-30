@@ -3,7 +3,7 @@
    only; the network is blocked. Run: node tests/bb-page-formula.test.mjs [folder for screenshots] */
 import { createRequire } from "module"; const require = createRequire(import.meta.url); const { chromium } = require("playwright");
 import path from "path"; import { fileURLToPath } from "url";
-const dir = path.dirname(fileURLToPath(import.meta.url)), E = require("../shared/bb-evidence-engine.js"), shots = process.argv[2] || "";
+const dir = path.dirname(fileURLToPath(import.meta.url)), E = require("../shared/bb-evidence-engine.js"), E_MORE = require("../shared/more-markets.js"), shots = process.argv[2] || "";
 let pass = 0, fail = 0; const ok = (name, c, extra) => { if (c) pass++; else { fail++; console.log("  FAIL " + name + (extra === undefined ? "" : " — " + (typeof extra === "string" ? extra : JSON.stringify(extra)))); } };
 const browser = await chromium.launch(), errors = [];
 const open = async (stored) => {
@@ -23,7 +23,7 @@ const R = await page.evaluate(async ({ start }) => {
   window.bbInjMult = (l) => (l === g_injA ? inj[0] : l === g_injB ? inj[1] : 1);
   const put = (id, v) => { const el = document.getElementById(id); if (!el) return; el.value = v; el.dispatchEvent(new Event("input", { bubbles: true })); };
   let picks = null; const build = window.buildResultRows;
-  window.buildResultRows = function (a) { a.fixtureMeta = Object.assign({}, a.fixtureMeta || {}, AppState.context.data.fixtureMeta); picks = (a.finalPicks || []).map((p) => ({ mk: p.marketKey, pre: p.preAdjustmentProj, proj: p.proj, line: p.line, v: p.bbEvFormula, cor: p.bbEvCorrection })); return build.apply(this, arguments); };
+  window.buildResultRows = function (a) { a.fixtureMeta = Object.assign({}, a.fixtureMeta || {}, AppState.context.data.fixtureMeta); picks = (a.finalPicks || []).filter((p) => !p.isMore).map((p) => ({ mk: p.marketKey, pre: p.preAdjustmentProj, proj: p.proj, line: p.line, v: p.bbEvFormula, cor: p.bbEvCorrection })); return build.apply(this, arguments); };
   const part = { FT: [0, 1, 2, 3], "1H": [0, 1], "2H": [2, 3], Q1: [0], Q2: [1], Q3: [2], Q4: [3] }, setting = { f: 2, window: 10, wOff: 0.5, hCap: 0.35, lam: 0.8, g: 1 }, out = [];
   for (let no = 0; no < 14; no++) {
     let s = (no * 7919 + 77) >>> 0; const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; for (let i = 0; i < 5; i++) rnd();
@@ -58,7 +58,7 @@ ok("every made-up game is predicted and saved", saved.length === 14 && R.out.eve
 { const gap = (no, mk) => { const p = (R.out[no].picks || []).find((x) => x.mk === mk); return p && p.pre != null ? +(p.pre - p.proj).toFixed(1) : null; }, tired = [0, 3, 6, 12].flatMap((no) => [gap(no, "ft"), gap(no, "h1") * 2]);
   ok("the number before the adjustments has no tired legs in it: about 5 points more when both teams played yesterday", tired.every((x) => x > 3 && x < 7.5), tired); }
 ok("the page and the learner hold the same version", R.id === E.FORMULA_ID, R.id);
-ok("every pick carries the version", R.out.every((o) => o.picks.every((p) => p.v === E.FORMULA_ID)) && slim.every((b) => b.omegaCtx.form.v === E.FORMULA_ID && b.markets.every((m) => m.features && m.features.bbEvFormula === E.FORMULA_ID)));
+ok("every pick carries the version", R.out.every((o) => o.picks.every((p) => p.v === E.FORMULA_ID)) && slim.every((b) => b.omegaCtx.form.v === E.FORMULA_ID && b.markets.filter((m) => !E_MORE.has(m.marketKey)).every((m) => m.features && m.features.bbEvFormula === E.FORMULA_ID)));
 ok("the injuries are saved for the right team, and only in the games that have them", saved.every((o) => { const i = o.batch.omegaCtx.form.ft.i; return o.no % 4 === 1 ? i && Math.abs(i[0] - 0.94) < 1e-6 && Math.abs(i[1] - 1) < 1e-6 : !i || (i[0] === 1 && i[1] === 1); }), saved.map((o) => [o.no, o.batch.omegaCtx.form.ft.i]));
 ok("the saved inputs hold the games against each other, injuries and home court", saved.some((o) => o.batch.omegaCtx.form.ft.h) && saved.some((o) => o.batch.omegaCtx.form.ft.i) && saved.some((o) => o.batch.omegaCtx.form.ft.x) && saved.some((o) => o.batch.omegaCtx.form.h2) && saved.some((o) => o.batch.omegaCtx.form.s), saved.map((o) => Object.keys(o.batch.omegaCtx.form.ft)));
 /* the numbers before the simulation have to be the same in every game; the luck of the 6,000 simulated games is fixed above, so no game may differ */

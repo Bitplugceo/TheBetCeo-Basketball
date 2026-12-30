@@ -20,10 +20,11 @@ Now: Owner's orders of 30 December 2026: "Then Let's use those 3 alone" (Bangbet
 Where: `worker/book-lines.js`  
 Behaviour test: `tests/three-books.test.mjs`
 
-**#4 Three markets that stand alone**  
-Before: The engine did not have the winning margin of either team, either team to win all quarters, and the longest run of points.  
-Now: By the owner's order of 24 Dec 2026 the server works them out every hour for all leagues. A pick needs the chance (60%; the longest run 55%) and the engine's own 60% rule in the last ten of both teams and in the meetings. All quarters: only Yes. Their rows come last in the output table and only when there is a pick; in Auto Parlay they have a table of their own. They are never a lock, a leg of the slip, in Tracked Picks or in the learners; the server keeps their record. Every day the same rule plays all stored games again. Only basketball has these markets.  
-Where: `tools/specials-core.mjs`
+**#4 The markets without a box of their own are normal predictions**  
+Before: The engine had no handicap of a quarter or a half, no assists, free throws or 2-pointers. The winning margin, all quarters and the longest run stood alone in a table of their own, without a price.  
+Now: Owner's orders of 24 and 30 December 2026: "Let's wire each quarter handicap too ... But their market lines will be hidden and only show in output table", "all this standalone picks, let it join normal predictions too, but now with their lines and prices". Sixteen markets: the handicap of each quarter and half, handicap & total, 1H handicap & 1H total, 1Q winner & 1Q total, any team margin, any team wins all quarters (only Yes), longest run, total assists, total free throws, home and away 2 points made. Each stands on a line and a price a bookmaker shows now; without one it says NO PLAY. A pick needs the chance (55%; margin and all quarters 60% by the server's own rule that is tested on past games) and the engine's 60% rule. They stand in the output table, in Tracked Picks, in the learner's records and in Auto Parlay, in no box of the lines, and are never one of the locks. Only basketball has these markets.  
+Where: `shared/more-markets.js`  
+Behaviour test: `tests/bb-page-more-markets.test.mjs`
 
 **#5 A whole-number line gives OVER the wrong half point on highest quarter, lowest quarter and Winner & Total**  
 Before: With a line of 56, an OVER pick should stand on 55.5, but in these three markets it stands on 56.5. Classification: three markets are missing in a list. Your own rule is written at 5580 to 5582 and 51104 to 51106: a whole number is read as the .5 line above it, and OVER then takes the .5 line below, also when the line is typed by hand.  
@@ -222,9 +223,9 @@ Now: It stood in the list the owner got on 29 December 2026. The owner's order d
 Where: `index.html`  
 Behaviour test: `tests/order2.test.mjs`
 
-**#38 Owner's order of 29 December 2026: a special pick follows the same table of letters as all others**  
+**#38 A pick of the markets without a box follows the same table of letters as all others**  
 Before: A from 75% and B from 65% in the special markets, other steps in the main table: one letter had two meanings on one screen.  
-Now: The special markets ask the main table: A from 65%, B from 58%, below that C, and like everywhere an A shows as B until the chances of that market are proven. Nothing collects such a proof for the special markets yet, so B is their highest letter today. No pick changes. Only basketball has these markets.  
+Now: Owner's order of 29 December 2026: these markets ask the main table: A from 65%, B from 58%, below that C, and like everywhere an A shows as B until the chances of that market are proven. Since 30 December 2026 the learner keeps their results, so that proof can come. Only basketball has these markets.  
 Where: `index.html`  
 Behaviour test: `tests/bb-page-specials.test.mjs`
 

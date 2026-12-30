@@ -34,13 +34,16 @@
  },
  {
   "n": 4,
-  "title": "Three markets that stand alone",
-  "was": "The engine did not have the winning margin of either team, either team to win all quarters, and the longest run of points.",
-  "now": "By the owner's order of 24 Dec 2026 the server works them out every hour for all leagues. A pick needs the chance (60%; the longest run 55%) and the engine's own 60% rule in the last ten of both teams and in the meetings. All quarters: only Yes. Their rows come last in the output table and only when there is a pick; in Auto Parlay they have a table of their own. They are never a lock, a leg of the slip, in Tracked Picks or in the learners; the server keeps their record. Every day the same rule plays all stored games again. Only basketball has these markets.",
-  "file": "tools/specials-core.mjs",
+  "title": "The markets without a box of their own are normal predictions",
+  "was": "The engine had no handicap of a quarter or a half, no assists, free throws or 2-pointers. The winning margin, all quarters and the longest run stood alone in a table of their own, without a price.",
+  "now": "Owner's orders of 24 and 30 December 2026: \"Let's wire each quarter handicap too ... But their market lines will be hidden and only show in output table\", \"all this standalone picks, let it join normal predictions too, but now with their lines and prices\". Sixteen markets: the handicap of each quarter and half, handicap & total, 1H handicap & 1H total, 1Q winner & 1Q total, any team margin, any team wins all quarters (only Yes), longest run, total assists, total free throws, home and away 2 points made. Each stands on a line and a price a bookmaker shows now; without one it says NO PLAY. A pick needs the chance (55%; margin and all quarters 60% by the server's own rule that is tested on past games) and the engine's 60% rule. They stand in the output table, in Tracked Picks, in the learner's records and in Auto Parlay, in no box of the lines, and are never one of the locks. Only basketball has these markets.",
+  "file": "shared/more-markets.js",
   "has": [
-   "MIN_P = 0.6, RUN_P = 0.55, SWEEP_TRUST = 0.93"
-  ]
+   "var MIN_P = 0.55,",
+   "{ k: \"q1_hcp\", name: \"Q1 Handicap\"",
+   "{ k: \"assists\", name: \"Total Assists\""
+  ],
+  "test": "tests/bb-page-more-markets.test.mjs"
  },
  {
   "n": 5,
@@ -417,14 +420,12 @@
  },
  {
   "n": 38,
-  "title": "Owner's order of 29 December 2026: a special pick follows the same table of letters as all others",
+  "title": "A pick of the markets without a box follows the same table of letters as all others",
   "was": "A from 75% and B from 65% in the special markets, other steps in the main table: one letter had two meanings on one screen.",
-  "now": "The special markets ask the main table: A from 65%, B from 58%, below that C, and like everywhere an A shows as B until the chances of that market are proven. Nothing collects such a proof for the special markets yet, so B is their highest letter today. No pick changes. Only basketball has these markets.",
+  "now": "Owner's order of 29 December 2026: these markets ask the main table: A from 65%, B from 58%, below that C, and like everywhere an A shows as B until the chances of that market are proven. Since 30 December 2026 the learner keeps their results, so that proof can come. Only basketball has these markets.",
   "file": "index.html",
   "has": [
-   "function grade(p, league, key) {",
-   "g = grade(p.p, league, p.k);",
-   "g = grade(x.p.p, x.lg, x.p.k);"
+   "resolveConfidenceGradeFromWinProbability(chance, c.league, d.k, {})"
   ],
   "test": "tests/bb-page-specials.test.mjs",
   "gone": [

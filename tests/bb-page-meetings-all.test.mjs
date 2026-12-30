@@ -3,6 +3,8 @@
 import { createRequire } from "module"; import path from "node:path"; import { fileURLToPath } from "node:url";
 const { chromium } = createRequire(import.meta.url)("playwright"), file = "file://" + path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "index.html");
 let pass = 0, fail = 0; const ok = (n, c, x) => { if (c) pass++; else { fail++; console.log("  FAIL " + n + (x === undefined ? "" : " — " + JSON.stringify(x).slice(0, 900))); } };
+/* the markets of shared/more-markets.js have their own check: tests/bb-page-more-markets.test.mjs */
+const MORE = (await import("../shared/more-markets.js")).default;
 const browser = await chromium.launch(), page = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage(), errors = []; page.on("pageerror", (e) => errors.push(String(e)));
 await page.addInitScript(() => { try { localStorage.setItem("BB_LOCK_TOKEN_V2", JSON.stringify({ token: "t".repeat(64), exp: Date.now() + 36e5 })); } catch (_e) {} });
 await page.route("**/*", (r) => (r.request().url().startsWith("file:") ? r.continue() : r.request().url().includes("/lock/v1/") ? r.fulfill({ status: 200, contentType: "application/json", body: '{"ok":true,"configured":true,"valid":true}' }) : r.abort()));
@@ -32,5 +34,5 @@ const F = await page.evaluate(() => { const day = 864e5, now = Date.now(), n = (
   const gate = (k, line, up) => { const hc = k === "handicap", p = { league: "nba", marketKey: k, line, pick: hc ? (up ? "TEAM B " : "TEAM A ") + line : (up ? "OVER " : "UNDER ") + line }; bb710ApplyGate(p, {}); return p; };
   return [["ft", 158], ["team_a", 79], ["team_b", 79], ["h1", 79], ["h2", 79], ["q1", 40], ["q3", 40], ["h1_team_a", 40], ["q1_team_b", 20], ["hq", 45], ["handicap", 0]].map(([k, mid]) => { const f = gate(k, mid + 0.5, true).reach; let bad = 0, seen = 0; for (let l = mid - 14.5; l <= mid + 15; l++) for (const up of [true, false]) { const p = gate(k, l, up), plays = p.pick !== "NO PLAY"; seen++; if (!f || plays !== (up ? l <= f[0] : l >= f[1]) || JSON.stringify(p.reach) !== JSON.stringify(f)) bad++; } return [k, bad, seen, f]; }); });
 ok("the saved reach says for every line and both sides what the engine's own check says", F.every((x) => x[1] === 0 && x[2] > 20), F);
-ok("every market of the engine was looked at", JSON.stringify(R.rows.map((r) => r[0]).sort()) === JSON.stringify(R.keys.slice().sort()), [R.rows.map((r) => r[0]), R.keys]); ok("no page errors", errors.length === 0, errors.slice(0, 3)); await browser.close();
+ok("every market of the engine was looked at", JSON.stringify(R.rows.map((r) => r[0]).sort()) === JSON.stringify(R.keys.filter((k) => !MORE.has(k)).sort()), [R.rows.map((r) => r[0]), R.keys]); ok("no page errors", errors.length === 0, errors.slice(0, 3)); await browser.close();
 console.log((fail ? "FAIL" : "PASS") + " meetings in every market: " + pass + " passed, " + fail + " failed"); process.exit(fail ? 1 : 0);

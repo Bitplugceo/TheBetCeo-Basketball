@@ -85,6 +85,7 @@ provider: String(data && data._bbProvider || ""),
 sbEventId: String(data && (data.sbEventId || data.__sb) || ""),
 lines: inv,
 prices: PriceRule.list(markets),
+more: Array.isArray(data.more) ? data.more : [],
 hcp: bbHcpPrices(markets, data, r.swapped),
 hcpFrom: markets.find(function(m) { return m && String(m.id) === "223" && !!m.book; }) || null,
 swapped: r.swapped === true

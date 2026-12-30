@@ -4,7 +4,7 @@ if (!pick) return NaN;
 const mk = String(pick.marketKey || pick.snapshot?.marketKey || "").toLowerCase();
 const raw = pick.actualScore;
 if (raw == null || raw === "") return NaN;
-if (mk === "winner") return NaN;
+if (mk === "winner" || MoreMarkets.has(mk)) return NaN;
 if (typeof raw === "number") return Number.isSafeInteger(raw) && raw >= 0 ? raw : NaN;
 const s = String(raw).trim();
 const parsed = typeof parseFinalScore === "function" ? parseFinalScore(s) : {

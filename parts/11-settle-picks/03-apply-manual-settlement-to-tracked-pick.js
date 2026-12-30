@@ -36,7 +36,7 @@ const _clvHint = pick.closingLine !== null && pick.closingLine !== undefined ? S
 const closingLineInput = prompt(`Optional — Closing line for CLV tracking (leave blank to skip).\nPick line was: ${bbPublishedLine(pick)}`, _clvHint);
 if (closingLineInput !== null && closingLineInput.trim() !== "") {
 const _clText = closingLineInput.trim().replace(",", "."), _cl = /^[+-]?\d+(?:\.\d+)?$/.test(_clText) ? Number(_clText) : NaN;
-if (!Number.isFinite(_cl) || _cl <= 0 && String(pick.marketKey || "").toLowerCase() !== "handicap") {
+if (!Number.isFinite(_cl) || _cl <= 0 && !/^(?:handicap|(?:q[1-4]|h[12])_hcp)$/.test(String(pick.marketKey || "").toLowerCase())) {
 alert("The closing line must be a number, for example 164.5. Nothing was saved.");
 return;
 }

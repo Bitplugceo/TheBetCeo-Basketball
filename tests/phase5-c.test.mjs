@@ -110,7 +110,7 @@ ok("scope refresh guard present", html.includes("var had = parseInt(scopeCache.s
   ok("money checks", read("./bb-money.test.mjs").includes("the uncertainty counts games, not picks"));
   ok("ready check", read("./bb-page-ready.test.mjs").includes('"pending,loss"'));
   ok("backup checks", read("./bb-page-backup.test.mjs").includes("the other saved data is back"));
-  ok("specials checks", read("./bb-page-specials.test.mjs").includes("a game that has started is not shown"));
+  ok("specials checks", read("./bb-page-specials.test.mjs").includes("a match that has begun: nothing"));
   ok("ten-meetings checks", read("./bb-page-ten-meetings.test.mjs").includes("an eleventh meeting of 2024 does not count"));
   ok("page self-tests checks", read("./page-self-tests.js").includes("corrected one wins in either merge order") && read("./page-self-tests.js").includes('overUp.firstSeenLine === 220'));
   ok("ready test waits for the tag", read("./bb-page-ready.test.mjs").includes("await wait(s, (tag) => window.bbReady.state.tag === tag, hist[2])"));

@@ -9,7 +9,7 @@ const competitors = Array.isArray(competition.competitors) ? competition.competi
 const [ home, away ] = bbTwoSides(competitors);
 if (!home || !away) return "pending";
 if (allowPartialSettlement && !completed) {
-if ([ "h2", "handicap", "w_ou" ].includes(String(pick.marketKey || "").toLowerCase())) return "pending";
+if ([ "h2", "handicap", "w_ou" ].includes(String(pick.marketKey || "").toLowerCase()) || MoreMarkets.has(pick.marketKey)) return "pending";
 const _curPeriod = Number(competition?.status?.period || 0);
 const _liveMeta = typeof isEspnCompetitionLive === "function" ? isEspnCompetitionLive(competition && competition.status) : {
 half: String(status).toUpperCase().includes("HALFTIME")
@@ -54,7 +54,7 @@ h1Away = NaN;
 }
 const market = String(pick.marketKey || "").trim().toLowerCase();
 const marketLine = bbStrictFinite(pick.line) ? Number(pick.line) : NaN;
-if (isNaN(marketLine) && market !== "winner") return "pending";
+if (isNaN(marketLine) && market !== "winner" && !MoreMarkets.has(market)) return "pending";
 let actual = 0;
 let _teamASide = "";
 const _teamAId = String(pick.homeId || pick.teamAId || "");
@@ -94,7 +94,16 @@ h1b: _f(h1Home)
 }
 }
 } catch (_gs) {}
-if (market === "ft") {
+if (MoreMarkets.has(market)) {
+/* the whole game in one piece: shared/more-markets.js says whether the pick came */
+if (!completed) return "pending";
+if (MoreMarkets.def(market).kind !== "ou" && !_teamASide) { bbReportSideUnresolved(pick, market); return "pending"; }
+const _more = bbMoreGameOf(lsHome.map(getVal), lsAway.map(getVal), sHome, sAway, bbTeamAIsAway, getLeagueRegulationPeriods(pick.league), pick.eventId), _got = MoreMarkets.result(market, String(pick.originalPredictionText || pick.pick || ""), _more), _num = MoreMarkets.value(market, _more);
+if (_got === undefined) return "pending";
+bbClearSideUnresolved(pick);
+pick.actualScore = bbMoreScoreText(market, _more, _num);
+return pick.engineResultStatus = _got === null ? "push" : _got ? "win" : "loss";
+} else if (market === "ft") {
 actual = sHome + sAway;
 } else if (market === "winner") {
 if (sHome === sAway) {

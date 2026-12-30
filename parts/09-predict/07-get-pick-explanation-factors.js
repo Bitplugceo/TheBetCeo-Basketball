@@ -72,7 +72,7 @@ const noPlay = !p.pick || p.pick === "NO PLAY" || p.pick === "NaN", more = [];
 const g = typeof bbCanonicalPredictionGrade === "function" ? bbCanonicalPredictionGrade(p) : bbNormalizeGradeLabel(p.confidence || p.confidenceGrade || "");
 let why1 = ""; if (noPlay) { try { why1 = String(typeof humanizeNoPlayReason === "function" ? humanizeNoPlayReason(p) : ""); } catch (_hr) { why1 = ""; } }
 const st = p.sevenTen, h = st && st.h2h;
-const mk = String(p.marketKey || "").toLowerCase(), sided = mk === "winner" || mk === "handicap", A = nameA && (nameA !== "—" && nameA !== "NaN") ? nameA : "Team A", B = nameB && (nameB !== "—" && nameB !== "NaN") ? nameB : "Team B";
+const mk = String(p.marketKey || "").toLowerCase(), side = MoreMarkets.has(mk) && MoreMarkets.def(mk).kind === "hcp", sided = mk === "winner" || mk === "handicap" || side, A = nameA && (nameA !== "—" && nameA !== "NaN") ? nameA : "Team A", B = nameB && (nameB !== "—" && nameB !== "NaN") ? nameB : "Team B";
 const proj = Number(p.marginProjection != null && sided ? p.marginProjection : p.proj != null ? p.proj : p.projection);
 const line = bbStrictFinite(p.line) ? Number(p.line) : bbStrictFinite(p.displayLineUsed) ? Number(p.displayLineUsed) : NaN;
 const edge = bbStrictFinite(p.edge) ? Number(p.edge) : bbStrictFinite(p.displayEdge) ? Number(p.displayEdge) : NaN;
@@ -86,7 +86,7 @@ if (_ln) more.push(_ln);
 const chance = bbStrictFinite(p.winProbability) ? Number(bbConditionalWinProbability(p.winProbability, bbStrictFinite(p.pushProbability) ? p.pushProbability : 0)) : null;
 return TableView.why({ lockWhy: isLock ? p.lockWhy : "", grade: noPlay ? "" : g || "NaN", noPlay: why1, chance: chance,
 h2h: h && Number(h.used) > 0 ? { hits: h.hits, used: h.used, need: h.requiredHits, result: h.status === "FAIL" ? "failed" : h.status === "PASS" ? "passed" : "too few, the form decides alone" } : "NONE", form: st && st.form,
-projection: sided ? TableView.margin(proj, A, B) : TableView.num(proj), line: !Number.isFinite(line) ? "" : mk === "handicap" ? TableView.hcpPick(away ? "away" : "home", A, B, line) : String(displayLine(line)),
+projection: sided ? TableView.margin(proj, A, B) : TableView.num(proj), line: !Number.isFinite(line) ? "" : mk === "handicap" || side ? TableView.hcpPick(away ? "away" : "home", A, B, line) : String(displayLine(line)),
 edge: TableView.edge(edge, need), unit: " pts", required: Number.isFinite(need) && need > 0 ? "edge " + TableView.edge(need, edge).slice(1) + " pts" : "", more: more });
 }
 function buildPickExplanationDetails(p, isLock, nameA, nameB) {
@@ -123,4 +123,4 @@ if (!bbStrictFinite(edge) || !bbStrictFinite(line) || line <= 0) return "NaN";
 const edgeValue = Number(edge);
 return (edgeValue > 0 ? "+" : "") + edgeValue.toFixed(2);
 }
-var BB_MARKET_KEYS = [ "ft", "h1", "h2", "team_a", "team_b", "h1_team_a", "h1_team_b", "hq", "lq", "q1", "q1_team_a", "q1_team_b", "q2", "q3", "q4", "w_ou", "handicap", "winner" ];
+var BB_MARKET_KEYS = [ "ft", "h1", "h2", "team_a", "team_b", "h1_team_a", "h1_team_b", "hq", "lq", "q1", "q1_team_a", "q1_team_b", "q2", "q3", "q4", "w_ou", "handicap", "winner" ].concat(MoreMarkets.LIST.map(function(d) { return d.k; }));
