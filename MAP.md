@@ -667,7 +667,7 @@ The big files `index.html`, `new-worker.js`, `shared/bb-evidence-engine.js` are 
 | 540 | `tools/settings-job.mjs` | 23 | bring, add, PARTS, shares, load, plan | 496, 506, 520, 521, 532, 538, 541, 549 | open |
 | 541 | `tools/settings-run.mjs` | 24 | thread, main | 530, 539, 540 | open |
 | 542 | `tools/shadow-slate-job.js` | 275 | workerBaseUrl, withLock, serve, main, wkRoute, verifySnapshots, runOnce, fetch and 9 more | 537, 559 | open |
-| 543 | `tools/slate-report.mjs` | 45 | reasonOf, priceCount, summary, run, few, top | 457, 522, 530, 534, 559, 560 | open |
+| 543 | `tools/slate-report.mjs` | 55 | reasonOf, priceCount, gates, summary, run, few, top | 457, 522, 530, 534, 559, 560 | open |
 | 544 | `tools/specials-core.mjs` | 50 | bell, groupChances, backed, runsOf, walk, picksOf, settle, runLines and 6 more | 469, 532, 545 | open |
 | 545 | `tools/specials-job.mjs` | 56 | readRuns, runsFor, boxFor, endedOf, past, comingOf, keep, run and 2 more | 480, 496, 499, 519, 521, 526, 530, 533, 538, 544 | open |
 | 546 | `tools/waiting-games.mjs` | 36 | store | 505, 530, 555 | open |

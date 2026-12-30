@@ -20,6 +20,15 @@ export function priceCount(rows, now) {
   for (const b of rows) { if (!(Number(b.eventDateMs) > now)) continue; for (const m of b.markets || []) { if (!m || m.line == null || m.line === "" || !isFinite(Number(m.line))) continue; const x = m.shadowPrice, k = String(m.marketKey || "?"), M = c.market[k] || (c.market[k] = [0, 0, 0]); c.lines++; M[0]++; if (Number(m.paid) > 1) { c.own++; M[1]++; continue; } if (!x) continue; c.tried++; if (x.status === "PRICED" && Number(x.price) > 1) { c.extra++; M[2]++; c.book[x.book] = (c.book[x.book] || 0) + 1; } else c.why[x.reason] = (c.why[x.reason] || 0) + 1; } }
   return c;
 }
+/* what stops the markets of the coming games: one count for each gate, how many the pause alone stops, and the same for each market (only totals) */
+export function gates(rows, now) {
+  const o = { n: 0, play: 0, paused: 0, pauseOnly: 0, by: {}, market: {} };
+  for (const b of rows) { if (!(Number(b.eventDateMs) > now)) continue; for (const m of b.markets || []) {
+    if (!m) continue; const t = String(m.reason || m.noPlayReason || ""), play = !!m.pick && !/^(NO PLAY|—|-|NaN)$/i.test(String(m.pick).trim()), M = o.market[m.marketKey] || (o.market[m.marketKey] = { n: 0, line: 0, play: 0, pauseOnly: 0 }); o.n++; M.n++; if (m.line != null && m.line !== "" && isFinite(Number(m.line))) M.line++;
+    if (play) { o.play++; M.play++; continue; } const p = /auto-paused/i.test(t) || /is on hold/i.test(t), rest = t.replace(/\s*Also auto-paused:[\s\S]*$/i, "").trim(), own = p && (!rest || /^auto-paused/i.test(rest)); if (p) o.paused++; if (own) { o.pauseOnly++; M.pauseOnly++; }
+    const w = own ? "pause alone" : /H2H/i.test(rest) ? "meetings" : /RECENT FORM|FORM_FAIL/i.test(rest) ? "last ten games" : /pays too little/i.test(rest) ? "price" : /edge/i.test(rest) ? "edge" : /None of the three|no line/i.test(rest) ? "no bookmaker line" : rest ? "other" : "no reason said"; o.by[w] = (o.by[w] || 0) + 1; } }
+  return o;
+}
 export function summary(rows, now) {
   const out = {}; for (const b of rows) {
     const at = Number(b.eventDateMs); if (!(at > now)) continue; const d = out[day(at)] || (out[day(at)] = { games: 0, line: 0, pick: 0, inputs: 0, rejected: 0, technical: 0, picks: 0, none: 0, why: {}, league: {}, made: {}, empty: {} }), ms = (b.markets || []).filter((m) => m && m.line != null && m.line !== "" && isFinite(Number(m.line)));
@@ -34,6 +43,7 @@ const top = (o, n) => Object.entries(o).sort((a, b) => (b[1][0] || b[1]) - (a[1]
 async function run() {
   const store = openStore(), now = Date.now(), days = Math.max(1, Number(process.argv[2]) || 2), user = engineUser(); if (!user) throw new Error("no engine user in the page");
   const { rows, bad } = await readSlate(store, user, now, days), games1 = newest(rows, now);
+  const G = gates(games1, now); console.log("Gates of the coming games: " + G.n + " markets, " + G.play + " picks; stopped by " + top(G.by, 12).map(([k, n]) => k + " " + n).join(", ") + ". On hold " + G.paused + ", of these stopped by the pause alone " + G.pauseOnly + ".\n  by market (all, with a line, picks, pause alone): " + Object.entries(G.market).map(([k, x]) => k + " " + [x.n, x.line, x.play, x.pauseOnly].join("/")).join(", "));
   const sum = summary(games1, now); let games = 0, tech = 0;
   for (const d of Object.keys(sum).sort()) { const x = sum[d]; games += x.line; tech += x.technical;
     console.log(d + " (still to start): " + x.games + " games ready, " + x.line + " with a line, " + x.pick + " with at least one pick; saved inputs usable for " + x.inputs + ", refused for " + x.rejected + ". Markets with a line: " + x.picks + " picks, " + x.none + " without.");
