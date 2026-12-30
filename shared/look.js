@@ -100,7 +100,7 @@
   function home(force) {
     var box = $("lkGames"); if (!box || html.getAttribute("data-lk") !== "home" && !force) return; if (doc.hidden && !force) return;
     var all = games(); if (!H.first) H.first = Date.now(); if (!all || !all.length && Date.now() - H.first < 5000) { if (!H.drawn) { box.innerHTML = skeleton(); } return; }
-    var now = Date.now(), q = H.find.trim().toLowerCase(), list = all.filter(function (g) { var d = g.t > 0 ? dayNo(g.t) : -9, st = (g.picks[0] || {}).status; return d >= 0 && (H.day === 2 || d === H.day) && (st === "live" || st === "pending"); });
+    var now = Date.now(), q = H.find.trim().toLowerCase(), list = all.filter(function (g) { var d = g.t > 0 ? dayNo(g.t) : -9, st = (g.picks[0] || {}).status; if (d === -1 && now - g.t < 216e5) d = 0; /* it started before midnight and may still run */ return d >= 0 && (H.day === 2 || d === H.day) && (st === "live" || st === "pending"); });
     var lgs = {}; list.forEach(function (g) { lgs[g.leagueLabel] = (lgs[g.leagueLabel] || 0) + 1; });
     if (q) list = list.filter(function (g) { return (g.leagueLabel + " " + g.match).toLowerCase().indexOf(q) >= 0; });
     /* the games that still have to start come first, in the order of the clock */
