@@ -1,3 +1,4 @@
+/* LOCKED NOTE #95 (LOCKED #95): fixed for good, see LOCKED-NOTES.md. */
 import "./no-pin-open.mjs";
 /* Diana 2026-12-31: use everything, last 5 instead of last 10 — SHADOW first.
    Served picks unchanged; shadow shares receipt/closing/CLV. */

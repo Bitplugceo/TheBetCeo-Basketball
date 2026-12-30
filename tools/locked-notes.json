@@ -1044,5 +1044,16 @@
    "ev: \"OFF\""
   ],
   "test": "tests/slip-mix.test.mjs"
+ },
+ {
+  "n": 95,
+  "title": "SHADOW last5 vs last10 form support (owner, 31 Dec 2026)",
+  "was": "No live paired comparison of last-5 against last-10 form support existed; only an offline backtest. Served truth verified: FT/1H projection number already reads limit 5, fetched inputs, 60% form rule and H2H use 10.",
+  "now": "Owner's orders of 31 December 2026: use everything, only last 5 instead of last 10, shadow comparison first. Every tracked pick records a labelled SHADOW windowShadow: 60% form support of last 5 vs last 10 on identical series, line and side, sharing the pick's price receipt, same-book closing and CLV, reported per league and market as counts only with no price shown. Served picks, grades, Auto Parlay and learner are unchanged until the owner promotes a window on evidence. Markets without a stored series say UNAVAILABLE; nothing is invented.",
+  "file": "parts/10-tracked-picks/08-ensure-tracked-pick-keys.js",
+  "has": [
+   "function bbWindowShadowForPick(pickRow, snapshot) {"
+  ],
+  "test": "tests/bb-window-shadow.test.mjs"
  }
 ]

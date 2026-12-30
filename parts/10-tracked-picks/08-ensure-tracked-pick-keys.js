@@ -60,6 +60,7 @@ return out;
    limit 5, while fetched inputs, the 60% form rule and H2H use 10. This lane
    therefore compares the 60% form support of the last 5 against the last 10
    on identical series/line/side; it invents no projection and no price. */
+/* LOCKED NOTE #95: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 function bbWindowShadowForPick(pickRow, snapshot) {
 const p = pickRow && typeof pickRow === "object" ? pickRow : {}, parsed = snapshot && snapshot.parsed && typeof snapshot.parsed === "object" ? snapshot.parsed : {};
 const mk = String(p.marketKey || "").toLowerCase(), line = Number(p.line);
