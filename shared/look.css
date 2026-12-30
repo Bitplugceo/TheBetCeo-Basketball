@@ -23,7 +23,7 @@ html.lk .app-header .lk-fresh{order:6}html.lk .app-header .lk-ti{display:none}
 html.lk[data-lk=more] .app-header .brand-name,html.lk[data-lk=more] #lkSport,html.lk[data-lk=more] .app-header .header-center,html.lk[data-lk=more] .app-header #afdbBtn{display:none!important}
 html.lk[data-lk=more] .app-header .lk-ti{display:block;flex:1;font:800 23px/38px var(--lk-font);letter-spacing:-.5px;color:#fff}html.lk[data-lk=more] .lk-ti::after{content:"More"}
 /* a narrow page: the warning stays in the middle and touches nothing */
-@media (max-width:480px){html.lk .app-header .brand-name{font-size:18px!important}#lkSport{padding:0 5px;gap:1px}#lkSport i{font-size:21px}html.lk .app-header #headerErrorBtn{font-size:20px!important}}@media (max-width:374px){html.lk .app-header .brand-name{font-size:15px!important}#lkSport svg{display:none}}
+@media (max-width:480px){html.lk .app-header .brand-name{font-size:17px!important}#lkSport{padding:0 5px;gap:1px}#lkSport i{font-size:21px}html.lk .app-header #headerErrorBtn{font-size:20px!important}}@media (max-width:389px){html.lk .app-header .brand-name{font-size:16px!important}}@media (max-width:374px){html.lk .app-header .brand-name{font-size:14px!important}#lkSport svg{display:none}}
 /* which piece stands on which page */
 #lkPages{display:none;padding:14px 14px 0;max-width:720px;margin:0 auto;color:var(--lk-ink)}html.lk[data-lk=more] #lkPages{display:block}
 html.lk[data-lk=more]:not(.v4-flow) body>.wrapper,html.lk[data-lk=more]:not(.v4-flow) body>.actions,html.lk[data-lk=more]:not(.v4-flow) body>.table-wrap{display:none!important}
