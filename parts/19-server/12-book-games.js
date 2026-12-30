@@ -12,7 +12,7 @@ function bbNamedTeam(N, id, name, league) {
   return { name: known && known[0] ? String(known[0]) : String(name || ""), id: comp && known && String(known[1] || "").charAt(0) === tag ? String(known[1]).slice(1) : "" };
 }
 async function bbGames(env) {
-  const now = Date.now(), idx = await BBS.bbsIndex(env).catch(function () { return null; }), all = await BOOKS.booksMeta(env, now), N = await cbNamesLoad(env);
+  const now = Date.now(), idx = await BBS.bbsIndex(env).catch(function () { return null; }), all = await BOOKS.booksMeta(env, now), N = await bbNamesLoad(env);
   const ver = [idx ? idx.newestAt || idx.at : 0, idx ? idx.n : 0, all.bangbet ? all.bangbet.listAt || 0 : 0, N.at].join(":");
   const fits = function (x) { return x && x.ver === ver && now - x.at >= 0 && now - x.at < BB_GAMES_TTL_MS; };
   if (fits(BB_GAMES_MEM)) return BB_GAMES_MEM;
@@ -31,7 +31,7 @@ function bbGameEvent(g, N) {
     category: { id: g.c ? "sr:category:" + g.c : "", name: g.cn }, tournament: { id: g.t ? "sr:tournament:" + g.t : g.tn, name: g.tn }, __tid: g.t ? "sr:tournament:" + g.t : g.tn, __tn: g.tn, __tcat: g.cn, __tsport: "Basketball", from: g.from };
 }
 async function bbGamesList(url, env) {
-  const page = Math.min(40, Math.max(1, parseInt(url.searchParams.get("page") || "1", 10) || 1)), L = await bbGames(env), N = await cbNamesLoad(env), now = Date.now();
+  const page = Math.min(40, Math.max(1, parseInt(url.searchParams.get("page") || "1", 10) || 1)), L = await bbGames(env), N = await bbNamesLoad(env), now = Date.now();
   const all = L.games.filter(function (g) { return g.at > now; }), some = all.slice((page - 1) * BB_GAMES_PAGE, page * BB_GAMES_PAGE), last = page * BB_GAMES_PAGE >= all.length, by = Object.create(null);
   if (!all.length) return bbSportyJson({ ok: false, error: "games_not_ready", detail: "Neither Bangbet's nor SportyBet's list of games is there yet.", provider: "three-books", retryable: true }, 503, BB_SPORTY_CORS);
   const events = some.map(function (g) {
@@ -42,11 +42,11 @@ async function bbGamesList(url, env) {
   return bbSportyJson({ bizCode: 10000, ok: true, route: "/sporty/list", provider: "three-books", page: page, pageSize: BB_GAMES_PAGE, totalNum: all.length, eventCount: events.length, hasMore: !last, endOfData: last, partial: false, errors: [], cached: true,
     stale: ageMs > 90 * 60e3, staleAgeMs: ageMs > 90 * 60e3 ? ageMs : 0, readAt: { bangbet: L.bbAt || null, sportybet: L.sbAt || null }, data: { tournaments: Object.keys(by).map(function (k) { return by[k]; }) }, events: events, at: now }, 200, sbCacheHeaders("hit", ageMs, { "X-Sporty-Upstream": "three-books" }));
 }
-/* the number the three bookmakers use, for a number a game was saved under earlier (Cloudbet's or ESPN's) */
+/* the number the three bookmakers use, for a number a game was saved under earlier (one from before 30 December 2026, or ESPN's) */
 async function bbTrueNumber(env, n) {
-  const N = await cbNamesLoad(env); if (N.games[n] && N.games[n][0]) return String(N.games[n][0]);
+  const N = await bbNamesLoad(env); if (N.games[n] && N.games[n][0]) return String(N.games[n][0]);
   if (/^40\d{7}$/.test(n)) { const k = Object.keys(N.games).find(function (x) { return String(N.games[x][1]) === n; }); return k ? String(N.games[k][0] || k) : ""; }
-  const M = await sridMapLoad(env).catch(function () { return null; }), to = M && sridMapGet(M, n); return to ? bbCbNum(to) : "";
+  const M = await sridMapLoad(env).catch(function () { return null; }), to = M && sridMapGet(M, n); return to ? bbIdNum(to) : "";
 }
 /* the lines of one game, or null when nobody knows it. live: a bookmaker may be asked now */
 async function bbGameLines(env, n, maxAge, live) {
@@ -57,7 +57,7 @@ async function bbGameLines(env, n, maxAge, live) {
   if (own && Number(own.estimateStartTime) > now) copies.push(LINES.sportyCopy(own, now - snap.ageMs));
   if (!g && copies.length) { const c = copies[0], i = String(c.league || "").indexOf(" - "); g = { id: id, at: c.start, home: c.home, away: c.away, hi: "", ai: "", t: "", tn: i > 0 ? c.league.slice(i + 3) : String(c.league || ""), c: "", cn: i > 0 ? c.league.slice(0, i) : "", from: c.book }; }
   if (!g || !(g.at > now)) return null;
-  const data = bbGameEvent(g, await cbNamesLoad(env)), J = LINES.joinLines(copies, { home: data.homeTeamName, away: data.awayTeamName }, Date.now()), at = J ? J.at : now;
+  const data = bbGameEvent(g, await bbNamesLoad(env)), J = LINES.joinLines(copies, { home: data.homeTeamName, away: data.awayTeamName }, Date.now()), at = J ? J.at : now;
   data.markets = J ? J.markets : [];
   return { bizCode: 10000, ok: true, route: "/sporty/event", provider: "three-books", data: data, markets: data.markets, sbEventId: data.sbEventId, requestedId: "sr:match:" + n, marketsUnavailable: false, stale: false, staleAgeMs: 0,
     quoteAgeMs: Math.max(0, Date.now() - at), quoteFetchedAt: at, lead: J ? J.leadName : "", books: J ? J.books : {}, confirm: J ? J.confirm : null, at: Date.now() };

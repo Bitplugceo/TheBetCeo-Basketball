@@ -202,13 +202,11 @@ markets.forEach(function(m) {
 var sp = String(m && m.specifier || ""), mt = /total=(-?[\d.]+)/.exec(sp), off = mt ? Math.abs(Number(mt[1]) - Number(q.line != null ? q.line : (/total=(-?[\d.]+)/.exec(String(q.specifier || "")) || [])[1])) : NaN;
 if (m && String(m._rid != null ? m._rid : m.id) === mid && sp.replace(/total=-?[\d.]+/, "total=*") === base && off < near) { near = off; mainM = m; }
 });
-var key = mainM && mainM.cbKey ? String(mainM.cbKey) : "";
 var seen = {}, out = [];
 markets.forEach(function(m) {
 /* Design: a fully suspended market still lists its lines, so its own ladder is used; a live market never steps onto a suspended line */
 if (!m || String(m._rid != null ? m._rid : m.id) !== mid || m.suspended === true && !(mainM && mainM.suspended === true)) return;
 if (typeof bbSportyIsEstimatedMarket === "function" && bbSportyIsEstimatedMarket(m)) return;
-if (key && String(m.cbKey || "") !== key) return;
 var sp = String(m.specifier || "");
 if (sp.replace(/total=-?[\d.]+/, "total=*") !== base) return;
 var mt = /total=(-?[\d.]+)/.exec(sp), ln = mt ? Number(mt[1]) : NaN;
@@ -271,7 +269,7 @@ return n;
 }
 /* Price receipt (owner's order of 30 Dec 2026): every pick keeps the book, market,
    line, both prices and quote time it was made against, or PRICE_MISSING with the
-   reason. Engine-only: no page shows it (locked #46). A missing price stops no
+   reason. Engine-only: no page shows it (locked #32). A missing price stops no
    pick until the owner rules otherwise. */
 function bbReceiptBook(provider) {
 var p = String(provider || "").toLowerCase();
@@ -288,7 +286,7 @@ if (mk === "hq") return "highest_quarter";
 if (mk === "lq") return "lowest_quarter";
 return mk || "unknown";
 }
-/* LOCKED NOTE #107: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* LOCKED NOTE #92: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 function bbMakePriceReceipt(x) {
 var now = Date.now(), quoteAt = Number(x && x.quoteAt) > 0 ? Number(x.quoteAt) : null;
 var price = PriceRule.price(x && x.price), opposite = PriceRule.price(x && x.oppositePrice);

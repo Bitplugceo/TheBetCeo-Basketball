@@ -1,4 +1,4 @@
-/* LOCKED #102: A chosen match that is predicted already shows its table at once */
+/* LOCKED #88: A chosen match that is predicted already shows its table at once */
 /* The saved inputs of a prediction: the background run predicts made-up EuroLeague games, a clean page has to work out the very same numbers from what was saved, and so does a phone that holds
    quite other games of that league. The phone asks for the inputs of a game only when it is opened, and fetches the statistics as always when nothing usable comes. When only the line moved,
    the background run asks for no statistics at all. Synthetic data; no real network. */

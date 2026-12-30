@@ -28,7 +28,7 @@ const srId = String(opt.dataset && opt.dataset.srMatchId || "");
 const sportyId = String(opt.dataset && opt.dataset.sportyEventId || "");
 let timedOut = false;
 const stale = () => timedOut || (window.__bbMatchGen || 0) !== gen || String(document.getElementById("fixtureSelect")?.value || "") !== fixtureVal || String(document.getElementById("leagueSelect")?.value || "") !== league;
-const cloudbetId = String(opt.dataset && opt.dataset.cloudbetEventId || "");
+const bookGameId = String(opt.dataset && opt.dataset.cloudbetEventId || "");
 const label = engA + " vs " + engB;
 bbAutoLinesStatus("Reading market lines…");
 const work = (async () => {
@@ -40,7 +40,7 @@ startMs: startMs,
 league: league,
 srId: srId,
 sportyId: sportyId,
-cloudbetId: cloudbetId
+bookGameId: bookGameId
 });
 if (stale()) return {
 ok: false,

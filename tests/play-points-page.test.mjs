@@ -1,4 +1,4 @@
-/* Holds the owner's choices: LOCKED #85. */
+/* Holds the owner's choices: LOCKED #71. */
 /* The play list of ESPN: the points of a play must fit its kind (owner's order of 29 Dec 2026, number 4 of the list). Made-up games, the real function of the page. */
 import { createRequire } from "module"; import path from "path"; import { fileURLToPath } from "url"; const { chromium } = createRequire(import.meta.url)("playwright");
 const b = await chromium.launch(), p = await b.newPage(); let pass = 0, fail = 0; const ok = (n, c, x) => { if (c) pass++; else { fail++; console.log("  FAIL " + n + (x === undefined ? "" : " — " + JSON.stringify(x))); } };

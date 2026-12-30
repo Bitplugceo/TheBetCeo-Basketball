@@ -1,4 +1,4 @@
-/* LOCKED #101: A tap on a league shows its matches at once */
+/* LOCKED #87: A tap on a league shows its matches at once */
 /* found on 30 Dec 2026 (owner: "If you tap a league it does not show the matches immediately, I have to try several times", "It should not return leagues again after I reload", "the day should always be
    on Today"): the phone's own list stays as it was opened, so it stayed empty when it was opened while the matches were still loading. The same file in all six engines. */
 import { createRequire } from "module"; import fs from "fs"; import { serverSaysUnlocked } from "./page-unlocked.mjs"; const { chromium } = createRequire(import.meta.url)("playwright");

@@ -1,5 +1,5 @@
 /* The newest line for every predicted game, every ten minutes (tools/every-ten.mjs), and the job that starts it. Made-up time, no request. Run: node tests/every-ten.test.mjs */
-/* LOCKED #105 (basketball), LOCKED #45 (ice hockey), LOCKED #41 (American football, tennis, baseball), LOCKED #35 (football) */
+/* LOCKED #91 (basketball), LOCKED #45 (ice hockey), LOCKED #41 (American football, tennis, baseball), LOCKED #35 (football) */
 import fs from "node:fs"; import { spawnSync } from "node:child_process"; import { nextAt, loop, run, LAST_S } from "../tools/every-ten.mjs";
 let pass = 0, fail = 0; const ok = (n, c, got) => { if (c) pass++; else { fail++; console.error("  FAIL " + n + (got === undefined ? "" : " | " + JSON.stringify(got))); } };
 const T = 1.8e9, day = async (firstMin, lookMin, codes) => { let t = T + firstMin * 60, i = 0; const at = [], said = []; const code = await loop(T, async () => { at.push(Math.round((t - T) / 60)); t += lookMin * 60; return codes ? codes[i++ % codes.length] : 0; }, { now: () => t, wait: async (s) => { t += s; }, say: (x) => said.push(x) }); return { at, code, end: (t - T) / 60, said: said.join("\n") }; };

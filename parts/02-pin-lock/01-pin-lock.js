@@ -125,7 +125,7 @@ const LOCK_NO_PIN = "No PIN is saved on the server, so the engine stays locked";
 let lockAgain = 0;
 function lockLater(ms) { clearTimeout(lockAgain); lockAgain = setTimeout(function() { if (!window.__bbLockRetries) return; if (document.hidden) return lockLater(5000); lockBootCheck(); }, ms); }
 window.addEventListener("online", function() { if (window.__bbLockRetries) lockLater(500); });
-/* LOCKED NOTE #53: chosen by the owner, see LOCKED-NOTES.md. */
+/* LOCKED NOTE #39: chosen by the owner, see LOCKED-NOTES.md. */
 /* Owner's order (30 Dec 2026): one unlock counts for its 12 hours. While this phone holds one, the app opens at once and no lock is seen, at a new start and when the sport is changed. The server is asked meanwhile: when it says that the unlock does not count, the PIN screen comes. A server that can not be reached closes nothing. */
 async function lockBootCheck(other) {
 const turn = lockTurn;

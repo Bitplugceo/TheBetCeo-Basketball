@@ -1,4 +1,4 @@
-/* LOCKED NOTE #108 (LOCKED #108): chosen by the owner, see LOCKED-NOTES.md. */
+/* LOCKED NOTE #93 (LOCKED #93): chosen by the owner, see LOCKED-NOTES.md. */
 /* The two extra bookmakers (Bangbet, Superbet): prices are read rightly, games are asked soonest first, a refusal is respected, nothing old is handed out. Made-up games only. */
 import * as K from "../worker/books.js"; import * as N from "../worker/books-sport.js";
 let pass = 0, fail = 0; const ok = (n, c, d) => { if (c) pass++; else { fail++; console.log("FAIL " + n + (d !== undefined ? " | " + JSON.stringify(d).slice(0, 500) : "")); } };

@@ -1,6 +1,6 @@
 /* PART of index.html. */
 /* Owner's choice of 27 Dec 2026: the small buttons keep their look, but a bigger area around them reacts to the finger. Every layer ends before the next button. The lock icon stays as ordered. */
-/* LOCKED NOTE #27: chosen by the owner, see LOCKED-NOTES.md. */
+/* LOCKED NOTE #13: chosen by the owner, see LOCKED-NOTES.md. */
 :where(#headerErrorBtn,#trackerToggleBtn,#afdbBtn,#runBtn,#clearBtn,#inputsCopyBtn,[id$=LeaguePickBtn],#trackerHeadTitle,#trackerResultsBtn,#trackerAutoParlayBtn,#trackerMilitaryRaidBtn,#trackerCloseBtn,#bbAutoFilterBar>button,#appNotifyBtn,#apClose,.apMini,#engineMode,.apSeg button,.apLegsBox button,#apMultiX,.apTool,[class*=info-btn]){position:relative}
 #apSortTime,#rvOverlay .rv-head button,#rvOverlay .rv-lgtop button,#rvOverlay .rv-seg button{position:relative}
 #headerErrorBtn::after,#trackerToggleBtn::after,#afdbBtn::after,#runBtn::after,#clearBtn::after,#inputsCopyBtn::after,[id$=LeaguePickBtn]::after,#trackerHeadTitle::after,#trackerResultsBtn::after,#trackerAutoParlayBtn::after,#trackerMilitaryRaidBtn::after,#trackerCloseBtn::after,#bbAutoFilterBar>button::after,#appNotifyBtn::after,#apClose::after,.apMini::after,#engineMode::after,#apSortTime::after,.apSeg button::after,.apLegsBox button::after,#apMultiX::after,.apTool::after,[class*=info-btn]::after,#rvOverlay .rv-head button::after,#rvOverlay .rv-lgtop button::after,#rvOverlay .rv-seg button::after{content:"";position:absolute;inset:-4px -3px}

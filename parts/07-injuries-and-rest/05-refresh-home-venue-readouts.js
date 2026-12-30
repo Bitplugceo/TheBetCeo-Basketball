@@ -34,7 +34,7 @@ if (lab && lab.firstChild && lab.firstChild.nodeType === 3) lab.firstChild.textC
 if (el) el.setAttribute("aria-label", String(el.getAttribute("aria-label") || "").replace(/^(?:Home|Away)\b/, word));
 });
 /* Design: these boxes hold games of this season only, like the last ten: an old meeting or an earlier season never fills them up. */
-/* LOCKED NOTE #34: chosen by the owner, see LOCKED-NOTES.md. */
+/* LOCKED NOTE #20: chosen by the owner, see LOCKED-NOTES.md. */
 const _seasonOf = (bbL10State(d[1]) || {}).seasonId || "";
 const role = wantHome ? "home" : "away";
 const market = String(d[3] || "").toLowerCase();

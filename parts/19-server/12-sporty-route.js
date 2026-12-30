@@ -7,28 +7,15 @@ async function bbSportyRoute(request, url, env, ctx) {
   if (p === "/sporty/cache-status") return sbCacheStatusRoute(request, url, env);
   if (p === "/sporty/snapshot-status") return bbSnapshotStatus(env);
   if (p === "/sporty/realid") {
-    const N = await cbNamesLoad(env), ids = {};
-    String(url.searchParams.get("ids") || "").split(",").slice(0, 60).forEach(function (x) { const n = /^(?:sr:match:)?\d+$/.test(x.trim()) ? bbCbNum(x) : "", r = n && bbRealIds(N, n); if (r) ids[n] = { sr: r.sr, espn: r.espn }; });
+    const N = await bbNamesLoad(env), ids = {};
+    String(url.searchParams.get("ids") || "").split(",").slice(0, 60).forEach(function (x) { const n = /^(?:sr:match:)?\d+$/.test(x.trim()) ? bbIdNum(x) : "", r = n && bbRealIds(N, n); if (r) ids[n] = { sr: r.sr, espn: r.espn }; });
     return bbSportyJson({ ok: true, ids: ids, at: N.at }, 200, BB_SPORTY_CORS);
   }
-  if (p === "/sporty/cb/raw") {
-    const m = /^(?:sr:match:)?0*(\d{1,12})$/.exec(String(url.searchParams.get("id") || "").trim());
-    if (!m) return bbSportyJson({ ok: false, error: "bad_id" }, 400, BB_SPORTY_CORS);
-    const out = await cbFetch(env, "/events/" + m[1], cbCacheKey("event", m[1]), CB_EVENT_FRESH_MS, CB_STALE_MS);
-    const ev = Object.assign({}, out.body || {}); delete ev.markets;
-    return bbSportyJson({ ok: !out.error, error: out.error || null, event: ev }, 200, BB_SPORTY_CORS);
-  }
-  const cb = p.indexOf("/sporty/cb/") === 0, q = cb ? "/sporty/" + p.slice(11) : p;
-  if (q !== "/sporty/list" && q !== "/sporty/event" && q !== "/sporty/events") return null;
+  if (p !== "/sporty/list" && p !== "/sporty/event" && p !== "/sporty/events") return null;
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: BB_SPORTY_CORS });
   if (request.method !== "GET") return bbSportyJson({ ok: false, error: "method_not_allowed" }, 405);
-  if (cb) {
-    if (q === "/sporty/list") return cbListRoute(request, url, env);
-    if (q === "/sporty/events") return cbEventsBatchRoute(request, url, env);
-    return cbEventRoute(request, url, env);
-  }
-  if (q === "/sporty/list") return bbGamesList(url, env);
-  if (q === "/sporty/event") return bbLinesOne(url, env);
+  if (p === "/sporty/list") return bbGamesList(url, env);
+  if (p === "/sporty/event") return bbLinesOne(url, env);
   return bbLinesMany(url, env);
 }
 /* END LOCKED INPUT */

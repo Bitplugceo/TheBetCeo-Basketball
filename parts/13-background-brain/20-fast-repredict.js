@@ -177,7 +177,7 @@ function usable(snap, nowMs, startMs, open) {
   /* shortly before the start late absences count: then only inputs of the last three hours */
   if (!open && Number(startMs) > 0 && Number(startMs) - now < NEAR_MS && now - Number(snap.at) > NEAR_MS) return false;
   /* Design: a game that was still to play when these numbers were saved and is over now counts too: then the stats are fetched again. A packed one is looked at once it is open. */
-  /* LOCKED NOTE #33: chosen by the owner, see LOCKED-NOTES.md. */
+  /* LOCKED NOTE #19: chosen by the owner, see LOCKED-NOTES.md. */
   var known = snap.win && snap.win.__bbTeamGames;
   if (known && ["A", "B"].some(function (k) { return GamesUsed.playedSince(known[k], Number(snap.at), now, Number(startMs) || Number(known.start)); })) return false;
   if (known && ["A", "B"].some(function (k) { return GamesUsed.playedSince((known[k] || []).map(function (g) { return g && Object.assign({}, g, { other: false }); }), Number(snap.at), now, Number(startMs) || Number(known.start)); })) return false;

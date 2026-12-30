@@ -3,7 +3,7 @@ import { createRequire } from "module"; import fs from "fs"; const V = createReq
 let pass = 0, fail = 0; const eq = (n, a, b) => { if (JSON.stringify(a) === JSON.stringify(b)) pass++; else { fail++; console.log("  FAIL " + n + " got " + JSON.stringify(a) + " want " + JSON.stringify(b)); } };
 eq("numbers", [V.num(224.46), V.num(-0.01), V.num(null), V.num("")], ["224.5", "0.0", "NaN", "NaN"]);
 eq("edge with its sign", [V.edge(6.94), V.edge(-3.3), V.edge(0), V.edge(-0.01), V.edge(null)], ["+6.9", "-3.3", "0.0", "0.0", "NaN"]);
-eq("LOCKED #37 LOCKED #38 a cell without a value shows NaN, also for an older record that holds a dash", [V.shown("NaN"), V.shown("nan%"), V.shown(null), V.shown(" "), V.shown("A"), V.margin(null, "A", "B"), V.shown("—"), V.shown("–"), V.shown("-"), V.shown("--:--")], ["NaN", "NaN", "NaN", "NaN", "A", "NaN", "NaN", "NaN", "NaN", "NaN"]);
+eq("LOCKED #23 LOCKED #24 a cell without a value shows NaN, also for an older record that holds a dash", [V.shown("NaN"), V.shown("nan%"), V.shown(null), V.shown(" "), V.shown("A"), V.margin(null, "A", "B"), V.shown("—"), V.shown("–"), V.shown("-"), V.shown("--:--")], ["NaN", "NaN", "NaN", "NaN", "A", "NaN", "NaN", "NaN", "NaN", "NaN"]);
 eq("edge just under what is needed: two decimals", [V.edge(2.46, 2.5), V.edge(2.5, 2.5), V.edge(3.1, 2.5)], ["+2.46", "+2.5", "+3.1"]);
 eq("handicap line", [V.hcp(-5.5), V.hcp("5.50"), V.hcp(0), V.hcp(null)], ["-5.5", "+5.5", "0", ""]);
 eq("handicap pick, line from the home side", [V.hcpPick("home", "Bears", "Hawks", -5.5), V.hcpPick("AWAY", "Bears", "Hawks", -5.5), V.hcpPick("TEAM_B", "Bears", "Hawks", 1.5), V.hcpPick("A", "Ann", "Bea", -3.5)], ["Bears -5.5", "Hawks +5.5", "Hawks -1.5", "Ann -3.5"]);

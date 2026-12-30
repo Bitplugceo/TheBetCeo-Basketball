@@ -65,7 +65,7 @@ await pool(ask, 4, async (g) => {
     state.final[g.id] = [hit.s, score, now, g.t]; if (hit.off || (was && !G.corrected(was, score))) return; if (was) n.corrected++;
   } else state.final[g.id] = [hit.s, score, now, g.t];
   const body = { v: 1, at: new Date(now).toISOString(), source: hit.s, league: g.league, eventId: g.id, payload: hit.payload }; if (JSON.stringify(body).length > MAX_BYTES) { left.push([g, "answer too large", tried.size]); return; }
-  /* a pick saved under Cloudbet's number finds its score by the same number later */
+  /* a pick saved under an older number finds its score by the same number later */
   const own = /^sr:match:(\d+)$/.exec(g.id); if (own) { const k = state.games[own[1]] || (state.games[own[1]] = { s: "", e: "", t: g.t }); k[hit.s === "espn" ? "e" : "s"] = hit.id; }
   if (WRITE) await store.save("learn/" + user + "/settle/" + g.id, body); n.stored++; if (hit.off) n.off++; if (hit.noPeriods) n.noPeriods++;
 });

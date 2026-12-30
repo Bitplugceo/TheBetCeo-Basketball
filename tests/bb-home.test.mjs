@@ -1,4 +1,4 @@
-/* LOCKED #30: the test of tools/home-job.mjs, what home is worth in each league. Made-up leagues with a home advantage that is known; everything is worked out a second time by hand. Run: node tests/bb-home.test.mjs */
+/* LOCKED #16: the test of tools/home-job.mjs, what home is worth in each league. Made-up leagues with a home advantage that is known; everything is worked out a second time by hand. Run: node tests/bb-home.test.mjs */
 import fs from "fs"; import { createRequire } from "module"; const require = createRequire(import.meta.url), E = require("../shared/bb-evidence-engine.js");
 const H = await import("../tools/home-job.mjs"), { appRules, replay, LIVE, LATER_FROM } = await import("../tools/backtest-core.mjs"), { prepare, follow } = await import("../tools/ratings-core.mjs");
 let pass = 0, fail = 0; const ok = (n, c, x) => { if (c) pass++; else { fail++; console.log("  FAIL " + n + (x === undefined ? "" : " — " + JSON.stringify(x).slice(0, 400))); } }, sum = (v) => v.reduce((x, y) => x + y, 0), near = (a, b, d = 1e-6) => Math.abs(a - b) < d, DAY = 86400, rules = appRules(fs.readFileSync(new URL("../index.html", import.meta.url), "utf8"));

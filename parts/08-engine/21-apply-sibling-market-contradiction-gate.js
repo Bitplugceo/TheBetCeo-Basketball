@@ -21,7 +21,7 @@ pickRow.reconNote = null;
 return pickRow;
 }
 /* Owner's order of 29 December 2026: a range is no reason to refuse a line, however wide it is. The middle of it is the line, and the projection and the needed edge decide. Only what is no number at all stops the market. Team Q1 goes the same way as every other market. */
-/* LOCKED NOTE #48: chosen by the owner, see LOCKED-NOTES.md. */
+/* LOCKED NOTE #34: chosen by the owner, see LOCKED-NOTES.md. */
 function rangeStateOf(rawMarketInput, marketKey) {
 const key = String(marketKey || "").trim().toLowerCase(), meta = parseMarketRangeMeta(rawMarketInput), bad = !!(meta && meta.invalid), use = meta && !bad ? meta : null;
 return {

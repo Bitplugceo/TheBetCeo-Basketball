@@ -10,11 +10,13 @@ var worker_v3_default = {
     try { const _pw = await pushWatchTick(env, BB_PUSH_CFG); if (_pw && _pw.read) console.log("push watch", JSON.stringify(_pw)); } catch (_pwE) {}
     /* Design: Lines and final scores are recorded last, so nothing else ever waits for it. */
     try {
-      const _lh = await lhRound(env, { page: page, cloudbet: function (path) { return bbCbLines(env, path); }, scores: bbDayScores }, Date.now());
+      const _lh = await lhTick(env, { page: page, scores: bbDayScores }, Date.now());
       if (_lh && !_lh.ok) console.log("line history", JSON.stringify(_lh));
     } catch (_lhE) { console.log("line history", String(_lhE && _lhE.message || _lhE)); }
-    /* Design: the two extra bookmakers come after everything else: a slow one makes nothing wait */
-    try { await BOOKS.booksTick(env, { fetch: function (u, o) { return fetch(u, Object.assign({ signal: AbortSignal.timeout(12000) }, o)); } }, Date.now()); } catch (_bk) { console.log("extra books", String(_bk && _bk.message || _bk)); }
+    /* Design: Bangbet and Superbet come after everything else: a slow one makes nothing wait. What they answered goes into the line history. */
+    const _seen = [];
+    try { await BOOKS.booksTick(env, { fetch: function (u, o) { return fetch(u, Object.assign({ signal: AbortSignal.timeout(12000) }, o)); }, kept: function (k, g) { _seen.push([k, g]); } }, Date.now()); } catch (_bk) { console.log("bookmakers", String(_bk && _bk.message || _bk)); }
+    try { await lhBooks(env, _seen, Date.now()); } catch (_lb) { console.log("line history", String(_lb && _lb.message || _lb)); }
   },
   async fetch(request, env, ctx) {
     { const _mu = new URL(request.url); if (_mu.pathname.startsWith("/app-mirror/")) return await appMirrorRoute(request, _mu, "/TheBetCeo-Basketball/"); }
@@ -64,7 +66,7 @@ var worker_v3_default = {
           redirect: "follow"
         });
 
-/* LOCKED NOTE #49: chosen by the owner, see LOCKED-NOTES.md. */
+/* LOCKED NOTE #35: chosen by the owner, see LOCKED-NOTES.md. */
         /* the helper is only a quick store in front of the stats site: when it is down, this server reads that address itself, further below */
         const _own = request.method === "GET" && url.pathname === "/bb/c" && url.searchParams.get("url");
         if (_own && (upstream.status >= 500 || upstream.status === 404)) throw new Error("helper down");
@@ -80,7 +82,7 @@ var worker_v3_default = {
       }
     }
     if (url.pathname === "/sporty/prices") return await bbExtraPrices(request, url, env).catch(function () { return bbSportyJson({ ok: false, error: "prices_unavailable" }, 503, BB_SPORTY_CORS); });
-    if (url.pathname === "/sporty/list" || url.pathname === "/sporty/event" || url.pathname === "/sporty/events" || url.pathname === "/sporty/book" || url.pathname === "/sporty/booking" || url.pathname === "/sporty/cache-status" || url.pathname === "/sporty/snapshot-status" || url.pathname === "/sporty/realid" || url.pathname.indexOf("/sporty/cb/") === 0) {
+    if (url.pathname === "/sporty/list" || url.pathname === "/sporty/event" || url.pathname === "/sporty/events" || url.pathname === "/sporty/book" || url.pathname === "/sporty/booking" || url.pathname === "/sporty/cache-status" || url.pathname === "/sporty/snapshot-status" || url.pathname === "/sporty/realid") {
       const _sporty = await bbSportyRoute(request, url, env, ctx);
       if (_sporty)
         return _sporty;

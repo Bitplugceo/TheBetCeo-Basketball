@@ -1,4 +1,4 @@
-/* LOCKED #103: A count is shown only when it is right */
+/* LOCKED #89: A count is shown only when it is right */
 /* found on 30 Dec 2026 (owner: "why is it showing 460 - 302 before the right one? Make sure it is always correct"): the line above Tracked Picks and the cards of Results showed what the phone
    kept from the last time, and the right count a moment later. While the server has not answered they say that the count is being read. The same file in all six engines. */
 import { createRequire } from "module"; import fs from "fs"; import { serverSaysUnlocked } from "./page-unlocked.mjs"; const { chromium } = createRequire(import.meta.url)("playwright");

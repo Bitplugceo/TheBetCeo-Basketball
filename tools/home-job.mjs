@@ -4,7 +4,7 @@
    since. The last way also learns from the league's games since, each only after it was over. A game on neutral ground has no home team. 1. The number: how many points it is off. 2. The picks of the 60%
    rule, at the bookmakers' stored lines and at the stand-in line of tools/window-job.mjs, and how many of them are on the home side.
    It only reads, stores nothing and changes no prediction; the log shows totals.  CF_TOKEN=... CF_ACC=... node tools/home-job.mjs */
-/* LOCKED NOTE #30: chosen by the owner, see LOCKED-NOTES.md. */
+/* LOCKED NOTE #16: chosen by the owner, see LOCKED-NOTES.md. */
 import fs from "fs"; import { Worker, isMainThread, parentPort, workerData } from "worker_threads"; import { fileURLToPath } from "url"; import { createRequire } from "module"; const require = createRequire(import.meta.url), E = require("../shared/bb-evidence-engine.js");
 import { openStore } from "./r2-store.mjs"; import { SS_PREFIX } from "./season-store.mjs"; import { appRules, replay, under, LIVE, LATER_FROM } from "./backtest-core.mjs"; import { prepare, follow } from "./ratings-core.mjs"; import { joinGames, flipped } from "./past-lines.mjs"; import { LEAGUES, clean } from "./past-lines-job.mjs"; import { ASKED, view, formOk, meetOk } from "./window-job.mjs";
 export const WAYS = ["no home points", "2 points everywhere (live)", "one number for all leagues", "each league its own", "each league its own, kept up to date"], KEYS = ["margin", "team_a", "team_b", "h1_team_a", "h1_team_b"], NAMES = { margin: "handicap", team_a: "home team's points", team_b: "away team's points", h1_team_a: "home team's 1st half", h1_team_b: "away team's 1st half" }, W = WAYS.length;

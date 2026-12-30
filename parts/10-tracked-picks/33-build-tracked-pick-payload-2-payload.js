@@ -66,7 +66,7 @@ tournamentId: fixtureMeta.tournamentId == null || String(fixtureMeta.tournamentI
 competitionName: fixtureMeta.competitionName == null ? null : String(fixtureMeta.competitionName),
 seasonType: fixtureMeta.seasonType == null ? null : Number(fixtureMeta.seasonType),
 seasonId: fixtureMeta.seasonId == null ? null : String(fixtureMeta.seasonId),
-/* LOCKED NOTE #54: chosen by the owner, see LOCKED-NOTES.md. */
+/* LOCKED NOTE #40: chosen by the owner, see LOCKED-NOTES.md. */
 packFrom: bbPackStampOf(_bbTeamAId, _bbTeamBId),
 homeTeam: _bbTeamAName && (_bbTeamAName !== "—" && _bbTeamAName !== "NaN") ? _bbTeamAName : "A",
 awayTeam: _bbTeamBName && (_bbTeamBName !== "—" && _bbTeamBName !== "NaN") ? _bbTeamBName : "B",

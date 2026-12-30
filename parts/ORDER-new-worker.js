@@ -5,8 +5,7 @@
 @@ parts/19-server/05-sb-gate-fetch.js
 @@ parts/19-server/06-sporty-book-route.js
 @@ parts/19-server/07-sporty-booking-route.js
-@@ parts/19-server/08-cb-explicitly-unsupported-markets.js
-@@ parts/19-server/09-aggregate.js
+@@ parts/19-server/09-game-numbers.js
 @@ parts/19-server/10-srm-team-score.js
 @@ parts/19-server/11-book-translate.js
 @@ parts/19-server/12-book-games.js

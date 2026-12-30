@@ -1,10 +1,12 @@
 /* Design: Line history, second half (first half: worker/bb-line-history.js). Once a day the pieces the Worker saved are folded into one file per
-   game day: first line, every move, last line before tip-off and final score of each game, both bookmakers under the same game id. The pieces are
+   game day: first line, every move, last line before tip-off and final score of each game, all three bookmakers under the same game id. The pieces are
    deleted only after the day files are stored. It talks to the storage directly, so it uses none of the Worker's daily requests.
    CF_TOKEN=... CF_ACC=... node tools/line-history-job.mjs            -> only shows what it would do
    CF_TOKEN=... CF_ACC=... node tools/line-history-job.mjs --write    -> stores the day files and deletes the folded pieces */
 import zlib from "zlib"; import { fileURLToPath } from "url"; import path from "path";
-import { BOOKS_PREFIX, booksHealth } from "../worker/books.js"; import { LH_PREFIX, LH_MAIN, LH_CLOSED, LH_NO_PRICE, lhPackCloudbet } from "../worker/bb-line-history.js"; import { createRequire } from "module"; const T = createRequire(import.meta.url)("../shared/bb-teams.js");
+import { BOOKS_PREFIX, booksHealth, crossed } from "../worker/books.js"; import { LH_PREFIX, LH_MAIN, LH_CLOSED, LH_NO_PRICE } from "../worker/bb-line-history.js";
+/* the marks of the three bookmakers in the day files. Days before 31 December 2026 also hold lines under another mark; they stay as they are */
+export const LINE_BOOKS = { sb: "SportyBet", bb: "Bangbet", sp: "Superbet" };
 
 const HOUR = 3600e3, DAY = 864e5, RAW = LH_PREFIX + "raw/", DAYS = LH_PREFIX + "days/";
 export const OPEN_BEFORE_MS = 2 * HOUR, CLOSE_WITHIN_MS = 45 * 60e3;
@@ -34,17 +36,10 @@ const moved = (a, b) => !a || repaid(a, b) || a[1] !== b[1] || a[4] !== b[4] || 
 const SWAP = { 227: "228", 228: "227", 69: "70", 70: "69" };
 const turnRow = (key, r) => (key === "219" || key === "223" ? [key === "223" ? 0 - r[0] : r[0], r[1] === null ? null : 1e4 - r[1], r[2]].concat(r.length > 3 ? [r[4], r[3]] : []) : r);
 export function turn(m) { const out = {}; for (const k of Object.keys(m)) out[SWAP[k] || k] = m[k].map((r) => turnRow(k, r)); return out; }
-function turnBook(b) {
-  const m = {};
-  for (const k of Object.keys(b.m)) { const x = b.m[k], rows = (v) => v && [v[0], v[1].map((r) => turnRow(k, r))], side = k === "219" || k === "223";
-    m[SWAP[k] || k] = { p: x.p, o: rows(x.o), c: rows(x.c), mv: side ? x.mv.map((v) => [v[0], k === "223" ? 0 - v[1] : v[1], v[2] === null ? null : 1e4 - v[2], v[3] === null ? null : 0 - v[3], v[4]].concat(v.length > 5 ? [v[6], v[5]] : [])) : x.mv }; }
-  return Object.assign({}, b, { m, rev: 1 });
-}
-
-export function newStore() { return { days: new Map(), at: new Map(), alias: new Map(), changed: new Set() }; }
+export function newStore() { return { days: new Map(), at: new Map(), changed: new Set() }; }
 export function loadDay(st, day, file) {
   const games = (file && file.games) || {}; st.days.set(day, games);
-  for (const id of Object.keys(games)) { st.at.set(id, day); const cb = games[id].cb; if (cb && cb.id && id !== "cb" + cb.id) st.alias.set("cb" + cb.id, id); }
+  for (const id of Object.keys(games)) st.at.set(id, day);
 }
 function gameAt(st, id, start) {
   const day = dayOf(start), was = st.at.get(id);
@@ -84,64 +79,36 @@ export function foldPiece(st, piece) {
       used++; continue;
     }
     if (!(g.t > piece.at)) continue;
-    if (piece.src === "sb") {
-      if (old(String(g.i), "sb")) continue;
-      const x = gameAt(st, String(g.i), g.t); x.t = g.t;
-      for (const k of ["h", "a", "hi", "ai", "l", "li", "c", "v"]) if (g[k] != null && g[k] !== "") x[k] = g[k];
-      if (addLines(x.sb || (x.sb = {}), piece.at, g.m)) used++;
-    } else if (piece.src === "cb") {
-      /* once joined, the game keeps the start time and names of its own list */
-      const own = "cb" + g.i, id = st.alias.get(own) || own; if (old(id, "cb")) continue; const x = id === own ? gameAt(st, own, g.t) : gameAt(st, id, st.days.get(st.at.get(id))[id].t), b = x.cb || (x.cb = { id: g.i });
-      if (id === own) { x.t = g.t; x.h = g.h; x.a = g.a; x.l = g.l; x.li = g.li; }
-      if (addLines(b, piece.at, b.rev ? turn(g.m) : g.m)) used++;
-    }
+    if (!LINE_BOOKS[piece.src]) continue; const id = String(g.i); if (old(id, piece.src)) continue;
+    /* Superbet's own start is only used for a game nobody else has seen */
+    const t = piece.src === "sp" && st.at.has(id) ? st.days.get(st.at.get(id))[id].t : g.t, x = gameAt(st, id, t), first = piece.src === "sb"; x.t = t;
+    /* SportyBet's names and numbers go first; the other two only fill what is missing. A bookmaker that writes the teams the other way round is turned */
+    const m = crossed({ home: g.h, away: g.a }, { home: x.h, away: x.a }) ? turn(g.m) : g.m;
+    for (const k of ["h", "a", "hi", "ai", "l", "li", "c", "v"]) if (g[k] != null && g[k] !== "" && (first || x[k] == null || x[k] === "")) x[k] = g[k];
+    if (addLines(x[piece.src] || (x[piece.src] = {}), piece.at, first ? g.m : m)) used++;
   }
   return used;
 }
 
-/* a Cloudbet game is stored under the game's Sportradar number as soon as that game is known: first by the number the hourly names job found (known), then by the engine's one
-   name rule (shared/bb-teams.js), and then always both teams must fit, because every league of the world is in one list here */
-export function joinCloudbet(st, known = {}) {
-  let joined = 0, open = 0; const near = new Map(), WOMEN = /women|femen|femin|damen|ladies|wnba|\bw\b/i;
-  const list = (day) => { if (!near.has(day)) near.set(day, Object.entries(st.days.get(day) || {}).filter(([id]) => !id.startsWith("cb")).map(([id, g]) => { const all = (n, own) => [...new Set([own, ...(n ? [n[1], n[0]] : [])].filter(Boolean))]; return { id, t: g.t, h: all(g.hn, g.h), a: all(g.an, g.a), ha: g.hn && g.hn[3], aa: g.an && g.an[3], w: WOMEN.test(g.l || "") }; })); return near.get(day); };
-  for (const [day, games] of [...st.days]) for (const own of Object.keys(games)) {
-    if (!own.startsWith("cb")) continue;
-    const g = games[own], num = String((known[own.slice(2)] || [])[0] || ""), sure = num && st.at.has(num) ? num : "", pool = sure ? list(st.at.get(sure)).filter((x) => x.id === sure) : [dayOf(g.t - 3 * HOUR), day, dayOf(g.t + 3 * HOUR)].filter((d, k, a) => a.indexOf(d) === k).flatMap(list);
-    const hit = T.findGame(pool, { t: g.t, h: g.h, a: g.a, w: WOMEN.test(g.li || g.l || "") }, { sameLeague: !!sure }); if (!hit) { open++; continue; }
-    const id = hit.g.id, to = st.days.get(st.at.get(id))[id], book = hit.swapped ? turnBook(g.cb) : g.cb;
-    if (to.cb && firstLook(book) > (to.cb.seen || 0)) to.cb = goOn(to.cb, book); else if (to.cb && (book.seen || 0) && firstLook(to.cb) > book.seen) to.cb = goOn(book, to.cb); /* the older half may come second */ else if (!to.cb) to.cb = book; else { const big = (to.cb.n || 0) < (book.n || 0) ? book : to.cb, small = big === book ? to.cb : book; /* the lines only the smaller record has are kept */ for (const k of Object.keys(small.m || {})) if (!(big.m = big.m || {})[k]) big.m[k] = small.m[k]; to.cb = big; }
-    st.alias.set(own, id); st.changed.add(st.at.get(id)); st.changed.add(day); st.at.delete(own); delete games[own]; joined++;
-  }
-  return { joined, open };
-}
-
-/* a new Cloudbet number for the same game: the later record goes on where the earlier one ended */
-const firstLook = (b) => ((b.s || [])[0] || 0) * 60e3;
-function goOn(a, b) {
-  const m = Object.assign({}, a.m), end = (a.s || []).reduce((x, y) => x + y, 0);
-  for (const k of Object.keys(b.m || {})) { const x = m[k], y = b.m[k]; m[k] = x ? { p: x.p || y.p, o: x.p || !y.p ? x.o || y.o : y.o, c: y.p || !x.p ? y.c || x.c : x.c, mv: x.mv.concat(y.mv.slice(y.mv.length && !moved(x.mv[x.mv.length - 1], y.mv[0]) ? 1 : 0)) /* the same line under the new number is no move */ } : y; }
-  return Object.assign({}, a, b, { m, rev: b.rev, first: a.first || b.first, last: b.last || a.last, n: (a.n || 0) + (b.n || 0), s: (a.s || []).concat(b.s[0] - end, b.s.slice(1)) });
-}
-
 /* how much of a finished day is really covered */
 export function coverage(games, now) {
-  const over = Object.values(games).filter((g) => g.t < now - 3 * HOUR), all = over.filter((g) => g.sb || g.cb), pct = (n, of) => (of ? Math.round(1000 * n / of) / 10 : null);
+  const marks = Object.keys(LINE_BOOKS), over = Object.entries(games).filter(([id, g]) => /^\d+$/.test(id) && g.t < now - 3 * HOUR).map((x) => x[1]), all = over.filter((g) => marks.some((k) => g[k])), pct = (n, of) => (of ? Math.round(1000 * n / of) / 10 : null);
   const book = (k) => { const b = all.filter((g) => g[k]), left = b.filter((g) => g[k].last).map((g) => (g.t - g[k].last) / 60e3).sort((x, y) => x - y);
     return { games: b.length, first: pct(b.filter((g) => g[k].first && g.t - g[k].first >= OPEN_BEFORE_MS).length, b.length), last: pct(b.filter((g) => g[k].last && g.t >= g[k].last && g.t - g[k].last <= CLOSE_WITHIN_MS).length, b.length), lastMin: left.length ? Math.round(left[left.length >> 1]) : null }; };
-  return { games: all.length, of: over.length, both: all.filter((g) => g.sb && g.cb).length, sb: book("sb"), cb: book("cb"), score: pct(over.filter((g) => g.r).length, over.length) /* of every finished game, with lines or not */ };
+  return { games: all.length, of: over.length, both: all.filter((g) => marks.filter((k) => g[k]).length > 1).length, sb: book("sb"), bb: book("bb"), sp: book("sp"), score: pct(over.filter((g) => g.r).length, over.length) /* of every finished game, with lines or not */ };
 }
 
 /* Which bookmaker moves its line first. For every game whose total moved 1.5 points or more the same way at both, the moment each one passed half of its own move is known only
-   between two looks; it counts as first only when these two spans do not overlap. late: minutes Cloudbet was behind (+) or ahead (-), middle of all games */
+   between two looks; it counts as first only when these two spans do not overlap. late: minutes Bangbet was behind (+) or ahead (-), middle of all games */
 export function whoFirst(days) {
-  const out = { games: 0, moved: 0, sb: 0, cb: 0, open: 0, late: null }, lag = [];
+  const out = { games: 0, moved: 0, sb: 0, bb: 0, open: 0, late: null }, lag = [];
   const path = (b) => { const mv = (((b.m || {})["225"] || {}).mv || []).filter((v) => v[1] !== null && v[4] !== 1); let at = 0; const looks = (b.s || []).map((d) => (at += d) * 60e3), line = (t) => { let l = null; for (const v of mv) if (v[0] <= t + 60e3) l = v[1]; return l; }; return looks.map((t) => [t, line(t)]).filter((x) => x[1] !== null); };
   for (const games of days) for (const g of Object.values(games)) {
-    if (!g.sb || !g.cb) continue; const p = [path(g.sb), path(g.cb)]; if (p.some((x) => x.length < 3)) continue; out.games++;
+    if (!g.sb || !g.bb) continue; const p = [path(g.sb), path(g.bb)]; if (p.some((x) => x.length < 3)) continue; out.games++;
     const from = Math.max(p[0][0][0], p[1][0][0]), to = Math.min(p[0][p[0].length - 1][0], p[1][p[1].length - 1][0]), both = p.map((x) => x.filter((v) => v[0] >= from - 30 * 60e3 && v[0] <= to + 30 * 60e3)); if (both.some((x) => x.length < 3)) continue;
     const by = both.map((x) => x[x.length - 1][1] - x[0][1]); if (by.some((d) => Math.abs(d) < 1.5) || by[0] * by[1] < 0) continue; out.moved++;
     const [s, c] = both.map((x, i) => { const k = x.findIndex((v) => (v[1] - x[0][1]) * Math.sign(by[i]) >= Math.abs(by[i]) / 2); return [x[k - 1][0], x[k][0]]; });
-    if (s[1] < c[0]) out.sb++; else if (c[1] < s[0]) out.cb++; else out.open++;
+    if (s[1] < c[0]) out.sb++; else if (c[1] < s[0]) out.bb++; else out.open++;
     lag.push(((c[0] + c[1]) - (s[0] + s[1])) / 2 / 60e3);
   }
   lag.sort((x, y) => x - y); if (lag.length) out.late = Math.round(lag[lag.length >> 1]); return out;
@@ -157,13 +124,13 @@ export async function sportyHealth(read, now) {
     "SportyBet aimed reads (the games starting soon): " + (m.soon ? (m.soon.unknown ? "NOT understood, the answer was kept as page 1" : "window " + m.soon.h + " h, " + m.soon.n + " games") + ", " + ago(m.soon.at) : "none yet") + "; turn " + (m.turn === undefined ? "none" : m.turn),
     "SportyBet reads: " + log.slice(-40).map((x) => new Date(x.at).toISOString().slice(5, 16) + " page " + x.page + " " + (x.error || x.limited ? "FAILED " + (x.error || "limit") : x.rows + " games")).join(" | ")];
 }
-/* Is a part of the recorder silent? Cloudbet is read every 15 minutes, the score lists only every two hours, so an hour without one is normal. */
-export function silent(state, now) {
-  const old = (src, hours) => { const at = Number(state && state[src] && state[src].okAt) || 0; return at && now - at <= hours * HOUR ? null : at ? Math.round((now - at) / 60e3) + " min ago" : "never"; }, cb = old("cb", 3), sr = old("sr", 5);
-  return [cb && "Cloudbet's lines were last saved " + cb, sr && "a score list was last saved " + sr].filter(Boolean).join(", ") || null;
+/* Is a part of the recorder silent? Bangbet is read at nearly every run, the score lists only every two hours, so an hour without one is normal. */
+export function silent(state, books, now) {
+  const old = (t, hours) => { const at = Number(t) || 0; return at && now - at <= hours * HOUR ? null : at ? Math.round((now - at) / 60e3) + " min ago" : "never"; }, bb = old(books && books.bangbet && books.bangbet.okAt, 3), sr = old(state && state.sr && state.sr.okAt, 5);
+  return [bb && "Bangbet last answered " + bb, sr && "a score list was last saved " + sr].filter(Boolean).join(", ") || null;
 }
 /* what the folded pieces held: a source that answers without lines has to be seen */
-export function pieceCount() { return { sb: { pieces: 0, looks: 0, ids: new Set(), open: 0, bare: 0, shut: 0 }, cb: { pieces: 0, looks: 0, ids: new Set(), open: 0, bare: 0, shut: 0 }, sr: { pieces: 0, looks: 0, ids: new Set(), open: 0, bare: 0, shut: 0 } }; }
+export function pieceCount() { return Object.fromEntries([...Object.keys(LINE_BOOKS), "sr"].map((k) => [k, { pieces: 0, looks: 0, ids: new Set(), open: 0, bare: 0, shut: 0 }])); }
 export function countPiece(all, piece) {
   const c = all[piece.src]; if (!c) return; c.pieces++;
   for (const g of piece.g || []) { if (!g) continue; c.looks++; c.ids.add(g.i); if (piece.src !== "sr" && g.m && g.m["225"] && g.m["225"].length) c[["open", "shut", "bare"][look(0, g.m["225"])[4]]]++; }
@@ -205,20 +172,19 @@ async function fold() {
   const kind = (s) => keys.filter((k) => k.startsWith(RAW + s + "-")).length;
   const readText = async (k) => { const r = await call(obj(k)); return r.ok ? await r.text() : null; };
   for (const line of await sportyHealth(readText, now)) console.log(line);
-  { let books = null; try { books = JSON.parse(await readText(BOOKS_PREFIX + "meta.json")); } catch (_e) { books = null; } for (const line of booksHealth(books, now)) console.log("Extra bookmaker " + line); }
-  console.log("Pieces waiting: " + keys.length + " (SportyBet " + kind("sb") + ", Cloudbet " + kind("cb") + ", scores " + kind("sr") + "); day files: " + have.length);
-  const quiet = silent(state, now);
+  let books = null; try { books = JSON.parse(await readText(BOOKS_PREFIX + "meta.json")); } catch (_e) { books = null; } for (const line of booksHealth(books, now)) console.log("Bookmaker " + line);
+  console.log("Pieces waiting: " + keys.length + " (" + Object.keys(LINE_BOOKS).map((k) => LINE_BOOKS[k] + " " + kind(k)).join(", ") + ", scores " + kind("sr") + "); day files: " + have.length);
+  const quiet = silent(state, books, now);
   if (!keys.length) { if (WRITE && quiet) throw Object.assign(new Error("The recorder is not working: " + quiet + "."), { own: true }); return; }
   const st = newStore(), from = dayOf(keyAt(keys[0]) - 4 * DAY);
   for (const day of have.filter((d) => d >= from)) { const r = await call(obj(DAYS + day + ".json.gz")); if (!r.ok) throw new Error("day file " + day + " could not be read"); loadDay(st, day, JSON.parse(zlib.gunzipSync(Buffer.from(await r.arrayBuffer())).toString("utf8"))); }
   const done = [], seen = pieceCount(); let bad = 0, rows = 0;
   for (let i = 0; i < keys.length; i += 8) {
     const got = await Promise.all(keys.slice(i, i + 8).map(async (k) => { const r = await call(obj(k)); return [k, r.ok ? await r.text() : null]; }));
-    for (const [k, text] of got) { let p = null; try { p = JSON.parse(text); if (p.src === "cb" && p.raw) p = lhPackCloudbet(p.raw, p.at); } catch (_e) { p = null; } if (!p || p.v !== 1 || !Array.isArray(p.g)) { bad++; continue; } try { rows += foldPiece(st, p); countPiece(seen, p); done.push(k); } catch (e) { bad++; console.log("::warning::A piece could not be read: " + String((e && e.message) || e).slice(0, 120)); } }
+    for (const [k, text] of got) { let p = null; try { p = JSON.parse(text); } catch (_e) { p = null; } if (!p || p.v !== 1 || !Array.isArray(p.g)) { bad++; continue; } try { rows += foldPiece(st, p); countPiece(seen, p); done.push(k); } catch (e) { bad++; console.log("::warning::A piece could not be read: " + String((e && e.message) || e).slice(0, 120)); } }
   }
-  const names = await call(obj("bb-names/v1/names.json")).then((r) => (r.ok ? r.json() : null)).catch(() => null), j = joinCloudbet(st, (names && names.games) || {});
-  console.log("Folded " + done.length + " pieces (" + rows + " looks at a game), " + bad + " unreadable. Cloudbet games joined to their game: " + j.joined + ", not found: " + j.open + ".");
-  for (const [src, name] of [["sb", "SportyBet"], ["cb", "Cloudbet"], ["sr", "Scores"]]) { const c = seen[src]; console.log(name + ": " + c.pieces + " pieces, " + c.ids.size + " games, " + c.looks + " looks" + (src === "sr" ? "" : "; full-game total open " + c.open + ", without a price " + c.bare + ", closed " + c.shut) + "."); }
+  console.log("Folded " + done.length + " pieces (" + rows + " looks at a game), " + bad + " unreadable.");
+  for (const src of [...Object.keys(LINE_BOOKS), "sr"]) { const c = seen[src]; console.log((LINE_BOOKS[src] || "Scores") + ": " + c.pieces + " pieces, " + c.ids.size + " games, " + c.looks + " looks" + (src === "sr" ? "" : "; full-game total open " + c.open + ", without a price " + c.bare + ", closed " + c.shut) + "."); }
   let bytes = 0; const changed = [...st.changed].sort();
   for (const day of changed) {
     const gz = zlib.gzipSync(JSON.stringify({ v: 1, day, at: now, games: st.days.get(day) }), { level: 9 }); bytes += gz.length;
@@ -226,8 +192,8 @@ async function fold() {
   }
   const cov = {}; let old = {}; { const r = await call(obj(LH_PREFIX + "coverage.json")); if (r.ok) { try { old = (await r.json()).days || {}; } catch (_e) { old = {}; } } }
   for (const [day, games] of st.days) if (day < dayOf(now) && Object.keys(games).length) cov[day] = coverage(games, now);
-  for (const day of Object.keys(cov).sort()) { const c = cov[day]; if (c.games) console.log(day + ": " + c.games + " of " + c.of + " games with lines, final score " + c.score + "% | SportyBet " + c.sb.games + ": first line " + c.sb.first + "%, last line " + c.sb.last + "% (" + c.sb.lastMin + " min before the start) | Cloudbet " + c.cb.games + ": first line " + c.cb.first + "%, last line " + c.cb.last + "% (" + c.cb.lastMin + " min) | both " + c.both); }
-  const w = whoFirst([...st.days.values()]); console.log("Who moves the total first: " + w.moved + " of " + w.games + " games with both bookmakers moved 1.5 points or more; SportyBet first " + w.sb + ", Cloudbet first " + w.cb + ", too close to tell " + w.open + "; Cloudbet later by " + w.late + " minutes in the middle game.");
+  for (const day of Object.keys(cov).sort()) { const c = cov[day]; if (c.games) console.log(day + ": " + c.games + " of " + c.of + " games with lines, final score " + c.score + "%" + Object.keys(LINE_BOOKS).filter((k) => c[k].games).map((k) => " | " + LINE_BOOKS[k] + " " + c[k].games + ": first line " + c[k].first + "%, last line " + c[k].last + "% (" + c[k].lastMin + " min before the start)").join("") + " | more than one " + c.both); }
+  const w = whoFirst([...st.days.values()]); console.log("Who moves the total first: " + w.moved + " of " + w.games + " games at SportyBet and Bangbet moved 1.5 points or more; SportyBet first " + w.sb + ", Bangbet first " + w.bb + ", too close to tell " + w.open + "; Bangbet later by " + w.late + " minutes in the middle game.");
   console.log((WRITE ? "Stored " : "Would store ") + changed.length + " day files, " + (bytes / 1e6).toFixed(2) + " MB packed.");
   if (!WRITE) return;
   const all = Object.assign(old, cov), keep = Object.keys(all).sort().slice(-400), days = {}; keep.forEach((d) => { days[d] = all[d]; });

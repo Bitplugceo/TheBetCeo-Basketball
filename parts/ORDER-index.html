@@ -18,7 +18,7 @@ window.DATA_QUALITY_CFG = { full: "5 or more for each", thin: "few" };
 </script>
  <script id="bb-rate-429-v1">@@- parts/01-start/01-rate-429.js
 </script>
-<!-- LOCKED NOTE #50: chosen by the owner, see LOCKED-NOTES.md. -->
+<!-- LOCKED NOTE #36: chosen by the owner, see LOCKED-NOTES.md. -->
  <style id="bb-retired-individual-period-market-inputs">#teamAQ1MarketSection { display: none !important; }</style> 
  <script>@@- parts/01-start/02-addresses-and-first-safety.js
 </script>
@@ -59,16 +59,16 @@ button:not(:disabled):active, [role="button"]:active, summary:active, input[type
 @@ shared/look.css
 </style>
 <script id="look-js" data-engine="bb">
-/* LOCKED NOTE #89: chosen by the owner, see LOCKED-NOTES.md. */
-/* LOCKED NOTE #90: chosen by the owner, see LOCKED-NOTES.md. */
-/* LOCKED NOTE #91: chosen by the owner, see LOCKED-NOTES.md. */
-/* LOCKED NOTE #92: chosen by the owner, see LOCKED-NOTES.md. */
-/* LOCKED NOTE #93: chosen by the owner, see LOCKED-NOTES.md. */
-/* LOCKED NOTE #94: chosen by the owner, see LOCKED-NOTES.md. */
-/* LOCKED NOTE #95: chosen by the owner, see LOCKED-NOTES.md. */
-/* LOCKED NOTE #96: chosen by the owner, see LOCKED-NOTES.md. */
-/* LOCKED NOTE #97: chosen by the owner, see LOCKED-NOTES.md. */
-/* LOCKED NOTE #98: chosen by the owner, see LOCKED-NOTES.md. */
+/* LOCKED NOTE #75: chosen by the owner, see LOCKED-NOTES.md. */
+/* LOCKED NOTE #76: chosen by the owner, see LOCKED-NOTES.md. */
+/* LOCKED NOTE #77: chosen by the owner, see LOCKED-NOTES.md. */
+/* LOCKED NOTE #78: chosen by the owner, see LOCKED-NOTES.md. */
+/* LOCKED NOTE #79: chosen by the owner, see LOCKED-NOTES.md. */
+/* LOCKED NOTE #80: chosen by the owner, see LOCKED-NOTES.md. */
+/* LOCKED NOTE #81: chosen by the owner, see LOCKED-NOTES.md. */
+/* LOCKED NOTE #82: chosen by the owner, see LOCKED-NOTES.md. */
+/* LOCKED NOTE #83: chosen by the owner, see LOCKED-NOTES.md. */
+/* LOCKED NOTE #84: chosen by the owner, see LOCKED-NOTES.md. */
 @@ shared/look.js
 @@ shared/match-list.js
 </script>
@@ -158,7 +158,7 @@ body:has(#engineLockOverlay:not(.hidden)) .wrapper{visibility:hidden}</style>
 </div>
 </div>
 <script>
-/* LOCKED NOTE #84: chosen by the owner, see LOCKED-NOTES.md. */
+/* LOCKED NOTE #70: chosen by the owner, see LOCKED-NOTES.md. */
 /* Owner's order (30 Dec 2026): one unlock counts for its 12 hours. While this phone holds one, the app opens at once and no lock is seen, at a new start and when the sport is changed. The server is asked meanwhile: when it says that the unlock does not count, the PIN screen comes. A server that can not be reached closes nothing. */
 (function () { try { var t = JSON.parse(localStorage.getItem("BB_LOCK_TOKEN_V2") || "null"); if (t && t.token && Number(t.exp) > Date.now() + 30000) document.getElementById("engineLockOverlay").classList.add("hidden"); } catch (_e) {} })();</script>
 <header class="app-header">

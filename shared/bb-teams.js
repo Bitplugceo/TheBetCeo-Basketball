@@ -1,6 +1,6 @@
 /* === BB-TEAMS-V1 BEGIN === */
 /* Design: One rule for the whole engine: which names mean the same team, and which entries are the same game.
-   Cloudbet writes some teams short ("BKN Nets", "Kentucky"); ESPN, Sportradar and SportyBet write them in full. The app, the worker and the jobs all ask here. */
+   Some lists write a team short ("BKN Nets", "Kentucky"); ESPN, Sportradar and SportyBet write them in full. The app, the worker and the jobs all ask here. */
 (function (root, factory) {
   if (typeof module === "object" && module.exports) module.exports = factory(); else root.BBTeams = factory();
 })(typeof self !== "undefined" ? self : this, function () {
@@ -147,21 +147,6 @@
     if (!both && cand.some(function (k) { return k !== c && k.dt <= NEAR_MS && Math.max(k.home, k.away) >= 0.9; })) return null;
     return { i: c.i, g: c.g, swapped: c.swapped, how: both ? "both" : "one", score: c.score, home: c.home, away: c.away };
   }
-  function title(w) { return /^\d/.test(w) ? w : w.charAt(0).toUpperCase() + w.slice(1); }
-  /* Design: Cloudbet's own team key holds the full name ("c9ea-denver-nuggets"). A name that starts with the short form of the city gets the city back;
-     a college without its nickname gets the nickname. Every other name stays as it is, because many keys hold an old sponsor.
-     known: the names learned from the results source and ESPN, by Cloudbet's team key; they come first. A women's league keeps its "(w)". */
-  function fullName(name, key, abbr, comp, known) {
-    var raw = String(name || "").trim(), k = String(key || "").toLowerCase().split("-").slice(1).filter(Boolean), n = norm(raw).split(" "), learned = known && known[String(key || "").toLowerCase()];
-    if (raw && learned) return String(learned) + (/women|femen|femin|damen|ladies/i.test(String(comp || "")) && women(raw) && !women(learned) ? " (w)" : "");
-    if (!raw || !k.length) return raw;
-    var ab = norm(abbr);
-    if (n.length >= 2 && k.length > n.length - 1 && /^[A-Z]{2,4}\s/.test(raw) && (shortOf(n, k) || (ab && ab.indexOf(n[0]) === 0 && n.slice(1).every(function (w, i) { return w === k[k.length - n.length + 1 + i]; }) && k.length > n.length)))
-      return k.map(title).join(" ");
-    if (/-usa-ncaa/.test(String(comp || "")) && k.length > n.length && k.length - n.length <= 3 && n.every(function (w, i) { return w === k[i]; }) && !OTHER[k[n.length]])
-      return raw + " " + k.slice(n.length).map(title).join(" ");
-    return raw;
-  }
-  return { VERSION: 1, NEAR_MS: NEAR_MS, norm: norm, words: words, women: women, teamScore: teamScore, sure: function (a, b) { return teamScore(a, b) >= 0.95; }, pairOf: pairOf, sideOf: sideOf, sides: sides, findGame: findGame, fullName: fullName };
+  return { VERSION: 1, NEAR_MS: NEAR_MS, norm: norm, words: words, women: women, teamScore: teamScore, sure: function (a, b) { return teamScore(a, b) >= 0.95; }, pairOf: pairOf, sideOf: sideOf, sides: sides, findGame: findGame };
 });
 /* === BB-TEAMS-V1 END === */

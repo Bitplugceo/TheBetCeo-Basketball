@@ -2,16 +2,15 @@
 import fs from "node:fs"; import path from "node:path"; import { createRequire } from "node:module"; import { fileURLToPath } from "node:url";
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), ".."), T = createRequire(import.meta.url)("../shared/bb-teams.js");
 let pass = 0, fail = 0; const ok = (name, good, got) => { if (good) pass++; else { fail++; console.log("FAILED " + name + (got === undefined ? "" : " | got " + JSON.stringify(got))); } };
-const data = JSON.parse(fs.readFileSync(path.join(root, "tests/data/team-names-2026-12-22.json"), "utf8")).games.map(([c, t, h, a, sr, sb]) => ({ c, t, h: T.fullName(h[0], h[1], h[2], c), a: T.fullName(a[0], a[1], a[2], c), ha: h[2], aa: a[2], w: /\(w\)|Women/.test(h[0] + a[0]), sr, sb }));
+const data = JSON.parse(fs.readFileSync(path.join(root, "tests/data/team-names-2026-12-22.json"), "utf8")).games.map(([c, t, h, a, sr, sb]) => ({ c, t, h: h[0], a: a[0], ha: h[2], aa: a[2], w: /\(w\)|Women/.test(h[0] + a[0]), sr, sb }));
 ok("the real games are there", data.length === 251, data.length);
 
-/* every short NBA and WNBA name gets the city back */
+/* every short NBA and WNBA name is its own team and no other */
 const NBA = "ATL Atlanta Hawks|BOS Boston Celtics|BKN Brooklyn Nets|CHA Charlotte Hornets|CHI Chicago Bulls|CLE Cleveland Cavaliers|DAL Dallas Mavericks|DEN Denver Nuggets|DET Detroit Pistons|GS Golden State Warriors|HOU Houston Rockets|IND Indiana Pacers|LA Los Angeles Clippers|LA Los Angeles Lakers|MEM Memphis Grizzlies|MIA Miami Heat|MIL Milwaukee Bucks|MIN Minnesota Timberwolves|NO New Orleans Pelicans|NY New York Knicks|OKC Oklahoma City Thunder|ORL Orlando Magic|PHI Philadelphia 76ers|PHX Phoenix Suns|POR Portland Trail Blazers|SAC Sacramento Kings|SA San Antonio Spurs|TOR Toronto Raptors|UTA Utah Jazz|WAS Washington Wizards";
 const WNBA = "ATL Atlanta Dream|CHI Chicago Sky|CON Connecticut Sun|DAL Dallas Wings|GS Golden State Valkyries|IND Indiana Fever|LV Las Vegas Aces|LA Los Angeles Sparks|MIN Minnesota Lynx|NY New York Liberty|PHX Phoenix Mercury|SEA Seattle Storm|WAS Washington Mystics|TOR Toronto Tempo|POR Portland Fire";
 for (const [lg, list] of [["nba", NBA], ["wnba", WNBA]]) {
-  const teams = list.split("|").map((x) => { const p = x.split(" "), full = p.slice(1).join(" "), two = /(Trail Blazers)$/.exec(full), nick = two ? two[1] : p[p.length - 1]; return { full, short: p[0] + " " + nick, key: "a1b2-" + full.toLowerCase().replace(/ /g, "-"), ab: p[0] }; });
+  const teams = list.split("|").map((x) => { const p = x.split(" "), full = p.slice(1).join(" "), two = /(Trail Blazers)$/.exec(full), nick = two ? two[1] : p[p.length - 1]; return { full, short: p[0] + " " + nick }; });
   for (const t of teams) {
-    ok(lg + " full name of " + t.short, T.fullName(t.short, t.key, t.ab, "basketball-usa-" + lg) === t.full, T.fullName(t.short, t.key, t.ab, "basketball-usa-" + lg));
     ok(lg + " " + t.short + " is " + t.full, T.teamScore(t.short, t.full) >= 0.95, T.teamScore(t.short, t.full));
     for (const o of teams) if (o !== t) {
       ok(lg + " " + t.short + " is not " + o.full, T.teamScore(t.short, o.full) < 0.75, T.teamScore(t.short, o.full));
@@ -49,11 +48,4 @@ ok("one team surely the same and the same start is the same game", T.sides("Real
 ok("sides: direct", T.sides("BKN Nets", "POR Trail Blazers", 0, "Brooklyn Nets", "Portland Trail Blazers", 0) === "direct"); ok("sides: turned round", T.sides("Brooklyn Nets", "Portland Trail Blazers", 0, "POR Trail Blazers", "BKN Nets", 0) === "reverse");
 ok("sides: one team and the same start", T.sides("Other Name", "BK Nova Hut Ostrava", 36e5, "Srsni Pisek", "BK Nova Hut Ostrava", 36e5) === "direct"); ok("sides: one team, no start known", T.sides("Other Name", "BK Nova Hut Ostrava", 0, "Srsni Pisek", "BK Nova Hut Ostrava", 0) === "");
 ok("Indiana is not Indianapolis", !T.sure("Indiana", "Indianapolis") && T.teamScore("Indiana Hoosiers", "IU Indianapolis Jaguars") < 0.75); ok("sure needs the whole name", !T.sure("London", "London Lions") && !T.sure("Paris Basketball", "Paris Saint Germain") && T.sure("BKN Nets", "Brooklyn Nets") && T.sure("Dynamo Moscow", "Dinamo Moscow"));
-/* learned names come first, a women's league keeps its mark, a wrong mark in a men's league goes */
-const known = { "ab12-srsni-pisek": "Sokol Pisek", "77-kentucky-wildcats": "Kentucky Wildcats" };
-ok("a learned name is used", T.fullName("Srsni Pisek", "ab12-srsni-pisek", "SPI", "basketball-czech-republic-nbl", known) === "Sokol Pisek"); ok("a women's league keeps its mark", T.fullName("Kentucky (w)", "77-kentucky-wildcats", "UK", "basketball-usa-ncaa-women", known) === "Kentucky Wildcats (w)"); ok("a wrong women's mark in a men's league goes", T.fullName("Kentucky (w)", "77-kentucky-wildcats", "UK", "basketball-usa-ncaa", known) === "Kentucky Wildcats");
-/* names that are already full stay as they are, also when the key holds an old sponsor */
-ok("a full name stays", T.fullName("Srsni Pisek", "aa11-old-sponsor-pisek", "SPI", "basketball-czech-republic-nbl") === "Srsni Pisek");
-ok("a name without a key stays", T.fullName("BKN Nets", "", "BKN", "basketball-usa-nba") === "BKN Nets");
-ok("a college gets its nickname", T.fullName("Kentucky", "77aa-kentucky-wildcats", "UK", "basketball-usa-ncaa") === "Kentucky Wildcats");
 console.log("bb-teams: " + pass + " passed, " + fail + " failed"); if (fail) process.exit(1);

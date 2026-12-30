@@ -1,5 +1,5 @@
 /* Design: The three stand-alone markets (owner's order of 24 Dec 2026): in which group the winning margin of a game falls, whether one team wins all four quarters (only Yes is
-   ever said), and whether the longest run of unanswered points passes Cloudbet's line. This file only thinks; tools/specials-job.mjs reads and writes.
+   ever said), and whether the longest run of unanswered points passes the bookmaker's line. This file only thinks; tools/specials-job.mjs reads and writes.
    A game's expected margin comes from the ratings (tools/ratings-core.mjs); how far games and quarters fall from it is learnt in each league from its own games. The longest run is
    nearly pure luck: on over 7,000 past games neither the teams' last ten, nor their meetings, nor the strength of the two told anything about the next one, so its chance is how often the
    league's last games went over that line. Every number is made only from games that had ended before the game began.
@@ -28,7 +28,7 @@ export function walk(file, each, coming = [], runs = null, extra = null) {
   for (const c of coming.slice().sort((x, y) => x[1] - y[1])) tell({ t: c[1], a: no(P.team, c[2], -1), b: no(P.team, c[3], -1), neutral: c[6], season: no(P.season, c[7], P.season.size), quarters: four }, c[0], c[2], c[3], null);
 }
 const r3 = (x) => Math.round(x * 1000) / 1000, margin = (g) => Math.abs(g[6] - g[7]);
-/* the picks of one game. line: { line, over, under } from Cloudbet, only for the longest run */
+/* the picks of one game. line: { line, over, under } from Bangbet, only for the longest run */
 export function picksOf(x, line = null) {
   const out = []; if (x.A.length < 10 || x.B.length < 10) return out;
   const ch = groupChances(x.d, x.sd), top = ch.indexOf(Math.max(...ch)), near = GROUPS[top][1] <= 10, fits = (g) => margin(g) <= 10 === near;
@@ -42,12 +42,9 @@ export function picksOf(x, line = null) {
 }
 /* did it win? g: the stored game, run: its longest run; null while that is not known */
 export function settle(p, g, run) { if (p.k === "margin") { const m = Math.abs(g[6] - g[7]); return m >= 1 ? groupName(groupOf(m)) === p.say : null; } if (p.k === "sweep") { const s = sweep(g[4], g[5]); return Number.isNaN(s) ? null : s !== 0; } return run === undefined || run === p.line ? null : run > p.line === (p.say === "OVER"); }
-/* Cloudbet's line for the longest run: of several the one nearest to even, on both sides. events: the answer of its list */
-export function runLines(js) {
-  const out = []; for (const c of (js && js.competitions) || []) for (const e of c.events || []) { const by = {}; for (const [mk, m] of Object.entries(e.markets || {})) if (/(^|\.)any_team_total_maximum_consecutive_points$/.test(mk)) for (const [, s] of Object.entries(m.submarkets || {})) for (const y of s.selections || []) { const l = Number((/total=([\d.]+)/.exec(String(y.params)) || [])[1]), price = Number(y.price); if (!(l % 1 === 0.5) || !/^(over|under)$/.test(y.outcome) || !(price > 1) || y.status && y.status !== "SELECTION_ENABLED") continue; (by[l] = by[l] || {})[y.outcome] = price; }
-    const l = Object.keys(by).filter((k) => by[k].over && by[k].under).sort((x, y) => Math.abs(by[x].over - by[x].under) - Math.abs(by[y].over - by[y].under))[0]; if (l) out.push({ c: String(c.key || ""), start: Date.parse(e.cutoffTime || e.startTime) / 1000, h: String((e.home && e.home.name) || ""), a: String((e.away && e.away.name) || ""), line: Number(l), over: by[l].over, under: by[l].under }); } return out;
+/* Bangbet's line for the longest run (market 964): of several the one nearest to even, with both sides open. kept: what the reader keeps of each game (worker/books.js) */
+export function runLines(kept) {
+  const out = []; for (const k of kept || []) { const l = Object.entries((k && k.p) || {}).filter(([key, v]) => key.startsWith("964|") && v.length === 2).map(([key, v]) => ({ id: String(k.id), line: Number(key.slice(4)), over: v[0], under: v[1] })).sort((x, y) => Math.abs(x.over - x.under) - Math.abs(y.over - y.under))[0]; if (l) out.push(l); } return out;
 }
-const words = (s) => new Set(String(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().split(/[^a-z0-9]+/).filter((x) => x.length > 2 && !["the", "team", "club"].includes(x)));
-const alike = (x, y) => { const a = words(x), b = words(y); return [...a].some((v) => b.has(v)); };
-/* the line of a coming game: the same start within 40 minutes and both names alike; two that fit: none */
-export function lineOf(g, lines) { const f = lines.filter((l) => Math.abs(l.start - g[1]) <= 2400 && (alike(g[4], l.h) && alike(g[5], l.a) || alike(g[4], l.a) && alike(g[5], l.h))); return f.length === 1 ? f[0] : null; }
+/* the line of a coming game, by its number */
+export const lineOf = (g, lines) => lines.find((l) => l.id === String(g[0])) || null;

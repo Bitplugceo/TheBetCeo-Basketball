@@ -69,7 +69,7 @@ source: "manual"
 }
 }
 });
-/* LOCKED NOTE #87: chosen by the owner, see LOCKED-NOTES.md. */
+/* LOCKED NOTE #73: chosen by the owner, see LOCKED-NOTES.md. */
 function defaultInjuryMeta() {
 return {
 scoringMult: 1,

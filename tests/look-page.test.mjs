@@ -1,4 +1,4 @@
-/* Holds the owner's choices: LOCKED #6, LOCKED #11, LOCKED #89, LOCKED #90, LOCKED #91, LOCKED #92, LOCKED #93, LOCKED #94, LOCKED #95, LOCKED #96, LOCKED #97, LOCKED #98, LOCKED #99. */
+/* Holds the owner's choices: LOCKED #6, LOCKED #11, LOCKED #75, LOCKED #76, LOCKED #77, LOCKED #78, LOCKED #79, LOCKED #80, LOCKED #81, LOCKED #82, LOCKED #83, LOCKED #84, LOCKED #85. */
 /* The look the owner chose on 29 and 30 December 2026 (header, tabs, Results, More, dark, PIN, six sports; Home, Tracked Picks and Auto Parlay as they were before), on the real page at phone size, without a network. The same test in all six engines.
    Run: node tests/look-page.test.mjs */
 import { createRequire } from "module"; import fs from "fs"; const { chromium } = createRequire(import.meta.url)("playwright");

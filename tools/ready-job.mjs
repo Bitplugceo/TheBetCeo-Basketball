@@ -11,7 +11,7 @@
    Only totals are printed: no team, no line and no pick.
      CF_TOKEN=... CF_ACC=... node tools/ready-job.mjs [--write] [--loop=<minutes>] [--status=<file of the background run>]
      BB_ENGINE_PIN=... node tools/ready-job.mjs --ask */
-import { createRequire } from "module"; import { fileURLToPath } from "url"; import path from "path"; import fs from "fs"; import zlib from "zlib"; import crypto from "crypto"; import { openStore } from "./r2-store.mjs"; import { PLAY } from "./players-sport.mjs"; import { LH_PREFIX, lhPackCloudbet } from "../worker/bb-line-history.js"; import { newStore, loadDay, foldPiece } from "./line-history-job.mjs";
+import { createRequire } from "module"; import { fileURLToPath } from "url"; import path from "path"; import fs from "fs"; import zlib from "zlib"; import crypto from "crypto"; import { openStore } from "./r2-store.mjs"; import { PLAY } from "./players-sport.mjs"; import { LH_PREFIX } from "../worker/bb-line-history.js"; import { newStore, loadDay, foldPiece } from "./line-history-job.mjs";
 const need = createRequire(import.meta.url), BBCompact = need("../shared/bb-compact.js"), T = need("../shared/bb-teams.js"), HOUR = 36e5, DAY = 864e5, WOMEN = /women|femen|femin|damen|ladies|wnba|\bw\b/i, day = (ms) => new Date(ms).toISOString().slice(0, 10);
 
 const plain = (v) => String(v || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
@@ -68,17 +68,17 @@ export function movedSince(books, at) {
   let far = 0; for (const book of books) for (const k of ["225", "223"]) { const a = lineAt(book, k, at), b = lineAt(book, k, Infinity); if (a !== null && b !== null) far = Math.max(far, Math.abs(b - a)); }
   return far;
 }
-/* finds what the recorder knows about one record's game: by its number, and in each bookmaker's own list by the engine's one name rule (a game whose two bookmakers are not
-   joined yet stands there twice, so the lists are searched one by one) */
+/* finds what the recorder knows about one record's game: by its number, and in each bookmaker's own list by the engine's one name rule (a game may stand there twice,
+   so the lists are searched one by one) */
 export function lineBook(files, play) {
   const missing = (g) => { const x = ((play && play.games) || []).find((p) => { const has = (l, t) => (l || []).map(String).includes(String(t)); return Math.abs(p.start * 1000 - g.t) < 3 * HOUR && g.hi && g.ai && (has(p.h, g.hi) && has(p.a, g.ai) || has(p.h, g.ai) && has(p.a, g.hi)); }); return (x && Number(x.since)) || 0; };
   const games = files.flatMap((f) => Object.entries((f && f.games) || {}).map(([id, g]) => Object.assign({ id }, g))), byId = new Map(games.map((g) => [g.id, g])), names = (n, own) => [...new Set([own, ...(n ? [n[1], n[0]] : [])].filter(Boolean))], lastEnd = new Map();
   for (const g of games) if (g.r) for (const t of [g.hi, g.ai]) if (t) lastEnd.set(t, Math.max(lastEnd.get(t) || 0, g.t + 2.5 * HOUR));
-  const lists = ["cb", "sb"].map((k) => games.filter((g) => g[k]).map((g) => ({ g, t: g.t, h: names(g.hn, g.h), a: names(g.an, g.a), ha: g.hn && g.hn[3], aa: g.an && g.an[3], w: WOMEN.test(g.l || "") })));
+  const lists = ["bb", "sb", "sp"].map((k) => games.filter((g) => g[k]).map((g) => ({ g, t: g.t, h: names(g.hn, g.h), a: names(g.an, g.a), ha: g.hn && g.hn[3], aa: g.an && g.an[3], w: WOMEN.test(g.l || "") })));
   return (b) => {
     const at = Number(b.eventDateMs), made = Number(b.capturedAtMs), eid = String(b.eventId || ""), num = (/^(?:sr:match:)?(\d+)$/.exec(eid) || [])[1], own = byId.get(eid) || (num && byId.get(num)), x = { t: at, h: b.homeTeam, a: b.awayTeam, w: WOMEN.test(b.league || "") };
     const found = new Set(lists.map((l) => T.findGame(l.filter((g) => Math.abs(g.t - at) < 3 * HOUR), x, {})).filter(Boolean).map((hit) => hit.g.g)); if (own && Math.abs(own.t - at) < 12 * HOUR) found.add(own);
-    const books = [...found].flatMap((g) => [g.cb, g.sb]).filter(Boolean); if (!books.length) return null;
+    const books = [...found].flatMap((g) => [g.bb, g.sb, g.sp]).filter(Boolean); if (!books.length) return null;
     return { line: books.some((k) => lineAt(k, "225", Infinity) !== null || lineAt(k, "223", Infinity) !== null), moved: movedSince(books, made), played: [...found].flatMap((g) => [g.hi, g.ai]).some((t) => t && (lastEnd.get(t) || 0) > made), missing: Math.max(0, ...[...found].map(missing)) };
   };
 }
@@ -88,7 +88,7 @@ export function againOf(rows, find, now) {
   for (const b of rows) { const x = BBCompact.light(b), seen = find(b); if (seen) known++; const r = BBCompact.again(x, now, seen); if (r) { ids[x.id] = [r, x.capturedAtMs]; why[r] = (why[r] || 0) + 1; } }
   return { ids, why, known };
 }
-/* the games the last run got nothing from: { Cloudbet's number: [when, what came out, start] } */
+/* the games the last run got nothing from: { its number: [when, what came out, start] } */
 export function triedOf(had, status, now) {
   const st = status && (Array.isArray(status.games) ? status : Object.values(status).find((v) => v && Array.isArray(v.games))), out = {}; for (const [k, v] of Object.entries(had || {})) if (v[2] > now) out[k] = v;
   for (const g of (st && st.games) || []) { if (!g.cloudId) continue; if (/^(NO_STATS|PREDICTED_NOT_CAPTURED|KEPT_OLDER)$/.test(g.outcome)) { if (g.startMs > now) out[g.cloudId] = [Number(st.finishedAtMs) || now, g.outcome, g.startMs]; } else if (g.outcome === "CAPTURED") delete out[g.cloudId]; }
@@ -101,7 +101,7 @@ export async function linesNow(store, now) {
   if (!store.list || !store.get) return { files: files.filter(Boolean), pieces: 0 };
   const at = (k) => Number((/-(\d+)\.json$/.exec(k) || [])[1]) || 0, st = newStore(); files.forEach((f, i) => { if (f) loadDay(st, days[i], f); });
   const keys = (await store.list(LH_PREFIX + "raw/").catch(() => [])).filter(at).sort((a, b) => at(a) - at(b)); let n = 0;
-  for (let i = 0; i < keys.length; i += 6) for (const text of await Promise.all(keys.slice(i, i + 6).map((k) => store.get(k).then((b) => (b ? b.toString("utf8") : null), () => null)))) try { let p = JSON.parse(text); if (p.src === "cb" && p.raw) p = lhPackCloudbet(p.raw, p.at); if (p && p.v === 1 && Array.isArray(p.g)) { foldPiece(st, p); n++; } } catch (_e) { /* left out */ }
+  for (let i = 0; i < keys.length; i += 6) for (const text of await Promise.all(keys.slice(i, i + 6).map((k) => store.get(k).then((b) => (b ? b.toString("utf8") : null), () => null)))) try { const p = JSON.parse(text); if (p && p.v === 1 && Array.isArray(p.g)) { foldPiece(st, p); n++; } } catch (_e) { /* left out */ }
   return { files: [...st.days.values()].map((games) => ({ games })), pieces: n };
 }
 async function writeAgain(store, base, rows, now, write, status) {

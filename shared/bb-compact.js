@@ -126,7 +126,7 @@
     if (!seen) return age >= 3 ? "time is up" : "";
     if (Number(seen.missing) > Number(x.capturedAtMs) - 20 * 6e4) return "players out";
     /* a team that has played since: at once, its last ten games are other ones now */
-/* LOCKED NOTE #43: chosen by the owner, see LOCKED-NOTES.md. */
+/* LOCKED NOTE #29: chosen by the owner, see LOCKED-NOTES.md. */
     return seen.played ? "new result" : age >= 0.15 && Number(seen.moved) >= 0.5 ? "line moved" : age >= 3 ? "time is up" : "";
   }
   return Object.assign(rules, { VERSION: VERSION, MIN_AGE_MS: MIN_AGE_MS, ready: ready, compact: compact, mergeInto: mergeInto, technical: technical, pickOf: pickOf, offMain: offMain, onMain: onMain, broken: broken, hasLine: hasLine, light: light, better: better, again: again });

@@ -189,7 +189,7 @@ async function bookPlan(leagues, now, horizonEnd) {
     if (!(league in hold)) hold[league] = onHold(league);
     reasons[due] = (reasons[due] || 0) + 1;
     var dayOf = new Date(ts); dayOf.setHours(0, 0, 0, 0);
-/* LOCKED NOTE #82: chosen by the owner, see LOCKED-NOTES.md. */
+/* LOCKED NOTE #68: chosen by the owner, see LOCKED-NOTES.md. */
     var rank = (/^(main line|line moved|new result|time is up)$/.test(due) ? 2 : 0) + (hold[league] ? 1 : 0), near = ts - now <= SOON_FIRST_MS, part = out[(near ? "soon" : "") + rank + league] || (out[(near ? "soon" : "") + rank + league] = { league: league, rank: near ? -1 : rank, near: near, games: [] });
     part.games.push({ cloudId: cloudId, recId: known.length ? known.slice().sort(BBCompact.better).pop().id : "", startMs: ts, home: home, away: away, why: due, fromDay: Math.round((dayOf - day0) / 86400000) });
   });

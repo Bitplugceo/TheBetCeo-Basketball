@@ -3,7 +3,7 @@
    own page, so a new version of an engine stands here at once. When that page does not answer, a small file comes from its repository. */
 export const SIDES = { "ice-hockey": "TheBetCeo-Ice-Hockey", "american-football": "TheBetCeo-American-Football", tennis: "TheBetCeo-Tennis", baseball: "TheBetCeo-Baseball", football: "TheBetCeo-Football" };
 const TYPES = { html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", json: "application/json; charset=utf-8", webmanifest: "application/manifest+json; charset=utf-8", png: "image/png" };
-/* LOCKED NOTE #100: chosen by the owner, see LOCKED-NOTES.md. */
+/* LOCKED NOTE #86: chosen by the owner, see LOCKED-NOTES.md. */
 const FILES = /^(index\.html|sw-app\.js|manifest\.(?:json|webmanifest)|apple-touch-icon\.png|icons\/[a-z0-9-]+\.png)$/; /* what an app needs, and nothing else of the repository */
 export async function side(name, request, get = fetch) {
   const url = new URL(request.url), say = (status, text) => new Response(text, { status, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });

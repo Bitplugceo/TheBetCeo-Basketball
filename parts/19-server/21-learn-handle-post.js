@@ -142,11 +142,6 @@ async function learnHandlePost(request, env, userKey, sub) {
 __name(learnHandlePost, "learnHandlePost");
 
 
-async function bbCbLines(env, path) {
-  const key = String(env.CLOUDBET_API_KEY || "").trim(); if (!key) return { error: "missing_cloudbet_key" };
-  const r = await fetch(CB_BASE + path, { headers: { "X-API-Key": key, accept: "application/json" }, signal: AbortSignal.timeout(20000) });
-  return r.ok ? { text: await r.text() } : { error: "cloudbet_http_" + r.status };
-}
 async function bbDayScores(day) {
   const r = await fetch(SB_SR_GISMO_BASE + "sport_matches/2/" + day + "/1", { signal: AbortSignal.timeout(20000), headers: { Accept: "application/json", Origin: "https://www.sportradar.com", Referer: "https://www.sportradar.com/", "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1" } });
   if (!r.ok) throw new Error("sr_http_" + r.status);

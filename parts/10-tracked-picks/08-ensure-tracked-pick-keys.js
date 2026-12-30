@@ -53,7 +53,7 @@ delete out.agesMs;
 return out;
 }
 /* Shadow measurement report (owner's order of 30 Dec 2026): counts only, no
-   price is shown (locked #46). Snapshot log entries are the Worker's own
+   price is shown (locked #32). Snapshot log entries are the Worker's own
    record of SportyBet answers/refusals; reading them asks SportyBet nothing. */
 function bbShadowMeasurementReport(picks, snapshot) {
 const s = bbPriceReceiptSummary(picks), pct = (x) => x == null || !Number.isFinite(x) ? "NaN" : (x * 100).toFixed(1) + "%";

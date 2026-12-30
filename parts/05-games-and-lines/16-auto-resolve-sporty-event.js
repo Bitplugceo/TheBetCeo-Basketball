@@ -143,7 +143,7 @@ const ids = [];
 const sr = String(o.srId || "").replace(/^sr:match:/, "").trim();
 const sp = String(o.sportyId || "").trim();
 /* Design: the bookmakers list the fixture, so its own event id is asked first: one request, no fixture list. */
-const cbId = String(o.cloudbetId || "").replace(/^(?:sr:match:|cb:)/, "").trim();
+const cbId = String(o.bookGameId || "").replace(/^(?:sr:match:|cb:)/, "").trim();
 if (/^\d{1,12}$/.test(cbId)) ids.push("sr:match:" + cbId);
 if (/^sr:match:\d{1,12}$/.test(sp) && ids.indexOf(sp) < 0) ids.push(sp);
 if (/^\d{1,12}$/.test(sr) && ids.indexOf("sr:match:" + sr) < 0) ids.push("sr:match:" + sr);

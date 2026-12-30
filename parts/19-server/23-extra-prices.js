@@ -4,7 +4,7 @@
 async function bbExtraPrices(request, url, env) {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: BB_SPORTY_CORS });
   if (request.method !== "GET") return bbSportyJson({ ok: false, error: "method_not_allowed" }, 405);
-  const n = /^(?:sr:match:)?0*\d{1,12}$/.test(String(url.searchParams.get("id") || "").trim()) ? bbCbNum(url.searchParams.get("id")) : ""; if (!n) return bbSportyJson({ ok: false, error: "bad_id" }, 400, BB_SPORTY_CORS);
+  const n = /^(?:sr:match:)?0*\d{1,12}$/.test(String(url.searchParams.get("id") || "").trim()) ? bbIdNum(url.searchParams.get("id")) : ""; if (!n) return bbSportyJson({ ok: false, error: "bad_id" }, 400, BB_SPORTY_CORS);
   const now = Date.now(), home = String(url.searchParams.get("h") || "").slice(0, 80), away = String(url.searchParams.get("a") || "").slice(0, 80);
   const sr = (await bbGames(env)).games.some(function (g) { return g.id === n; }) ? n : await bbTrueNumber(env, n).catch(function () { return ""; });
   const out = [], add = function (book, at, h, a, p) {

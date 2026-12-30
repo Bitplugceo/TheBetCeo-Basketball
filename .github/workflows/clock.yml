@@ -63,13 +63,11 @@ jobs:
         continue-on-error: true
         timeout-minutes: 12
         run: node tools/games-job.mjs --write --older=40
-      - name: The three stand-alone markets (storage, one read of Cloudbet's list and the play-by-play of last night)
+      - name: The three stand-alone markets (storage and the play-by-play of last night)
         id: specials
         if: steps.guard.outputs.skip != '1'
         continue-on-error: true
         timeout-minutes: 8
-        env:
-          CB_KEY: ${{ secrets.CLOUDBET_API_KEY }}
         run: node tools/specials-job.mjs --now --write
       - name: Put every ready prediction into the app (storage only, also while the predictor stands still)
         id: ready

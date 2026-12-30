@@ -60,7 +60,7 @@
       return rows.filter(function (r) { return r && r.matchKey && r.pick; });
     }
     /* Design: a match that two sources spell in two ways stands once: the same league, the same start, and on both sides every word of the shorter name is in the longer one */
-    /* LOCKED NOTE #99: chosen by the owner, see LOCKED-NOTES.md. */
+    /* LOCKED NOTE #85: chosen by the owner, see LOCKED-NOTES.md. */
     function oneEach(list) {
       var words = function (s) { return String(s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").split(/[^a-z0-9]+/).filter(function (w) { return w.length > 3; }); }, twin = function (x, y) { var a = words(x), b = words(y), s = a.length <= b.length ? a : b, l = s === a ? b : a; return s.length > 0 && s.every(function (w) { return l.indexOf(w) >= 0; }); }, out = [];
       list.slice().sort(function (a, b) { return a.t - b.t; }).forEach(function (g) {

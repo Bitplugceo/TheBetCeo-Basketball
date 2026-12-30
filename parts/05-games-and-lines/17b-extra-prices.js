@@ -1,6 +1,6 @@
 /* PART of index.html. */
 /* Shadow price (owner's order of 30 Dec 2026): a pick whose own bookmaker shows no price gets the price of another bookmaker at exactly the same line and side,
-   with that bookmaker's name and the time of the price. For the measurement only: it never changes a line, a pick or p.paid, and no page shows it (locked #46). */
+   with that bookmaker's name and the time of the price. For the measurement only: it never changes a line, a pick or p.paid, and no page shows it (locked #32). */
 var BB_EXTRA_PRICE_TTL = 10 * 60e3, BB_EXTRA_PRICE_MAX_AGE = 90 * 60e3;
 var BB_EXTRA_MARKETS = { ft: "225", h1: "68", h2: "90", q1: "236:1", q2: "236:2", q3: "236:3", q4: "236:4", hq: "1193", lq: "1195", team_a: ["227", "228"], team_b: ["228", "227"], h1_team_a: ["69", "70"], h1_team_b: ["70", "69"] };
 function bbLoadExtraPrices(eventId, home, away) {

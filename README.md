@@ -26,12 +26,12 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 | 16 | **Debug** | [`parts/16-debug`](parts/16-debug) | 16 |
 | 17 | **Phone app: messages, storage, refresh, cloud copy** | [`parts/17-phone-app`](parts/17-phone-app) | 10 |
 | 18 | **Look: colours, sizes, places** | [`parts/18-look`](parts/18-look) | 12 |
-| 19 | **Server** | [`parts/19-server`](parts/19-server) | 27 |
+| 19 | **Server** | [`parts/19-server`](parts/19-server) | 26 |
 | 20 | **Files that all six engines share** | [`shared`](shared) | 18 |
 | 21 | **Server: its other files** | [`worker`](worker) | 6 |
 | 22 | **App: service worker and small pages** | [`american-football`](american-football), [`baseball`](baseball), [`football`](football), [`functions`](functions), [`functions/american-football`](functions/american-football), [`functions/baseball`](functions/baseball), [`functions/football`](functions/football), [`functions/ice-hockey`](functions/ice-hockey), [`functions/tennis`](functions/tennis), [`ice-hockey`](ice-hockey), [`tennis`](tennis) | 12 |
-| 23 | **Jobs and tools that run on GitHub** | [`tools`](tools) | 55 |
-| 24 | **Timers on GitHub** | [`.github/workflows`](.github/workflows) | 13 |
+| 23 | **Jobs and tools that run on GitHub** | [`tools`](tools) | 54 |
+| 24 | **Timers on GitHub** | [`.github/workflows`](.github/workflows) | 12 |
 
 ### Every file
 
@@ -571,7 +571,7 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 </details>
 
 <details>
-<summary><b>19. Server</b> (27)</summary>
+<summary><b>19. Server</b> (26)</summary>
 
 - [parts/ORDER-new-worker.js](parts/ORDER-new-worker.js)
 - [parts/19-server/01-sb-settle-batch-candidate.js](parts/19-server/01-sb-settle-batch-candidate.js)
@@ -581,8 +581,7 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 - [parts/19-server/05-sb-gate-fetch.js](parts/19-server/05-sb-gate-fetch.js)
 - [parts/19-server/06-sporty-book-route.js](parts/19-server/06-sporty-book-route.js)
 - [parts/19-server/07-sporty-booking-route.js](parts/19-server/07-sporty-booking-route.js)
-- [parts/19-server/08-cb-explicitly-unsupported-markets.js](parts/19-server/08-cb-explicitly-unsupported-markets.js)
-- [parts/19-server/09-aggregate.js](parts/19-server/09-aggregate.js)
+- [parts/19-server/09-game-numbers.js](parts/19-server/09-game-numbers.js)
 - [parts/19-server/10-srm-team-score.js](parts/19-server/10-srm-team-score.js)
 - [parts/19-server/11-book-translate.js](parts/19-server/11-book-translate.js)
 - [parts/19-server/12-book-games.js](parts/19-server/12-book-games.js)
@@ -658,7 +657,7 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 </details>
 
 <details>
-<summary><b>23. Jobs and tools that run on GitHub</b> (55)</summary>
+<summary><b>23. Jobs and tools that run on GitHub</b> (54)</summary>
 
 - [tools/audit.mjs](tools/audit.mjs)
 - [tools/autopause-sim.js](tools/autopause-sim.js)
@@ -678,7 +677,6 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 - [tools/honest-lab.js](tools/honest-lab.js)
 - [tools/learner-sim.js](tools/learner-sim.js)
 - [tools/line-history-job.mjs](tools/line-history-job.mjs)
-- [tools/line-recorder.mjs](tools/line-recorder.mjs)
 - [tools/lines-lab.mjs](tools/lines-lab.mjs)
 - [tools/lock-inputs.mjs](tools/lock-inputs.mjs)
 - [tools/locked-notes.mjs](tools/locked-notes.mjs)
@@ -719,7 +717,7 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 </details>
 
 <details>
-<summary><b>24. Timers on GitHub</b> (13)</summary>
+<summary><b>24. Timers on GitHub</b> (12)</summary>
 
 - [.github/workflows/backtest.yml](.github/workflows/backtest.yml)
 - [.github/workflows/brain.yml](.github/workflows/brain.yml)
@@ -728,7 +726,6 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 - [.github/workflows/deploy-worker.yml](.github/workflows/deploy-worker.yml)
 - [.github/workflows/evidence-engine.yml](.github/workflows/evidence-engine.yml)
 - [.github/workflows/line-history.yml](.github/workflows/line-history.yml)
-- [.github/workflows/line-recorder.yml](.github/workflows/line-recorder.yml)
 - [.github/workflows/locked-inputs.yml](.github/workflows/locked-inputs.yml)
 - [.github/workflows/page-tests.yml](.github/workflows/page-tests.yml)
 - [.github/workflows/r2-cleanup.yml](.github/workflows/r2-cleanup.yml)

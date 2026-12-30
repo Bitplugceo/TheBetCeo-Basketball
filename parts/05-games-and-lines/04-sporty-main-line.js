@@ -198,11 +198,6 @@ var _enabledOnly = list.filter(function(x) {
 return x.m.suspended !== true;
 });
 if (_enabledOnly.length) list = _enabledOnly;
-/* LOCKED NOTE #41: chosen by the owner, see LOCKED-NOTES.md. */
-var _regOnly = list.filter(function(x) {
-return x.m.cbKey === "basketball.2nd_half_total";
-});
-if (_regOnly.length) list = _regOnly;
 var _ladder = [];
 list.forEach(function(x) {
 var pr = bbSportyOutcomePrices(x.m);

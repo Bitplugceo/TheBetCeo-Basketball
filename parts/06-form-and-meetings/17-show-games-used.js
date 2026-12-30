@@ -10,9 +10,9 @@ return v && v[side] && ls && ls.value && v.league === ls.value && Number(v.match
 }
 function bbL10Note(side, name) {
 const s = bbL10State(side); if (!s) return "";
-/* LOCKED NOTE #32: chosen by the owner, see LOCKED-NOTES.md. */
+/* LOCKED NOTE #18: chosen by the owner, see LOCKED-NOTES.md. */
 if (s.season != null && s.season < 10) return safeText(name) + ": " + s.season + "/10 games of this season so far ⚠ NO PLAY until 10/10";
-/* LOCKED NOTE #35: chosen by the owner, see LOCKED-NOTES.md. */
+/* LOCKED NOTE #21: chosen by the owner, see LOCKED-NOTES.md. */
 if (s.whole != null && s.whole < 10) return safeText(name) + ": " + (10 - s.whole) + " of the last ten games " + (s.whole === 9 ? "has" : "have") + " no period scores yet ⚠ NO PLAY until complete";
 return "";
 }

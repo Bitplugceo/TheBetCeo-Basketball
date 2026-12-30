@@ -1,6 +1,6 @@
 /* PART of new-worker.js. */
 async function bbLockGate(request, env, url, lkParam) {
-  /* LOCKED NOTE #83: chosen by the owner, see LOCKED-NOTES.md. */
+  /* LOCKED NOTE #69: chosen by the owner, see LOCKED-NOTES.md. */
   /* Owner's order (29 Dec 2026): without a PIN the engine locks itself. It never stands open because a PIN is gone. */
   if (lockTestMark(env)) return null;
   if (request.method === "OPTIONS" || url.pathname.indexOf("/lock/v1/") === 0) return null;

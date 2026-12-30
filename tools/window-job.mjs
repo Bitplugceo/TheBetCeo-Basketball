@@ -4,7 +4,7 @@
    form is counted over ten games (6 of 10) or over five (3 of 5): how many picks stay and how many of them win. The lines are the bookmakers' own where they are stored (NBA, WNBA, college men), and for all
    competitions a stand-in, what the team ratings said before the game, set on a half. A stand-in is no bookmaker: it only shows which of the two is better, not what would have been earned.
    It only reads, stores nothing and changes no prediction; the log shows totals.  CF_TOKEN=... CF_ACC=... node tools/window-job.mjs */
-/* LOCKED NOTE #28: chosen by the owner, see LOCKED-NOTES.md. */
+/* LOCKED NOTE #14: chosen by the owner, see LOCKED-NOTES.md. */
 import fs from "fs"; import { Worker, isMainThread, parentPort, workerData } from "worker_threads"; import { fileURLToPath } from "url"; import { createRequire } from "module"; const require = createRequire(import.meta.url), E = require("../shared/bb-evidence-engine.js");
 import { openStore } from "./r2-store.mjs"; import { SS_PREFIX } from "./season-store.mjs"; import { appRules, replay, readCells, newCells, addCells, under, LIVE, SETTINGS, MARKETS, LATER_FROM } from "./backtest-core.mjs"; import { prepare, follow } from "./ratings-core.mjs"; import { joinGames, flipped } from "./past-lines.mjs"; import { LEAGUES, clean } from "./past-lines-job.mjs";
 new Function(fs.readFileSync(new URL("../shared/one-rule.js", import.meta.url), "utf8"))(); const R = globalThis.engineRule;

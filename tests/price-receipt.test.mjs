@@ -1,7 +1,7 @@
-/* LOCKED NOTE #107 (LOCKED #107): fixed for good, see LOCKED-NOTES.md. */
+/* LOCKED NOTE #92 (LOCKED #92): fixed for good, see LOCKED-NOTES.md. */
 import "./no-pin-open.mjs";
 /* Every pick keeps a price receipt, or says honestly why it has none.
-   The receipt is engine-only (locked #46): no page shows the price. */
+   The receipt is engine-only (locked #32): no page shows the price. */
 import fs from "node:fs"; import path from "node:path"; import { createRequire } from "node:module"; import { fileURLToPath } from "node:url";
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), ".."), page = fs.readFileSync(path.join(root, "index.html"), "utf8");
 let pass = 0, fail = 0; const ok = (n, c, d) => { if (c) pass++; else { fail++; console.log("FAIL " + n + (d ? " | " + JSON.stringify(d).slice(0, 400) : "")); } };

@@ -1,4 +1,4 @@
-/* Holds the owner's choices: LOCKED #84. */
+/* Holds the owner's choices: LOCKED #70. */
 /* One unlock counts for its 12 hours: while the phone holds one, the app opens at once and no lock is ever seen, the server is asked meanwhile and only its no closes the app (owner's order of 30 Dec 2026). The real page, the same test in every engine. */
 import { createRequire } from "module"; import path from "path"; import { fileURLToPath } from "url"; const { chromium } = createRequire(import.meta.url)("playwright");
 const home = "file://" + path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "index.html"); let pass = 0, fail = 0; const ok = (n, c, x) => { if (c) pass++; else { fail++; console.log("  FAIL " + n + (x === undefined ? "" : " — " + JSON.stringify(x))); } };

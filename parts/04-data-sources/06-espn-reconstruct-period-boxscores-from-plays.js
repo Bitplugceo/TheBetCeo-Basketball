@@ -119,7 +119,7 @@ if (!Number.isInteger(scoreValue) || scoreValue < 1 || scoreValue > 3) {
 result.reason = "An ESPN scoring play lacks a valid 1/2/3-point value; period scoring cannot be reconciled.";
 return result;
 }
-/* LOCKED NOTE #85: chosen by the owner, see LOCKED-NOTES.md. */
+/* LOCKED NOTE #71: chosen by the owner, see LOCKED-NOTES.md. */
 /* the points fit the kind of the play: a free throw is worth 1 (in the G League one throw can stand for 2 or 3), a basket from the field 2 or 3, and nothing else scores */
 const worth = isFreeThrow ? /^(?:nba_gl|usa_nba_g_league)/.test(String(o.league || "").toLowerCase()) ? [ 1, 2, 3 ] : [ 1 ] : isFieldGoalAttempt ? [ 2, 3 ] : [];
 if (!worth.includes(scoreValue)) {

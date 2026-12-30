@@ -135,174 +135,6 @@
  },
  {
   "n": 13,
-  "title": "Owner reversal: Cloudbet fetching restored as it was before the 27 Dec 2026 fix round",
-  "was": "The 27 Dec 2026 Cloudbet fix round (notes 1383-1394 as first written) left market lines blank on the live page - Cleveland Cavaliers vs Washington Wizards showed only 2H/Q3/Q4 - so the owner ordered it reversed the same night: it was fetching perfectly before.",
-  "now": "The pre-fix Cloudbet fetching is restored exactly, including both 2nd-half total keys writing market 90. Do not reapply the 27 Dec 2026 Cloudbet fix round, in whole or in part, without the owner's fresh order and a live line-fill proof first.",
-  "file": "new-worker.js",
-  "has": [
-   "\"basketball.total_period_second_half\": { sbId: \"90\", name: \"2nd half - total\", group: \"total\" }"
-  ],
-  "gone": [
-   "\"basketball.total_period_second_half\": { sbId: \"90ot\""
-  ]
- },
- {
-  "n": 14,
-  "title": "Owner reversal: suspended-market fill change of 27 Dec 2026 undone",
-  "was": "Part of the reversed 27 Dec 2026 Cloudbet fix round.",
-  "now": "Suspended Cloudbet markets are handled exactly as before that round. Do not reapply without the owner's fresh order and a live line-fill proof first.",
-  "file": "new-worker.js",
-  "has": [],
-  "gone": [
-   "a suspended placeholder never blocks the fill"
-  ]
- },
- {
-  "n": 15,
-  "title": "Owner reversal: Cloudbet handicap outcome-number change of 27 Dec 2026 undone",
-  "was": "Part of the reversed 27 Dec 2026 Cloudbet fix round.",
-  "now": "Cloudbet handicap outcomes carry the numbers they carried before that round. Do not reapply without the owner's fresh order and a live line-fill proof first.",
-  "file": "new-worker.js",
-  "has": [
-   "\"basketball.handicap\": { sbId: \"223\", name: \"Handicap\", group: \"hcp\" }"
-  ],
-  "gone": [
-   "if (k === \"home\") return { id: group === \"hcp\" ? \"1714\" : \"1\""
-  ]
- },
- {
-  "n": 16,
-  "title": "Owner reversal: page overtime 2nd-half guard of 27 Dec 2026 undone",
-  "was": "Part of the reversed 27 Dec 2026 Cloudbet fix round.",
-  "now": "The page reads Cloudbet lines exactly as before that round. Do not reapply without the owner's fresh order and a live line-fill proof first.",
-  "file": "index.html",
-  "has": [
-   "Market Lines"
-  ],
-  "gone": [
-   "m.scope !== \"ot\" && String(m._rid != null ? m._rid : m.id) !== \"90ot\""
-  ]
- },
- {
-  "n": 17,
-  "title": "Owner reversal: Cloudbet price-cap change of 27 Dec 2026 undone",
-  "was": "Part of the reversed 27 Dec 2026 Cloudbet fix round.",
-  "now": "Restored that night. On 29 December 2026 the owner ordered this one point fixed again: any price above 1 counts, so a long price no longer drops a line. The real saved answers of Cloudbet give the same lines as before.",
-  "file": "new-worker.js",
-  "has": [
-   "if (!useSuspended && !(price > 1)) return;"
-  ]
- },
- {
-  "n": 18,
-  "title": "Owner reversal: Cloudbet period-scope filter of 27 Dec 2026 undone - it blanked the lines",
-  "was": "The period-scope filter added on 27 Dec 2026 refused Cloudbet submarkets whose period text did not match its exact rules, so FT total, 1H total, team totals, Q1/Q2 totals and FT handicap came back blank for Cleveland vs Washington while 2H/Q3/Q4 filled.",
-  "now": "Restored that night. On 29 December 2026 the owner ordered this one point fixed again, and only for team totals: a line of a half or a quarter alone is no line of the whole game. The real saved answers of Cloudbet give the same lines as before.",
-  "file": "new-worker.js",
-  "has": [
-   "return p === \"ft\" || half && p === \"1h\"; })) return;"
-  ]
- },
- {
-  "n": 19,
-  "title": "Owner reversal: duplicate-selection dedupe of 27 Dec 2026 undone",
-  "was": "Part of the reversed 27 Dec 2026 Cloudbet fix round.",
-  "now": "Selections are read exactly as before that round. Do not reapply without the owner's fresh order and a live line-fill proof first.",
-  "file": "new-worker.js",
-  "has": [
-   "const lines = {};"
-  ],
-  "gone": [
-   "if (lines[key].outcomes.some(function (x) { return x.id === o.id; })) return;"
-  ]
- },
- {
-  "n": 20,
-  "title": "Owner reversal: unavailable-market naming of 27 Dec 2026 undone",
-  "was": "Part of the reversed 27 Dec 2026 Cloudbet fix round.",
-  "now": "No unavailableMarkets naming is added; markets fill as before that round. Do not reapply without the owner's fresh order and a live line-fill proof first.",
-  "file": "new-worker.js",
-  "has": [
-   "function cbMapMarkets(ev) {"
-  ],
-  "gone": [
-   "function bbUnavailableMarkets(markets) {"
-  ]
- },
- {
-  "n": 21,
-  "title": "Owner reversal: Cloudbet start-time order restored - startTime first",
-  "was": "Part of the reversed 27 Dec 2026 Cloudbet fix round, which put cutoffTime first.",
-  "now": "A Cloudbet game's start is startTime first, cutoffTime as fallback, as before that round. Do not reapply without the owner's fresh order and a live line-fill proof first.",
-  "file": "new-worker.js",
-  "has": [
-   "const startRaw = e.startTime || e.cutoffTime || null;"
-  ],
-  "gone": [
-   "const startRaw = e.cutoffTime || e.startTime || null;"
-  ]
- },
- {
-  "n": 22,
-  "title": "Owner reversal: Cloudbet booking-number guard of 27 Dec 2026 undone",
-  "was": "Part of the reversed 27 Dec 2026 Cloudbet fix round.",
-  "now": "Booking numbers are handled exactly as before that round. Do not reapply without the owner's fresh order and a live line-fill proof first.",
-  "file": "new-worker.js",
-  "has": [
-   "eventId: \"sr:match:\" + id,"
-  ],
-  "gone": [
-   "const snapIsThisGame ="
-  ]
- },
- {
-  "n": 23,
-  "title": "Owner reversal: list/event consistency change of 27 Dec 2026 undone",
-  "was": "Part of the reversed 27 Dec 2026 Cloudbet fix round.",
-  "now": "The list and event routes fill lines exactly as before that round. Do not reapply without the owner's fresh order and a live line-fill proof first.",
-  "file": "new-worker.js",
-  "has": [],
-  "gone": [
-   "const kept = Object.assign({}, e, { sbEventId: sbEventId"
-  ]
- },
- {
-  "n": 24,
-  "title": "Owner reversal: line-history main-line change of 27 Dec 2026 undone",
-  "was": "Part of the reversed 27 Dec 2026 Cloudbet fix round.",
-  "now": "Line history marks its main line exactly as before that round. Do not reapply without the owner's fresh order and a live line-fill proof first.",
-  "file": "worker/bb-line-history.js",
-  "has": [
-   "m.cbMain === true ? LH_MAIN : 0"
-  ],
-  "gone": [
-   "if (best) rows[best.i][2] |= LH_MAIN;"
-  ]
- },
- {
-  "n": 25,
-  "title": "Owner reversal - no period-scope filter in Cloudbet reading",
-  "was": "Batch 25 recorded this engine as already refusing wrong-period submarkets; that refusal was the 27 Dec 2026 Cloudbet fix round, which blanked live market lines (Cleveland vs Washington, only 2H/Q3/Q4 filled) and the owner reversed it the same night.",
-  "now": "Cloudbet submarkets are read as before that round, with only the old team-total lone-quarter guard. Do not reapply a period-scope filter without the owner's fresh order and a live line-fill proof first.",
-  "file": "tests/locked-lines.test.mjs",
-  "has": [
-   "owner reversal: Cloudbet submarkets are read as before the 27 Dec 2026 fix round, no period-scope filter"
-  ],
-  "test": "tests/locked-lines.test.mjs"
- },
- {
-  "n": 26,
-  "title": "5.5 and 5.50 are one line; duplicate selections stand (owner reversal)",
-  "was": "The same line written as 5.5 and 5.50 would show twice; Cloudbet does not write it both ways.",
-  "now": "5.5 and 5.50 are one line (numeric line key, batch 25). Duplicate selections are not deduped: that was part of the 27 Dec 2026 Cloudbet fix round the owner reversed the same night; do not reapply without her fresh order and a live line-fill proof first.",
-  "file": "new-worker.js",
-  "has": [
-   "lineKey = \"hcp=\" + h; /* 5.5 and 5.50 are one line */"
-  ],
-  "test": "tests/locked-lines.test.mjs"
- },
- {
-  "n": 27,
   "title": "Small buttons, a bigger area for the finger",
   "was": "Some buttons in Auto Parlay were small for a finger.",
   "now": "The look is the same. A bigger area around each button reacts, as far as the next button allows. The lock icon stays as ordered. The owner's choice of 27 December 2026, the same in all six engines.",
@@ -313,7 +145,7 @@
   "test": "tests/touch-area-page.test.mjs"
  },
  {
-  "n": 28,
+  "n": 14,
   "title": "Last 5 or last 10 games: a backtest that can be asked again",
   "was": "The engine works with the last ten games. Only the number was tested with five, never the 60% rule.",
   "now": "The run \"window\" of the backtest plays all stored past games with ten and with five, for the number and for the 60% rule, at the bookmakers' stored lines and at a stand-in line. It only reads and changes no prediction. Asked by the owner on 27 December 2026 for basketball; the other engines, football apart, have the test of all settings, which also tries other numbers of games.",
@@ -324,7 +156,7 @@
   "test": "tests/bb-window.test.mjs"
  },
  {
-  "n": 29,
+  "n": 15,
   "title": "With or without overtime: a backtest that can be asked again",
   "was": "The engine leaves overtime out of its averages, meetings and 60% rule, though a line of the whole game counts it. It was never tested which is better.",
   "now": "The run \"overtime\" of the backtest plays all stored past games without overtime, with it, and with the average overtime points added, for the number and for the 60% rule. It only reads and changes no prediction. Asked by the owner on 27 December 2026 for basketball only.",
@@ -335,7 +167,7 @@
   "test": "tests/bb-overtime.test.mjs"
  },
  {
-  "n": 30,
+  "n": 16,
   "title": "Home advantage of each league: a backtest that can be asked again",
   "was": "The engine gives the home team 2 points in every league. It was never tested against each league's own number.",
   "now": "The run \"home\" of the backtest learns what home is worth from the games before July 2025 and judges 2 points everywhere, one number for all and each league's own number on the games since. It only reads and changes no prediction. Asked by the owner on 27 December 2026 for basketball only.",
@@ -346,7 +178,7 @@
   "test": "tests/bb-home.test.mjs"
  },
  {
-  "n": 31,
+  "n": 17,
   "title": "A tap on the league that is already chosen loads its games once more",
   "was": "A tap on the chosen league did nothing, so a list that had not loaded could not be asked for again. In basketball a load could also be dropped without a word when the page was wiped right after the tap.",
   "now": "Owner's order of 27 December 2026: \"Yes, fix them all, then relock and push to main\". Every tap on a league loads its games. In basketball the load is kept as long as that league is still chosen.",
@@ -357,7 +189,7 @@
   "test": "tests/bb-page-games-used.test.mjs"
  },
  {
-  "n": 32,
+  "n": 18,
   "title": "A team with fewer than ten games of this season says how many it has",
   "was": "NBA, college and G League showed 0/10 or \"no data\" early in the season, also when a team had played six games.",
   "now": "Owner's order of 27 December 2026: \"Yes, fix them all, then relock and push to main\". The box and the status say the real number, such as 6/10, and that there is no play until ten. Only in basketball: the last ten games of the other engines run on over the end of a season.",
@@ -368,7 +200,7 @@
   "test": "tests/bb-page-games-used.test.mjs"
  },
  {
-  "n": 33,
+  "n": 19,
   "title": "Saved numbers are not used once one of the teams has played since",
   "was": "Numbers that were saved by the automatic run were used for hours, also when one of the teams had played a game in the meantime.",
   "now": "Owner's order of 27 December 2026: \"Yes, fix them all, then relock and push to main\". The coming games of both teams are kept with the numbers. Once such a game is over, everything is fetched again, on the phone and in the background run. Football has no saved numbers: all of its predictions are made anew every hour.",
@@ -379,7 +211,7 @@
   "test": "tests/bb-page-games-used.test.mjs"
  },
  {
-  "n": 34,
+  "n": 20,
   "title": "A box never calls the games of an earlier season verified",
   "was": "The box said 10/10 VERIFIED while some of the ten games were from an earlier season.",
   "now": "Owner's order of 27 December 2026: \"Yes, fix them all, then relock and push to main\". The box says \"6/10 THIS SEASON + 4 OLDER\", and the list of used games marks the older ones. In basketball the home and away boxes hold games of this season only. Which games count did not change: ice hockey, American football and baseball use the last ten over the end of a season on purpose. Tennis has no seasons, and football's winter breaks are too long to tell a season by them.",
@@ -390,7 +222,7 @@
   "test": "tests/bb-page-games-used.test.mjs"
  },
  {
-  "n": 35,
+  "n": 21,
   "title": "A newer game without period scores is not passed over in silence",
   "was": "When the newest game had no period scores yet, an older one took its place while the box said 10/10.",
   "now": "Owner's order of 27 December 2026: \"Yes, fix them all, then relock and push to main\". The box says 9/10 COMPLETE, the status says why there is no play, and the list names the game that is missing. Only in basketball: it alone needs the scores of every quarter. Ice hockey names a skipped game in its list.",
@@ -401,7 +233,7 @@
   "test": "tests/bb-page-games-used.test.mjs"
  },
  {
-  "n": 36,
+  "n": 22,
   "title": "Rest days count the games of every competition",
   "was": "A cup or European game the day before was not seen, so a team counted as rested.",
   "now": "Owner's order of 27 December 2026: \"Yes, fix them all, then relock and push to main\". The last game in any competition sets the rest days. It never enters the last ten. In ice hockey the rest days are only kept for study. The formulas of baseball, tennis and football use no rest days, and American football's teams play in one competition only.",
@@ -412,7 +244,7 @@
   "test": "tests/bb-page-games-used.test.mjs"
  },
  {
-  "n": 37,
+  "n": 23,
   "title": "A cell without a value shows \"NaN\"",
   "was": "Beside NO PLAY stood a dash where the grade was missing, and other cells without a value showed a dash too.",
   "now": "Owner's order of 28 December 2026: remove all \"-\" placeholders and put NaN back everywhere a value is missing. A cell without a value shows \"NaN\". Older records that hold a dash are shown with \"NaN\" too. This replaces the dash rule of 27 December 2026.",
@@ -423,7 +255,7 @@
   "test": "tests/bb-page-games-used.test.mjs"
  },
  {
-  "n": 38,
+  "n": 24,
   "title": "NaN where a value is missing is a locked design choice",
   "was": "Missing values were shown with dash placeholders (\"—\", \"–\", \"--:--\" and \"-\" in report text), and an audit could report the word \"NaN\" as an issue.",
   "now": "Owner's order of 28 December 2026: remove all \"-\" placeholders, NaN back everywhere a missing value shows. This is a locked design choice in all engines: an audit must not report \"NaN\" where a value is missing, and must not reopen this choice. Only the owner can change it. Checks that read older records still accept both a dash and \"NaN\" as no value; separators, ranges, select labels and stored keys are unchanged.",
@@ -434,7 +266,7 @@
   "test": "tests/table-view.test.mjs"
  },
  {
-  "n": 39,
+  "n": 25,
   "title": "Design choice of the owner: no list \"Games used\" on the page",
   "was": "The list of the games behind the numbers stood under the boxes.",
   "now": "It is not shown in any engine. The engine still knows the games: the rest days, the count beside a box and the test \"has a team played since\" work as before.",
@@ -445,7 +277,7 @@
   "test": "tests/order2.test.mjs"
  },
  {
-  "n": 40,
+  "n": 26,
   "title": "Design choice of the owner: no line about the siren under \"Tracked Picks\"",
   "was": "A small line said what one, two and three taps on the siren do.",
   "now": "The line is gone. The siren works as before: one tap the raid, two taps the logs, three taps the report.",
@@ -456,29 +288,29 @@
   "test": "tests/order2.test.mjs"
  },
  {
-  "n": 41,
+  "n": 27,
   "title": "The second half is counted without overtime, with the line without overtime",
-  "was": "Cloudbet shows the second half twice, with and without overtime, and both can stand for the same box.",
-  "now": "Design choice of the owner, kept: the second half is the third and the fourth quarter. The line without overtime is always taken when it is there; real answers of Cloudbet carry both. The line with overtime only stands in when no other is there.",
-  "file": "index.html",
+  "was": "A bookmaker can show the second half twice, with and without overtime, and both can stand for the same box.",
+  "now": "Design choice of the owner, kept: the second half is the third and the fourth quarter. The box takes the bookmaker's market of the second half without overtime (number 90).",
+  "file": "worker/books-sport.js",
   "has": [
-   "return x.m.cbKey === \"basketball.2nd_half_total\";"
+   "90 total of the second half without overtime"
   ],
-  "test": "tests/order2.test.mjs"
+  "test": "tests/three-books.test.mjs"
  },
  {
-  "n": 42,
-  "title": "Design choice of the owner: suspended Cloudbet lines still fill the boxes",
+  "n": 28,
+  "title": "Design choice of the owner: a line that is closed for a moment still fills the box",
   "was": "This was reported as a fault (round 2 issue 180).",
-  "now": "Kept on purpose. A line that Cloudbet has closed for a moment is still the line of that game, and predicting on it is better than filling nothing while SportyBet is limited. Do not report or change it.",
-  "file": "new-worker.js",
+  "now": "Kept on purpose. A line that a bookmaker has closed for a moment is still the line of that game, and predicting on it is better than filling nothing. It stays for at most 90 minutes and without a price, and only when no bookmaker has the box open. Do not report or change it.",
+  "file": "worker/books.js",
   "has": [
-   "const useSuspended = !anyEnabled && selections.some("
+   "keeps its last line for 90 minutes, without a price: the bookmaker has closed it for the moment"
   ],
-  "test": "tests/order2.test.mjs"
+  "test": "tests/three-books.test.mjs"
  },
  {
-  "n": 43,
+  "n": 29,
   "title": "No prediction stays old: made again after three hours, or when the line moves half a point",
   "was": "A stored prediction was made again only when the line had moved by a point and a half, and in a league on hold not even then. Age never counted, so a prediction could stand for 13 hours and longer.",
   "now": "Owner's order of 29 December 2026. Basketball: a line that moved half a point counts at the next look (by the order of 30 December 2026 every ten minutes, before that after an hour), a prediction of three hours is made again in any case, in leagues on hold too, and the stats behind it are fetched anew after six hours. The background run looks at all games every hour.",
@@ -490,10 +322,10 @@
   "test": "tests/order2.test.mjs"
  },
  {
-  "n": 44,
+  "n": 30,
   "title": "The recent form counts games of this season and the last one, nothing older",
   "was": "Asked for all engines.",
-  "now": "Owner's order of 29 December 2026: \"Anything older than last season should be counted out but if it's still within the range of this current season and last then it's acceptable\". One shared rule in all engines: a game of the last twelve months always counts, one older than two years never, and between them the breaks between seasons are counted (tennis: calendar years). The meetings of the two teams have their own rule, and the team ratings weigh old games down by themselves. Basketball is stricter by an older order (notes an older note and #32): its last ten are of this season only.",
+  "now": "Owner's order of 29 December 2026: \"Anything older than last season should be counted out but if it's still within the range of this current season and last then it's acceptable\". One shared rule in all engines: a game of the last twelve months always counts, one older than two years never, and between them the breaks between seasons are counted (tennis: calendar years). The meetings of the two teams have their own rule, and the team ratings weigh old games down by themselves. Basketball is stricter by an older order (notes an older note and #18): its last ten are of this season only.",
   "file": "index.html",
   "has": [
    "end - x <= 365 * DAY || end - x <= 730 * DAY && back < 2"
@@ -501,10 +333,10 @@
   "test": "tests/order2.test.mjs"
  },
  {
-  "n": 45,
+  "n": 31,
   "title": "The price is kept with every line the recorder sees",
   "was": "The recorder kept prices only for the first and the last look at a game. A pick made in between had no price: 189 of 1,841 played picks in basketball had one.",
-  "now": "Owner's order of 29 December 2026: \"if price is available then record it\". Every move of the main line keeps both prices, and a price that changes by 0.05 or more is written down too. The price of a pick is the one that stood at its line when it was made, SportyBet's first, else Cloudbet's; else the first or last look as before. Without any price the pick stays as it is.",
+  "now": "Owner's order of 29 December 2026: \"if price is available then record it\". Every move of the main line keeps both prices, and a price that changes by 0.05 or more is written down too. The price of a pick is the one that stood at its line when it was made, SportyBet's first, else Bangbet's, else Superbet's; else the first or last look as before. Without any price the pick stays as it is.",
   "file": "tools/money-core.mjs",
   "has": [
    "const paidFor = (b, games, idOf)",
@@ -513,10 +345,10 @@
   "test": "tests/order2.test.mjs"
  },
  {
-  "n": 46,
+  "n": 32,
   "title": "Design choice: the price is known to the engine only and is never shown, and no price stops no pick",
   "was": "Not a fault. Audits asked for the price, the breakeven or the expected return beside a pick, and for no pick without a price.",
-  "now": "Owner's order of 29 December 2026: \"let it be known to the engine alone it should never show\"; \"if the engine has tried all it's possible best and still can't find prices then let it predict like that\". The price is recorded with the lines, no page shows it beside a pick, and a pick without one is made as always, also on a line Cloudbet has suspended. Do not report this again.",
+  "now": "Owner's order of 29 December 2026: \"let it be known to the engine alone it should never show\"; \"if the engine has tried all it's possible best and still can't find prices then let it predict like that\". The price is recorded with the lines, no page shows it beside a pick, and a pick without one is made as always, also on a line a bookmaker has suspended. Do not report this again.",
   "file": "shared/price-rule.js",
   "has": [
    "and it is known to the engine only: no page shows it",
@@ -525,7 +357,7 @@
   "test": "tests/order2.test.mjs"
  },
  {
-  "n": 47,
+  "n": 33,
   "title": "A pick that its own price can not pay is no pick",
   "was": "Nothing asked whether the price pays for the win chance: a pick of 62% was played at 1.45 too, where it loses money by its own number.",
   "now": "Owner's order of 29 December 2026: \"if price is available use it, if not then let it work like that\". After all other rules, a pick with a known price stays only when the win chance it is played on, times that price, is at least 1; else it is NO PLAY with the reason in words, without the number. No price, a suspended line or a line typed by hand: made as always. The stricter form, with the learned honest chance or a margin on top, is NOT used: it is measured every day by the money job (chance times price, kept against dropped, 300 games needed) and tells when it is proven. The learner goes on judging the line alone.",
@@ -536,7 +368,7 @@
   "test": "tests/order2.test.mjs"
  },
  {
-  "n": 48,
+  "n": 34,
   "title": "Wide line ranges: no block any more",
   "was": "A line typed as a range, such as 160.5-200.5, always became NO PLAY.",
   "now": "Owner's order of 29 December 2026: a range, however wide, is no reason for NO PLAY. The middle of it is the line, and the projection and the needed edge decide. The bookmakers' own lines come in as one number, so this is about typed lines only.",
@@ -551,7 +383,7 @@
   "test": "tests/order2.test.mjs"
  },
  {
-  "n": 49,
+  "n": 35,
   "title": "The helper server bb-engine: the engine works without it",
   "was": "The code of the second server stands only in the owner's Cloudflare account. If it broke, its answers were lost.",
   "now": "It holds nothing of its own: it keeps answers of the public stats site for a short time. When it is down, this server reads the address itself, and without packs the page loads the same games the slow way, as it always could. Its code can only be exported by the owner, from their own account; until then this is the owner's known open point, not a new find.",
@@ -562,7 +394,7 @@
   "test": "tests/order2.test.mjs"
  },
  {
-  "n": 50,
+  "n": 36,
   "title": "Design choice of the owner: the Team Q1 boxes are hidden",
   "was": "Reviews called the hidden Team A Q1 and Team B Q1 boxes a fault.",
   "now": "The owner hides them on purpose. Nothing puts them back, and nothing else about them is a fault. A wide range stops them as little as any other market.",
@@ -573,7 +405,7 @@
   "test": "tests/order2.test.mjs"
  },
  {
-  "n": 51,
+  "n": 37,
   "title": "Design choice of the owner, order of 16 December 2026: 2.5 points for a game on the day after a game",
   "was": "A count of 5,451 NBA games: the tired team scores 0.7 to 1.3 less, its opponent 1.7 to 1.8 more.",
   "now": "It stood in the list the owner got on 29 December 2026. The owner's order did not name it, so nothing was changed. The 2.5 points are the owner's order of 16 December 2026; whether the opponent should get a share of them is for the owner to say.",
@@ -584,7 +416,7 @@
   "test": "tests/order2.test.mjs"
  },
  {
-  "n": 52,
+  "n": 38,
   "title": "Owner's order of 29 December 2026: a special pick follows the same table of letters as all others",
   "was": "A from 75% and B from 65% in the special markets, other steps in the main table: one letter had two meanings on one screen.",
   "now": "The special markets ask the main table: A from 65%, B from 58%, below that C, and like everywhere an A shows as B until the chances of that market are proven. Nothing collects such a proof for the special markets yet, so B is their highest letter today. No pick changes. Only basketball has these markets.",
@@ -600,10 +432,10 @@
   ]
  },
  {
-  "n": 53,
+  "n": 39,
   "title": "Decided by the owner: without a PIN on the server the app stays shut",
   "was": "A review wanted the app to open when the server holds no PIN.",
-  "now": "The owner decided it on 29 December 2026: it stays shut. Since #83 and #84 the server is shut then too, and the other five engines do the same.",
+  "now": "The owner decided it on 29 December 2026: it stays shut. Since #69 and #70 the server is shut then too, and the other five engines do the same.",
   "file": "index.html",
   "has": [
    "async function lockBootCheck(other) {"
@@ -611,7 +443,7 @@
   "test": "tests/order2.test.mjs"
  },
  {
-  "n": 54,
+  "n": 40,
   "title": "Decided by the owner: what Tracked Picks counts and shows",
   "was": "Reviews asked for a mark for picks really played, a stake, a public page, a range beside each number, and the source of each single input.",
   "now": "The owner said no on 29 December 2026 to a mark for picks really played with a stake, to a public page of the record, and to a range beside each number. Nothing is added to the screen; the record counts every tracked pick.",
@@ -622,7 +454,7 @@
   "test": "tests/order2.test.mjs"
  },
  {
-  "n": 55,
+  "n": 41,
   "title": "Design choice of the owner: the learners judge the line at 55%",
   "was": "Reviews wanted the learners to judge by the money that came back.",
   "now": "The owner's rule stays: the learners judge the line alone, 55% at the least. A price only serves the pick of the moment, when there is one, and is recorded.",
@@ -633,7 +465,7 @@
   "test": "tests/order2.test.mjs"
  },
  {
-  "n": 56,
+  "n": 42,
   "title": "Decided by the owner: a slip starts with eight legs and shows no price",
   "was": "Reviews wanted fewer legs at the start, and the joint chance, price and return on the slip.",
   "now": "The owner decided it on 29 December 2026: eight legs stay the start (yes to keep eight), and no joint chance, price or return is shown (no). The owner can still choose any number of legs.",
@@ -644,7 +476,7 @@
   "test": "tests/order2.test.mjs"
  },
  {
-  "n": 57,
+  "n": 43,
   "title": "Tested and not taken, team ratings instead of the live formula",
   "was": "The owner ordered on 29 December 2026: test these first and use only the better ones.",
   "now": "The ratings miss less in every league (NBA total 14.99 against 15.43 points), but their picks are not better: 50.3% against 52.3% in men's college at the first line, and in their live test the picks from 53% on won 47.4% of 114. The learner goes on testing them and switches by its own proof.",
@@ -654,7 +486,7 @@
   ]
  },
  {
-  "n": 58,
+  "n": 44,
   "title": "Tested and not taken, the honest chance in place of the simulated one",
   "was": "The owner ordered on 29 December 2026: test these first and use only the better ones.",
   "now": "It is nearer to the results than the old chance (0.252 against 0.279 on 308 new picks), but it has 184 of the 300 new games it needs, and called 51.8% where 47.1% won. It goes live by its own proof, not by hand. A change of it, also one for the number of games, would start that test again.",
@@ -664,7 +496,7 @@
   ]
  },
  {
-  "n": 59,
+  "n": 45,
   "title": "Tested and not taken, overtime half a point on the total",
   "was": "The owner ordered on 29 December 2026: test these first and use only the better ones.",
   "now": "0.01 to 0.03 points nearer; the picks do not change for the better. Too small.",
@@ -674,7 +506,7 @@
   ]
  },
  {
-  "n": 60,
+  "n": 46,
   "title": "Tested and not taken, home points per league",
   "was": "The owner ordered on 29 December 2026: test these first and use only the better ones.",
   "now": "The margin of college games comes nearer, but the picks that came new won 50% of 1,121 and the ones that went 51% of 1,088.",
@@ -684,7 +516,7 @@
   ]
  },
  {
-  "n": 61,
+  "n": 47,
   "title": "Tested and not taken, other bars for the learner and the tuner",
   "was": "The owner ordered on 29 December 2026: test these first and use only the better ones.",
   "now": "In the learner's simulation not one of 320 settings that were no better came through, so a second hurdle would only stop good ones. A longer trial was the better way. The tuner takes a setting back when the picks get worse; that errs on the safe side and stays.",
@@ -694,7 +526,7 @@
   ]
  },
  {
-  "n": 62,
+  "n": 48,
   "title": "Tested and not taken, the trap check for Winner & Total",
   "was": "The owner ordered on 29 December 2026: test these first and use only the better ones.",
   "now": "Picks that the trap check stopped in other markets won 52% of 230, the ones it let through 53%: it would not make this market better. What does is the 55% for both legs together.",
@@ -704,7 +536,7 @@
   ]
  },
  {
-  "n": 63,
+  "n": 49,
   "title": "Tested and not taken, returning players, a list of who was known to be out, and the three layers of absences",
   "was": "The owner ordered on 29 December 2026: test these first and use only the better ones.",
   "now": "No list of who was known to be out before a past game exists, so nothing can be measured yet. The words of the feed are only Out and Day-To-Day. The number for missing players is the owner's order and stays.",
@@ -714,7 +546,7 @@
   ]
  },
  {
-  "n": 64,
+  "n": 50,
   "title": "Tested and not taken, games typed by hand without full-game scores or with quarters only",
   "was": "The owner ordered on 29 December 2026: test these first and use only the better ones.",
   "now": "Every source with halves or quarters has the full score too, so no past game shows whether such picks would be good. Nothing changes.",
@@ -724,7 +556,7 @@
   ]
  },
  {
-  "n": 65,
+  "n": 51,
   "title": "Tested and not taken, the chance on the slip and nested groups",
   "was": "The owner ordered on 29 December 2026: test these first and use only the better ones.",
   "now": "On 4,396 settled picks in order of time the present way misses 0.25869, counting each pick once 0.25886 and taking each group without the smaller one 0.25871: no gain.",
@@ -734,7 +566,7 @@
   ]
  },
  {
-  "n": 66,
+  "n": 52,
   "title": "Tested and not taken, smaller points for the tired team",
   "was": "The owner ordered on 29 December 2026: test these first and use only the better ones.",
   "now": "The total comes nearer, but the picks that came new won 41% of 87 and the ones that went 51% of 215. The owner's 2.5 points stay.",
@@ -744,7 +576,7 @@
   ]
  },
  {
-  "n": 67,
+  "n": 53,
   "title": "Tested and not taken, the first line and its time, and college totals early in the season",
   "was": "The owner ordered on 29 December 2026: test these first and use only the better ones.",
   "now": "The line history already keeps the first and the last line with their time. The gain at the first line (52.9% of 677) is within luck, so no pick waits for it or is refused by it. No pick uses the ratings, early in the season or later.",
@@ -754,7 +586,7 @@
   ]
  },
  {
-  "n": 68,
+  "n": 54,
   "title": "Tested and not taken, corrected samples in Winner & Total and in all markets",
   "was": "The owner ordered on 29 December 2026: test these first and use only the better ones.",
   "now": "No correction of the learner is live, so both ways give the same numbers today and nothing can be measured.",
@@ -764,7 +596,7 @@
   ]
  },
  {
-  "n": 69,
+  "n": 55,
   "title": "Tested and not taken, own limits for the small leagues",
   "was": "The owner ordered on 29 December 2026: test these first and use only the better ones.",
   "now": "A small league has too few past games here to measure its own numbers; the scaled ones stay.",
@@ -774,7 +606,7 @@
   ]
  },
  {
-  "n": 70,
+  "n": 56,
   "title": "Tested and not taken, meetings of another stage or at another place",
   "was": "The owner ordered on 29 December 2026: test these first and use only the better ones.",
   "now": "A total by separate stages missed 0.077 and 0.029 points more in the NBA; the place of the meetings changed nothing.",
@@ -784,7 +616,7 @@
   ]
  },
  {
-  "n": 71,
+  "n": 57,
   "title": "Tested and not taken, a softer auto-pause",
   "was": "The owner ordered on 29 December 2026: test these first and use only the better ones.",
   "now": "4,795 settled picks were played again in order of time. As it is, the pause kept picks that won 54.2% and held 53.2%; with the limit for many tests it kept 53.5% and held 56.2%. The softer one is worse.",
@@ -794,7 +626,7 @@
   ]
  },
  {
-  "n": 72,
+  "n": 58,
   "title": "Tested and not taken, highest and lowest quarter in the ratings",
   "was": "The owner ordered on 29 December 2026: test these first and use only the better ones.",
   "now": "It would start the ratings' own live test again for two boxes that are typed by hand.",
@@ -804,7 +636,7 @@
   ]
  },
  {
-  "n": 73,
+  "n": 59,
   "title": "Tested and not taken, a narrower third quarter",
   "was": "The owner ordered on 29 December 2026: test these first and use only the better ones.",
   "now": "Third quarter picks were called 59.1% and won 52.2% of 209. A narrower spread calls them higher still.",
@@ -814,7 +646,7 @@
   ]
  },
  {
-  "n": 74,
+  "n": 60,
   "title": "Tested and not taken, gain 0.5 for the total",
   "was": "The owner ordered on 29 December 2026: test these first and use only the better ones.",
   "now": "0.01 to 0.07 points nearer, no better picks.",
@@ -824,7 +656,7 @@
   ]
  },
  {
-  "n": 75,
+  "n": 61,
   "title": "Tested and not taken, another order for the slip",
   "was": "The owner ordered on 29 December 2026: test these first and use only the better ones.",
   "now": "The eight picks with the highest chance of each day won 50.8% of 419, all picks 52.9%: within luck. No order is proven better.",
@@ -834,7 +666,7 @@
   ]
  },
  {
-  "n": 76,
+  "n": 62,
   "title": "Looked into, no fault: the format of the leagues",
   "was": "The review could not prove it; the owner ordered on 29 December 2026 to prove it one way or the other.",
   "now": "Looked up on 29 December 2026: one season of all 250 leagues. Every league that plays halves (seven college competitions) is marked as halves, and no league marked as four quarters plays halves.",
@@ -844,7 +676,7 @@
   ]
  },
  {
-  "n": 77,
+  "n": 63,
   "title": "Looked into, no fault: empty leagues are not slower",
   "was": "The review could not prove it; the owner ordered on 29 December 2026 to prove it one way or the other.",
   "now": "Measured on the live app on 29 December 2026: an empty league 2.2 seconds, leagues with games 4.6 and 6.1 seconds; the second time 0.02 seconds for all.",
@@ -854,7 +686,7 @@
   ]
  },
  {
-  "n": 78,
+  "n": 64,
   "title": "Looked into, no fault: the last ten weighed by the opponent",
   "was": "The review could not prove it; the owner ordered on 29 December 2026 to prove it one way or the other.",
   "now": "Counted on 25,000 past games. Totals: NBA first line 54.2% against 51.7%, last line 46.7% against 49.0%; men's college handicap 51.8% against 53.0%. It helps here and harms there; the owner's 60% rule stays as it is.",
@@ -864,7 +696,7 @@
   ]
  },
  {
-  "n": 79,
+  "n": 65,
   "title": "Looked into, no fault: form without one-sided last quarters",
   "was": "The review could not prove it; the owner ordered on 29 December 2026 to prove it one way or the other.",
   "now": "The quarters of the past games stand in for the play lists that do not exist: without the last quarter of one-sided games the form missed 0.035 (+-0.014) points more in the NBA and 0.024 (+-0.009) more in women's college.",
@@ -874,7 +706,7 @@
   ]
  },
  {
-  "n": 80,
+  "n": 66,
   "title": "Looked into, no fault: the same game, the same answer",
   "was": "The review could not prove it; the owner ordered on 29 December 2026 to prove it one way or the other.",
   "now": "On the live app on 29 December 2026 one game was run three times in each of two openings of the page: six times the same table to the letter. A different answer comes from a new line or new data.",
@@ -884,7 +716,7 @@
   ]
  },
  {
-  "n": 81,
+  "n": 67,
   "title": "Looked into, no fault: missing players in college games",
   "was": "The review could not prove it; the owner ordered on 29 December 2026 to prove it one way or the other.",
   "now": "ESPN has the address for both college leagues, but its list is empty, while the NBA's is full. Nothing can be measured until someone publishes one.",
@@ -894,7 +726,7 @@
   ]
  },
  {
-  "n": 82,
+  "n": 68,
   "title": "A due game that starts soon is predicted first",
   "was": "The run went league by league, the league with the fewest open games first. After a fix, when all games are due at once, a men's college game two hours before its start stood at the end of the line, with a prediction 39 hours old (seen live on 29 December 2026).",
   "now": "After the NBA (the owner's order, #2) come the due games that start within four hours, the soonest first; then all others as before. Ice hockey, tennis and football already go by the start; American football and baseball have one short list a day.",
@@ -905,7 +737,7 @@
   "test": "tests/order2.test.mjs"
  },
  {
-  "n": 83,
+  "n": 69,
   "title": "Owner's order of 29 December 2026: a server without a PIN locks itself",
   "was": "When the PIN was taken off the server, every question about data was answered to anybody.",
   "now": "Without a PIN nothing is answered but the lock's own two questions. No PIN and no made-up unlock opens it. All six engines the same. The tests of other parts run a server without a PIN; they set a mark inside their own process, which no setting, address or request can do, and which never opens a server that has a PIN.",
@@ -920,7 +752,7 @@
   "test": "tests/no-pin-shut.test.mjs"
  },
  {
-  "n": 84,
+  "n": 70,
   "title": "One unlock counts for its 12 hours and the lock is never seen meanwhile",
   "was": "Since 29 December 2026 the app was covered at each start until the server had confirmed the unlock. The PIN screen or its cover flashed each time the sport was changed or the app was opened again.",
   "now": "Owner's order of 30 December 2026: while this phone holds an unlock that has not ended, the app opens at once and no lock and no cover is seen, at a new start and when the sport is changed. The server is asked meanwhile: when it says that the unlock does not count, the PIN screen comes. A server that can not be reached closes nothing and is asked again by itself. An unlock from another tab opens a standing PIN screen only after the server has said yes. A server without a PIN opens nothing. This replaces the owner's order of 29 December 2026. All six engines the same.",
@@ -935,7 +767,7 @@
   "test": "tests/lock-check-page.test.mjs"
  },
  {
-  "n": 85,
+  "n": 71,
   "title": "Owner's order of 29 December 2026: play data with impossible points is refused",
   "was": "The check of the play list took any play that scored 1 to 3 points. Two mistakes that hide each other, a free throw worth 3 and a basket worth 1, passed as an exact game.",
   "now": "The points must fit the kind of the play: a free throw 1, a basket from the field 2 or 3, and nothing else scores. In the G League one throw can stand for 2 or 3; that is allowed there. Measured on 82 real games of five leagues: every game that passed before still passes (37), and the same 37 with two such mistakes put in, which all passed before, are all refused. The owner opened this locked part for this change. Only basketball reads ESPN's play list.",
@@ -946,7 +778,7 @@
   "test": "tests/play-points-page.test.mjs"
  },
  {
-  "n": 86,
+  "n": 72,
   "title": "Decided by the owner: overtime counts when the engine measures its own miss",
   "was": "A review wanted the overtime points left out of that measure.",
   "now": "The owner decided it on 29 December 2026: it stays. The line counts overtime too, so the miss has to count it.",
@@ -957,7 +789,7 @@
   "test": "tests/order2.test.mjs"
  },
  {
-  "n": 87,
+  "n": 73,
   "title": "Decided by the owner: a league without an injury list is predicted and graded like the others",
   "was": "A review wanted a lower letter where no list of injured players exists.",
   "now": "The owner decided it on 29 December 2026: it stays as it is.",
@@ -968,7 +800,7 @@
   "test": "tests/order2.test.mjs"
  },
  {
-  "n": 88,
+  "n": 74,
   "title": "Decided by the owner: the small buttons keep their size",
   "was": "A review measured header icons, PREDICTIONS, Run and Clear as small for a finger.",
   "now": "The owner said no to bigger ones on 29 December 2026. The invisible touch areas of the earlier fix stay.",
@@ -979,7 +811,7 @@
   "test": "tests/touch-area-page.test.mjs"
  },
  {
-  "n": 89,
+  "n": 75,
   "title": "Design 1: five tabs at the bottom of Home, a slide goes back",
   "was": "The tabs stood on every page and jumped or were cut on the phone. Their order was Home, Parlay, Picks, Results, More.",
   "now": "Owner's order of 30 December 2026: Home, Picks, Results, Parlay and More, in this order, stand at the bottom of Home and of no other page. On every other page a slide goes one step back, to the right as well as to the left (owner's order of 30 December 2026: both sides), also from a page opened inside another. The refresh button stands in the header, nothing floats over the page. The cross of a page is not seen, a keyboard and a screen reader still find it. The same text in all six engines (shared/look.js and shared/look.css).",
@@ -991,7 +823,7 @@
   "test": "tests/look-page.test.mjs"
  },
  {
-  "n": 90,
+  "n": 76,
   "title": "Home is the engine's own first page",
   "was": "The first page showed the games of the day as cards.",
   "now": "Owner's order of 30 December 2026: the old Home is back: League Tier, the lines, both teams, H2H, and the buttons under them. The tabs at the bottom stay. The header, as on all pages, is a straight red band without round corners, up to the top of the glass (owner's words of 30 December 2026: \"Header still round\"), with the warning sign exactly in the middle, then the ball of the sport with its arrow immediately before the debug button, and the refresh button last. The same text in all six engines (shared/look.js and shared/look.css).",
@@ -1004,7 +836,7 @@
   "test": "tests/look-page.test.mjs"
  },
  {
-  "n": 91,
+  "n": 77,
   "title": "Tracked Picks is the engine's own table",
   "was": "Each match was a card.",
   "now": "Owner's order of 30 December 2026: the old table is back. The header is the new one, with the round Military Raid button beside the refresh button. The same text in all six engines (shared/look.js and shared/look.css).",
@@ -1015,7 +847,7 @@
   "test": "tests/look-page.test.mjs"
  },
  {
-  "n": 92,
+  "n": 78,
   "title": "Design 4: Results as cards",
   "was": "A table with the number of the row before each match.",
   "now": "The same rows as cards, with the league's flag and how much was won today. The counting is the engine's own, nothing was changed in it. The same text in all six engines (shared/look.js and shared/look.css).",
@@ -1026,7 +858,7 @@
   "test": "tests/look-page.test.mjs"
  },
  {
-  "n": 93,
+  "n": 79,
   "title": "Auto Parlay is the engine's own page",
   "was": "Its buttons stood in another order and the picks were cards.",
   "now": "Owner's order of 30 December 2026: the old Auto Parlay is back, with all its buttons at their old places, under the new header. The same text in all six engines (shared/look.js and shared/look.css).",
@@ -1037,7 +869,7 @@
   "test": "tests/look-page.test.mjs"
  },
  {
-  "n": 94,
+  "n": 80,
   "title": "The debug button and Military Raid stand in the headers, More holds the rest",
   "was": "More held Military Raid, the debug page and copy too.",
   "now": "Owner's order of 30 December 2026: the debug page opens with its microscope in the header of Home, right after the ball of the sport, Military Raid with its light in the header of Tracked Picks; the message of Military Raid stands exactly in the middle of the page. More holds the engine report, the learning page, backup, the notifications and the dark look. It has no Lock now and no list of the engines: two quick taps on the refresh button lock, and the ball changes the sport. The same text in all six engines (shared/look.js and shared/look.css).",
@@ -1049,7 +881,7 @@
   "test": "tests/look-page.test.mjs"
  },
  {
-  "n": 95,
+  "n": 81,
   "title": "Design 7: the dark look has a switch",
   "was": "Only the phone decided whether the page was dark.",
   "now": "A switch under More. Without a choice the phone decides, as before. The choice is kept on the phone. The same text in all six engines (shared/look.js and shared/look.css).",
@@ -1060,7 +892,7 @@
   "test": "tests/look-page.test.mjs"
  },
  {
-  "n": 96,
+  "n": 82,
   "title": "Design 8: the keys of the PIN are as big as those of the phone",
   "was": "A small box and the keyboard of the phone, later keys that were too small.",
   "now": "Owner's order of 30 December 2026: nine round keys as big as on the iPhone's own screen, a dot for each of the six digits, and the words of the lock above them. The key with the tick is the Unlock button, and the PIN is written nowhere. The same text in all six engines (shared/look.js and shared/look.css).",
@@ -1072,7 +904,7 @@
   "test": "tests/look-page.test.mjs"
  },
  {
-  "n": 97,
+  "n": 83,
   "title": "Design 9: the ball in the header leads to all six sports",
   "was": "Each engine had only its own address.",
   "now": "A tap on the ball shows the six balls, a tap on one changes the whole page to that sport. On basketball's address the five others stand in folders of it, so the app stays open; the app starts with basketball. Opened at its own address, an engine leads to the others at theirs. The same text in all six engines (shared/look.js and shared/look.css).",
@@ -1083,7 +915,7 @@
   "test": "tests/look-page.test.mjs"
  },
  {
-  "n": 98,
+  "n": 84,
   "title": "One PIN opens all six on the shared address",
   "was": "Each sport would have asked for the PIN again.",
   "now": "After an unlock on basketball's address the five others are unlocked too, each by its own server. A server that says no is asked once, and that sport asks for its PIN itself. Two quick taps on the refresh button lock all six. The PIN is not kept, only the unlock that each server gave. The same text in all six engines (shared/look.js and shared/look.css).",
@@ -1094,7 +926,7 @@
   "test": "tests/look-page.test.mjs"
  },
  {
-  "n": 99,
+  "n": 85,
   "title": "The button of Auto Parlay is called Predict",
   "was": "For one day it was called Build my slip.",
   "now": "Owner's order of 30 December 2026: with the old page its old name is back, on the button and in every message that names it. Football has no such button.",
@@ -1105,7 +937,7 @@
   "test": "tests/look-page.test.mjs"
  },
  {
-  "n": 100,
+  "n": 86,
   "title": "The five other engines stand under basketball's address",
   "was": "A page at another address opens with a browser bar inside an app on the home screen.",
   "now": "functions/_side.js fetches the page, the worker, the manifest and the icons of an engine from that engine's own address, and from its repository when that does not answer. Nothing is copied, so a new version stands there at once. No other file can be read this way. Where no function runs, a small page leads to the engine's own address. Only basketball has this part, because its address is the first one.",
@@ -1116,7 +948,7 @@
   "test": "tests/six-sports.test.mjs"
  },
  {
-  "n": 101,
+  "n": 87,
   "title": "A tap on a league shows its matches at once",
   "was": "The matches often stood there only after a second or third tap. The league of the last visit came back after a reload.",
   "now": "Owner's order of 30 December 2026: a tap on a league opens the list of its matches by itself, and the list fills by itself while the matches are still being read. After a reload or a refresh no league is chosen and the day is Today. The same text in all six engines (shared/match-list.js).",
@@ -1127,7 +959,7 @@
   "test": "tests/first-tap-page.test.mjs"
  },
  {
-  "n": 102,
+  "n": 88,
   "title": "A chosen match that is predicted already shows its table at once",
   "was": "The table came only after Run. A box told that saved stats were used and offered to read them again.",
   "now": "Owner's order of 30 December 2026: choosing a match that is predicted already fills its boxes and shows its output table by itself, as if Run was pressed. It is only shown: no pick is saved and the learner sees nothing before Run. Run reads only the lines of now, at most once a minute, and predicts again. There is no card of the ready prediction, no text about saved stats and no button Refresh stats. All six engines the same.",
@@ -1142,7 +974,7 @@
   ]
  },
  {
-  "n": 103,
+  "n": 89,
   "title": "A count is shown only when it is right",
   "was": "The numbers of the picks showed what the phone remembered and changed a moment later.",
   "now": "Owner's order of 30 December 2026: the counts on Tracked Picks and Results wait until they are certain; a number that will change is never shown first. The same text in all six engines (shared/table-view.js).",
@@ -1154,7 +986,7 @@
   "test": "tests/first-count-page.test.mjs"
  },
  {
-  "n": 104,
+  "n": 90,
   "title": "A new line replaces the pick: one row for a game and market",
   "was": "The same game and market could stand in Tracked Picks two, three and four times, each with another opening line: a phone that had not read the saved picks yet took the newest prediction in as a second pick.",
   "now": "Owner's order of 30 December 2026: the same market of the same game is one pick. A new line takes the place of the old one in the same row, and \"Opening line\" stays beside it. Two open picks of one game and market become one again on every phone: the one made first stays. When the new line gives NO PLAY the pick leaves the table at once, and it comes back when it plays again before the game starts.",
@@ -1165,7 +997,7 @@
   "test": "tests/one-row.test.mjs"
  },
  {
-  "n": 105,
+  "n": 91,
   "title": "Every predicted game is looked at again every ten minutes",
   "was": "Lines of games that were predicted already were looked at once an hour.",
   "now": "Owner's order of 30 December 2026: \"Every already predicted games should fetch new lines for all the matches already predicted every 30mins. Or even 5 or 10mins\". The background job looks every ten minutes and predicts the games whose line moved. The phone takes the new pick over by itself.",
@@ -1176,23 +1008,10 @@
   "test": "tests/every-ten.test.mjs"
  },
  {
-  "n": 106,
-  "title": "Cloudbet is asked more often",
-  "was": "The games of the next three hours were read every 15 minutes and the ones after them every 45 minutes or less.",
-  "now": "Owner's order of 30 December 2026: \"And yes let cloudbet be asked more often\". Games that start within three hours are read every 5 minutes, the ones up to ten hours away every 15 minutes, later ones every half hour to every few hours. Each run of the timer makes two reads, so no part of the coming days waits. This changes only how often is asked; what was reversed on 27 December 2026 stays reversed.",
-  "file": "worker/bb-line-history.js",
-  "has": [
-   "\"cb next\": [0, 3, 5, 1, CB_MAIN]",
-   "\"cb later\": [3, 10, 15, 0, CB_MAIN]",
-   "await lhTick(env, Object.assign({}, deps, { page: null }), now + 1)"
-  ],
-  "test": "tests/bb-line-history.test.mjs"
- },
- {
-  "n": 107,
+  "n": 92,
   "title": "Price receipt, same-book closing capture and shadow measurement (owner, 30 Dec 2026)",
   "was": "Only the picked side's price was kept as paidAtPick, with no book, market, opposite price, quote time or missing reason; settled picks dropped price and closing evidence; closing capture kept a line with no book or prices, so true price CLV could not be counted.",
-  "now": "Owner's orders of 30 December 2026: \"Let's do that then\", \"Anything I told you Always commit to main directly\", and shadow measurement \"Do it\". Every pick keeps a price receipt: book, market, scope, side, line, both prices, main-line flag, quote time, capture time, snapshot age and source route, or PRICE_MISSING with the reason. The receipt is engine-only and no price is shown (locked #46). An unpriced pick is still made exactly as before until the owner rules Item 2 with measured rates. Closing capture records the same book's closing line and both prices; a different book is kept only as a labelled comparison, never as same-book CLV. Receipt and closing evidence stay on settled picks. Priced rate, league split, snapshot age, late evidence and SportyBet refusal counts are measured and reported as counts only. Cloudbet stays; SportyBet cadence, volume and the 400-a-day cap are unchanged; no probing and no per-game polling.",
+  "now": "Owner's orders of 30 December 2026: \"Let's do that then\", \"Anything I told you Always commit to main directly\", and shadow measurement \"Do it\". Every pick keeps a price receipt: book, market, scope, side, line, both prices, main-line flag, quote time, capture time, snapshot age and source route, or PRICE_MISSING with the reason. The receipt is engine-only and no price is shown (locked #32). An unpriced pick is still made exactly as before until the owner rules Item 2 with measured rates. Closing capture records the same book's closing line and both prices; a different book is kept only as a labelled comparison, never as same-book CLV. Receipt and closing evidence stay on settled picks. Priced rate, league split, snapshot age, late evidence and SportyBet refusal counts are measured and reported as counts only. SportyBet cadence, volume and the 400-a-day cap are unchanged; no probing and no per-game polling.",
   "file": "parts/05-games-and-lines/17-apply-main-lines.js",
   "has": [
    "function bbMakePriceReceipt(x)",
@@ -1201,9 +1020,9 @@
   "test": "tests/price-receipt.test.mjs"
  },
  {
-  "n": 108,
+  "n": 93,
   "title": "SportyBet's reads go to the games that start soon, and two more bookmakers are read (owner, 30 Dec 2026)",
-  "was": "SportyBet refused half of the reads and the ones that came were shared over three pages, so a game about to start waited behind tomorrow's games. A line that Cloudbet had closed had no price anywhere else.",
+  "was": "SportyBet refused half of the reads and the ones that came were shared over three pages, so a game about to start waited behind tomorrow's games. A closed line had no price anywhere else.",
   "now": "Owner's orders of 30 December 2026: \"I just don't want a situation whereby the Snapshot lines will be too old and it will be unable to fetch recent\" and \"Yes. And that's how we will do it for the rest of the engines too\". When SportyBet's list fills two pages or more, two of three reads ask only for the games of the next hours; no read is added, and the wait between reads, the pauses and the daily cap stay. When SportyBet does not know that question, its answer is kept as page 1 and it is not asked again. Bangbet, then Superbet, are read by the timer: soonest games first, at most a few in each run, with a daily cap and long pauses after a refusal. Since the same day their lines are the lines of the engine (#3). Where a pick has no price of its own bookmaker, the price of SportyBet's stored copy, Bangbet or Superbet is written beside it at exactly the same line and side, with the bookmaker's name and its age, never older than 90 minutes. This is a shadow measurement: it changes no line and no pick and no page shows it.",
   "file": "worker/books.js",
   "has": [

@@ -1,4 +1,4 @@
-/* LOCKED NOTE #108 (LOCKED #108): chosen by the owner, see LOCKED-NOTES.md. */
+/* LOCKED NOTE #93 (LOCKED #93): chosen by the owner, see LOCKED-NOTES.md. */
 /* Another bookmaker's price is written beside a pick only at exactly the same line and side, with the bookmaker's name and age, and changes nothing. Made-up games only. */
 import "./no-pin-open.mjs"; import fs from "node:fs"; import path from "node:path"; import { createRequire } from "node:module"; import { fileURLToPath } from "node:url";
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), ".."), page = fs.readFileSync(path.join(root, "index.html"), "utf8"), PriceRule = createRequire(import.meta.url)("../shared/price-rule.js");

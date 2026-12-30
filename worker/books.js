@@ -191,7 +191,7 @@ export function booksHealth(all, now) {
    asks: { id: the game, at: when it was predicted, market, part (quarter, period, set), line: as the bookmaker writes it (a handicap from the home side), side: its place in MARKETS, home, away: names when known, put } */
 const SAVED_MS = 30 * MIN, words = (t) => new Set(String(t || "").normalize("NFKD").toLowerCase().replace(/[^a-z0-9 ]/g, "").split(" ").filter((w) => w.length > 2)), meet = (a, b) => { const x = words(a), y = words(b); return [...x].some((w) => y.has(w)); };
 /* the two teams stand the other way round at this bookmaker */
-const crossed = (k, q) => !!(q.home && q.away) && meet(q.home, k.away) && meet(q.away, k.home) && !(meet(q.home, k.home) && meet(q.away, k.away));
+export const crossed = (k, q) => !!(q.home && q.away) && meet(q.home, k.away) && meet(q.away, k.home) && !(meet(q.home, k.home) && meet(q.away, k.away));
 export function shadowPrice(kept, q, now) {
   const none = (reason) => ({ v: 1, status: "PRICE_MISSING", reason }), line = q.line === null || q.line === undefined || q.line === "" ? NaN : Number(q.line), set = MARKETS[q.market]; if (!set || !(q.side >= 0 && q.side < set[0].length)) return none("MARKET_NOT_LISTED");
   if (set[1] && !Number.isFinite(line)) return none("NO_LINE"); if (!Array.isArray(kept) || !kept.length) return none("NO_OTHER_BOOK");

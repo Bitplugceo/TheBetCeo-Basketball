@@ -112,7 +112,7 @@ if (scopeSensitive.includes(mk) && scope !== "regulation_only" && scope !== "ove
 const _scopeUnknown = !scope || scope === "unknown";
 const _regEndVerified = !!(scores.regulationVerified && !scores.overtimeObserved);
 if (!_scopeUnknown) return null;
-/* LOCKED NOTE #86: chosen by the owner, see LOCKED-NOTES.md. */
+/* LOCKED NOTE #72: chosen by the owner, see LOCKED-NOTES.md. */
 /* Design: Games that went to overtime count toward the learner like every other game. */
 if (_regEndVerified) { try { m.scopeResolvedBy = "no_ot_verified"; } catch (_sE) {} }
 else {

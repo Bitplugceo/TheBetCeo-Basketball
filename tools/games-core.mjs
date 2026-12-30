@@ -1,6 +1,6 @@
-/* Design: Full names, real game numbers and final scores, for every league. Cloudbet writes some teams short and gives every game its own number; the final score stands
+/* Design: Full names, real game numbers and final scores, for every league. The three bookmakers write Sportradar's own numbers; the final score stands
    at ESPN (NBA, WNBA, colleges) or Sportradar (all others) under another number. This file only thinks (tools/games-job.mjs reads and writes):
-   it learns which Cloudbet team, game and competition is which one at the source, always with the engine's one rule (shared/bb-teams.js). */
+   it learns which team, game and competition of the lists is which one at the source, always with the engine's one rule (shared/bb-teams.js). */
 import { createRequire } from "module"; const T = createRequire(import.meta.url)("../shared/bb-teams.js");
 export const HOUR = 36e5, DAY = 864e5, KEEP_GAMES_MS = 10 * DAY, RESULT_AFTER_MS = 2 * HOUR, POSTPONED_VOID_MS = 48 * HOUR;
 /* the leagues the app reads at ESPN, with ESPN's own league names; the leagues with a source of their own; every other league is read at Sportradar */
@@ -16,13 +16,6 @@ const WOMEN = /women|femen|femin|damen|ladies|wnba|\bw\b/i, low = (v) => String(
 /* the games of the bookmakers (joinGames in worker/book-lines.js). They write Sportradar's own numbers for the game, the league and the teams, so the game at Sportradar is known at once */
 export function bookGames(list, into = new Map()) {
   for (const g of list || []) if (g && g.id && g.home && g.away && g.t && g.at > 0) into.set(String(g.id), { id: String(g.id), sr: true, t: g.at, c: "sr:tournament:" + g.t, cn: String(g.tn || ""), hk: g.hi ? "sr:competitor:" + g.hi : "", ak: g.ai ? "sr:competitor:" + g.ai : "", h: String(g.home), a: String(g.away), ha: "", aa: "", w: WOMEN.test(g.cn + " " + g.tn) });
-  return into;
-}
-export function cloudbetGames(body, into = new Map()) {
-  for (const c of (body && body.competitions) || []) for (const e of c.events || []) {
-    const h = e.home || {}, a = e.away || {}, t = Date.parse(e.startTime || e.cutoffTime); if (e.id == null || !h.name || !a.name || !(t > 0)) continue;
-    into.set(String(e.id), { id: String(e.id), t, c: String(c.key || ""), cn: String(c.name || ""), hk: low(h.key), ak: low(a.key), h: T.fullName(h.name, h.key, h.abbreviation, c.key), a: T.fullName(a.name, a.key, a.abbreviation, c.key), ha: h.abbreviation || "", aa: a.abbreviation || "", w: WOMEN.test(c.key) });
-  }
   return into;
 }
 export function sportradarGames(json, into = new Map()) {
@@ -44,7 +37,7 @@ export function espnGames(json, slug, into = new Map()) {
 /* ---------- learning ---------- */
 export const emptyState = () => ({ v: 1, at: 0, teams: {}, games: {}, comps: {}, recs: {}, recsAt: 0, final: {} });
 const vote = (o, k, n) => { o[k] = (o[k] || 0) + n; }, best = (o) => Object.entries(o || {}).sort((x, y) => y[1] - x[1])[0];
-/* the competitions of the source that belong to one competition of Cloudbet: seen in at least two games; one game is enough when it is the only one seen (not for ESPN, which has few leagues) */
+/* the competitions of the source that belong to one competition of the lists: seen in at least two games; one game is enough when it is the only one seen (not for ESPN, which has few leagues) */
 export function accepted(votes, least = 1) { const b = best(votes); return b ? Object.entries(votes).filter(([, n]) => (n >= 2 && n * 10 >= b[1]) || (n >= least && Object.keys(votes).length === 1)).map(([k]) => k) : []; }
 /* one more look at a team: the same name counts up, another name counts down and takes over at nothing left; a game counts once */
 export function learnTeam(teams, key, name, id, weight, game, now) {
@@ -123,7 +116,7 @@ export function numbersFor(g, state, lists, uts) {
     const f = T.findGame([...lists.es.values()].filter((x) => x.slug === ESPN_SLUGS[g.league]), e, { sameLeague: true }); if (f) add("espn", f.g.id);
   } else { if (own && src === "sportradar") add("sportradar", n); if (!own) add("sportradar", known.s); }
   const sr = [...lists.sr.values()], inside = uts && uts.length ? T.findGame(sr.filter((x) => uts.includes(x.ut)), e, { sameLeague: true }) : null, world = inside || T.findGame(sr, Object.assign({ w: WOMEN.test(g.league) }, e), {}); if (world) add("sportradar", world.g.id);
-  /* a number with "sr:match:" in front can be Cloudbet's or already Sportradar's own */
+  /* a number with "sr:match:" in front can be an older one or already Sportradar's own */
   if (!own && src !== "espn") add("sportradar", n);
   return out;
 }

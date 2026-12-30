@@ -155,7 +155,7 @@ return (h % 12 || 12) + ":" + m + (h >= 12 ? " PM" : " AM");
 }
 function freshCfg() {
 return {
-/* LOCKED NOTE #56: chosen by the owner, see LOCKED-NOTES.md. */
+/* LOCKED NOTE #42: chosen by the owner, see LOCKED-NOTES.md. */
 legs: 8,
 day: 0,
 leagues: [],

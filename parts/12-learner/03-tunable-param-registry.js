@@ -378,7 +378,7 @@ appliesTo: [ "ft", "h1", "team_a", "team_b" ],
 description: "Volatility-ratio cap above which an Over is forced to NO PLAY (applyBBMarketGate). Provisional - validate on settled data.",
 lastVerifiedAt: null
 },
-/* LOCKED NOTE #51: chosen by the owner, see LOCKED-NOTES.md. */
+/* LOCKED NOTE #37: chosen by the owner, see LOCKED-NOTES.md. */
 fatigueB2BPenalty: {
 value: -2.5,
 min: -6,

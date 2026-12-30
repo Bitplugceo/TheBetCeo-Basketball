@@ -1,43 +1,4 @@
 /* PART of new-worker.js. */
-__name(cbEventRoute, "cbEventRoute");
-var CB_BATCH_MAX_IDS = 15;
-/* LOCKED INPUT cbEventsBatchRoute: owner order, do not change. */
-async function cbEventsBatchRoute(request, url, env) {
-  const seen = {}, ids = [];
-  String(url.searchParams.get("ids") || "").split(",").forEach(function (x) {
-    const m = /^(?:sr:match:)?(\d{1,12})$/.exec(String(x || "").trim());
-    if (m && !seen[m[1]] && ids.length < CB_BATCH_MAX_IDS) { seen[m[1]] = 1; ids.push(m[1]); }
-  });
-  if (!ids.length) return bbSportyJson({ ok: false, error: "bad_ids", hint: "ids=123,456 (numeric or sr:match:123), at most " + CB_BATCH_MAX_IDS }, 400, BB_SPORTY_CORS);
-  const fresh = url.searchParams.get("fresh") === "1";
-  const t0 = Date.now(), events = {}, missing = String(url.searchParams.get("ids") || "").split(",").map(function (x) { return x.trim(); }).filter(function (x, i, all) { const m = /^(?:sr:match:)?(\d{1,12})$/.exec(x); return x && all.indexOf(x) === i && (!m || ids.indexOf(m[1]) < 0); }).map(function (x) { return /^\d+$/.test(x) ? "sr:match:" + x : x.slice(0, 40); });
-  let next = 0;
-  async function one(id) {
-    const u = new URL(url.toString());
-    u.pathname = "/sporty/event";
-    u.search = "?id=" + id + (fresh ? "&fresh=1" : "");
-    let timer = null;
-    const ends = new AbortController();
-    try {
-      const res = await Promise.race([
-        cbEventRoute(request, u, env, ends.signal),
-        new Promise(function (r) { timer = setTimeout(function () { r(null); ends.abort(); }, 9000); })
-      ]);
-      if (!res || res.status !== 200) { missing.push("sr:match:" + id); return; }
-      const body = await res.json();
-      if (body && body.ok && body.data && Array.isArray(body.data.markets)) events["sr:match:" + id] = body; else missing.push("sr:match:" + id);
-    } catch (_e) {
-      missing.push("sr:match:" + id);
-    } finally {
-      if (timer) clearTimeout(timer);
-    }
-  }
-  async function worker() { while (next < ids.length) { const id = ids[next++]; await one(id); } }
-  await Promise.all([worker(), worker(), worker(), worker(), worker()]);
-  return bbSportyJson({ ok: true, route: "/sporty/events", provider: "cloudbet", events: events, missing: missing, count: Object.keys(events).length, durationMs: Date.now() - t0, at: Date.now() }, 200, BB_SPORTY_CORS);
-}
-/* END LOCKED INPUT */
-__name(cbEventsBatchRoute, "cbEventsBatchRoute");
 
 /* LOCKED INPUT bbSnapshotStatus: owner order, do not change. */
 async function bbSnapshotStatus(env) {
@@ -59,7 +20,7 @@ async function bbSnapshotCron(env, onPage) {
   } });
 }
 /* END LOCKED INPUT */
-/* Design: A Cloudbet game is matched to its SportyBet id so it can be booked. */
+/* Design: a game without a number of the bookmakers is found by its two teams and its start, so it can be booked. */
 var SRM_STOP = { basket: 1, basketball: 1, basquete: 1, basquet: 1, baloncesto: 1, pallacanestro: 1, bc: 1, bk: 1, kk: 1, cb: 1, cd: 1, club: 1, the: 1, de: 1, del: 1, da: 1, do: 1, la: 1, le: 1, fc: 1, sc: 1, ac: 1, as: 1, ca: 1, ec: 1, sk: 1, ks: 1, mks: 1, hc: 1, ehc: 1, hk: 1, team: 1, university: 1, univ: 1, of: 1, and: 1, sport: 1, sports: 1, sportiva: 0, ice: 1, hockey: 1 };
 var SRM_GENERIC = { state: 1, st: 1, saint: 1, sankt: 1, san: 1, santa: 1, santo: 1, sao: 1, los: 1, las: 1, el: 1, new: 1, city: 1, north: 1, south: 1, east: 1, west: 1, central: 1, northern: 1, southern: 1, eastern: 1, western: 1, upper: 1, lower: 1, united: 1, real: 1, sporting: 1, athletic: 1, atletico: 1, atletica: 1, tech: 1, am: 1, college: 1, academy: 1, akademija: 1, academia: 1, cal: 1, union: 1, unione: 1, sportiva: 1, polisportiva: 1, women: 1, ladies: 1, jr: 1, ii: 1, iii: 1, b: 1, a: 1, m: 1, u: 1, uni: 1, uc: 1 };
 /* LOCKED INPUT srmNorm: owner order, do not change. */
@@ -209,4 +170,3 @@ async function sridResolve(env, sport, home, away, startMs, maxAgeMs) {
 }
 /* END LOCKED INPUT */
 var SRID_SPORT = "2";
-var BB_CB_FALLBACK_AGE_MS = 90 * 60e3;

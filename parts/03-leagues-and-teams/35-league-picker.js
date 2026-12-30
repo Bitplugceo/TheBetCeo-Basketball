@@ -160,7 +160,7 @@ list.addEventListener("click", function(e) {
 var d = e.target.closest ? e.target.closest(".bbo") : null;
 if (!d) return;
 /* Design: a tap on the league that is already chosen loads its games once more. */
-/* LOCKED NOTE #31: chosen by the owner, see LOCKED-NOTES.md. */
+/* LOCKED NOTE #17: chosen by the owner, see LOCKED-NOTES.md. */
 if (d.dataset.v || sel.value !== d.dataset.v) {
 sel.value = d.dataset.v;
 label();

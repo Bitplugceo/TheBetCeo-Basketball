@@ -1,4 +1,4 @@
-/* Holds the owner's choices: LOCKED #27, LOCKED #88. */
+/* Holds the owner's choices: LOCKED #13, LOCKED #74. */
 /* Small buttons that are easy to hit (the owner's choice of 27 Dec 2026): the look stays as it is, a bigger area reacts, no button takes a neighbour's place. The real page at phone size, no network.
    Run: node tests/touch-area-page.test.mjs */
 import { createRequire } from "module"; import fs from "fs"; const need = createRequire(import.meta.url);

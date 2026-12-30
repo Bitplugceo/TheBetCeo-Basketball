@@ -21,7 +21,7 @@ function fresh() { var age = st.file ? Date.now() - Number(st.file.at) : NaN; re
 function good(p) { var two = function (x) { return Array.isArray(x) && x.length === 2 && x.every(function (v) { return typeof v === "number" && isFinite(v); }); }; return !!(p && Object.prototype.hasOwnProperty.call(NAMES, p.k) && two(p.A) && two(p.B) && p.p >= 0.55 && p.p <= 1 && typeof p.say === "string"); }
 function pair(x, none) { return Array.isArray(x) && x.length === 2 && x.every(Number.isInteger) && x[0] >= 0 && x[0] <= x[1] && (x[1] > 0 || none === true); }
 function sure(p) { var n = function (v) { return typeof v === "number" && isFinite(v); }; return good(p) && n(p.p) && pair(p.A) && pair(p.B) && (p.M == null || pair(p.M, true)) && (p.k === "sweep" ? p.say === "YES" : p.k === "margin" ? /^\d+(?:-\d+|\+)$/.test(p.say) && n(p.proj) && p.proj >= 0 : (p.say === "OVER" || p.say === "UNDER") && n(p.line) && p.line > 0 && n(p.proj) && p.proj >= 0); }
-/* LOCKED NOTE #52: chosen by the owner, see LOCKED-NOTES.md. */
+/* LOCKED NOTE #38: chosen by the owner, see LOCKED-NOTES.md. */
 /* Owner's order (29 Dec 2026): these markets follow the same table of letters as all others. The key is the market's own, so an A waits until its own chances are proven, like everywhere */
 function grade(p, league, key) { return typeof resolveConfidenceGradeFromWinProbability === "function" ? resolveConfidenceGradeFromWinProbability(p, league || "", key, {}) : "NaN"; }
 function word(p) { return p.k === "run" ? p.say + " " + p.line : p.say; }
