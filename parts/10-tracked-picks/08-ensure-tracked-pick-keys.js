@@ -52,6 +52,72 @@ if (out.agesMs.length) { out.ageMedianMs = out.agesMs[out.agesMs.length >> 1]; o
 delete out.agesMs;
 return out;
 }
+/* SHADOW last5 vs last10 (owner's order of 31 Dec 2026): use everything,
+   only the form window differs. Served picks are unchanged; the shadow is
+   recorded on the same tracked pick, sharing its price receipt, same-book
+   closing and CLV, until the owner promotes a window on evidence.
+   Current served truth, verified: the FT/1H projection number already reads
+   limit 5, while fetched inputs, the 60% form rule and H2H use 10. This lane
+   therefore compares the 60% form support of the last 5 against the last 10
+   on identical series/line/side; it invents no projection and no price. */
+function bbWindowShadowForPick(pickRow, snapshot) {
+const p = pickRow && typeof pickRow === "object" ? pickRow : {}, parsed = snapshot && snapshot.parsed && typeof snapshot.parsed === "object" ? snapshot.parsed : {};
+const mk = String(p.marketKey || "").toLowerCase(), line = Number(p.line);
+const pair = (s, a) => { const S = Array.isArray(parsed[s]) ? parsed[s] : [], A = Array.isArray(parsed[a]) ? parsed[a] : [], out = []; for (let i = 0; i < Math.min(S.length, A.length); i++) { const x = Number(S[i]), y = Number(A[i]); if (Number.isFinite(x) && Number.isFinite(y)) out.push(x + y); } return out; };
+const diff = (s, a) => { const S = Array.isArray(parsed[s]) ? parsed[s] : [], A = Array.isArray(parsed[a]) ? parsed[a] : [], out = []; for (let i = 0; i < Math.min(S.length, A.length); i++) { const x = Number(S[i]), y = Number(A[i]); if (Number.isFinite(x) && Number.isFinite(y)) out.push(x - y); } return out; };
+const one = k => (Array.isArray(parsed[k]) ? parsed[k] : []).map(Number).filter(Number.isFinite);
+let teams = null, sideWord = "";
+const side = String(p.side || "").toLowerCase(), text = String(p.pick || p.displayPick || "").toUpperCase();
+if (mk === "ft") teams = { A: pair("aFTScored", "aFTAllowed"), B: pair("bFTScored", "bFTAllowed") };
+else if (mk === "h1") teams = { A: pair("a1HScored", "a1HAllowed"), B: pair("b1HScored", "b1HAllowed") };
+else if (mk === "h2") teams = { A: pair("a2HScored", "a2HAllowed"), B: pair("b2HScored", "b2HAllowed") };
+else if (mk === "team_a") teams = { A: one("aFTScored") };
+else if (mk === "team_b") teams = { B: one("bFTScored") };
+else if (mk === "h1_team_a") teams = { A: one("a1HScored") };
+else if (mk === "h1_team_b") teams = { B: one("b1HScored") };
+else if (mk === "handicap") teams = { A: diff("aFTScored", "aFTAllowed"), B: diff("bFTScored", "bFTAllowed").map(v => -v) };
+if (side === "over" || text.startsWith("OVER")) sideWord = "OVER";
+else if (side === "under" || text.startsWith("UNDER")) sideWord = "UNDER";
+else if (mk === "handicap" && (side === "home" || side === "away")) sideWord = "OVER";
+const need = n => !(n >= 2) ? null : n > 5 ? Math.ceil(0.6 * n - 1e-9) : Math.min(Math.max(n - 1, 2), 3);
+const judge = size => {
+if (!teams || !Number.isFinite(line) || !sideWord) return { status: "UNAVAILABLE", reason: !teams ? "NO_SERIES_FOR_MARKET" : "NO_LINE_OR_SIDE", teams: {} };
+const out = { status: "PASS", teams: {} }; let few = false, bad = false;
+Object.keys(teams).forEach(k => {
+const vals = teams[k].slice(0, size); let hits = 0, pushes = 0;
+vals.forEach(v => { const seen = mk === "handicap" && k === "B" ? v : v, at = mk === "handicap" ? (k === "A" ? line : -line) : line; if (Math.abs(seen - at) < 1e-9) pushes++; else if ((seen > at) === (sideWord === "OVER")) hits++; });
+const decided = vals.length - pushes, required = need(decided);
+out.teams[k] = { used: vals.length, hits, pushes, decided, required };
+if (decided < (size === 10 ? 5 : 4)) few = true; else if (hits < required) bad = true;
+});
+out.status = few ? "UNAVAILABLE" : bad ? "FAIL" : "PASS";
+return out;
+};
+const last5 = judge(5), last10 = judge(10);
+return { label: "SHADOW", version: "window-shadow-1", marketKey: mk || "other", last5, last10, disagree: last5.status !== last10.status };
+}
+function bbWindowShadowSummary(picks) {
+const out = { total: 0, disagree: 0, last5: { pass: 0, fail: 0, unavailable: 0, clvN: 0, clvMeanPct: null, wins: 0, losses: 0 }, last10: { pass: 0, fail: 0, unavailable: 0, clvN: 0, clvMeanPct: null, wins: 0, losses: 0 }, byCell: {} };
+const sums = { last5: 0, last10: 0 };
+(Array.isArray(picks) ? picks : []).forEach(p => {
+const w = p && p.windowShadow && typeof p.windowShadow === "object" ? p.windowShadow : null;
+if (!w || w.label !== "SHADOW") return;
+out.total++; if (w.disagree) out.disagree++;
+const cell = String(p.league || p.competition || "unknown") + "|" + String(p.marketKey || "other");
+const C = out.byCell[cell] || (out.byCell[cell] = { total: 0, disagree: 0, last5Pass: 0, last10Pass: 0, last5ClvN: 0, last10ClvN: 0 });
+C.total++; if (w.disagree) C.disagree++;
+[ "last5", "last10" ].forEach(k => {
+const st = String(w[k] && w[k].status || "UNAVAILABLE").toLowerCase(), O = out[k];
+if (st === "pass") { O.pass++; C[k + "Pass"]++;
+const sameBook = p.priceReceipt && p.closingReceipt && p.priceReceipt.book && p.priceReceipt.book === p.closingReceipt.book && Number.isFinite(Number(p.priceClvPct));
+if (sameBook) { O.clvN++; C[k + "ClvN"]++; sums[k] += Number(p.priceClvPct); }
+if (p.resultStatus === "win") O.wins++; else if (p.resultStatus === "loss") O.losses++;
+} else if (st === "fail") O.fail++; else O.unavailable++;
+});
+});
+[ "last5", "last10" ].forEach(k => { out[k].clvMeanPct = out[k].clvN ? sums[k] / out[k].clvN : null; });
+return out;
+}
 /* Shadow measurement report (owner's order of 30 Dec 2026): counts only, no
    price is shown (locked #32). Snapshot log entries are the Worker's own
    record of SportyBet answers/refusals; reading them asks SportyBet nothing. */
@@ -65,6 +131,10 @@ const lines = ["Shadow measurement (partial until a full day has run)",
 "Snapshot age at pick: median " + (s.ageMedianMs == null ? "NaN" : Math.round(s.ageMedianMs / 1000) + "s") + ", p90 " + (s.ageP90Ms == null ? "NaN" : Math.round(s.ageP90Ms / 1000) + "s"),
 "Same-book closing: " + s.closingSameBook + "/" + s.closingEligible + " eligible (" + pct(s.closingRate) + "); closing captured " + s.closing,
 "Late closing evidence by book: " + (Object.entries(s.lateByBook).map(([k, v]) => k + " " + v).join(", ") || "none yet")];
+const ws = bbWindowShadowSummary(picks), clvTxt = o => o.clvN ? o.clvMeanPct.toFixed(2) + "% over " + o.clvN : "NaN";
+lines.push("SHADOW last5 vs last10 form support: " + ws.total + " picks, disagree " + ws.disagree + "; last5 pass " + ws.last5.pass + " fail " + ws.last5.fail + " unavailable " + ws.last5.unavailable + ", same-book CLV " + clvTxt(ws.last5) + ", settled " + ws.last5.wins + "W/" + ws.last5.losses + "L; last10 pass " + ws.last10.pass + " fail " + ws.last10.fail + " unavailable " + ws.last10.unavailable + ", same-book CLV " + clvTxt(ws.last10) + ", settled " + ws.last10.wins + "W/" + ws.last10.losses + "L");
+const cells = Object.entries(ws.byCell).sort((a, b) => b[1].total - a[1].total).slice(0, 12);
+if (cells.length) lines.push("SHADOW window by league|market: " + cells.map(([k, v]) => k + " " + v.total + " disagree " + v.disagree + " last5pass " + v.last5Pass + " last10pass " + v.last10Pass).join("; "));
 const leagues = Object.entries(s.byLeague).sort((a, b) => b[1].total - a[1].total).slice(0, 12);
 if (leagues.length) lines.push("Leagues: " + leagues.map(([k, v]) => k + " " + v.priced + "/" + v.total + " (" + pct(v.rate) + ")").join("; "));
 const log = snapshot && Array.isArray(snapshot.log) ? snapshot.log : [];
