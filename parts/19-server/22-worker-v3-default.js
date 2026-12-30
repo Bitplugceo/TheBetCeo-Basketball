@@ -32,6 +32,7 @@ var worker_v3_default = {
       url.searchParams.delete("lk");
       request = new Request(url.toString(), request);
     }
+    { const _rn = await pushRenew(request, url, env); if (_rn) return _rn; } /* a phone with a new address: tells it with the app closed, proves itself with its old one */
     const _gate = await bbLockGate(request, env, url, _lk);
     if (_gate) return _gate;
     { const _pr = await pushRoute(request, url, env, BB_PUSH_CFG); if (_pr) return _pr; }

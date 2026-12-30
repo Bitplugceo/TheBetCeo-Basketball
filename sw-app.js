@@ -113,8 +113,26 @@ self.addEventListener("message", (e) => {
 });
 self.addEventListener("push", (e) => {
   let d = {}; try { d = e.data ? e.data.json() : {}; if (!d || typeof d !== "object") d = { body: d == null ? "" : String(d) }; } catch (_e) { d = { title: "Basketball", body: e.data ? e.data.text() : "" }; }
-  e.waitUntil(self.registration.showNotification(String(d.title || "Basketball"), { body: String(d.body || ""), tag: String(d.tag || "push"), icon: "icons/app-192.png" }));
+  e.waitUntil(self.registration.showNotification(String(d.title || "Basketball"), { body: String(d.body || ""), tag: String(d.tag || "push"), icon: "icons/app-192.png" }) /* some phones refuse the extra parts: a plain message always appears */ .catch(() => self.registration.showNotification(String(d.title || "TheBetCeo"), { body: String(d.body || "") })));
 });
+/* Design (as in the owner's VCF app): the iPhone gave the app a new address for its messages, or took the old one away. The server is told at once, with the app closed: the old address and its secret show that it is the same phone. No PIN is kept here */
+async function renewPush(e) {
+  const b64 = (s) => { const t = atob(String(s).replace(/-/g, "+").replace(/_/g, "/") + "===".slice((String(s).length + 3) % 4)); return Uint8Array.from(t, (c) => c.charCodeAt(0)); };
+  let box = null, n = null; try { box = await caches.open("push-note-" + ENGINE); const x = await box.match("/push-note"); n = x ? await x.json() : null; } catch (_e) {}
+  const was = e.oldSubscription && e.oldSubscription.toJSON ? e.oldSubscription.toJSON() : null, old = was && was.endpoint && was.keys ? { endpoint: was.endpoint, auth: was.keys.auth } : n ? { endpoint: n.ep, auth: n.auth } : null; if (!old || !old.endpoint || !old.auth) return false;
+  for (let i = 0; i < 3; i++) {
+    try {
+      const key = n && n.key ? b64(n.key) : e.oldSubscription && e.oldSubscription.options && e.oldSubscription.options.applicationServerKey;
+      const sub = e.newSubscription || await self.registration.pushManager.getSubscription() || await self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+      const r = await fetch(MIRROR.replace("/app-mirror/", "/push-v1/renew"), { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ old, sub: sub.toJSON() }) });
+      if (r.ok) { const j = sub.toJSON(); try { await box.put("/push-note", new Response(JSON.stringify({ ep: j.endpoint, auth: j.keys.auth, key: n && n.key || "" }))); } catch (_c) {} return true; }
+      if (r.status === 400 || r.status === 403) return false; /* the server does not know this phone: it is signed up when the app is opened */
+    } catch (_e) {}
+    await new Promise((f) => setTimeout(f, 2000 * (i + 1)));
+  }
+  return false;
+}
+self.addEventListener("pushsubscriptionchange", (e) => { e.waitUntil(renewPush(e)); });
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
   e.waitUntil((async () => {
