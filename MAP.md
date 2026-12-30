@@ -648,7 +648,7 @@ The big files `index.html`, `new-worker.js`, `shared/bb-evidence-engine.js` are 
 | 521 | `tools/r2-store.mjs` | 26 | openStore | 488, 489, 490, 495, 496, 498, 499, 507, 509, 511 | open |
 | 522 | `tools/ratings-bench.mjs` | 46 | bench, judge, run, text, ALONE, used, GROUPS, WAYS | 487, 495, 521, 523, 529, 540 | open |
 | 523 | `tools/ratings-core.mjs` | 81 | prepare, track, blend, trackParts, follow, TOTAL, LEVEL, RATING and 2 more | 496, 499, 509, 511, 517, 522, 524, 531, 535, 538 | open |
-| 524 | `tools/ratings-job.mjs` | 105 | pastMiss, rateSaved, rateNext, baseSums, basesOf, seasonsMissing, playedBets, run and 4 more | 470, 487, 488, 495, 508, 521, 523, 529, 536, 540 | open |
+| 524 | `tools/ratings-job.mjs` | 110 | pastMiss, rateSaved, rateNext, baseSums, basesOf, seasonsMissing, playedBets, addMoney and 5 more | 470, 487, 488, 495, 508, 521, 523, 529, 536, 540 | open |
 | 525 | `tools/ready-job.mjs` | 152 | newest, readyRow, openInputs, pack, unpack, stepsOf, readSlate, lineAt and 14 more | 453, 454, 470, 489, 495, 502, 513, 517, 521, 526 | open |
 | 526 | `tools/record-job.mjs` | 46 | balanced, middle, besideMain, besideSporty, wonAt, run, E, tell | 470, 521, 525, 546 | open |
 | 527 | `tools/record-pack.js` | 44 | finished, empty, read, add, keepOnly, wants, write, path and 3 more |  | open |
