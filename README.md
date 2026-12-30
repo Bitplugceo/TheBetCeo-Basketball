@@ -8,7 +8,7 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 
 | | Subject | Folder | Files |
 |---|---|---|---|
-| 01 | **Start of the page: first safety, addresses, storage, buttons** | [`parts/01-start`](parts/01-start) | 9 |
+| 01 | **Start of the page: first safety, addresses, storage, buttons** | [`parts/01-start`](parts/01-start) | 10 |
 | 02 | **PIN lock** | [`parts/02-pin-lock`](parts/02-pin-lock) | 2 |
 | 03 | **Leagues and teams** | [`parts/03-leagues-and-teams`](parts/03-leagues-and-teams) | 35 |
 | 04 | **Where games, results and statistics come from** | [`parts/04-data-sources`](parts/04-data-sources) | 53 |
@@ -36,7 +36,7 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 ### Every file
 
 <details>
-<summary><b>01. Start of the page: first safety, addresses, storage, buttons</b> (9)</summary>
+<summary><b>01. Start of the page: first safety, addresses, storage, buttons</b> (10)</summary>
 
 - [parts/ORDER-index.html](parts/ORDER-index.html)
 - [parts/01-start/01-rate-429.js](parts/01-start/01-rate-429.js)
@@ -47,6 +47,7 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 - [parts/01-start/06-write-async-storage.js](parts/01-start/06-write-async-storage.js)
 - [parts/01-start/07-app-state.js](parts/01-start/07-app-state.js)
 - [parts/01-start/08-page-is-ready.js](parts/01-start/08-page-is-ready.js)
+- [parts/01-start/09-one-rule-last5.js](parts/01-start/09-one-rule-last5.js)
 
 </details>
 
