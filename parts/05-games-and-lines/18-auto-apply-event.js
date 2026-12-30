@@ -82,8 +82,10 @@ provider: String(data && data._bbProvider || ""),
 sbEventId: String(data && (data.sbEventId || data.__sb) || ""),
 lines: inv,
 prices: PriceRule.list(markets),
-hcp: bbHcpPrices(markets, data, r.swapped)
+hcp: bbHcpPrices(markets, data, r.swapped),
+swapped: r.swapped === true
 };
+try { bbLoadExtraPrices(_stashEventId, data.homeTeamName, data.awayTeamName); } catch (_xp) {}
 try {
 const _fsv = document.getElementById("fixtureSelect");
 window.__bbSportyVerifiedEvent = {

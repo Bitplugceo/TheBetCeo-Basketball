@@ -4,7 +4,7 @@
    CF_TOKEN=... CF_ACC=... node tools/line-history-job.mjs            -> only shows what it would do
    CF_TOKEN=... CF_ACC=... node tools/line-history-job.mjs --write    -> stores the day files and deletes the folded pieces */
 import zlib from "zlib"; import { fileURLToPath } from "url"; import path from "path";
-import { BBK_PREFIX, bbkHealth } from "../worker/bb-books.js"; import { LH_PREFIX, LH_MAIN, LH_CLOSED, LH_NO_PRICE, lhPackCloudbet } from "../worker/bb-line-history.js"; import { createRequire } from "module"; const T = createRequire(import.meta.url)("../shared/bb-teams.js");
+import { BOOKS_PREFIX, booksHealth } from "../worker/books.js"; import { LH_PREFIX, LH_MAIN, LH_CLOSED, LH_NO_PRICE, lhPackCloudbet } from "../worker/bb-line-history.js"; import { createRequire } from "module"; const T = createRequire(import.meta.url)("../shared/bb-teams.js");
 
 const HOUR = 3600e3, DAY = 864e5, RAW = LH_PREFIX + "raw/", DAYS = LH_PREFIX + "days/";
 export const OPEN_BEFORE_MS = 2 * HOUR, CLOSE_WITHIN_MS = 45 * 60e3;
@@ -154,6 +154,7 @@ export async function sportyHealth(read, now) {
   /* whether a page or a long wait before a read changes how often SportyBet answers */
   const pages = [...new Set(log.map((x) => x.page))].sort().map((p) => "page " + p + " " + share(log.filter((x) => x.page === p))), wait = log.map((x, i) => [x, i ? (x.at - log[i - 1].at) / 60e3 : null]).filter((x) => x[1] !== null), after = (a, b) => share(wait.filter((x) => x[1] >= a && x[1] < b).map((x) => x[0]));
   return ["SportyBet list: asked " + ago(m.lastAt) + ", last answer " + ago(m.lastOkAt) + ", " + (m.dayCount || 0) + " reads on " + m.day + ", " + (i.n || 0) + " games on " + (i.pages || 0) + " pages; last error " + (m.lastErr || "none") + ", refused " + (m.limitedTotal || 0) + " times" + (Number(m.pausedUntil) > now ? ", paused for " + Math.round((m.pausedUntil - now) / 60e3) + " more min" : "") + "; answered " + share(log) + " of its last reads (" + pages.join(", ") + "; asked again after up to 15 min " + after(0, 15.5) + ", after up to 1 h " + after(15.5, 61) + ", later " + after(61, 1e9) + ").",
+    "SportyBet aimed reads (the games starting soon): " + (m.soon ? (m.soon.unknown ? "NOT understood, the answer was kept as page 1" : "window " + m.soon.h + " h, " + m.soon.n + " games") + ", " + ago(m.soon.at) : "none yet") + "; turn " + (m.turn === undefined ? "none" : m.turn) + "; first and last start on that read, hours ahead: " + (m.soon && Array.isArray(m.soon.span) ? m.soon.span.join(" to ") : "not noted"),
     "SportyBet reads: " + log.slice(-40).map((x) => new Date(x.at).toISOString().slice(5, 16) + " page " + x.page + " " + (x.error || x.limited ? "FAILED " + (x.error || "limit") : x.rows + " games")).join(" | ")];
 }
 /* Is a part of the recorder silent? Cloudbet is read every 15 minutes, the score lists only every two hours, so an hour without one is normal. */
@@ -204,7 +205,7 @@ async function fold() {
   const kind = (s) => keys.filter((k) => k.startsWith(RAW + s + "-")).length;
   const readText = async (k) => { const r = await call(obj(k)); return r.ok ? await r.text() : null; };
   for (const line of await sportyHealth(readText, now)) console.log(line);
-  { let books = null; try { books = JSON.parse(await readText(BBK_PREFIX + "meta.json")); } catch (_e) { books = null; } for (const line of bbkHealth(books, now)) console.log("Extra bookmaker " + line); }
+  { let books = null; try { books = JSON.parse(await readText(BOOKS_PREFIX + "meta.json")); } catch (_e) { books = null; } for (const line of booksHealth(books, now)) console.log("Extra bookmaker " + line); }
   console.log("Pieces waiting: " + keys.length + " (SportyBet " + kind("sb") + ", Cloudbet " + kind("cb") + ", scores " + kind("sr") + "); day files: " + have.length);
   const quiet = silent(state, now);
   if (!keys.length) { if (WRITE && quiet) throw Object.assign(new Error("The recorder is not working: " + quiet + "."), { own: true }); return; }

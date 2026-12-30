@@ -19,6 +19,7 @@
 @@ parts/19-server/19-lock-route.js
 @@ parts/19-server/20-learn-handle-get.js
 @@ parts/19-server/21-learn-handle-post.js
+@@ parts/19-server/23-extra-prices.js
 @@ parts/19-server/22-worker-v3-default.js
 @@ parts/19-server/23-push-watch-tick.js
 @@ parts/19-server/24-push-route.js

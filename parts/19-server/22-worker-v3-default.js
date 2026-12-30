@@ -14,7 +14,7 @@ var worker_v3_default = {
       if (_lh && !_lh.ok) console.log("line history", JSON.stringify(_lh));
     } catch (_lhE) { console.log("line history", String(_lhE && _lhE.message || _lhE)); }
     /* Design: the two extra bookmakers come after everything else: a slow one makes nothing wait */
-    try { await BBK.bbkTick(env, { fetch: function (u, o) { return fetch(u, Object.assign({ signal: AbortSignal.timeout(12000) }, o)); } }, Date.now()); } catch (_bk) { console.log("extra books", String(_bk && _bk.message || _bk)); }
+    try { await BOOKS.booksTick(env, { fetch: function (u, o) { return fetch(u, Object.assign({ signal: AbortSignal.timeout(12000) }, o)); } }, Date.now()); } catch (_bk) { console.log("extra books", String(_bk && _bk.message || _bk)); }
   },
   async fetch(request, env, ctx) {
     { const _mu = new URL(request.url); if (_mu.pathname.startsWith("/app-mirror/")) return await appMirrorRoute(request, _mu, "/TheBetCeo-Basketball/"); }
@@ -79,6 +79,7 @@ var worker_v3_default = {
         if (!(request.method === "GET" && url.pathname === "/bb/c" && url.searchParams.get("url"))) return jsonResponse({ ok: false, error: "bb_engine_unreachable" }, 502);
       }
     }
+    if (url.pathname === "/sporty/prices") return await bbExtraPrices(request, url, env).catch(function () { return bbSportyJson({ ok: false, error: "prices_unavailable" }, 503, BB_SPORTY_CORS); });
     if (url.pathname === "/sporty/list" || url.pathname === "/sporty/event" || url.pathname === "/sporty/events" || url.pathname === "/sporty/book" || url.pathname === "/sporty/booking" || url.pathname === "/sporty/cache-status" || url.pathname === "/sporty/snapshot-status" || url.pathname === "/sporty/realid" || url.pathname.indexOf("/sporty/cb/") === 0) {
       const _sporty = await bbSportyLines(request, url, env, ctx);
       if (_sporty)

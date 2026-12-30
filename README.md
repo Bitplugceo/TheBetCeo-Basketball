@@ -12,7 +12,7 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 | 02 | **PIN lock** | [`parts/02-pin-lock`](parts/02-pin-lock) | 2 |
 | 03 | **Leagues and teams** | [`parts/03-leagues-and-teams`](parts/03-leagues-and-teams) | 35 |
 | 04 | **Where games, results and statistics come from** | [`parts/04-data-sources`](parts/04-data-sources) | 53 |
-| 05 | **Games of the day and betting lines** | [`parts/05-games-and-lines`](parts/05-games-and-lines) | 22 |
+| 05 | **Games of the day and betting lines** | [`parts/05-games-and-lines`](parts/05-games-and-lines) | 23 |
 | 06 | **Last matches (form) and head to head** | [`parts/06-form-and-meetings`](parts/06-form-and-meetings) | 40 |
 | 07 | **Injuries and rest days** | [`parts/07-injuries-and-rest`](parts/07-injuries-and-rest) | 5 |
 | 08 | **The engine: the numbers behind a prediction** | [`parts/08-engine`](parts/08-engine) | 35 |
@@ -26,9 +26,9 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 | 16 | **Debug** | [`parts/16-debug`](parts/16-debug) | 16 |
 | 17 | **Phone app: messages, storage, refresh, cloud copy** | [`parts/17-phone-app`](parts/17-phone-app) | 10 |
 | 18 | **Look: colours, sizes, places** | [`parts/18-look`](parts/18-look) | 12 |
-| 19 | **Server** | [`parts/19-server`](parts/19-server) | 25 |
+| 19 | **Server** | [`parts/19-server`](parts/19-server) | 26 |
 | 20 | **Files that all six engines share** | [`shared`](shared) | 18 |
-| 21 | **Server: its other files** | [`worker`](worker) | 4 |
+| 21 | **Server: its other files** | [`worker`](worker) | 5 |
 | 22 | **App: service worker and small pages** | [`american-football`](american-football), [`baseball`](baseball), [`football`](football), [`functions`](functions), [`functions/american-football`](functions/american-football), [`functions/baseball`](functions/baseball), [`functions/football`](functions/football), [`functions/ice-hockey`](functions/ice-hockey), [`functions/tennis`](functions/tennis), [`ice-hockey`](ice-hockey), [`tennis`](tennis) | 12 |
 | 23 | **Jobs and tools that run on GitHub** | [`tools`](tools) | 55 |
 | 24 | **Timers on GitHub** | [`.github/workflows`](.github/workflows) | 13 |
@@ -159,7 +159,7 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 </details>
 
 <details>
-<summary><b>05. Games of the day and betting lines</b> (22)</summary>
+<summary><b>05. Games of the day and betting lines</b> (23)</summary>
 
 - [parts/05-games-and-lines/01-710-fixture-series.js](parts/05-games-and-lines/01-710-fixture-series.js)
 - [parts/05-games-and-lines/02-sporty-phrases.js](parts/05-games-and-lines/02-sporty-phrases.js)
@@ -178,6 +178,7 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 - [parts/05-games-and-lines/15-append-cloudbet-fixtures.js](parts/05-games-and-lines/15-append-cloudbet-fixtures.js)
 - [parts/05-games-and-lines/16-auto-resolve-sporty-event.js](parts/05-games-and-lines/16-auto-resolve-sporty-event.js)
 - [parts/05-games-and-lines/17-apply-main-lines.js](parts/05-games-and-lines/17-apply-main-lines.js)
+- [parts/05-games-and-lines/17b-extra-prices.js](parts/05-games-and-lines/17b-extra-prices.js)
 - [parts/05-games-and-lines/18-auto-apply-event.js](parts/05-games-and-lines/18-auto-apply-event.js)
 - [parts/05-games-and-lines/19-auto-parse-diag.js](parts/05-games-and-lines/19-auto-parse-diag.js)
 - [parts/05-games-and-lines/20-auto-fetch-lines.js](parts/05-games-and-lines/20-auto-fetch-lines.js)
@@ -570,7 +571,7 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 </details>
 
 <details>
-<summary><b>19. Server</b> (25)</summary>
+<summary><b>19. Server</b> (26)</summary>
 
 - [parts/ORDER-new-worker.js](parts/ORDER-new-worker.js)
 - [parts/19-server/01-sb-settle-batch-candidate.js](parts/19-server/01-sb-settle-batch-candidate.js)
@@ -595,6 +596,7 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 - [parts/19-server/20-learn-handle-get.js](parts/19-server/20-learn-handle-get.js)
 - [parts/19-server/21-learn-handle-post.js](parts/19-server/21-learn-handle-post.js)
 - [parts/19-server/22-worker-v3-default.js](parts/19-server/22-worker-v3-default.js)
+- [parts/19-server/23-extra-prices.js](parts/19-server/23-extra-prices.js)
 - [parts/19-server/23-push-watch-tick.js](parts/19-server/23-push-watch-tick.js)
 - [parts/19-server/24-push-route.js](parts/19-server/24-push-route.js)
 
@@ -625,11 +627,12 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 </details>
 
 <details>
-<summary><b>21. Server: its other files</b> (4)</summary>
+<summary><b>21. Server: its other files</b> (5)</summary>
 
-- [worker/bb-books.js](worker/bb-books.js)
 - [worker/bb-line-history.js](worker/bb-line-history.js)
 - [worker/bb-snapshot.js](worker/bb-snapshot.js)
+- [worker/books-sport.js](worker/books-sport.js)
+- [worker/books.js](worker/books.js)
 - [worker/usage.js](worker/usage.js)
 
 </details>

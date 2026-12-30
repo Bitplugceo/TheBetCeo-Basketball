@@ -4,7 +4,7 @@ Written by `node tools/audit.mjs --write`. Do not change it by hand.
 
 The audit goes from number 1 to the last number. A file is finished after two clean audits in a row. When the file is changed, it opens again by itself.
 
-553 files, 0 finished.
+556 files, 0 finished.
 
 - **Works with**: the numbers of the files it shares names with, the closest first. Look at them when a fault leaves the file.
 - 🔒: it holds a LOCKED INPUT part, which is changed only when the owner asks for it.
@@ -15,674 +15,677 @@ The big files `index.html`, `new-worker.js`, `shared/bb-evidence-engine.js` are 
 
 | No. | File | Lines | What stands in it | Works with | Audit |
 |---|---|---|---|---|---|
-| 1 | `parts/ORDER-index.html` | 669 | #time-limit-v1, #engine-one-rule-v1, #bb-shadow-slate-guard-v1, #bb-rate-429-v1, #bb-retired-individual-period-market-inputs, #bb-no-tap-zoom-v1, #bb-ios-no-focus-zoom-v1, #look-css and 46 more | 3, 9, 10, 34, 35, 184, 210, 285, 328, 343 | open |
-| 2 | `parts/01-start/01-rate-429.js` | 38 | bbRate429Guard, isWorker, nf, st, rem, url, sentAt, __bbRate429 and 3 more | 3, 10, 242, 245, 258, 450, 451 | open |
-| 3 | `parts/01-start/02-addresses-and-first-safety.js` | 190 | bbWorkerBase, bbLockFetchGate, lockToken, limited, plainRequest, bbLockHold, ended, hasTok and 37 more | 1, 10, 273, 308, 315, 330, 341, 347, 362, 368 | open |
-| 4 | `parts/01-start/03-ios-no-focus-zoom.js` | 9 |  | 262 | open |
-| 5 | `parts/01-start/04-free-storage.js` | 97 | bbFreeStorage, done, readJ, writeJ, tailArr, trimTeamStore, bbQxIndexInvalidate, o and 12 more | 132, 135, 175, 303, 317, 319, 328, 405, 406, 409 | open |
-| 6 | `parts/01-start/05-boot-errors.js` | 95 | spawnFatalTerminal, __betceoWatchdogError, __betceoWatchdogRejection, whenLoaded, t, esc, file, msg and 16 more | 47, 119, 184, 213, 262, 291, 296, 305, 328, 337 | open |
-| 7 | `parts/01-start/06-write-async-storage.js` | 348 | bbTrackerPickAgeRefMs, bbTrackerPickOnPage, _bbNoteIdbFailure, bbIdbDiagnostics, _bbResetDb, _bbIdbOpenOnce, initBBDatabase, _bbIdbTxOnce and 56 more | 3, 48, 57, 231, 232, 239, 240, 247, 256, 469 | open |
-| 8 | `parts/01-start/07-app-state.js` | 193 | engineDebug, g_engineAlertNeedsReview, g_engineAlertLastLine, AppState, _quietProbe, _isRejection, stamp, detail and 4 more | 7, 9, 50, 206, 235, 236, 286, 394, 395, 396 | open |
-| 9 | `parts/01-start/08-page-is-ready.js` | 357 | applySystemTheme, applySavedTheme, resumeLiveTrackerNow, prefersDark, mq, headerErrorBtn, trackerToggleBtn, trackerMilitaryRaidBtn and 50 more | 194, 205, 230, 242, 248, 396, 398, 426, 460, 461 | open |
+| 1 | `parts/ORDER-index.html` | 670 | #time-limit-v1, #engine-one-rule-v1, #bb-shadow-slate-guard-v1, #bb-rate-429-v1, #bb-retired-individual-period-market-inputs, #bb-no-tap-zoom-v1, #bb-ios-no-focus-zoom-v1, #look-css and 46 more | 3, 9, 10, 34, 35, 185, 211, 286, 329, 344 | open |
+| 2 | `parts/01-start/01-rate-429.js` | 38 | bbRate429Guard, isWorker, nf, st, rem, url, sentAt, __bbRate429 and 3 more | 3, 10, 243, 246, 259, 452, 453 | open |
+| 3 | `parts/01-start/02-addresses-and-first-safety.js` | 190 | bbWorkerBase, bbLockFetchGate, lockToken, limited, plainRequest, bbLockHold, ended, hasTok and 37 more | 1, 10, 274, 309, 316, 331, 342, 348, 363, 369 | open |
+| 4 | `parts/01-start/03-ios-no-focus-zoom.js` | 9 |  | 263 | open |
+| 5 | `parts/01-start/04-free-storage.js` | 97 | bbFreeStorage, done, readJ, writeJ, tailArr, trimTeamStore, bbQxIndexInvalidate, o and 12 more | 133, 136, 176, 304, 318, 320, 329, 406, 407, 410 | open |
+| 6 | `parts/01-start/05-boot-errors.js` | 95 | spawnFatalTerminal, __betceoWatchdogError, __betceoWatchdogRejection, whenLoaded, t, esc, file, msg and 16 more | 47, 120, 185, 214, 263, 292, 297, 306, 329, 338 | open |
+| 7 | `parts/01-start/06-write-async-storage.js` | 348 | bbTrackerPickAgeRefMs, bbTrackerPickOnPage, _bbNoteIdbFailure, bbIdbDiagnostics, _bbResetDb, _bbIdbOpenOnce, initBBDatabase, _bbIdbTxOnce and 56 more | 3, 48, 57, 232, 233, 240, 241, 248, 257, 471 | open |
+| 8 | `parts/01-start/07-app-state.js` | 193 | engineDebug, g_engineAlertNeedsReview, g_engineAlertLastLine, AppState, _quietProbe, _isRejection, stamp, detail and 4 more | 7, 9, 50, 207, 236, 237, 287, 395, 396, 397 | open |
+| 9 | `parts/01-start/08-page-is-ready.js` | 357 | applySystemTheme, applySavedTheme, resumeLiveTrackerNow, prefersDark, mq, headerErrorBtn, trackerToggleBtn, trackerMilitaryRaidBtn and 50 more | 195, 206, 231, 243, 249, 397, 399, 427, 462, 463 | open |
 
 ## 02. PIN lock
 
 | No. | File | Lines | What stands in it | Works with | Audit |
 |---|---|---|---|---|---|
-| 10 | `parts/02-pin-lock/01-pin-lock.js` | 219 | recordEarlyStorageError, lockFetch, lockShow, lockEnded, lockOpened, lockHeld, lockLater, lockBootCheck and 50 more | 1, 2, 3, 7, 87, 132, 201, 227, 233, 245 | open |
+| 10 | `parts/02-pin-lock/01-pin-lock.js` | 219 | recordEarlyStorageError, lockFetch, lockShow, lockEnded, lockOpened, lockHeld, lockLater, lockBootCheck and 50 more | 1, 2, 3, 7, 87, 133, 202, 228, 234, 246 | open |
 | 11 | `parts/02-pin-lock/02-lock-message-stays.js` | 9 | orig, ov, __bbLockShow |  | open |
 
 ## 03. Leagues and teams
 
 | No. | File | Lines | What stands in it | Works with | Audit |
 |---|---|---|---|---|---|
-| 12 | `parts/03-leagues-and-teams/01-bb-league-group.js` | 93 | bbSignalProbability, bbClearOldLearnerLists, bbOtAllowance, outcome, pWin, decisive, p, cond and 5 more | 122, 124, 125, 127, 131, 153, 169, 185, 195, 223 | open |
-| 13 | `parts/03-leagues-and-teams/02-loose-team-name-match.js` | 67 | bbLooseTeamNameMatch, STOP, QUAL, tok, A, q, other, core and 2 more | 122, 135, 136, 254, 454 | open |
-| 14 | `parts/03-leagues-and-teams/03-retired-no-history-leagues.js` | 9 | bbIsRetiredNoHistoryLeague, BB_RETIRED_NO_HISTORY_LEAGUES | 36, 41, 114, 140, 279, 368 | open |
+| 12 | `parts/03-leagues-and-teams/01-bb-league-group.js` | 93 | bbSignalProbability, bbClearOldLearnerLists, bbOtAllowance, outcome, pWin, decisive, p, cond and 5 more | 123, 125, 126, 128, 132, 154, 170, 186, 196, 224 | open |
+| 13 | `parts/03-leagues-and-teams/02-loose-team-name-match.js` | 67 | bbLooseTeamNameMatch, STOP, QUAL, tok, A, q, other, core and 2 more | 123, 136, 137, 255, 456 | open |
+| 14 | `parts/03-leagues-and-teams/03-retired-no-history-leagues.js` | 9 | bbIsRetiredNoHistoryLeague, BB_RETIRED_NO_HISTORY_LEAGUES | 36, 41, 114, 141, 280, 369 | open |
 | 15 | `parts/03-leagues-and-teams/04-edge-points-of-leagues-1-australia-nbl1-wildcard.js` | 302 | LEAGUE_EDGE_POINT_THRESHOLDS | 16, 17, 18, 19, 20, 21, 22, 23, 24, 25 | open |
-| 16 | `parts/03-leagues-and-teams/05-edge-points-of-leagues-2-belgium-beker-van-belgie.js` | 301 |  | 15, 296 | open |
-| 17 | `parts/03-leagues-and-teams/06-edge-points-of-leagues-3-brazil-paulista-divisao-especial-a-1.js` | 301 |  | 15, 296 | open |
-| 18 | `parts/03-leagues-and-teams/07-edge-points-of-leagues-4-czech-republic-cesky-pohar.js` | 301 |  | 15, 296 | open |
-| 19 | `parts/03-leagues-and-teams/08-edge-points-of-leagues-5-fiba-intercontinental-cup.js` | 301 |  | 15, 296 | open |
-| 20 | `parts/03-leagues-and-teams/09-edge-points-of-leagues-6-germany-bbl-pokal-26-27.js` | 301 |  | 15, 296 | open |
-| 21 | `parts/03-leagues-and-teams/10-edge-points-of-leagues-7-international-asia-cup-qualification.js` | 301 |  | 15, 296 | open |
-| 22 | `parts/03-leagues-and-teams/11-edge-points-of-leagues-8-international-european-north-basketball-league.js` | 301 |  | 15, 296 | open |
-| 23 | `parts/03-leagues-and-teams/12-edge-points-of-leagues-9-international-u18-next-generation-tournament.js` | 301 |  | 15, 296 | open |
-| 24 | `parts/03-leagues-and-teams/13-edge-points-of-leagues-10-international-u20-central-american-and-caribbean.js` | 301 |  | 15, 296 | open |
-| 25 | `parts/03-leagues-and-teams/14-edge-points-of-leagues-11-japan-b-league-one.js` | 301 |  | 15, 296 | open |
-| 26 | `parts/03-leagues-and-teams/15-edge-points-of-leagues-12-netherlands-basketball-netherlands-super-cup.js` | 301 |  | 15, 296 | open |
-| 27 | `parts/03-leagues-and-teams/16-edge-points-of-leagues-13-netherlands-bnxt-dutch-league.js` | 301 |  | 15, 296 | open |
-| 28 | `parts/03-leagues-and-teams/17-edge-points-of-leagues-14-republic-of-korea-kbl-cup.js` | 301 |  | 15, 296 | open |
-| 29 | `parts/03-leagues-and-teams/18-edge-points-of-leagues-15-spain-copa-del-rey-2026.js` | 101 |  | 15, 296 | open |
-| 30 | `parts/03-leagues-and-teams/19-edge-points-of-leagues-16-switzerland-swiss-cup.js` | 101 |  | 15, 296 | open |
-| 31 | `parts/03-leagues-and-teams/20-edge-points-of-leagues-17-usa-college-basketball-crown.js` | 321 |  | 15, 296 | open |
-| 32 | `parts/03-leagues-and-teams/21-edge-points-of-leagues-18-usa-ncaa-division-i-national-championship.js` | 322 |  | 15, 296 | open |
-| 33 | `parts/03-leagues-and-teams/22-league-bases.js` | 320 | bbWinnerThresholdFloor, bbHandicapThresholdFloor, bbMarginFloorFor, bbMarginMarketThreshold, _bbRawLeagueEdgePointThreshold, getLeagueEdgePointThreshold, getLeagueEdgePointThreshold_BASE, mk and 20 more | 15, 35, 36, 95, 132, 149, 192, 277, 278, 286 | open |
-| 34 | `parts/03-leagues-and-teams/23-league-regulation-minutes.js` | 290 | getLeagueRegulationMinutes, bbResolveRecencyWeights, LEAGUE_REGULATION_MINUTES, lk, minutes, shaped, decay, d and 1 more | 1, 35, 36, 50, 62, 70, 78, 148, 153, 278 | open |
-| 35 | `parts/03-leagues-and-teams/24-update-league-vol-cache.js` | 286 | isIncrowdEuroAutoFetchLeague, isKblAutoFetchLeague, isAutoFetchLeague, isUsEspnLeague, bbHistoricalCutoffActive, bbSharedLeagueBase, getLeagueVolLimit, safeLocalStorageJSON and 77 more | 36, 42, 114, 136, 140, 151, 196, 252, 274, 366 | open |
-| 36 | `parts/03-leagues-and-teams/25-league-fetch-rules.js` | 294 | getLeagueScoreBase, removeLegacyVolatilityLimitOverrides, normalizeLeagueKey, lk, learned, LEAGUE_CONFIG_MAP, BB_DEDUPED_LEAGUE_ALIASES, changed and 7 more | 14, 33, 34, 35, 41, 42, 149, 196, 197, 278 | open |
+| 16 | `parts/03-leagues-and-teams/05-edge-points-of-leagues-2-belgium-beker-van-belgie.js` | 301 |  | 15, 297 | open |
+| 17 | `parts/03-leagues-and-teams/06-edge-points-of-leagues-3-brazil-paulista-divisao-especial-a-1.js` | 301 |  | 15, 297 | open |
+| 18 | `parts/03-leagues-and-teams/07-edge-points-of-leagues-4-czech-republic-cesky-pohar.js` | 301 |  | 15, 297 | open |
+| 19 | `parts/03-leagues-and-teams/08-edge-points-of-leagues-5-fiba-intercontinental-cup.js` | 301 |  | 15, 297 | open |
+| 20 | `parts/03-leagues-and-teams/09-edge-points-of-leagues-6-germany-bbl-pokal-26-27.js` | 301 |  | 15, 297 | open |
+| 21 | `parts/03-leagues-and-teams/10-edge-points-of-leagues-7-international-asia-cup-qualification.js` | 301 |  | 15, 297 | open |
+| 22 | `parts/03-leagues-and-teams/11-edge-points-of-leagues-8-international-european-north-basketball-league.js` | 301 |  | 15, 297 | open |
+| 23 | `parts/03-leagues-and-teams/12-edge-points-of-leagues-9-international-u18-next-generation-tournament.js` | 301 |  | 15, 297 | open |
+| 24 | `parts/03-leagues-and-teams/13-edge-points-of-leagues-10-international-u20-central-american-and-caribbean.js` | 301 |  | 15, 297 | open |
+| 25 | `parts/03-leagues-and-teams/14-edge-points-of-leagues-11-japan-b-league-one.js` | 301 |  | 15, 297 | open |
+| 26 | `parts/03-leagues-and-teams/15-edge-points-of-leagues-12-netherlands-basketball-netherlands-super-cup.js` | 301 |  | 15, 297 | open |
+| 27 | `parts/03-leagues-and-teams/16-edge-points-of-leagues-13-netherlands-bnxt-dutch-league.js` | 301 |  | 15, 297 | open |
+| 28 | `parts/03-leagues-and-teams/17-edge-points-of-leagues-14-republic-of-korea-kbl-cup.js` | 301 |  | 15, 297 | open |
+| 29 | `parts/03-leagues-and-teams/18-edge-points-of-leagues-15-spain-copa-del-rey-2026.js` | 101 |  | 15, 297 | open |
+| 30 | `parts/03-leagues-and-teams/19-edge-points-of-leagues-16-switzerland-swiss-cup.js` | 101 |  | 15, 297 | open |
+| 31 | `parts/03-leagues-and-teams/20-edge-points-of-leagues-17-usa-college-basketball-crown.js` | 321 |  | 15, 297 | open |
+| 32 | `parts/03-leagues-and-teams/21-edge-points-of-leagues-18-usa-ncaa-division-i-national-championship.js` | 322 |  | 15, 297 | open |
+| 33 | `parts/03-leagues-and-teams/22-league-bases.js` | 320 | bbWinnerThresholdFloor, bbHandicapThresholdFloor, bbMarginFloorFor, bbMarginMarketThreshold, _bbRawLeagueEdgePointThreshold, getLeagueEdgePointThreshold, getLeagueEdgePointThreshold_BASE, mk and 20 more | 15, 35, 36, 95, 133, 150, 193, 278, 279, 287 | open |
+| 34 | `parts/03-leagues-and-teams/23-league-regulation-minutes.js` | 290 | getLeagueRegulationMinutes, bbResolveRecencyWeights, LEAGUE_REGULATION_MINUTES, lk, minutes, shaped, decay, d and 1 more | 1, 35, 36, 50, 62, 70, 78, 149, 154, 279 | open |
+| 35 | `parts/03-leagues-and-teams/24-update-league-vol-cache.js` | 286 | isIncrowdEuroAutoFetchLeague, isKblAutoFetchLeague, isAutoFetchLeague, isUsEspnLeague, bbHistoricalCutoffActive, bbSharedLeagueBase, getLeagueVolLimit, safeLocalStorageJSON and 77 more | 36, 42, 114, 137, 141, 152, 197, 253, 275, 367 | open |
+| 36 | `parts/03-leagues-and-teams/25-league-fetch-rules.js` | 294 | getLeagueScoreBase, removeLegacyVolatilityLimitOverrides, normalizeLeagueKey, lk, learned, LEAGUE_CONFIG_MAP, BB_DEDUPED_LEAGUE_ALIASES, changed and 7 more | 14, 33, 34, 35, 41, 42, 150, 197, 198, 279 | open |
 | 37 | `parts/03-leagues-and-teams/26-league-formats-1-brazil-paulista-divisao-especial-a-1.js` | 317 | BB_LEAGUE_FORMAT_REGISTRY | 38, 39, 40, 41 | open |
 | 38 | `parts/03-leagues-and-teams/27-league-formats-2-international-european-north-basketball-league.js` | 316 |  | 37 | open |
 | 39 | `parts/03-leagues-and-teams/28-league-formats-3-international-u20-central-american-and-caribbean.js` | 316 |  | 37 | open |
 | 40 | `parts/03-leagues-and-teams/29-league-formats-4-usa-ncaa-division-i-national-championship.js` | 311 |  | 37 | open |
-| 41 | `parts/03-leagues-and-teams/30-ncaa-team-map.js` | 203 | bbGetLeagueFormatRegistryEntry, bbResolveVerifiedRegulationPeriods, getLeagueFetchRulesForLeague, key, entry, ruleP, lk, direct and 3 more | 14, 36, 37, 42, 55, 59, 61, 67, 95, 238 | open |
-| 42 | `parts/03-leagues-and-teams/31-search-team-from-api.js` 🔒 | 385 | bbLiveFetchEspnEvents, getTrackedLeagueApiBase, getLeagueBase, bbTmFetchCompetition, fetchLeagueTeamCatalog, highlight, closeDrop, selectTeam and 70 more | 9, 35, 41, 50, 53, 71, 86, 95, 102, 243 | open |
-| 43 | `parts/03-leagues-and-teams/32-classify-injury-status.js` | 37 | bbClassifyInjuryStatus, cands, norm, OUT, AWAY, DTD, rank | 163, 454 | open |
-| 44 | `parts/03-leagues-and-teams/33-resolve-market-line-for-display.js` | 80 | getLeagueMarketEligibility, getAllowedMarketsForLeague, bbResolveMarketLineForDisplay, key, mk, periods, isWnba, _set and 4 more | 36, 56, 144, 167, 210, 211, 215, 374, 380, 381 | open |
-| 45 | `parts/03-leagues-and-teams/34-on-league-change.js` | 208 | bbApplyNcaaMen2HRestrictions, onLeagueChange, key, periods, twoPeriod, fourPeriod, isWnbaFamily, el and 38 more | 8, 9, 35, 50, 53, 107, 115, 194, 203, 207 | open |
-| 46 | `parts/03-leagues-and-teams/35-league-picker.js` | 378 | init, opts, letterOf, label, render, measure, jump, startLabelPolling and 50 more | 9, 42, 45, 184, 194, 207, 286, 308, 384, 461 | open |
+| 41 | `parts/03-leagues-and-teams/30-ncaa-team-map.js` | 203 | bbGetLeagueFormatRegistryEntry, bbResolveVerifiedRegulationPeriods, getLeagueFetchRulesForLeague, key, entry, ruleP, lk, direct and 3 more | 14, 36, 37, 42, 55, 59, 61, 67, 95, 239 | open |
+| 42 | `parts/03-leagues-and-teams/31-search-team-from-api.js` 🔒 | 385 | bbLiveFetchEspnEvents, getTrackedLeagueApiBase, getLeagueBase, bbTmFetchCompetition, fetchLeagueTeamCatalog, highlight, closeDrop, selectTeam and 70 more | 9, 35, 41, 50, 53, 71, 86, 95, 102, 244 | open |
+| 43 | `parts/03-leagues-and-teams/32-classify-injury-status.js` | 37 | bbClassifyInjuryStatus, cands, norm, OUT, AWAY, DTD, rank | 164, 456 | open |
+| 44 | `parts/03-leagues-and-teams/33-resolve-market-line-for-display.js` | 80 | getLeagueMarketEligibility, getAllowedMarketsForLeague, bbResolveMarketLineForDisplay, key, mk, periods, isWnba, _set and 4 more | 36, 56, 145, 168, 211, 212, 216, 375, 381, 382 | open |
+| 45 | `parts/03-leagues-and-teams/34-on-league-change.js` | 208 | bbApplyNcaaMen2HRestrictions, onLeagueChange, key, periods, twoPeriod, fourPeriod, isWnbaFamily, el and 38 more | 8, 9, 35, 50, 53, 107, 115, 195, 204, 208 | open |
+| 46 | `parts/03-leagues-and-teams/35-league-picker.js` | 378 | init, opts, letterOf, label, render, measure, jump, startLabelPolling and 50 more | 9, 42, 45, 185, 195, 208, 287, 309, 385, 463 | open |
 
 ## 04. Where games, results and statistics come from
 
 | No. | File | Lines | What stands in it | Works with | Audit |
 |---|---|---|---|---|---|
-| 47 | `parts/04-data-sources/01-ss-sofa-normalize-event.js` | 255 | reportSoftFailure, bbClearSideUnresolved, markSettlementSideUnresolved, bbReportSideUnresolved, clampNumber, bbInjMult, stashSeriesDates, _seriesDateCacheKey and 65 more | 6, 55, 58, 108, 146, 238, 261, 272, 301, 317 | open |
+| 47 | `parts/04-data-sources/01-ss-sofa-normalize-event.js` | 255 | reportSoftFailure, bbClearSideUnresolved, markSettlementSideUnresolved, bbReportSideUnresolved, clampNumber, bbInjMult, stashSeriesDates, _seriesDateCacheKey and 65 more | 6, 55, 58, 108, 147, 239, 262, 273, 302, 318 | open |
 | 48 | `parts/04-data-sources/02-sofa-league-match.js` | 281 | isWomenLeagueKey, bbIsExcludedWomenLeague, WOMEN_LEAGUE_IRREGULAR_KEYS, k, BB_WOMEN_KEEP_LEAGUES, txt, SOFA_LEAGUE_MATCH, WORKER_BASE_URL and 2 more | 7, 36, 47, 50, 53, 58, 59, 60, 61, 67 | open |
-| 49 | `parts/04-data-sources/03-espn-league-aliases.js` 🔒 | 57 | getEspnLeagueSlug, bbEspnNormTag, bbEspnEventMatchesLeague, ESPN_LEAGUE_SLUGS, _k, ESPN_LEAGUE_ALIASES, want, L and 4 more | 36, 42, 59, 61, 67, 92, 95, 113, 140, 155 | open |
-| 50 | `parts/04-data-sources/04-default-massacre-fetch-context.js` | 134 | bbSchedCacheEntry, bbSchedCacheStore, defaultInjuryMeta, defaultMassacreFetchContext, bbResultKey, _schedCache, BB_SCHED_CACHE_TTL_MS, hit and 21 more | 8, 42, 45, 76, 81, 82, 194, 207, 229, 366 | open |
-| 51 | `parts/04-data-sources/05-read-box-stat.js` | 62 | _parseMadeAttempted, _readBoxStat, s, m, n, keys, read, pair and 4 more | 98, 141, 167 | open |
-| 52 | `parts/04-data-sources/06-espn-reconstruct-period-boxscores-from-plays.js` 🔒 | 261 | bbEspnReconstructPeriodBoxscoresFromPlays, o, result, plays, teamId, opponentId, regPeriods, regulationMinutes and 42 more | 56, 62, 70, 78, 79, 80, 296, 319, 400, 401 | open |
-| 53 | `parts/04-data-sources/07-build-compact-fetch-status.js` | 134 | cacheSet, escapeHtml, safeText, normalizeTeamName, bbNormalizeTeamNameText, normalizeDashes, readVal, extractFirstHalf and 33 more | 42, 45, 62, 76, 81, 82, 93, 97, 157, 207 | open |
-| 54 | `parts/04-data-sources/08-p3-resolve-competition-id.js` | 163 | parseGames, bbModelCompetitionId, bbModelSeasonId, bbRecencyBlendLambdaFor, bbLastWindowMode, bbL10RecencyBlendMean, bbWeightedWindow, bbCombineRecentWindows and 42 more | 8, 36, 129, 130, 153, 167, 168, 190, 197, 311 | open |
-| 55 | `parts/04-data-sources/09-get-current-competition-identity.js` | 61 | bbCoerceSeasonType, bbSeasonTypeLabel, getCurrentCompetitionIdentity, bbCompetitionClass, n, root, meta, raw and 10 more | 8, 36, 47, 56, 67, 108, 129, 142, 147, 188 | open |
-| 56 | `parts/04-data-sources/10-bb-h2h-verify-incrowd-euro-feed.js` | 57 | bbH2HVerifyIncrowdEuroFeedScope, bbH2HVerifyKblOfficialFeedScope, normalized, meta, expectedCode, source, season, eventId and 5 more | 52, 55, 70, 72, 74, 75, 124, 134, 146, 147 | open |
-| 57 | `parts/04-data-sources/11-fetch-t.js` 🔒 | 91 | bbSpListQuality, bbSpListStore, bbSpEventStore, bbFetchT, _timeoutError, _timedBodyReader, BB_SP_EVENT_CACHE_MAX, _keys and 8 more | 7, 58, 77, 86, 106, 110, 111, 112, 255, 258 | open |
-| 58 | `parts/04-data-sources/12-rd-proxy-fetch-net.js` 🔒 | 312 | _proxyFetchCacheEvictIfNeeded, proxyFetch, bbRdCacheable, bbRdDirectBlocked, _bbRdProxyFetchNet, proxyFetchCacheTtlMs, proxyFetchDirectLabel, fetchJson and 45 more | 7, 42, 47, 48, 53, 57, 60, 61, 62, 349 | open |
+| 49 | `parts/04-data-sources/03-espn-league-aliases.js` 🔒 | 57 | getEspnLeagueSlug, bbEspnNormTag, bbEspnEventMatchesLeague, ESPN_LEAGUE_SLUGS, _k, ESPN_LEAGUE_ALIASES, want, L and 4 more | 36, 42, 59, 61, 67, 92, 95, 113, 141, 156 | open |
+| 50 | `parts/04-data-sources/04-default-massacre-fetch-context.js` | 134 | bbSchedCacheEntry, bbSchedCacheStore, defaultInjuryMeta, defaultMassacreFetchContext, bbResultKey, _schedCache, BB_SCHED_CACHE_TTL_MS, hit and 21 more | 8, 42, 45, 76, 81, 82, 195, 208, 230, 367 | open |
+| 51 | `parts/04-data-sources/05-read-box-stat.js` | 62 | _parseMadeAttempted, _readBoxStat, s, m, n, keys, read, pair and 4 more | 98, 142, 168 | open |
+| 52 | `parts/04-data-sources/06-espn-reconstruct-period-boxscores-from-plays.js` 🔒 | 261 | bbEspnReconstructPeriodBoxscoresFromPlays, o, result, plays, teamId, opponentId, regPeriods, regulationMinutes and 42 more | 56, 62, 70, 78, 79, 80, 297, 320, 401, 402 | open |
+| 53 | `parts/04-data-sources/07-build-compact-fetch-status.js` | 134 | cacheSet, escapeHtml, safeText, normalizeTeamName, bbNormalizeTeamNameText, normalizeDashes, readVal, extractFirstHalf and 33 more | 42, 45, 62, 76, 81, 82, 93, 97, 158, 208 | open |
+| 54 | `parts/04-data-sources/08-p3-resolve-competition-id.js` | 163 | parseGames, bbModelCompetitionId, bbModelSeasonId, bbRecencyBlendLambdaFor, bbLastWindowMode, bbL10RecencyBlendMean, bbWeightedWindow, bbCombineRecentWindows and 42 more | 8, 36, 130, 131, 154, 168, 169, 191, 198, 312 | open |
+| 55 | `parts/04-data-sources/09-get-current-competition-identity.js` | 61 | bbCoerceSeasonType, bbSeasonTypeLabel, getCurrentCompetitionIdentity, bbCompetitionClass, n, root, meta, raw and 10 more | 8, 36, 47, 56, 67, 108, 130, 143, 148, 189 | open |
+| 56 | `parts/04-data-sources/10-bb-h2h-verify-incrowd-euro-feed.js` | 57 | bbH2HVerifyIncrowdEuroFeedScope, bbH2HVerifyKblOfficialFeedScope, normalized, meta, expectedCode, source, season, eventId and 5 more | 52, 55, 70, 72, 74, 75, 125, 135, 147, 148 | open |
+| 57 | `parts/04-data-sources/11-fetch-t.js` 🔒 | 91 | bbSpListQuality, bbSpListStore, bbSpEventStore, bbFetchT, _timeoutError, _timedBodyReader, BB_SP_EVENT_CACHE_MAX, _keys and 8 more | 7, 58, 77, 86, 106, 110, 111, 112, 256, 259 | open |
+| 58 | `parts/04-data-sources/12-rd-proxy-fetch-net.js` 🔒 | 312 | _proxyFetchCacheEvictIfNeeded, proxyFetch, bbRdCacheable, bbRdDirectBlocked, _bbRdProxyFetchNet, proxyFetchCacheTtlMs, proxyFetchDirectLabel, fetchJson and 45 more | 7, 42, 47, 48, 53, 57, 60, 61, 62, 350 | open |
 | 59 | `parts/04-data-sources/13-prime-from-worker.js` 🔒 | 177 | bbEspnCompetitionIdentity, bbPackStampOf, bbPrimeFromWorker, slug, leagueId, stageRaw, stage, tournament and 32 more | 36, 41, 48, 49, 50, 53, 60, 61, 67, 95 | open |
-| 60 | `parts/04-data-sources/14-pack-ingest.js` | 167 | bbWorkerCaps, bbProbeWorker, bbWorkerReady, bbNetKey, bbNetPut, bbPackNetGet, bbPairKey, bbPackIngest and 23 more | 48, 58, 59, 152, 157, 285, 345, 349 | open |
-| 61 | `parts/04-data-sources/15-fetch-schedule-core-1-unique-all.js` 🔒 | 190 | fetchScheduleCore, rules, _verifiedRegP, tId, _diag, gameRefs, currentSeason, summerRefs and 50 more | 7, 49, 50, 62, 63, 64, 65, 66, 150, 253 | open |
-| 62 | `parts/04-data-sources/16-fetch-schedule-core-2-summarize-ref.js` | 286 | _summarizeRef, ms, os, isHome, h1m, gotLS, qMine, qOpp and 59 more | 1, 52, 53, 61, 69, 70, 141, 163, 186, 401 | open |
+| 60 | `parts/04-data-sources/14-pack-ingest.js` | 167 | bbWorkerCaps, bbProbeWorker, bbWorkerReady, bbNetKey, bbNetPut, bbPackNetGet, bbPairKey, bbPackIngest and 23 more | 48, 58, 59, 153, 158, 286, 346, 350 | open |
+| 61 | `parts/04-data-sources/15-fetch-schedule-core-1-unique-all.js` 🔒 | 190 | fetchScheduleCore, rules, _verifiedRegP, tId, _diag, gameRefs, currentSeason, summerRefs and 50 more | 7, 49, 50, 62, 63, 64, 65, 66, 151, 254 | open |
+| 62 | `parts/04-data-sources/16-fetch-schedule-core-2-summarize-ref.js` | 286 | _summarizeRef, ms, os, isHome, h1m, gotLS, qMine, qOpp and 59 more | 1, 52, 53, 61, 69, 70, 142, 164, 187, 402 | open |
 | 63 | `parts/04-data-sources/17-fetch-schedule-core-3-map-summary-to-ledger-row.js` | 237 | _needH1Complete, _needQComplete, _validFtGame, _hasH1Game, _hasQGame, _hasAlignedPeriodGame, _isCompleteGame, _allSummaries and 54 more | 36, 61, 62, 64, 65, 66, 70, 93, 95, 98 | open |
-| 64 | `parts/04-data-sources/18-fetch-schedule-core-4-ft-ledger-aligned.js` | 45 | awayQRows5, h1Scored5Dates, _h1Aligned, _quartersAligned, _ftLedgerAligned, _periodLedgerAligned, _bbDiagEntry, g | 61, 62, 63, 66, 167 | open |
-| 65 | `parts/04-data-sources/19-fetch-schedule-core-5-season-ledger.js` | 116 | _seasonLedger, out, newest, t, sid, seasonRefs, examined, byEvent and 2 more | 61, 63, 66, 105, 134, 296, 331 | open |
+| 64 | `parts/04-data-sources/18-fetch-schedule-core-4-ft-ledger-aligned.js` | 45 | awayQRows5, h1Scored5Dates, _h1Aligned, _quartersAligned, _ftLedgerAligned, _periodLedgerAligned, _bbDiagEntry, g | 61, 62, 63, 66, 168 | open |
+| 65 | `parts/04-data-sources/19-fetch-schedule-core-5-season-ledger.js` | 116 | _seasonLedger, out, newest, t, sid, seasonRefs, examined, byEvent and 2 more | 61, 63, 66, 105, 135, 297, 332 | open |
 | 66 | `parts/04-data-sources/20-fetch-schedule-core-6-order-check.js` | 194 | _bbOrderCheck, prevMs, t, _purgeSchedPrefix, _purgeUrlPrefix | 50, 53, 55, 61, 62, 63, 64, 65, 72, 98 | open |
-| 67 | `parts/04-data-sources/21-fetch-h2h-core.js` 🔒 | 315 | fetchH2HCore, bbNCAANormalizeName, renderInjuryBox, getEuroleagueSeasonCodes, rules, _verifiedRegP, tA, tB and 85 more | 41, 50, 53, 55, 59, 71, 74, 146, 152, 277 | open |
+| 67 | `parts/04-data-sources/21-fetch-h2h-core.js` 🔒 | 315 | fetchH2HCore, bbNCAANormalizeName, renderInjuryBox, getEuroleagueSeasonCodes, rules, _verifiedRegP, tA, tB and 85 more | 41, 50, 53, 55, 59, 71, 74, 147, 153, 278 | open |
 | 68 | `parts/04-data-sources/22-incrowd-game-to-espn-competition.js` 🔒 | 314 | euroleagueGamesUrl, euroleagueClubsUrl, bbH2HHasInvalidSettlementStatus, euroleagueGameSides, euroleagueStatus, euroleagueGameIsPlayed, euroleagueGameIsUpcoming, euroleagueGameIsLive and 63 more | 69, 70, 71, 72, 74, 76, 77, 79, 80, 91 | open |
-| 69 | `parts/04-data-sources/23-euro-extract-game-stats.js` 🔒 | 311 | normalizeApiLiveEuroGame, fetchApiLiveEuroSeasonGames, bbEuroStatNumber, bbEuroFlattenStats, bbEuroLeagueStatsMap, bbEuroSideCode, bbEuroSideName, bbEuroExtractGameStats and 87 more | 58, 62, 68, 70, 71, 74, 77, 97, 132, 133 | open |
-| 70 | `parts/04-data-sources/24-euro-apply-history-boxscore.js` 🔒 | 328 | bbEuroPersistGameBoxscore, bbEuroFetchGameBoxscore, bbEuroApplyHistoryBoxscore, bbEuroRefreshCurrentAdvancedRows, bbEuroScheduleHistoryBoxscores, bbEuroAttachHistoryBoxscores, map, rows and 51 more | 56, 62, 68, 69, 72, 74, 77, 121, 122, 401 | open |
-| 71 | `parts/04-data-sources/25-poll-incrowd-euro-live-for-league.js` 🔒 | 311 | findIncrowdEuroGameByEventId, enrichIncrowdGameWithLiveHeader, bbLiveScoreOf, pollIncrowdEuroLiveForLeague, fetchIncrowdEuroCompetitionForEvent, fetchEuroleagueSeasonGames, fetchEuroleagueClubs, loadEuroleagueGamesForStats and 51 more | 42, 56, 67, 68, 69, 74, 76, 115, 134, 242 | open |
-| 72 | `parts/04-data-sources/26-build-euroleague-team-stats-1-played.js` | 232 | buildEuroleagueTeamStats, tCode, _regUnverifiedCount, _qn, _allUnique, played, hc, ac and 46 more | 8, 56, 62, 66, 68, 70, 71, 73, 74, 121 | open |
+| 69 | `parts/04-data-sources/23-euro-extract-game-stats.js` 🔒 | 311 | normalizeApiLiveEuroGame, fetchApiLiveEuroSeasonGames, bbEuroStatNumber, bbEuroFlattenStats, bbEuroLeagueStatsMap, bbEuroSideCode, bbEuroSideName, bbEuroExtractGameStats and 87 more | 58, 62, 68, 70, 71, 74, 77, 97, 133, 134 | open |
+| 70 | `parts/04-data-sources/24-euro-apply-history-boxscore.js` 🔒 | 328 | bbEuroPersistGameBoxscore, bbEuroFetchGameBoxscore, bbEuroApplyHistoryBoxscore, bbEuroRefreshCurrentAdvancedRows, bbEuroScheduleHistoryBoxscores, bbEuroAttachHistoryBoxscores, map, rows and 51 more | 56, 62, 68, 69, 72, 74, 77, 122, 123, 402 | open |
+| 71 | `parts/04-data-sources/25-poll-incrowd-euro-live-for-league.js` 🔒 | 311 | findIncrowdEuroGameByEventId, enrichIncrowdGameWithLiveHeader, bbLiveScoreOf, pollIncrowdEuroLiveForLeague, fetchIncrowdEuroCompetitionForEvent, fetchEuroleagueSeasonGames, fetchEuroleagueClubs, loadEuroleagueGamesForStats and 51 more | 42, 56, 67, 68, 69, 74, 76, 115, 135, 243 | open |
+| 72 | `parts/04-data-sources/26-build-euroleague-team-stats-1-played.js` | 232 | buildEuroleagueTeamStats, tCode, _regUnverifiedCount, _qn, _allUnique, played, hc, ac and 46 more | 8, 56, 62, 66, 68, 70, 71, 73, 74, 122 | open |
 | 73 | `parts/04-data-sources/27-build-euroleague-team-stats-2-overall-game-rows5.js` | 241 | scored5, allowed5, scoredDates5, allowedDates5, eventIds5, overallGameRows5, h1Scored5, h1Allowed5 and 15 more | 70, 72 | open |
-| 74 | `parts/04-data-sources/28-load-fixtures-euroleague.js` 🔒 | 290 | bbEuroGameSideCode, buildEuroleagueH2H, _euroNormName, bbEuroNameTokens, bbEuroAliasMatch, _euroSideIdentityNodes, _euroSideNames, _euroCollectClubEntries and 76 more | 56, 67, 68, 69, 70, 76, 114, 146, 170, 194 | open |
-| 75 | `parts/04-data-sources/29-euro-build-target-fixture-meta.js` 🔒 | 68 | bbEuroBuildTargetFixtureMeta, bbEuroGiveFeedIdentity, ds, ev, eventId, meta, probe, scope and 4 more | 47, 56, 68, 71, 74, 76, 87, 95, 121, 308 | open |
-| 76 | `parts/04-data-sources/30-fetch-euroleague-core.js` 🔒 | 408 | fetchEuroleagueCore, _fillSide, _fetchGen, _fetchLeague, _nameA, _nameB, _stillValid, curLeague and 66 more | 50, 53, 68, 71, 74, 75, 93, 137, 183, 194 | open |
+| 74 | `parts/04-data-sources/28-load-fixtures-euroleague.js` 🔒 | 290 | bbEuroGameSideCode, buildEuroleagueH2H, _euroNormName, bbEuroNameTokens, bbEuroAliasMatch, _euroSideIdentityNodes, _euroSideNames, _euroCollectClubEntries and 76 more | 56, 67, 68, 69, 70, 76, 114, 147, 171, 195 | open |
+| 75 | `parts/04-data-sources/29-euro-build-target-fixture-meta.js` 🔒 | 68 | bbEuroBuildTargetFixtureMeta, bbEuroGiveFeedIdentity, ds, ev, eventId, meta, probe, scope and 4 more | 47, 56, 68, 71, 74, 76, 87, 95, 122, 309 | open |
+| 76 | `parts/04-data-sources/30-fetch-euroleague-core.js` 🔒 | 408 | fetchEuroleagueCore, _fillSide, _fetchGen, _fetchLeague, _nameA, _nameB, _stillValid, curLeague and 66 more | 50, 53, 68, 71, 74, 75, 93, 138, 184, 195 | open |
 | 77 | `parts/04-data-sources/31-kbl-game-to-espn-competition.js` 🔒 | 313 | kblTruthy, kblYmd, kblGameToIso, kblGameIsPlayed, kblGameIsLive, kblGameIsUpcoming, kblTeamDisplayName, bbKblSeasonFromDate and 75 more | 42, 57, 58, 67, 68, 70, 78, 79, 80, 81 | open |
-| 78 | `parts/04-data-sources/32-enrich-kbl-games-with-details.js` 🔒 | 73 | kblIsDomesticRegular, loadKblGamesForStats, bbStillMissing, enrichKblGamesWithDetails, cat, teamMap, now, from and 14 more | 34, 52, 67, 77, 79, 80, 81, 89, 93, 134 | open |
+| 78 | `parts/04-data-sources/32-enrich-kbl-games-with-details.js` 🔒 | 73 | kblIsDomesticRegular, loadKblGamesForStats, bbStillMissing, enrichKblGamesWithDetails, cat, teamMap, now, from and 14 more | 34, 52, 67, 77, 79, 80, 81, 89, 93, 135 | open |
 | 79 | `parts/04-data-sources/33-build-kbl-team-stats.js` | 403 | buildKblTeamStats, tCode, _regUnverifiedCount, _allUnique, played, hc, ac, isHome and 66 more | 52, 56, 67, 68, 70, 77, 78, 81, 82, 108 | open |
-| 80 | `parts/04-data-sources/34-build-kbl-h2h.js` 🔒 | 326 | buildKblH2H, bbMeetingFailed, resolveKblTeamCode, findKblGameByEventId, fetchKblCompetitionForEvent, pollKblLiveForLeague, loadFixturesKbl, tA and 68 more | 1, 68, 74, 77, 81, 102, 114, 146, 194, 242 | open |
-| 81 | `parts/04-data-sources/35-fetch-kbl-core.js` 🔒 | 223 | fetchKblCore, _fillSide, _fetchGen, _fetchLeague, _nameA, _nameB, _stillValid, curLeague and 37 more | 50, 53, 77, 78, 80, 93, 137, 183, 194, 399 | open |
-| 82 | `parts/04-data-sources/36-fetch-sportradar-core.js` 🔒 | 264 | fetchSportradarCore, _fillSide, _fetchGen, _fetchLeague, _nameA, _nameB, _stillValid, curLeague and 50 more | 8, 35, 50, 53, 88, 93, 121, 137, 194, 399 | open |
-| 83 | `parts/04-data-sources/37-sr-leagues-1-international-u20-central-american-and-caribbean.js` | 335 | SR_LEAGUES | 82, 84, 85, 86, 87, 90, 91, 114, 134, 140 | open |
+| 80 | `parts/04-data-sources/34-build-kbl-h2h.js` 🔒 | 326 | buildKblH2H, bbMeetingFailed, resolveKblTeamCode, findKblGameByEventId, fetchKblCompetitionForEvent, pollKblLiveForLeague, loadFixturesKbl, tA and 68 more | 1, 68, 74, 77, 81, 102, 114, 147, 195, 243 | open |
+| 81 | `parts/04-data-sources/35-fetch-kbl-core.js` 🔒 | 223 | fetchKblCore, _fillSide, _fetchGen, _fetchLeague, _nameA, _nameB, _stillValid, curLeague and 37 more | 50, 53, 77, 78, 80, 93, 138, 184, 195, 400 | open |
+| 82 | `parts/04-data-sources/36-fetch-sportradar-core.js` 🔒 | 264 | fetchSportradarCore, _fillSide, _fetchGen, _fetchLeague, _nameA, _nameB, _stillValid, curLeague and 50 more | 8, 35, 50, 53, 88, 93, 122, 138, 195, 400 | open |
+| 83 | `parts/04-data-sources/37-sr-leagues-1-international-u20-central-american-and-caribbean.js` | 335 | SR_LEAGUES | 82, 84, 85, 86, 87, 90, 91, 114, 135, 141 | open |
 | 84 | `parts/04-data-sources/38-sr-leagues-2-usa-ncaa-division-i-national-championship.js` | 337 |  | 83 | open |
 | 85 | `parts/04-data-sources/39-sr-leagues-3-taipei-tpbl.js` | 334 |  | 83 | open |
-| 86 | `parts/04-data-sources/40-sr-match-to-espn-competition.js` 🔒 | 300 | srGet, srMatchToEspnCompetition, srPeriodsFromCard, fetchSportradarCompetitionForEvent, pollSportradarLiveForLeague, isSportradarAutoFetchLeague, srRegPeriodsForUtid, _srCache and 63 more | 3, 36, 42, 87, 157, 242, 243, 274, 326, 395 | open |
+| 86 | `parts/04-data-sources/40-sr-match-to-espn-competition.js` 🔒 | 300 | srGet, srMatchToEspnCompetition, srPeriodsFromCard, fetchSportradarCompetitionForEvent, pollSportradarLiveForLeague, isSportradarAutoFetchLeague, srRegPeriodsForUtid, _srCache and 63 more | 3, 36, 42, 87, 158, 243, 244, 275, 327, 396 | open |
 | 87 | `parts/04-data-sources/41-sr-normalize-match.js` 🔒 | 238 | srRegisteredUtidForSeason, srMatchStatusText, srIsCompletedMatchPayload, bbFixtureVenueMeta, bbApplyFixtureVenueMeta, srNormalizeMatch, srSeasonIds, key and 59 more | 3, 10, 36, 47, 70, 71, 86, 88, 90, 92 | open |
-| 88 | `parts/04-data-sources/42-sr-season-matches.js` 🔒 | 283 | srSeasonMatches, srResolveTeam, srNegCacheActive, srPeriodsLoad, srPeriodsSave, srDiagNote, srNoResultsDiagnosis, srSideHas4 and 53 more | 7, 82, 87, 89, 90, 91, 102, 173, 400, 454 | open |
-| 89 | `parts/04-data-sources/43-sr-enrich-quarters.js` 🔒 | 119 | srEnrichQuarters, worker, stats, A, played, want, isA, takeA and 8 more | 78, 88, 90, 132, 238, 308 | open |
-| 90 | `parts/04-data-sources/44-sr-load-games-for-stats.js` 🔒 | 308 | srLoadGamesForStats, _requestedKey, spec, uts, _sameComp, fx, idA, idB and 57 more | 7, 36, 70, 82, 83, 87, 88, 89, 114, 333 | open |
-| 91 | `parts/04-data-sources/45-sr-build-h2h.js` 🔒 | 227 | srBuildH2H, srPrefetchFormForEvents, loadFixturesSportradar, tA, empty, coverage, _pool, _ex and 35 more | 36, 50, 56, 68, 70, 74, 88, 114, 146, 194 | open |
-| 92 | `parts/04-data-sources/46-load-fixtures-espn.js` 🔒 | 203 | bbEspnScoreboardUrl, loadFixturesESPN, bbLabelEligible, bbLabelCapture, urlBase, key, isNcaaMen, qs and 44 more | 35, 36, 42, 45, 47, 49, 50, 87, 114, 194 | open |
-| 93 | `parts/04-data-sources/47-fetch-espn-core.js` 🔒 | 97 | fetchESPN, fetchESPN_CORE, league, teamAName, teamBName, marketFields, _lineFixtureOpt, _marketLineKey and 12 more | 8, 9, 50, 53, 76, 81, 82, 94, 119, 398 | open |
-| 94 | `parts/04-data-sources/48-persist-l10-window-espn.js` 🔒 | 91 | bbPersistL10WindowESPN, fetchESPNCore, result, store, rowById, games, _expectedWindowIds, write and 12 more | 50, 56, 87, 93, 95, 96, 97, 98, 137, 161 | open |
-| 95 | `parts/04-data-sources/49-fetch-espn-core-1-h2h-early-p.js` | 261 | isNcaa, isNcaaW, _nA, _nB, leagueSlug, espnBase, teamAId, _autoMetaLocal and 35 more | 8, 42, 50, 53, 59, 94, 96, 108, 120, 194 | open |
-| 96 | `parts/04-data-sources/50-fetch-espn-core-2-app-state-context-data.js` | 98 | lastMs, _autoRd, eventMs, rawDays | 8, 47, 50, 55, 56, 87, 94, 95, 122, 167 | open |
-| 97 | `parts/04-data-sources/51-fetch-espn-core-3-bind-p3-side-identity.js` | 100 | _bindP3SideIdentity, rows, rowTeamIds, rowCompetitionIds, identity, selectedId, uniqueRowTeam, _otherTeam and 10 more | 1, 8, 35, 50, 52, 53, 67, 94, 145, 194 | open |
-| 98 | `parts/04-data-sources/52-tm-backfill-game-scores.js` | 275 | bbTmExtractGames, bbTmAllTrackedPicks, bbTmScoreFromCompetition, bbTmBackfillCandidates, bbTmBackfillGameScores, bbTmRawTrackedPicks, byEvent, lg and 49 more | 8, 36, 42, 51, 63, 66, 94, 95, 209, 395 | open |
-| 99 | `parts/04-data-sources/53-ctx-carry-pack.js` | 62 | scrollResultsIntoViewNow, bbCtxCarryPack, bbCtxCarryUnpack, target, pool, mark, out, walk and 5 more | 213, 227, 368 | open |
+| 88 | `parts/04-data-sources/42-sr-season-matches.js` 🔒 | 283 | srSeasonMatches, srResolveTeam, srNegCacheActive, srPeriodsLoad, srPeriodsSave, srDiagNote, srNoResultsDiagnosis, srSideHas4 and 53 more | 7, 82, 87, 89, 90, 91, 102, 174, 401, 456 | open |
+| 89 | `parts/04-data-sources/43-sr-enrich-quarters.js` 🔒 | 119 | srEnrichQuarters, worker, stats, A, played, want, isA, takeA and 8 more | 78, 88, 90, 133, 239, 309 | open |
+| 90 | `parts/04-data-sources/44-sr-load-games-for-stats.js` 🔒 | 308 | srLoadGamesForStats, _requestedKey, spec, uts, _sameComp, fx, idA, idB and 57 more | 7, 36, 70, 82, 83, 87, 88, 89, 114, 334 | open |
+| 91 | `parts/04-data-sources/45-sr-build-h2h.js` 🔒 | 227 | srBuildH2H, srPrefetchFormForEvents, loadFixturesSportradar, tA, empty, coverage, _pool, _ex and 35 more | 36, 50, 56, 68, 70, 74, 88, 114, 147, 195 | open |
+| 92 | `parts/04-data-sources/46-load-fixtures-espn.js` 🔒 | 203 | bbEspnScoreboardUrl, loadFixturesESPN, bbLabelEligible, bbLabelCapture, urlBase, key, isNcaaMen, qs and 44 more | 35, 36, 42, 45, 47, 49, 50, 87, 114, 195 | open |
+| 93 | `parts/04-data-sources/47-fetch-espn-core.js` 🔒 | 97 | fetchESPN, fetchESPN_CORE, league, teamAName, teamBName, marketFields, _lineFixtureOpt, _marketLineKey and 12 more | 8, 9, 50, 53, 76, 81, 82, 94, 120, 399 | open |
+| 94 | `parts/04-data-sources/48-persist-l10-window-espn.js` 🔒 | 91 | bbPersistL10WindowESPN, fetchESPNCore, result, store, rowById, games, _expectedWindowIds, write and 12 more | 50, 56, 87, 93, 95, 96, 97, 98, 138, 162 | open |
+| 95 | `parts/04-data-sources/49-fetch-espn-core-1-h2h-early-p.js` | 261 | isNcaa, isNcaaW, _nA, _nB, leagueSlug, espnBase, teamAId, _autoMetaLocal and 35 more | 8, 42, 50, 53, 59, 94, 96, 108, 121, 195 | open |
+| 96 | `parts/04-data-sources/50-fetch-espn-core-2-app-state-context-data.js` | 98 | lastMs, _autoRd, eventMs, rawDays | 8, 47, 50, 55, 56, 87, 94, 95, 123, 168 | open |
+| 97 | `parts/04-data-sources/51-fetch-espn-core-3-bind-p3-side-identity.js` | 100 | _bindP3SideIdentity, rows, rowTeamIds, rowCompetitionIds, identity, selectedId, uniqueRowTeam, _otherTeam and 10 more | 1, 8, 35, 50, 52, 53, 67, 94, 146, 195 | open |
+| 98 | `parts/04-data-sources/52-tm-backfill-game-scores.js` | 275 | bbTmExtractGames, bbTmAllTrackedPicks, bbTmScoreFromCompetition, bbTmBackfillCandidates, bbTmBackfillGameScores, bbTmRawTrackedPicks, byEvent, lg and 49 more | 8, 36, 42, 51, 63, 66, 94, 95, 210, 396 | open |
+| 99 | `parts/04-data-sources/53-ctx-carry-pack.js` | 62 | scrollResultsIntoViewNow, bbCtxCarryPack, bbCtxCarryUnpack, target, pool, mark, out, walk and 5 more | 214, 228, 369 | open |
 
 ## 05. Games of the day and betting lines
 
 | No. | File | Lines | What stands in it | Works with | Audit |
 |---|---|---|---|---|---|
-| 100 | `parts/05-games-and-lines/01-710-fixture-series.js` | 92 | bb710FixtureSeries, bb710LastOwnHalfRows, root, periods, quarterMarket, take, value, q and 11 more | 8, 121, 123, 128, 238, 277 | open |
-| 101 | `parts/05-games-and-lines/02-sporty-phrases.js` | 101 | bbStoreIndex, bbNormTeam, bbNameScore, s, games, raw, reg, idx and 8 more | 102, 128, 133, 135, 174, 175, 231, 244, 384, 406 | open |
-| 102 | `parts/05-games-and-lines/03-sporty-match-event.js` 🔒 | 288 | bbSportyDice, bbSportyCover, bbSportyNameScore2, bbStrictTeamNameMatch, bbGameSides, bbSportyLeagueBoost, bbSportyMatchEvent, wrongLeagueGender and 58 more | 42, 74, 80, 88, 101, 105, 111, 115, 119, 454 | open |
-| 103 | `parts/05-games-and-lines/04-sporty-main-line.js` 🔒 | 265 | bbSportyOutcomePrices, bbSportyOutcomeIds, bbSportyOutcomeSide, bbSportySidePrices, bbSportyIsEstimatedMarket, bbSportyMainLine, bbSportyPickLine, bbPickSide and 30 more | 36, 104, 105, 112, 116, 117, 118, 167, 339, 381 | open |
-| 104 | `parts/05-games-and-lines/05-sporty-desc-match.js` 🔒 | 263 | bbSportyResetFieldPlaceholders, bbSportyNameIn, bbSportyQxTeamish, bbSportyDescMatch, bbSportyIsExplicitFtHandicapLabel, bbSportyParseHandicapSpecifier, bbSportyHandicapLadder, bbHalfLine and 45 more | 69, 103, 105, 106, 107, 116, 128, 199, 306, 381 | open |
-| 105 | `parts/05-games-and-lines/06-sporty-resolve-handicap-line.js` 🔒 | 275 | bbSportyHcpWholeToHalf, bbSportyResolveHandicapLine, bbSportyH2Plausible, bbSportyResolveField, bbSportyParseEvent, bbSportyQxSanity, bbSportyEngineSidesReversed, bbSportySwapTeamField and 46 more | 35, 52, 102, 103, 104, 116, 117, 119, 339, 381 | open |
-| 106 | `parts/05-games-and-lines/07-sporty-flatten-events.js` 🔒 | 82 | bbSportyCompactOutcomes, bbTodayTomorrow, bbYounger, bbSportyFlattenEvents, arr, t, now, _bbSpListCache and 9 more | 9, 47, 57, 102, 104, 111, 112, 115, 375, 381 | open |
-| 107 | `parts/05-games-and-lines/08-parse-market-range-meta.js` | 163 | openSection, closeSection, lockSection, unlockSection, accordionOpen, lockFrom, parseMarketLine, applySmartLineToPick and 21 more | 9, 45, 53, 104, 115, 119, 184, 187, 194, 229 | open |
-| 108 | `parts/05-games-and-lines/09-get-current-fixture-meta.js` | 76 | bbAutoMetaOfNow, getCurrentFixtureMeta, m, both, typed, fixtureSelect, selectedOpt, allOpts and 19 more | 47, 50, 55, 61, 67, 79, 95, 127, 146, 301 | open |
-| 109 | `parts/05-games-and-lines/10-get-line-move-against-side.js` | 91 | rememberMarketLine, getLineMoveAgainstSide, mk, eventId, key, prev, firstSeenLine, entry and 9 more | 36, 47, 108, 167, 189, 193, 215, 231, 400 | open |
-| 110 | `parts/05-games-and-lines/11-sporty-json.js` 🔒 | 224 | bbSportyFindPayload, bbSportyResponseDiagnostic, bbLinesLog, bbSportyEventFlags, bbSportySelectionSnapshot, bbSportySelectionStillCurrent, bbSportyTimingStart, bbSportyTimingFinish and 41 more | 7, 57, 105, 111, 112, 115, 119, 143, 148, 212 | open |
-| 111 | `parts/05-games-and-lines/12-sporty-get-list.js` 🔒 | 271 | bbSportyGetList, bbSportyGetListFast, bbIsWomensCompetitionLabel, bbWomensLeagueAllowed, bbSportyLookup, _earlyHit, _joined, _mine and 35 more | 3, 56, 57, 97, 102, 105, 106, 119, 245, 296 | open |
-| 112 | `parts/05-games-and-lines/13-sporty-fetch-event.js` 🔒 | 249 | bbSportyLiveCheckEvent, bbSlatePrefetchBudget, bbSportySlateIds, bbSportyPrefetchSlate, bbSportyFetchEvent, _bbSpLiveCheckCache, BB_SP_LIVE_CHECK_TTL, eventKey and 43 more | 3, 7, 9, 57, 68, 106, 110, 119, 253, 381 | open |
-| 113 | `parts/05-games-and-lines/14-fetch-nba-summer-game-refs-via.js` 🔒 | 78 | fetchNbaSummerGameRefsViaScoreboard, tId, _thisYear, _scanYear, startDate, endDate, dateKeys, _summerBatchSize and 19 more | 47, 49, 50, 53, 58, 61, 67, 74, 134, 150 | open |
-| 114 | `parts/05-games-and-lines/15-append-cloudbet-fixtures.js` 🔒 | 149 | bbFixtureLeagueIsNonNormal, bbAppendCloudbetFixtures, loadFixtures, BB_FIXTURE_NON_NORMAL_RE, BB_FIXTURE_NON_NORMAL_LEAGUES, k, o, myToken and 6 more | 35, 47, 74, 80, 90, 91, 92, 194, 368, 376 | open |
-| 115 | `parts/05-games-and-lines/16-auto-resolve-sporty-event.js` 🔒 | 224 | bbVisibleWipe, bbAfterBlank, bbAutoLinesStatus, bbWarmStatsFeeds, bbAutoResolveSportyEvent, root, el, t and 35 more | 45, 53, 71, 102, 106, 107, 110, 119, 398, 401 | open |
-| 116 | `parts/05-games-and-lines/17-apply-main-lines.js` 🔒 | 321 | bbAutoHandicapFallback, bbAutoInventory, bbAutoFieldShown, bbWholeLineOver, bbBufferStashRecord, bbBufferSimTrial, bbApplyOwnHandicapLine, bbApplyOwnWouLine and 52 more | 103, 104, 105, 117, 168, 181, 184, 193, 262, 364 | open |
-| 117 | `parts/05-games-and-lines/18-auto-apply-event.js` 🔒 | 136 | bbAutoApplyEvent, out, data, quoteFetchedAt, quoteAgeKnown, quoteAgeMs, _isSnap, put and 18 more | 102, 103, 105, 112, 115, 116, 119, 308, 372, 436 | open |
-| 118 | `parts/05-games-and-lines/19-auto-parse-diag.js` 🔒 | 65 | bbAutoMissingLabels, bbAutoNotInFeed, bbAutoParseDiag, bbAutoLinesShowTag, L, need, rows, ms and 1 more | 103, 116, 119, 184, 275, 308, 366, 381 | open |
-| 119 | `parts/05-games-and-lines/20-auto-fetch-lines.js` 🔒 | 313 | bbAutoFetchLines, onFixtureSelect, pickFixture, bbSettleFetchAlerts, fs, opt, gen, engA and 50 more | 50, 53, 93, 102, 105, 111, 115, 118, 366, 395 | open |
-| 120 | `parts/05-games-and-lines/21-resolve-auto-fetch-event-meta.js` 🔒 | 66 | resolveAutoFetchEventMeta, queryDates, payloadResults, payloads, _refKnown, _refMs, f, v and 13 more | 47, 55, 58, 59, 92, 95, 108, 161, 194, 252 | open |
-| 121 | `parts/05-games-and-lines/22-get-fixture-side-role.js` | 92 | showRunError, avgOrNaN, getFixtureSideRole, bbSideWord, bbParseEventTimeMs, bbEventStrictlyBeforeCutoff, normalizeAsOfCutoff, bbResolvePredictionCutoffMs and 18 more | 125, 127, 136, 148, 152, 153, 165, 190, 193, 197 | open |
+| 100 | `parts/05-games-and-lines/01-710-fixture-series.js` | 92 | bb710FixtureSeries, bb710LastOwnHalfRows, root, periods, quarterMarket, take, value, q and 11 more | 8, 122, 124, 129, 239, 278 | open |
+| 101 | `parts/05-games-and-lines/02-sporty-phrases.js` | 101 | bbStoreIndex, bbNormTeam, bbNameScore, s, games, raw, reg, idx and 8 more | 102, 129, 134, 136, 175, 176, 232, 245, 385, 407 | open |
+| 102 | `parts/05-games-and-lines/03-sporty-match-event.js` 🔒 | 288 | bbSportyDice, bbSportyCover, bbSportyNameScore2, bbStrictTeamNameMatch, bbGameSides, bbSportyLeagueBoost, bbSportyMatchEvent, wrongLeagueGender and 58 more | 42, 74, 80, 88, 101, 105, 111, 115, 120, 456 | open |
+| 103 | `parts/05-games-and-lines/04-sporty-main-line.js` 🔒 | 265 | bbSportyOutcomePrices, bbSportyOutcomeIds, bbSportyOutcomeSide, bbSportySidePrices, bbSportyIsEstimatedMarket, bbSportyMainLine, bbSportyPickLine, bbPickSide and 30 more | 36, 104, 105, 112, 116, 118, 119, 168, 340, 382 | open |
+| 104 | `parts/05-games-and-lines/05-sporty-desc-match.js` 🔒 | 263 | bbSportyResetFieldPlaceholders, bbSportyNameIn, bbSportyQxTeamish, bbSportyDescMatch, bbSportyIsExplicitFtHandicapLabel, bbSportyParseHandicapSpecifier, bbSportyHandicapLadder, bbHalfLine and 45 more | 69, 103, 105, 106, 107, 116, 129, 200, 307, 382 | open |
+| 105 | `parts/05-games-and-lines/06-sporty-resolve-handicap-line.js` 🔒 | 275 | bbSportyHcpWholeToHalf, bbSportyResolveHandicapLine, bbSportyH2Plausible, bbSportyResolveField, bbSportyParseEvent, bbSportyQxSanity, bbSportyEngineSidesReversed, bbSportySwapTeamField and 46 more | 35, 52, 102, 103, 104, 116, 118, 120, 340, 382 | open |
+| 106 | `parts/05-games-and-lines/07-sporty-flatten-events.js` 🔒 | 82 | bbSportyCompactOutcomes, bbTodayTomorrow, bbYounger, bbSportyFlattenEvents, arr, t, now, _bbSpListCache and 9 more | 9, 47, 57, 102, 104, 111, 112, 115, 376, 382 | open |
+| 107 | `parts/05-games-and-lines/08-parse-market-range-meta.js` | 163 | openSection, closeSection, lockSection, unlockSection, accordionOpen, lockFrom, parseMarketLine, applySmartLineToPick and 21 more | 9, 45, 53, 104, 115, 120, 185, 188, 195, 230 | open |
+| 108 | `parts/05-games-and-lines/09-get-current-fixture-meta.js` | 76 | bbAutoMetaOfNow, getCurrentFixtureMeta, m, both, typed, fixtureSelect, selectedOpt, allOpts and 19 more | 47, 50, 55, 61, 67, 79, 95, 128, 147, 302 | open |
+| 109 | `parts/05-games-and-lines/10-get-line-move-against-side.js` | 91 | rememberMarketLine, getLineMoveAgainstSide, mk, eventId, key, prev, firstSeenLine, entry and 9 more | 36, 47, 108, 168, 190, 194, 216, 232, 401 | open |
+| 110 | `parts/05-games-and-lines/11-sporty-json.js` 🔒 | 224 | bbSportyFindPayload, bbSportyResponseDiagnostic, bbLinesLog, bbSportyEventFlags, bbSportySelectionSnapshot, bbSportySelectionStillCurrent, bbSportyTimingStart, bbSportyTimingFinish and 41 more | 7, 57, 105, 111, 112, 115, 120, 144, 149, 213 | open |
+| 111 | `parts/05-games-and-lines/12-sporty-get-list.js` 🔒 | 271 | bbSportyGetList, bbSportyGetListFast, bbIsWomensCompetitionLabel, bbWomensLeagueAllowed, bbSportyLookup, _earlyHit, _joined, _mine and 35 more | 3, 56, 57, 97, 102, 105, 106, 120, 246, 297 | open |
+| 112 | `parts/05-games-and-lines/13-sporty-fetch-event.js` 🔒 | 249 | bbSportyLiveCheckEvent, bbSlatePrefetchBudget, bbSportySlateIds, bbSportyPrefetchSlate, bbSportyFetchEvent, _bbSpLiveCheckCache, BB_SP_LIVE_CHECK_TTL, eventKey and 43 more | 3, 7, 9, 57, 68, 106, 110, 120, 254, 382 | open |
+| 113 | `parts/05-games-and-lines/14-fetch-nba-summer-game-refs-via.js` 🔒 | 78 | fetchNbaSummerGameRefsViaScoreboard, tId, _thisYear, _scanYear, startDate, endDate, dateKeys, _summerBatchSize and 19 more | 47, 49, 50, 53, 58, 61, 67, 74, 135, 151 | open |
+| 114 | `parts/05-games-and-lines/15-append-cloudbet-fixtures.js` 🔒 | 149 | bbFixtureLeagueIsNonNormal, bbAppendCloudbetFixtures, loadFixtures, BB_FIXTURE_NON_NORMAL_RE, BB_FIXTURE_NON_NORMAL_LEAGUES, k, o, myToken and 6 more | 35, 47, 74, 80, 90, 91, 92, 195, 369, 377 | open |
+| 115 | `parts/05-games-and-lines/16-auto-resolve-sporty-event.js` 🔒 | 224 | bbVisibleWipe, bbAfterBlank, bbAutoLinesStatus, bbWarmStatsFeeds, bbAutoResolveSportyEvent, root, el, t and 35 more | 45, 53, 71, 102, 106, 107, 110, 120, 399, 402 | open |
+| 116 | `parts/05-games-and-lines/17-apply-main-lines.js` 🔒 | 322 | bbAutoHandicapFallback, bbAutoInventory, bbAutoFieldShown, bbWholeLineOver, bbBufferStashRecord, bbBufferSimTrial, bbApplyOwnHandicapLine, bbApplyOwnWouLine and 52 more | 103, 104, 105, 118, 169, 182, 185, 194, 263, 365 | open |
+| 117 | `parts/05-games-and-lines/17b-extra-prices.js` | 36 | bbLoadExtraPrices, bbShadowPrice, BB_EXTRA_PRICE_TTL, BB_EXTRA_MARKETS, id, mine, keys, none and 8 more | 3, 102, 116, 118, 120, 202, 243, 461, 467 | open |
+| 118 | `parts/05-games-and-lines/18-auto-apply-event.js` 🔒 | 138 | bbAutoApplyEvent, out, data, quoteFetchedAt, quoteAgeKnown, quoteAgeMs, _isSnap, put and 18 more | 102, 103, 105, 112, 115, 116, 117, 120, 309, 437 | open |
+| 119 | `parts/05-games-and-lines/19-auto-parse-diag.js` 🔒 | 65 | bbAutoMissingLabels, bbAutoNotInFeed, bbAutoParseDiag, bbAutoLinesShowTag, L, need, rows, ms and 1 more | 103, 116, 120, 185, 276, 309, 367, 382 | open |
+| 120 | `parts/05-games-and-lines/20-auto-fetch-lines.js` 🔒 | 313 | bbAutoFetchLines, onFixtureSelect, pickFixture, bbSettleFetchAlerts, fs, opt, gen, engA and 50 more | 50, 53, 93, 102, 105, 111, 115, 119, 367, 396 | open |
+| 121 | `parts/05-games-and-lines/21-resolve-auto-fetch-event-meta.js` 🔒 | 66 | resolveAutoFetchEventMeta, queryDates, payloadResults, payloads, _refKnown, _refMs, f, v and 13 more | 47, 55, 58, 59, 92, 95, 108, 162, 195, 253 | open |
+| 122 | `parts/05-games-and-lines/22-get-fixture-side-role.js` | 92 | showRunError, avgOrNaN, getFixtureSideRole, bbSideWord, bbParseEventTimeMs, bbEventStrictlyBeforeCutoff, normalizeAsOfCutoff, bbResolvePredictionCutoffMs and 18 more | 126, 128, 137, 149, 153, 154, 166, 191, 194, 198 | open |
 
 ## 06. Last matches (form) and head to head
 
 | No. | File | Lines | What stands in it | Works with | Audit |
 |---|---|---|---|---|---|
-| 122 | `parts/06-form-and-meetings/01-710-h2h-team-ids.js` | 162 | bb710H2HFromMs, bb710H2HTeamIds, bb710PrerequisiteReason, bb710RegulationRows, bb710FtSeries, league, pair, root and 36 more | 8, 12, 13, 36, 50, 54, 70, 123, 136, 169 | open |
-| 123 | `parts/06-form-and-meetings/02-710-series.js` | 63 | bb710TeamTotalSeries, bb710Series, cut, ar, rows, S, teamA | 100, 122, 125, 128, 169 | open |
-| 124 | `parts/06-form-and-meetings/03-710-h2h.js` | 132 | bbH2HGateRowCompetitionVerified, bbH2HPossible, bb710H2H, rawLeague, rawCurrent, league, current, ids and 21 more | 8, 12, 36, 54, 56, 121, 125, 127, 146, 169 | open |
-| 125 | `parts/06-form-and-meetings/04-710-h2h-margins.js` | 123 | bb710FormSeries, bb710H2HMargins, bb710EvaluateMargin, S, out, fb, have, alt and 15 more | 8, 12, 56, 70, 121, 122, 124, 146, 169, 173 | open |
-| 126 | `parts/06-form-and-meetings/05-710-h2h-qualification.js` | 46 | bb710H2HQualification, rows, values, n, c, hits, decided, requiredHits | 169, 173, 231 | open |
-| 127 | `parts/06-form-and-meetings/06-bb-h2h-final-evaluate.js` | 367 | bbH2HFinalFin, bbH2HFinalQ4, bbH2HFinalFT, bbH2HFinalRowValue, bbH2HCurrentFixtureEventIds, bbH2HFinalMeetings, bbH2HFinalManual, bbH2HFinalObservations and 58 more | 8, 12, 56, 108, 121, 124, 146, 153, 169, 173 | open |
-| 128 | `parts/06-form-and-meetings/07-build-opponent-period-context.js` | 265 | bbBuildOpponentPeriodContext, seasonKeyOf, addTeam, bbOpponentPreviousSeasonKey, bbOpponentAdjustedPeriodValue, ctx, keys, seenByMarket and 46 more | 1, 100, 101, 104, 121, 122, 123, 131, 135, 175 | open |
-| 129 | `parts/06-form-and-meetings/08-qx-league-sample.js` | 226 | bbQxIsKey, bbQxName, bbQxRec4, bbQxGame, bbQxCurrentCompetitionIdentity, bbQxSameComp, bbQxTeamGames, bbQxLeagueSample and 34 more | 8, 47, 52, 54, 55, 121, 128, 131, 136, 366 | open |
-| 130 | `parts/06-form-and-meetings/09-qx-team-scoring-shape.js` | 175 | bbQxTeamScoringShape, bbQxRng, bbQxSeedOf, bbQxSummarise, valid, own, allowed, home and 25 more | 54, 128, 131, 167, 178, 354 | open |
-| 131 | `parts/06-form-and-meetings/10-qx-model.js` | 352 | bbQxModel, res, G, cutoffMs, teamAProj, idx, idA, _qxHaveIds and 61 more | 8, 12, 54, 121, 128, 129, 130, 216, 217, 220 | open |
-| 132 | `parts/06-form-and-meetings/11-qx-store-save.js` | 287 | bbQxLineSanity, bbQxThreshold, bbSingleQuarterThreshold, bbQxActualFromQuarters, bbQxQuartersFromLinescores, bbQxQuartersFromCompetition, bbQxTake, bbQxStoreLoad and 42 more | 1, 5, 33, 69, 134, 253, 265, 271, 272, 406 | open |
-| 133 | `parts/06-form-and-meetings/12-qx-reg-only-record.js` | 140 | bbQxSeasonOf, bbQxQ4, bbQxRegOnlyRecord, bbQxPeriods, d, seasonYear, q, out and 29 more | 35, 47, 69, 70, 72, 79, 101, 132, 134, 135 | open |
-| 134 | `parts/06-form-and-meetings/13-qx-ingest-rows.js` | 262 | bbQxIngestRows, bbQxIngestEspnGame, ledger, reject, st, H, formatKey, hAllP and 48 more | 36, 47, 52, 56, 71, 78, 132, 133, 136, 167 | open |
-| 135 | `parts/06-form-and-meetings/14-qx-index-build.js` | 67 | bbQxIndexBuild, bbQxIndex, bbQxNorm, base, r, namespace, baseFixtureKey, raw and 6 more | 5, 13, 36, 83, 101, 128, 131, 132, 133, 366 | open |
-| 136 | `parts/06-form-and-meetings/15-qx-team-ids.js` | 232 | bbQxTeamIds, fullId, canonicalName, namesMatch, checkedRawId, findName, addNS, scanAll and 47 more | 8, 13, 35, 36, 50, 56, 121, 122, 129, 134 | open |
-| 137 | `parts/06-form-and-meetings/16-persist-provider-l10-window.js` | 219 | bbStrictL10Window, bbProviderSeasonId, bbStrictL10FromProviderRows, bbPersistProviderL10Window, bbProviderL10SideState, bbWriteProviderL10VerifiedState, REQUIRED, _bbSeen10 and 32 more | 63, 67, 76, 77, 81, 82, 94, 98, 108, 161 | open |
-| 138 | `parts/06-form-and-meetings/17-show-games-used.js` | 59 | bbRestZone, bbL10State, bbL10Note, bbShowGamesUsed, getFixtureTournamentId, bbPickFirstNonEmptyArray, v, s and 12 more | 8, 50, 53, 54, 55, 67, 70, 74, 166, 183 | open |
-| 139 | `parts/06-form-and-meetings/18-period-collapse.js` | 122 | bbPeriodCollapse, fin, wilsonLow, p, out, list, PERIOD_MK, byEvent and 13 more | 167, 310, 328, 353 | open |
-| 140 | `parts/06-form-and-meetings/19-resolve-history-provider.js` | 65 | bbResolveHistoryProvider, isEspnAutoFetchLeague, getIncrowdEuroCompetition, k, slug | 14, 35, 36, 42, 45, 49, 56, 67, 72, 83 | open |
-| 141 | `parts/06-form-and-meetings/20-extract-team-box-stat-map-from.js` 🔒 | 153 | _extractTeamBoxStatMap, _extractTeamBoxStatMapFromPlayers, bbEspnOvertimePositivelyVerified, bbMergeMissingPaceComponents, sMap, v, myPlayers, block and 33 more | 51, 53, 62, 86, 98, 183, 200, 212, 213, 308 | open |
-| 142 | `parts/06-form-and-meetings/21-bb-h2h-evidence.js` | 128 | bbH2HEvidence, bbSampleStats, filterSeriesForCurrentCompetition, P, L, series, one, num and 24 more | 47, 55, 127, 148, 152, 167, 185, 188, 189, 277 | open |
-| 143 | `parts/06-form-and-meetings/22-apply-l10-completeness-gate.js` | 110 | bbT3Bounds, bbApplyL10CompletenessGate, L, _doc, _countOf, el, parts, n and 22 more | 1, 8, 36, 50, 56, 66, 88, 97, 161, 187 | open |
-| 144 | `parts/06-form-and-meetings/23-validate-last5-series-inputs.js` | 88 | last5SeriesFieldIds, countLast5Values, validateLast5SeriesInputs, bbNoDataResultsHtml, applyLast5SeriesAlert, bindLast5SeriesGuards, ids, LAST10_MAX_GAMES and 14 more | 9, 44, 53, 76, 81, 82, 97, 115, 168, 214 | open |
-| 145 | `parts/06-form-and-meetings/24-p3-select-validated-history.js` | 224 | bbP3ResolveTeamId, bbP3SameEventTime, bbP3RowsForSeries, bbP3SelectValidatedHistory, bbP3HistoryProvenance, sideData, candidates, valid and 38 more | 8, 50, 54, 76, 97, 108, 121, 136, 152, 192 | open |
-| 146 | `parts/06-form-and-meetings/25-bb-h2h-target-pair.js` | 105 | bbH2HCleanId, bbH2HExactTeamPair, bbH2HTargetPair, bbH2HSeenTwin, bbH2HCanonicalGameFingerprint, bbH2HEventCompetitionId, bbH2HSelectedCompetitionIds, bbH2HVerifyEventCompetition and 22 more | 47, 67, 74, 80, 91, 124, 125, 127, 147, 153 | open |
-| 147 | `parts/06-form-and-meetings/26-select-auto-h2h-window.js` | 336 | bbH2HAttachSelectedIds, h2hCompetitionKey, selectAutoH2HWindow, poolFrom, meanN, bbH2HStatusMessage, bbJoinH2HNotes, bbApplyAutoH2HToBoxes and 82 more | 8, 12, 55, 56, 74, 146, 169, 170, 173, 257 | open |
-| 148 | `parts/06-form-and-meetings/27-get-period-advanced-series.js` | 318 | bbFormulaInputs, bbTeamPoints, bbH2HWeightInputs, getH2HWeight, getCombinedOffDefVolatilityRatio, getSampleTier, finiteCount, getPeriodAdvancedSeries and 89 more | 121, 149, 153, 195, 196, 197, 209, 277, 353, 400 | open |
-| 149 | `parts/06-form-and-meetings/28-compute-pace-adjusted-matchup-projection.js` | 250 | bbComputePaceAdjustedMatchupProjection, selectedFeatureLength, getLineSanityBands, BB_P2_PERIOD_OBSERVATION_MAX_RATING_PER100, clean, _seriesAligned, n, ids and 52 more | 33, 36, 148, 186, 195, 196, 197, 400, 401, 403 | open |
-| 150 | `parts/06-form-and-meetings/29-select-ncaa-season-pool.js` | 52 | isGameOnOrAfter2022, bbSchedWhy, bbSelectNcaaSeasonPool, ts, d, x, lk, scope and 5 more | 7, 36, 55, 61, 72, 74, 79, 80, 95, 113 | open |
-| 151 | `parts/06-form-and-meetings/30-ensure-h2h-loaded.js` 🔒 | 105 | bbPurgeH2HCaches, bbFetchH2HWithRetry, bbEnsureH2HLoaded, tA, schedPrefix, urlPrefix, m, games and 9 more | 8, 35, 36, 49, 50, 53, 67, 86, 88, 93 | open |
-| 152 | `parts/06-form-and-meetings/31-p3-select-canonical-ledger-series.js` 🔒 | 372 | filterEventsAsOf, resolvePredictionAsOf, bbTagsForSeries, bbP3SelectCanonicalLedgerSeries, bbP3HistoryProviderAllowed, getFetchedSeries, getManualSeries, getManualAllowedSeries and 84 more | 47, 67, 121, 145, 153, 169, 188, 192, 208, 210 | open |
-| 153 | `parts/06-form-and-meetings/32-get-massacre-h2h-series.js` | 268 | bbH2HTemporalDecayProfile, bbValidatedH2HFallback, getMassacreH2HSeries, BB_H2H_TIME_DECAY_HALF_LIFE_DAYS, ref, weights, ms, valid and 60 more | 12, 54, 121, 127, 146, 148, 152, 169, 170, 195 | open |
-| 154 | `parts/06-form-and-meetings/33-ncaa-second-half-series-for-side.js` | 208 | bbH2ModelRows, bbH2ProjectionValues, bbH2RawValues, bbH2DisplayValues, bbH2PersistModelHistory, bbReadH2InputSeries, bbWriteH2InputSeries, bbClearSecondHalfInputSeries and 33 more | 8, 54, 95, 113, 121, 167, 197, 231, 277, 400 | open |
-| 155 | `parts/06-form-and-meetings/34-ledger-feed-scope-matches-league.js` | 69 | bbLedgerCompetitionMatchesLeague, bbLedgerFeedScopeMatchesLeague, bbLedgerRowHasVerifiedCompetition, cid, key, rest, leaguePart, wantSlug and 16 more | 35, 36, 48, 49, 52, 56, 82, 83, 97, 140 | open |
-| 156 | `parts/06-form-and-meetings/35-qx-fill-quarter-inputs.js` | 197 | bbQxAllInputIds, bbQxEveryInputId, bbQxClearQuarterInputs, bbQxParseBox, bbQxReadSide, bbQxManualQuarterGames, bbQxSnapshotSeries, bbQxSetDirect and 31 more | 8, 61, 76, 81, 82, 97, 131, 160, 194, 197 | open |
-| 157 | `parts/06-form-and-meetings/36-regulation-only.js` | 396 | installRegulationOnlyIntegrityLayer, requiredSeriesIds, inspectInputs, clearHistoryBeforeRetry, surfaceIncompleteWarning, surfaceMissingNotice, $, SCORE_METRICS and 70 more | 8, 50, 53, 56, 59, 60, 61, 67, 69, 86 | open |
-| 158 | `parts/06-form-and-meetings/37-canonicalize-1-ms-of.js` | 266 | installBBStage10CanonicalHistory, canonicalize, safeInt, msOf, n, listRows, periods, teamId and 47 more | 1, 70, 121, 128, 159, 160, 238, 328 | open |
-| 159 | `parts/06-form-and-meetings/38-canonicalize-2-output.js` | 198 | cutoffRaw, cutoff, _d, eligible, _settleMs, rows, pick, halfRows and 33 more | 1, 8, 56, 121, 128, 158, 180, 227, 277, 296 | open |
-| 160 | `parts/06-form-and-meetings/39-canonical-history-4-10-canonicalize-side.js` 🔒 | 59 | root, node, own, expected, normalized, p, write, el and 4 more | 8, 36, 50, 76, 93, 156, 158, 184, 192, 238 | open |
-| 161 | `parts/06-form-and-meetings/40-hist-ledger-step3.js` | 185 | emptyState, load, persist, slotKey, isFiniteMs, normalizeGame, playedMsOf, slot and 7 more | 3, 42, 54, 56, 87, 94, 95, 120, 137, 143 | open |
+| 123 | `parts/06-form-and-meetings/01-710-h2h-team-ids.js` | 162 | bb710H2HFromMs, bb710H2HTeamIds, bb710PrerequisiteReason, bb710RegulationRows, bb710FtSeries, league, pair, root and 36 more | 8, 12, 13, 36, 50, 54, 70, 124, 137, 170 | open |
+| 124 | `parts/06-form-and-meetings/02-710-series.js` | 63 | bb710TeamTotalSeries, bb710Series, cut, ar, rows, S, teamA | 100, 123, 126, 129, 170 | open |
+| 125 | `parts/06-form-and-meetings/03-710-h2h.js` | 132 | bbH2HGateRowCompetitionVerified, bbH2HPossible, bb710H2H, rawLeague, rawCurrent, league, current, ids and 21 more | 8, 12, 36, 54, 56, 122, 126, 128, 147, 170 | open |
+| 126 | `parts/06-form-and-meetings/04-710-h2h-margins.js` | 123 | bb710FormSeries, bb710H2HMargins, bb710EvaluateMargin, S, out, fb, have, alt and 15 more | 8, 12, 56, 70, 122, 123, 125, 147, 170, 174 | open |
+| 127 | `parts/06-form-and-meetings/05-710-h2h-qualification.js` | 46 | bb710H2HQualification, rows, values, n, c, hits, decided, requiredHits | 170, 174, 232 | open |
+| 128 | `parts/06-form-and-meetings/06-bb-h2h-final-evaluate.js` | 367 | bbH2HFinalFin, bbH2HFinalQ4, bbH2HFinalFT, bbH2HFinalRowValue, bbH2HCurrentFixtureEventIds, bbH2HFinalMeetings, bbH2HFinalManual, bbH2HFinalObservations and 58 more | 8, 12, 56, 108, 122, 125, 147, 154, 170, 174 | open |
+| 129 | `parts/06-form-and-meetings/07-build-opponent-period-context.js` | 265 | bbBuildOpponentPeriodContext, seasonKeyOf, addTeam, bbOpponentPreviousSeasonKey, bbOpponentAdjustedPeriodValue, ctx, keys, seenByMarket and 46 more | 1, 100, 101, 104, 122, 123, 124, 132, 136, 176 | open |
+| 130 | `parts/06-form-and-meetings/08-qx-league-sample.js` | 226 | bbQxIsKey, bbQxName, bbQxRec4, bbQxGame, bbQxCurrentCompetitionIdentity, bbQxSameComp, bbQxTeamGames, bbQxLeagueSample and 34 more | 8, 47, 52, 54, 55, 122, 129, 132, 137, 367 | open |
+| 131 | `parts/06-form-and-meetings/09-qx-team-scoring-shape.js` | 175 | bbQxTeamScoringShape, bbQxRng, bbQxSeedOf, bbQxSummarise, valid, own, allowed, home and 25 more | 54, 129, 132, 168, 179, 355 | open |
+| 132 | `parts/06-form-and-meetings/10-qx-model.js` | 352 | bbQxModel, res, G, cutoffMs, teamAProj, idx, idA, _qxHaveIds and 61 more | 8, 12, 54, 122, 129, 130, 131, 217, 218, 221 | open |
+| 133 | `parts/06-form-and-meetings/11-qx-store-save.js` | 287 | bbQxLineSanity, bbQxThreshold, bbSingleQuarterThreshold, bbQxActualFromQuarters, bbQxQuartersFromLinescores, bbQxQuartersFromCompetition, bbQxTake, bbQxStoreLoad and 42 more | 1, 5, 33, 69, 135, 254, 266, 272, 273, 407 | open |
+| 134 | `parts/06-form-and-meetings/12-qx-reg-only-record.js` | 140 | bbQxSeasonOf, bbQxQ4, bbQxRegOnlyRecord, bbQxPeriods, d, seasonYear, q, out and 29 more | 35, 47, 69, 70, 72, 79, 101, 133, 135, 136 | open |
+| 135 | `parts/06-form-and-meetings/13-qx-ingest-rows.js` | 262 | bbQxIngestRows, bbQxIngestEspnGame, ledger, reject, st, H, formatKey, hAllP and 48 more | 36, 47, 52, 56, 71, 78, 133, 134, 137, 168 | open |
+| 136 | `parts/06-form-and-meetings/14-qx-index-build.js` | 67 | bbQxIndexBuild, bbQxIndex, bbQxNorm, base, r, namespace, baseFixtureKey, raw and 6 more | 5, 13, 36, 83, 101, 129, 132, 133, 134, 367 | open |
+| 137 | `parts/06-form-and-meetings/15-qx-team-ids.js` | 232 | bbQxTeamIds, fullId, canonicalName, namesMatch, checkedRawId, findName, addNS, scanAll and 47 more | 8, 13, 35, 36, 50, 56, 122, 123, 130, 135 | open |
+| 138 | `parts/06-form-and-meetings/16-persist-provider-l10-window.js` | 219 | bbStrictL10Window, bbProviderSeasonId, bbStrictL10FromProviderRows, bbPersistProviderL10Window, bbProviderL10SideState, bbWriteProviderL10VerifiedState, REQUIRED, _bbSeen10 and 32 more | 63, 67, 76, 77, 81, 82, 94, 98, 108, 162 | open |
+| 139 | `parts/06-form-and-meetings/17-show-games-used.js` | 59 | bbRestZone, bbL10State, bbL10Note, bbShowGamesUsed, getFixtureTournamentId, bbPickFirstNonEmptyArray, v, s and 12 more | 8, 50, 53, 54, 55, 67, 70, 74, 167, 184 | open |
+| 140 | `parts/06-form-and-meetings/18-period-collapse.js` | 122 | bbPeriodCollapse, fin, wilsonLow, p, out, list, PERIOD_MK, byEvent and 13 more | 168, 311, 329, 354 | open |
+| 141 | `parts/06-form-and-meetings/19-resolve-history-provider.js` | 65 | bbResolveHistoryProvider, isEspnAutoFetchLeague, getIncrowdEuroCompetition, k, slug | 14, 35, 36, 42, 45, 49, 56, 67, 72, 83 | open |
+| 142 | `parts/06-form-and-meetings/20-extract-team-box-stat-map-from.js` 🔒 | 153 | _extractTeamBoxStatMap, _extractTeamBoxStatMapFromPlayers, bbEspnOvertimePositivelyVerified, bbMergeMissingPaceComponents, sMap, v, myPlayers, block and 33 more | 51, 53, 62, 86, 98, 184, 201, 213, 214, 309 | open |
+| 143 | `parts/06-form-and-meetings/21-bb-h2h-evidence.js` | 128 | bbH2HEvidence, bbSampleStats, filterSeriesForCurrentCompetition, P, L, series, one, num and 24 more | 47, 55, 128, 149, 153, 168, 186, 189, 190, 278 | open |
+| 144 | `parts/06-form-and-meetings/22-apply-l10-completeness-gate.js` | 110 | bbT3Bounds, bbApplyL10CompletenessGate, L, _doc, _countOf, el, parts, n and 22 more | 1, 8, 36, 50, 56, 66, 88, 97, 162, 188 | open |
+| 145 | `parts/06-form-and-meetings/23-validate-last5-series-inputs.js` | 88 | last5SeriesFieldIds, countLast5Values, validateLast5SeriesInputs, bbNoDataResultsHtml, applyLast5SeriesAlert, bindLast5SeriesGuards, ids, LAST10_MAX_GAMES and 14 more | 9, 44, 53, 76, 81, 82, 97, 115, 169, 215 | open |
+| 146 | `parts/06-form-and-meetings/24-p3-select-validated-history.js` | 224 | bbP3ResolveTeamId, bbP3SameEventTime, bbP3RowsForSeries, bbP3SelectValidatedHistory, bbP3HistoryProvenance, sideData, candidates, valid and 38 more | 8, 50, 54, 76, 97, 108, 122, 137, 153, 193 | open |
+| 147 | `parts/06-form-and-meetings/25-bb-h2h-target-pair.js` | 105 | bbH2HCleanId, bbH2HExactTeamPair, bbH2HTargetPair, bbH2HSeenTwin, bbH2HCanonicalGameFingerprint, bbH2HEventCompetitionId, bbH2HSelectedCompetitionIds, bbH2HVerifyEventCompetition and 22 more | 47, 67, 74, 80, 91, 125, 126, 128, 148, 154 | open |
+| 148 | `parts/06-form-and-meetings/26-select-auto-h2h-window.js` | 336 | bbH2HAttachSelectedIds, h2hCompetitionKey, selectAutoH2HWindow, poolFrom, meanN, bbH2HStatusMessage, bbJoinH2HNotes, bbApplyAutoH2HToBoxes and 82 more | 8, 12, 55, 56, 74, 147, 170, 171, 174, 258 | open |
+| 149 | `parts/06-form-and-meetings/27-get-period-advanced-series.js` | 318 | bbFormulaInputs, bbTeamPoints, bbH2HWeightInputs, getH2HWeight, getCombinedOffDefVolatilityRatio, getSampleTier, finiteCount, getPeriodAdvancedSeries and 89 more | 122, 150, 154, 196, 197, 198, 210, 278, 354, 401 | open |
+| 150 | `parts/06-form-and-meetings/28-compute-pace-adjusted-matchup-projection.js` | 250 | bbComputePaceAdjustedMatchupProjection, selectedFeatureLength, getLineSanityBands, BB_P2_PERIOD_OBSERVATION_MAX_RATING_PER100, clean, _seriesAligned, n, ids and 52 more | 33, 36, 149, 187, 196, 197, 198, 401, 402, 404 | open |
+| 151 | `parts/06-form-and-meetings/29-select-ncaa-season-pool.js` | 52 | isGameOnOrAfter2022, bbSchedWhy, bbSelectNcaaSeasonPool, ts, d, x, lk, scope and 5 more | 7, 36, 55, 61, 72, 74, 79, 80, 95, 113 | open |
+| 152 | `parts/06-form-and-meetings/30-ensure-h2h-loaded.js` 🔒 | 105 | bbPurgeH2HCaches, bbFetchH2HWithRetry, bbEnsureH2HLoaded, tA, schedPrefix, urlPrefix, m, games and 9 more | 8, 35, 36, 49, 50, 53, 67, 86, 88, 93 | open |
+| 153 | `parts/06-form-and-meetings/31-p3-select-canonical-ledger-series.js` 🔒 | 372 | filterEventsAsOf, resolvePredictionAsOf, bbTagsForSeries, bbP3SelectCanonicalLedgerSeries, bbP3HistoryProviderAllowed, getFetchedSeries, getManualSeries, getManualAllowedSeries and 84 more | 47, 67, 122, 146, 154, 170, 189, 193, 209, 211 | open |
+| 154 | `parts/06-form-and-meetings/32-get-massacre-h2h-series.js` | 268 | bbH2HTemporalDecayProfile, bbValidatedH2HFallback, getMassacreH2HSeries, BB_H2H_TIME_DECAY_HALF_LIFE_DAYS, ref, weights, ms, valid and 60 more | 12, 54, 122, 128, 147, 149, 153, 170, 171, 196 | open |
+| 155 | `parts/06-form-and-meetings/33-ncaa-second-half-series-for-side.js` | 208 | bbH2ModelRows, bbH2ProjectionValues, bbH2RawValues, bbH2DisplayValues, bbH2PersistModelHistory, bbReadH2InputSeries, bbWriteH2InputSeries, bbClearSecondHalfInputSeries and 33 more | 8, 54, 95, 113, 122, 168, 198, 232, 278, 401 | open |
+| 156 | `parts/06-form-and-meetings/34-ledger-feed-scope-matches-league.js` | 69 | bbLedgerCompetitionMatchesLeague, bbLedgerFeedScopeMatchesLeague, bbLedgerRowHasVerifiedCompetition, cid, key, rest, leaguePart, wantSlug and 16 more | 35, 36, 48, 49, 52, 56, 82, 83, 97, 141 | open |
+| 157 | `parts/06-form-and-meetings/35-qx-fill-quarter-inputs.js` | 197 | bbQxAllInputIds, bbQxEveryInputId, bbQxClearQuarterInputs, bbQxParseBox, bbQxReadSide, bbQxManualQuarterGames, bbQxSnapshotSeries, bbQxSetDirect and 31 more | 8, 61, 76, 81, 82, 97, 132, 161, 195, 198 | open |
+| 158 | `parts/06-form-and-meetings/36-regulation-only.js` | 396 | installRegulationOnlyIntegrityLayer, requiredSeriesIds, inspectInputs, clearHistoryBeforeRetry, surfaceIncompleteWarning, surfaceMissingNotice, $, SCORE_METRICS and 70 more | 8, 50, 53, 56, 59, 60, 61, 67, 69, 86 | open |
+| 159 | `parts/06-form-and-meetings/37-canonicalize-1-ms-of.js` | 266 | installBBStage10CanonicalHistory, canonicalize, safeInt, msOf, n, listRows, periods, teamId and 47 more | 1, 70, 122, 129, 160, 161, 239, 329 | open |
+| 160 | `parts/06-form-and-meetings/38-canonicalize-2-output.js` | 198 | cutoffRaw, cutoff, _d, eligible, _settleMs, rows, pick, halfRows and 33 more | 1, 8, 56, 122, 129, 159, 181, 228, 278, 297 | open |
+| 161 | `parts/06-form-and-meetings/39-canonical-history-4-10-canonicalize-side.js` 🔒 | 59 | root, node, own, expected, normalized, p, write, el and 4 more | 8, 36, 50, 76, 93, 157, 159, 185, 193, 239 | open |
+| 162 | `parts/06-form-and-meetings/40-hist-ledger-step3.js` | 185 | emptyState, load, persist, slotKey, isFiniteMs, normalizeGame, playedMsOf, slot and 7 more | 3, 42, 54, 56, 87, 94, 95, 121, 138, 144 | open |
 
 ## 07. Injuries and rest days
 
 | No. | File | Lines | What stands in it | Works with | Audit |
 |---|---|---|---|---|---|
-| 162 | `parts/07-injuries-and-rest/01-rest-fatigue.js` | 173 | bbRestAndStart, bbRestFatigue, sd, rows, valid, ft, s1, fin and 26 more | 8, 167, 262, 283, 296, 301, 308, 328, 333, 392 | open |
-| 163 | `parts/07-injuries-and-rest/02-fetch-injury-meta.js` 🔒 | 234 | bbPlayersOnCourt, bbPlayerNameKey, bbPlayerGames, fetchInjuryMeta, stripOTFromScores, side, block, iMin and 50 more | 34, 36, 43, 47, 53, 58, 62, 69, 74, 277 | open |
-| 164 | `parts/07-injuries-and-rest/03-label-restore.js` | 48 | bbLabelRestore, n, setAttr, root, p | 92, 207 | open |
-| 165 | `parts/07-injuries-and-rest/04-home-court-side-adjustment.js` | 92 | bbRenderTeamMemorySection, bbVenueReliabilityShrink, bbHomeCourtSideAdjustment, count, k, raw, num, _neutral and 27 more | 47, 69, 87, 108, 121, 138, 167, 195, 196, 197 | open |
-| 166 | `parts/07-injuries-and-rest/05-refresh-home-venue-readouts.js` | 51 | bbRefreshHomeVenueReadouts, stale, el, root, venueDefs, sEl, aEl, ctx and 10 more | 8, 9, 45, 108, 138, 157, 167, 192, 229, 366 | open |
+| 163 | `parts/07-injuries-and-rest/01-rest-fatigue.js` | 173 | bbRestAndStart, bbRestFatigue, sd, rows, valid, ft, s1, fin and 26 more | 8, 168, 263, 284, 297, 302, 309, 329, 334, 393 | open |
+| 164 | `parts/07-injuries-and-rest/02-fetch-injury-meta.js` 🔒 | 234 | bbPlayersOnCourt, bbPlayerNameKey, bbPlayerGames, fetchInjuryMeta, stripOTFromScores, side, block, iMin and 50 more | 34, 36, 43, 47, 53, 58, 62, 69, 74, 278 | open |
+| 165 | `parts/07-injuries-and-rest/03-label-restore.js` | 48 | bbLabelRestore, n, setAttr, root, p | 92, 208 | open |
+| 166 | `parts/07-injuries-and-rest/04-home-court-side-adjustment.js` | 92 | bbRenderTeamMemorySection, bbVenueReliabilityShrink, bbHomeCourtSideAdjustment, count, k, raw, num, _neutral and 27 more | 47, 69, 87, 108, 122, 139, 168, 196, 197, 198 | open |
+| 167 | `parts/07-injuries-and-rest/05-refresh-home-venue-readouts.js` | 51 | bbRefreshHomeVenueReadouts, stale, el, root, venueDefs, sEl, aEl, ctx and 10 more | 8, 9, 45, 108, 139, 158, 168, 193, 230, 367 | open |
 
 ## 08. The engine: the numbers behind a prediction
 
 | No. | File | Lines | What stands in it | Works with | Audit |
 |---|---|---|---|---|---|
-| 167 | `parts/08-engine/01-wnba-family-and-math.js` | 118 | bbStrictFinite, cleanSeries, _bbErfc, _normalCdf, BB_WNBA_FAMILY, text, x2, f and 7 more | 12, 34, 35, 36, 44, 54, 134, 168, 190, 215 | open |
-| 168 | `parts/08-engine/02-signal-model-params.js` | 190 | bbPickDir, bbAttachPlayReasons, bbSignalBucket, bbSignalModelParams, bbUnsupportedSplitSettlementLine, bbResolveKnownPushProbability, bbConditionalWinProbability, bbSignalOutcomeProbabilities and 47 more | 54, 116, 167, 174, 194, 196, 199, 223, 224, 372 | open |
-| 169 | `parts/08-engine/03-710-cutoff-ms.js` | 97 | bbH2HHides, bb710FormCheck, bb710MarginFormCheck, bb710H2HRequiredHits, bb710Parse, bb710Value, bb710Valid, bb710Count and 17 more | 12, 122, 124, 125, 126, 127, 147, 152, 153, 173 | open |
-| 170 | `parts/08-engine/04-710-gate-rows-from-games.js` | 131 | bbQuartersOf, bbQuartersFromArr, bb710FillQuarterBoxes, bbH2HStrictScoreInt, bbH2HValidatedQuarterPair, bb710GateRowsFromGames, q, v and 19 more | 12, 54, 67, 68, 70, 74, 78, 80, 147, 153 | open |
-| 171 | `parts/08-engine/05-710-box-fallback.js` | 48 | bb710BoxNums, bb710BoxPair, bb710BoxFallback, e, x, w, out, p and 3 more | 125, 127, 169 | open |
-| 172 | `parts/08-engine/06-710-margin-qualification.js` | 51 | bb710MarginQualification, rows, margins, n, hits, v, decided, requiredHits | 169, 173, 231 | open |
-| 173 | `parts/08-engine/07-710-apply-gate.js` | 112 | bb710H2HGap, bb710ApplyGate, g, old, y, mk, pickText, directionMatch and 13 more | 8, 44, 88, 125, 126, 127, 147, 169, 189, 381 | open |
-| 174 | `parts/08-engine/08-eval-for-pick.js` | 76 | bbEvalForPick, bbPlayReasonText, bbStoreLoad, bbLsChars, mk, lg, edge, ctx and 8 more | 12, 101, 116, 143, 167, 168, 182, 192, 193, 223 | open |
-| 175 | `parts/08-engine/09-per-val.js` | 62 | bbIsOtEvent, bbSeasonKeyOf, bbPerVal, ft, p, g, reg, qIndex and 5 more | 5, 70, 87, 101, 128, 129, 135, 170, 302, 366 | open |
-| 176 | `parts/08-engine/10-fixture-start-ms.js` | 81 | relabel, bbCurLeague, bbFixtureStartMs, _origErr, _inHook, _args, _msg, a and 7 more | 47, 102, 106, 108, 119, 207, 353, 392 | open |
-| 177 | `parts/08-engine/11-unified-sim-joint-wou.js` | 164 | bbUnifiedSimClamp, bbUnifiedSimParam, bbUnifiedSimNormal, bbUnifiedSimSummary, bbUnifiedCalibrateForecastErrorSamples, bbUnifiedSimNormShape, bbUnifiedSimMarginSummary, bbUnifiedSimJointWou and 20 more | 56, 148, 167, 168, 173, 178, 179, 180, 181, 187 | open |
-| 178 | `parts/08-engine/12-build-unified-full-market-simulation-1-samples.js` | 253 | bbBuildUnifiedFullMarketSimulation, aMean, fail, league, _regMinutes, _otFormatKnown, _otMarginSeed, _configuredOtTeamA and 80 more | 12, 34, 35, 130, 132, 143, 167, 177, 179, 180 | open |
-| 179 | `parts/08-engine/13-build-unified-full-market-simulation-2-forecast-error-market-inputs.js` | 254 | qCal, clampShare, whole, qa, dA12, dB12, h2BaseA, h2BaseB and 50 more | 74, 132, 136, 167, 177, 178, 180, 181, 182, 354 | open |
-| 180 | `parts/08-engine/14-build-unified-full-market-simulation-3-meta.js` | 204 | empirical, meta, own | 52, 56, 70, 131, 136, 148, 157, 159, 178, 179 | open |
-| 181 | `parts/08-engine/15-apply-unified-simulation-to-pick.js` | 296 | bbUnifiedWilsonLowerBound, bbVerifyUnifiedSimulationProvenance, bbApplyUnifiedSimulationToPick, n, den, half, cfg, s and 26 more | 70, 116, 121, 148, 167, 173, 177, 179, 184, 224 | open |
-| 182 | `parts/08-engine/16-unified-sim-sync-margin-pick-projection.js` | 178 | bbUnifiedSimSyncPickProjection, bbUnifiedSimSyncMarginPickProjection, mk, supported, otSensitive, raw, total, v and 22 more | 143, 167, 174, 178, 179, 187, 193, 224, 238, 307 | open |
-| 183 | `parts/08-engine/17-other-competition-games.js` | 71 | bbKnowGame, bbKnowBoth, bbOtherCompetitionGames, bbEspnNextGames, bbNoteTeamGames, _bbKnownGames, id, k and 17 more | 8, 36, 58, 61, 67, 76, 81, 82, 138, 454 | open |
-| 184 | `parts/08-engine/18-apply-grade-gate.js` | 96 | bbNormalizeGradeLabel, bbCanonicalPredictionGrade, bbResultRowGrade, bbSetFinalConfidenceGrade, bbApplyGradeGate, INJURY_OPPONENT_BOOST_FACTOR, g, valid and 10 more | 187, 199, 208, 210, 224, 237, 248, 250, 261, 315 | open |
-| 185 | `parts/08-engine/19-bb-protected-edge-policy.js` | 65 | bbEdgeBucketForMarket, bbLeagueEdgeTierValue, mk, bucket, lk, read, v, own and 2 more | 12, 15, 36, 132, 142, 148, 187, 189, 192, 193 | open |
-| 186 | `parts/08-engine/20-calculate-advanced-metrics.js` | 47 | bbEstimateTeamPossessions, calculateAdvancedMetrics, BB_FT_POSSESSION_COEFFICIENT, mine, opponent, possM, possO, policy and 8 more | 62, 70, 149, 167, 296, 400, 401 | open |
-| 187 | `parts/08-engine/21-apply-sibling-market-contradiction-gate.js` | 271 | forcePickNoPlayWithNote, rangeStateOf, buildRangeState, isMarketInputBad, applySiblingMarketContradictionGate, applyTeamMarginConsistencyGate, bbMergeT6IntoIntegrity, bbRecentFormEvidence and 69 more | 8, 54, 69, 107, 127, 143, 184, 189, 215, 224 | open |
-| 188 | `parts/08-engine/22-trap-sample.js` | 146 | bbTrapSample, bbUnderEdgeFactor, bbShadowLog, root, single, src, vals, v and 39 more | 8, 47, 55, 136, 142, 152, 167, 189, 262, 277 | open |
-| 189 | `parts/08-engine/23-apply-bb-market-gate.js` | 346 | applyBBMarketGate, getRawMarketInputMap, originalCandidatePick, mk, _volCapRaw, _volCap, VOL_CAP, txt and 52 more | 56, 69, 109, 142, 173, 187, 188, 192, 215, 400 | open |
-| 190 | `parts/08-engine/24-p3-legacy-equal-weight-average.js` | 153 | bbP3LegacyEqualWeightAverage, getDateAwareOrFallbackAverage, stdDev, safeArr, displayLine, formatProjectionWhole, formatPickLine, formatTrackedDate and 43 more | 8, 54, 121, 152, 167, 237, 248, 267, 328, 339 | open |
-| 191 | `parts/08-engine/25-resolve-q1-team-total-projection.js` | 72 | bbResolveQ1TeamTotalProjection, side, full, meta, bundle, rows, q1, toleranceRaw and 15 more | 167, 218, 321, 333, 354, 363, 400 | open |
-| 192 | `parts/08-engine/26-get-pick.js` | 200 | validateLines, validateLinesFromExtracted, getResolvedInputSource, isFetchedAuthoritative, setTeamInputIntegrityTag, getOverallSeries, computeEffectivePointThreshold, getPick and 45 more | 145, 152, 174, 185, 189, 193, 211, 212, 236, 277 | open |
-| 193 | `parts/08-engine/27-select-lock.js` | 297 | detectTrapMeta, detectTrap, bbLockable, bbLockRankPool, bbLockHistory, bbLockRankChoose, bbLockSelectorCandidateFromPick, selectLock and 95 more | 109, 116, 121, 185, 192, 194, 199, 220, 225, 253 | open |
-| 194 | `parts/08-engine/28-get-confidence-grade-raw.js` | 372 | getConfidenceModelProvenance, bbClearServedConfidence, getConfidenceGrade, _bbGetConfidenceGradeRaw, readLooseSeries, applyAvailabilityLayer, setFieldValues, setDisplayValues and 62 more | 9, 45, 50, 53, 76, 81, 82, 114, 168, 229 | open |
-| 195 | `parts/08-engine/29-compute-ft-projection.js` | 252 | computeFTProjection, _ctxRoot, _injuryConfigRaw, _injuryConfigScale, _requiredData, eb, leagueBase, volLimit and 68 more | 148, 199, 209, 215, 216, 219, 220, 221, 222, 396 | open |
-| 196 | `parts/08-engine/30-compute-1-h-projection.js` | 253 | compute1HProjection, getMarketVolLimit, getSeasonYearForDateAndLeague, _ctxRoot, _injuryConfigRaw1H, _injuryConfigScale1H, _requiredData1H, eb and 70 more | 35, 148, 149, 209, 215, 219, 220, 221, 222, 396 | open |
-| 197 | `parts/08-engine/31-compute-second-half-projection.js` | 316 | bbPrefillSecondHalfInputs, bbCombineCorrelatedTotalVolatilityRatio, bbComputeSecondHalfProjection, root, fixture, write, pack, compId and 61 more | 35, 36, 47, 50, 54, 121, 148, 149, 154, 209 | open |
-| 198 | `parts/08-engine/32-enforce-grade-nan.js` | 47 | bbEnforceGradeNaN, bbGradeNaNObserver, arm, cells, grade, prediction, passed, busy and 1 more | 210, 215, 253, 310, 311, 331, 332, 360, 376, 469 | open |
-| 199 | `parts/08-engine/33-mm-wou-pick.js` | 218 | bbMmNoPlay, bbMmBase, bbMmMargin, bbMmFinish, bbMmGradeRank, bbMmComponent, bbMmHandicapLineFromInput, bbMmHandicapPick and 26 more | 44, 104, 167, 168, 184, 193, 195, 196, 210, 211 | open |
-| 200 | `parts/08-engine/34-team-ratings.js` | 73 | bbTeamRatingsInstall, bases, row, base, fix, ready, pull, seasons and 6 more | 3, 8, 34, 35, 83, 121, 141, 198, 213, 245 | open |
-| 201 | `parts/08-engine/35-one-pick.js` | 84 | bbOnePickInstall, steps, wouOf, sideOf, lineOf, madeAt, newestOf, marketOf and 12 more | 208, 237, 248, 253, 301, 307, 377, 378, 453, 459 | open |
+| 168 | `parts/08-engine/01-wnba-family-and-math.js` | 118 | bbStrictFinite, cleanSeries, _bbErfc, _normalCdf, BB_WNBA_FAMILY, text, x2, f and 7 more | 12, 34, 35, 36, 44, 54, 135, 169, 191, 216 | open |
+| 169 | `parts/08-engine/02-signal-model-params.js` | 190 | bbPickDir, bbAttachPlayReasons, bbSignalBucket, bbSignalModelParams, bbUnsupportedSplitSettlementLine, bbResolveKnownPushProbability, bbConditionalWinProbability, bbSignalOutcomeProbabilities and 47 more | 54, 116, 168, 175, 195, 197, 200, 224, 225, 373 | open |
+| 170 | `parts/08-engine/03-710-cutoff-ms.js` | 97 | bbH2HHides, bb710FormCheck, bb710MarginFormCheck, bb710H2HRequiredHits, bb710Parse, bb710Value, bb710Valid, bb710Count and 17 more | 12, 123, 125, 126, 127, 128, 148, 153, 154, 174 | open |
+| 171 | `parts/08-engine/04-710-gate-rows-from-games.js` | 131 | bbQuartersOf, bbQuartersFromArr, bb710FillQuarterBoxes, bbH2HStrictScoreInt, bbH2HValidatedQuarterPair, bb710GateRowsFromGames, q, v and 19 more | 12, 54, 67, 68, 70, 74, 78, 80, 148, 154 | open |
+| 172 | `parts/08-engine/05-710-box-fallback.js` | 48 | bb710BoxNums, bb710BoxPair, bb710BoxFallback, e, x, w, out, p and 3 more | 126, 128, 170 | open |
+| 173 | `parts/08-engine/06-710-margin-qualification.js` | 51 | bb710MarginQualification, rows, margins, n, hits, v, decided, requiredHits | 170, 174, 232 | open |
+| 174 | `parts/08-engine/07-710-apply-gate.js` | 112 | bb710H2HGap, bb710ApplyGate, g, old, y, mk, pickText, directionMatch and 13 more | 8, 44, 88, 126, 127, 128, 148, 170, 190, 382 | open |
+| 175 | `parts/08-engine/08-eval-for-pick.js` | 76 | bbEvalForPick, bbPlayReasonText, bbStoreLoad, bbLsChars, mk, lg, edge, ctx and 8 more | 12, 101, 116, 144, 168, 169, 183, 193, 194, 224 | open |
+| 176 | `parts/08-engine/09-per-val.js` | 62 | bbIsOtEvent, bbSeasonKeyOf, bbPerVal, ft, p, g, reg, qIndex and 5 more | 5, 70, 87, 101, 129, 130, 136, 171, 303, 367 | open |
+| 177 | `parts/08-engine/10-fixture-start-ms.js` | 81 | relabel, bbCurLeague, bbFixtureStartMs, _origErr, _inHook, _args, _msg, a and 7 more | 47, 102, 106, 108, 120, 208, 354, 393 | open |
+| 178 | `parts/08-engine/11-unified-sim-joint-wou.js` | 164 | bbUnifiedSimClamp, bbUnifiedSimParam, bbUnifiedSimNormal, bbUnifiedSimSummary, bbUnifiedCalibrateForecastErrorSamples, bbUnifiedSimNormShape, bbUnifiedSimMarginSummary, bbUnifiedSimJointWou and 20 more | 56, 149, 168, 169, 174, 179, 180, 181, 182, 188 | open |
+| 179 | `parts/08-engine/12-build-unified-full-market-simulation-1-samples.js` | 253 | bbBuildUnifiedFullMarketSimulation, aMean, fail, league, _regMinutes, _otFormatKnown, _otMarginSeed, _configuredOtTeamA and 80 more | 12, 34, 35, 131, 133, 144, 168, 178, 180, 181 | open |
+| 180 | `parts/08-engine/13-build-unified-full-market-simulation-2-forecast-error-market-inputs.js` | 254 | qCal, clampShare, whole, qa, dA12, dB12, h2BaseA, h2BaseB and 50 more | 74, 133, 137, 168, 178, 179, 181, 182, 183, 355 | open |
+| 181 | `parts/08-engine/14-build-unified-full-market-simulation-3-meta.js` | 204 | empirical, meta, own | 52, 56, 70, 132, 137, 149, 158, 160, 179, 180 | open |
+| 182 | `parts/08-engine/15-apply-unified-simulation-to-pick.js` | 296 | bbUnifiedWilsonLowerBound, bbVerifyUnifiedSimulationProvenance, bbApplyUnifiedSimulationToPick, n, den, half, cfg, s and 26 more | 70, 116, 122, 149, 168, 174, 178, 180, 185, 225 | open |
+| 183 | `parts/08-engine/16-unified-sim-sync-margin-pick-projection.js` | 178 | bbUnifiedSimSyncPickProjection, bbUnifiedSimSyncMarginPickProjection, mk, supported, otSensitive, raw, total, v and 22 more | 144, 168, 175, 179, 180, 188, 194, 225, 239, 308 | open |
+| 184 | `parts/08-engine/17-other-competition-games.js` | 71 | bbKnowGame, bbKnowBoth, bbOtherCompetitionGames, bbEspnNextGames, bbNoteTeamGames, _bbKnownGames, id, k and 17 more | 8, 36, 58, 61, 67, 76, 81, 82, 139, 456 | open |
+| 185 | `parts/08-engine/18-apply-grade-gate.js` | 96 | bbNormalizeGradeLabel, bbCanonicalPredictionGrade, bbResultRowGrade, bbSetFinalConfidenceGrade, bbApplyGradeGate, INJURY_OPPONENT_BOOST_FACTOR, g, valid and 10 more | 188, 200, 209, 211, 225, 238, 249, 251, 262, 316 | open |
+| 186 | `parts/08-engine/19-bb-protected-edge-policy.js` | 65 | bbEdgeBucketForMarket, bbLeagueEdgeTierValue, mk, bucket, lk, read, v, own and 2 more | 12, 15, 36, 133, 143, 149, 188, 190, 193, 194 | open |
+| 187 | `parts/08-engine/20-calculate-advanced-metrics.js` | 47 | bbEstimateTeamPossessions, calculateAdvancedMetrics, BB_FT_POSSESSION_COEFFICIENT, mine, opponent, possM, possO, policy and 8 more | 62, 70, 150, 168, 297, 401, 402 | open |
+| 188 | `parts/08-engine/21-apply-sibling-market-contradiction-gate.js` | 271 | forcePickNoPlayWithNote, rangeStateOf, buildRangeState, isMarketInputBad, applySiblingMarketContradictionGate, applyTeamMarginConsistencyGate, bbMergeT6IntoIntegrity, bbRecentFormEvidence and 69 more | 8, 54, 69, 107, 128, 144, 185, 190, 216, 225 | open |
+| 189 | `parts/08-engine/22-trap-sample.js` | 146 | bbTrapSample, bbUnderEdgeFactor, bbShadowLog, root, single, src, vals, v and 39 more | 8, 47, 55, 137, 143, 153, 168, 190, 263, 278 | open |
+| 190 | `parts/08-engine/23-apply-bb-market-gate.js` | 346 | applyBBMarketGate, getRawMarketInputMap, originalCandidatePick, mk, _volCapRaw, _volCap, VOL_CAP, txt and 52 more | 56, 69, 109, 143, 174, 188, 189, 193, 216, 401 | open |
+| 191 | `parts/08-engine/24-p3-legacy-equal-weight-average.js` | 153 | bbP3LegacyEqualWeightAverage, getDateAwareOrFallbackAverage, stdDev, safeArr, displayLine, formatProjectionWhole, formatPickLine, formatTrackedDate and 43 more | 8, 54, 122, 153, 168, 238, 249, 268, 329, 340 | open |
+| 192 | `parts/08-engine/25-resolve-q1-team-total-projection.js` | 72 | bbResolveQ1TeamTotalProjection, side, full, meta, bundle, rows, q1, toleranceRaw and 15 more | 168, 219, 322, 334, 355, 364, 401 | open |
+| 193 | `parts/08-engine/26-get-pick.js` | 200 | validateLines, validateLinesFromExtracted, getResolvedInputSource, isFetchedAuthoritative, setTeamInputIntegrityTag, getOverallSeries, computeEffectivePointThreshold, getPick and 45 more | 146, 153, 175, 186, 190, 194, 212, 213, 237, 278 | open |
+| 194 | `parts/08-engine/27-select-lock.js` | 297 | detectTrapMeta, detectTrap, bbLockable, bbLockRankPool, bbLockHistory, bbLockRankChoose, bbLockSelectorCandidateFromPick, selectLock and 95 more | 109, 116, 122, 186, 193, 195, 200, 221, 226, 254 | open |
+| 195 | `parts/08-engine/28-get-confidence-grade-raw.js` | 372 | getConfidenceModelProvenance, bbClearServedConfidence, getConfidenceGrade, _bbGetConfidenceGradeRaw, readLooseSeries, applyAvailabilityLayer, setFieldValues, setDisplayValues and 62 more | 9, 45, 50, 53, 76, 81, 82, 114, 169, 230 | open |
+| 196 | `parts/08-engine/29-compute-ft-projection.js` | 252 | computeFTProjection, _ctxRoot, _injuryConfigRaw, _injuryConfigScale, _requiredData, eb, leagueBase, volLimit and 68 more | 149, 200, 210, 216, 217, 220, 221, 222, 223, 397 | open |
+| 197 | `parts/08-engine/30-compute-1-h-projection.js` | 253 | compute1HProjection, getMarketVolLimit, getSeasonYearForDateAndLeague, _ctxRoot, _injuryConfigRaw1H, _injuryConfigScale1H, _requiredData1H, eb and 70 more | 35, 149, 150, 210, 216, 220, 221, 222, 223, 397 | open |
+| 198 | `parts/08-engine/31-compute-second-half-projection.js` | 316 | bbPrefillSecondHalfInputs, bbCombineCorrelatedTotalVolatilityRatio, bbComputeSecondHalfProjection, root, fixture, write, pack, compId and 61 more | 35, 36, 47, 50, 54, 122, 149, 150, 155, 210 | open |
+| 199 | `parts/08-engine/32-enforce-grade-nan.js` | 47 | bbEnforceGradeNaN, bbGradeNaNObserver, arm, cells, grade, prediction, passed, busy and 1 more | 211, 216, 254, 311, 312, 332, 333, 361, 377, 471 | open |
+| 200 | `parts/08-engine/33-mm-wou-pick.js` | 218 | bbMmNoPlay, bbMmBase, bbMmMargin, bbMmFinish, bbMmGradeRank, bbMmComponent, bbMmHandicapLineFromInput, bbMmHandicapPick and 26 more | 44, 104, 168, 169, 185, 194, 196, 197, 211, 212 | open |
+| 201 | `parts/08-engine/34-team-ratings.js` | 73 | bbTeamRatingsInstall, bases, row, base, fix, ready, pull, seasons and 6 more | 3, 8, 34, 35, 83, 122, 142, 199, 214, 246 | open |
+| 202 | `parts/08-engine/35-one-pick.js` | 84 | bbOnePickInstall, steps, wouOf, sideOf, lineOf, madeAt, newestOf, marketOf and 12 more | 209, 238, 249, 254, 302, 308, 378, 379, 455, 461 | open |
 
 ## 09. Predict page: from the numbers to the pick
 
 | No. | File | Lines | What stands in it | Works with | Audit |
 |---|---|---|---|---|---|
-| 202 | `parts/09-predict/01-page-league-section.html` | 351 | #leagueSection, #leagueSelect |  | open |
-| 203 | `parts/09-predict/02-page-espn-section.html` | 131 | #espnSection, #fixtureToolbar, #fixturesTodayBtn, #fixturesTomorrowBtn, #fixtureSelectLabel, #fixtureSelect, #teamALabel, #teamAName and 54 more | 9, 34, 45, 52, 70, 114, 184, 279, 319 | open |
-| 204 | `parts/09-predict/03-page-a-2-h-section.html` | 135 | #a1HAllowed, #a1HScoredHome, #a1HAllowedHome, #a2HSection, #a2HScored, #a2HAllowed, #a2HScoredHome, #a2HAllowedHome and 57 more | 184, 279, 319 | open |
-| 205 | `parts/09-predict/04-page-h2h-section.html` | 173 | #bQ4ScoredLabel, #bQ4Scored, #bQ4Allowed, #bQ4ScoredAway, #bQ4AllowedAway, #h2hSection, #h2hAutoTag, #useFTH2HLabel and 37 more | 9, 143, 184, 279, 286, 337, 353, 379 | open |
-| 206 | `parts/09-predict/05-validate-fetch-section.js` | 52 | validateFetchSection, league, fetchBtn, _fetchRoute, teamAName, teamBName, fixtureOpt, hasActivity and 12 more | 8, 9, 35, 42, 45, 50, 53, 114, 119, 194 | open |
-| 207 | `parts/09-predict/06-wipe-match-state.js` | 124 | bbWipeMatchState, _rb, el, _dash, _bm, _snap, __bbMatchGen, __espnCoreFetchGen and 9 more | 8, 42, 45, 46, 50, 53, 58, 194, 395, 398 | open |
-| 208 | `parts/09-predict/07-get-pick-explanation-factors.js` | 126 | getPickExplanationFactors, bbLineNoteHtml, bbShortWhyFactors, buildPickExplanationDetails, getConfidenceClass, formatEdge, factors, _n and 40 more | 1, 53, 74, 108, 116, 152, 184, 201, 210, 469 | open |
-| 209 | `parts/09-predict/08-validate-required-prediction-data.js` | 244 | bbMarketKeyFromLabel, bbResolveMarketIdentity, validateRequiredPredictionData, sanitizePredictionResult, noPlayProjectionResult, validateAdvancedObservationAlignment, bbPaceAuditPeriodDurationMinutes, getAdvancedStatsEligibility and 56 more | 98, 148, 152, 195, 196, 197, 215, 277, 279, 295 | open |
-| 210 | `parts/09-predict/09-build-result-rows.js` | 192 | buildResultRows, tracked, outputAllowedMarkets, leagueFinalPicks, isLock, isNoPlay, _isConditionalQ1Team, _q1TeamDisplayLine and 43 more | 1, 44, 152, 184, 197, 198, 208, 225, 315, 377 | open |
-| 211 | `parts/09-predict/10-extract-inputs.js` | 113 | withErrorBoundary, extractInputs, readLine, readSeries, bbCloneRunExtractedInputs, bbRunDataStamp, bbCaptureRunInputSnapshot, msg and 15 more | 8, 44, 192, 199, 215, 219, 220, 221, 222, 261 | open |
-| 212 | `parts/09-predict/11-validate-input-integrity-for-run.js` | 354 | validateInputIntegrityForRun, validateExtractedInputs, chk, bbRunPaintClock, bbRunClearWatchdog, bbRunArmWatchdog, bbRunRenderNaNTable, bbRunProgressRow and 82 more | 8, 44, 53, 121, 192, 213, 215, 219, 224, 228 | open |
-| 213 | `parts/09-predict/12-run-engine.js` | 156 | bbCtxCarryRestore, bbRunWhenInputsArrive, bbRunReleaseQueued, bbLineBoxes, bbLinesAt, bbRunFresh, bbReadNewLines, bbShowPredicted and 32 more | 9, 119, 212, 214, 227, 228, 301, 366, 368, 379 | open |
-| 214 | `parts/09-predict/13-run-engine-1-typo.js` | 103 | bbRunEngineImpl, _countSeries, _currentRunMarket, _runMatchGeneration, _bbRunAbandoned, runBtn, table, leagueSelectEl and 14 more | 144, 213, 215, 219, 220, 224, 225, 227, 228, 394 | open |
-| 215 | `parts/09-predict/14-run-engine-1-policy-no-play-reason.js` | 358 | _localState, _merged, isWnbaRun, leagueAllowedMarkets, marketAllowedForLeague, _liveNoPlayReasons, _runMinValidGames, _policyNoPlayReason and 52 more | 195, 211, 212, 217, 219, 220, 221, 222, 223, 396 | open |
-| 216 | `parts/09-predict/15-run-engine-2.js` | 34 | _qxBase, _pre | 8, 131, 152, 195, 211, 214, 215, 403 | open |
-| 217 | `parts/09-predict/16-run-engine-3-qx-row.js` | 80 | _qxRow, out, sub, b, lineOk, san | 129, 131, 132, 167, 195, 211, 214, 215, 218, 220 | open |
-| 218 | `parts/09-predict/17-run-engine-4-q1-team-market.js` | 95 | hqQ, hqPick, qQ, _qxPreOf, _q1TeamMarket, out, teamIsA, ownShares and 12 more | 56, 167, 191, 195, 214, 215, 217, 219, 220, 222 | open |
-| 219 | `parts/09-predict/18-run-engine-5-p10-push.js` | 273 | q1TeamAQ, q1TeamBQ, _simHandicapLine, _rawSimHandicapLine, _simPeriodCount, _simFixtureId, _p10PreSimCandidates, _p10CandidateByKey and 37 more | 195, 196, 211, 212, 214, 215, 220, 222, 287, 307 | open |
-| 220 | `parts/09-predict/19-run-engine-6-refresh-final-pick.js` | 267 | _simAligned, _simRegDeltaA, _simRegDeltaB, qxFinalRes, _qxFinalBase, _why, _q1TeamA_final, _q1TeamB_final and 4 more | 131, 193, 195, 196, 211, 214, 215, 218, 219, 221 | open |
-| 221 | `parts/09-predict/20-run-engine-7-q1-team-grade.js` | 220 | ftConfidence, h1VolatilityForConf, h2VolatilityForConf, h2Trap, h2Confidence, h1Trap, h1Confidence, h1ConfidenceFinal and 21 more | 47, 50, 167, 193, 195, 196, 211, 215, 220, 222 | open |
-| 222 | `parts/09-predict/21-run-engine-8-picks.js` | 279 | _q1TeamAG, _q1TeamBG, _qG, phase2Activation, netA, netB, picks | 167, 184, 195, 196, 211, 215, 219, 220, 221, 262 | open |
-| 223 | `parts/09-predict/22-run-engine-9-final-picks-for-display.js` | 262 | edgeValue, side, selectedEdge, outcome, _ftWipeKeys, mk, _ftReason, proj and 24 more | 12, 107, 129, 147, 167, 168, 184, 215, 224, 252 | open |
-| 224 | `parts/09-predict/23-run-engine-10-validate-final-prediction-integrity.js` | 262 | bbGateFailed, validateFinalPredictionIntegrity, _simErrMarket, _mkSimFail, _g2, safely, netADisplay, netBDisplay and 28 more | 80, 168, 181, 184, 187, 194, 212, 214, 215, 223 | open |
-| 225 | `parts/09-predict/24-run-engine-11-lock-idx.js` | 29 | _heBase, threshold, edgeMultiple, _heGrade, _strongThr, lockIdx | 115, 167, 184, 185, 193, 198, 210, 212, 214, 223 | open |
-| 226 | `parts/09-predict/25-run-engine-12-tracked-to-save.js` | 67 | trackedToSave, s, m | 8, 47, 50, 167, 195, 196, 209, 214, 215, 220 | open |
-| 227 | `parts/09-predict/26-run-engine-13-actionable-picks.js` | 183 | actionablePicks, _bbTrackablePicks, persistableTrackedPicks, _withPersistTimeout, operation, settled, timer, error and 21 more | 3, 10, 53, 56, 99, 111, 184, 213, 214, 396 | open |
-| 228 | `parts/09-predict/27-run-engine-14.js` | 69 | _invariantMsg, _runFailureLeague, _runFailureMarket, _runFailureSample, _runFailureProposal, __engineRunInProgress | 47, 53, 121, 184, 198, 212, 213, 214, 223, 279 | open |
-| 229 | `parts/09-predict/28-clear-all.js` | 92 | clearAll, ls, espn, el, t, dash, fixtureSelect, __seriesDateCache and 6 more | 8, 42, 47, 50, 53, 107, 115, 144, 194, 395 | open |
+| 203 | `parts/09-predict/01-page-league-section.html` | 351 | #leagueSection, #leagueSelect |  | open |
+| 204 | `parts/09-predict/02-page-espn-section.html` | 131 | #espnSection, #fixtureToolbar, #fixturesTodayBtn, #fixturesTomorrowBtn, #fixtureSelectLabel, #fixtureSelect, #teamALabel, #teamAName and 54 more | 9, 34, 45, 52, 70, 114, 185, 280, 320 | open |
+| 205 | `parts/09-predict/03-page-a-2-h-section.html` | 135 | #a1HAllowed, #a1HScoredHome, #a1HAllowedHome, #a2HSection, #a2HScored, #a2HAllowed, #a2HScoredHome, #a2HAllowedHome and 57 more | 185, 280, 320 | open |
+| 206 | `parts/09-predict/04-page-h2h-section.html` | 173 | #bQ4ScoredLabel, #bQ4Scored, #bQ4Allowed, #bQ4ScoredAway, #bQ4AllowedAway, #h2hSection, #h2hAutoTag, #useFTH2HLabel and 37 more | 9, 144, 185, 280, 287, 338, 354, 380 | open |
+| 207 | `parts/09-predict/05-validate-fetch-section.js` | 52 | validateFetchSection, league, fetchBtn, _fetchRoute, teamAName, teamBName, fixtureOpt, hasActivity and 12 more | 8, 9, 35, 42, 45, 50, 53, 114, 120, 195 | open |
+| 208 | `parts/09-predict/06-wipe-match-state.js` | 124 | bbWipeMatchState, _rb, el, _dash, _bm, _snap, __bbMatchGen, __espnCoreFetchGen and 9 more | 8, 42, 45, 46, 50, 53, 58, 195, 396, 399 | open |
+| 209 | `parts/09-predict/07-get-pick-explanation-factors.js` | 126 | getPickExplanationFactors, bbLineNoteHtml, bbShortWhyFactors, buildPickExplanationDetails, getConfidenceClass, formatEdge, factors, _n and 40 more | 1, 53, 74, 108, 116, 153, 185, 202, 211, 471 | open |
+| 210 | `parts/09-predict/08-validate-required-prediction-data.js` | 244 | bbMarketKeyFromLabel, bbResolveMarketIdentity, validateRequiredPredictionData, sanitizePredictionResult, noPlayProjectionResult, validateAdvancedObservationAlignment, bbPaceAuditPeriodDurationMinutes, getAdvancedStatsEligibility and 56 more | 98, 149, 153, 196, 197, 198, 216, 278, 280, 296 | open |
+| 211 | `parts/09-predict/09-build-result-rows.js` | 192 | buildResultRows, tracked, outputAllowedMarkets, leagueFinalPicks, isLock, isNoPlay, _isConditionalQ1Team, _q1TeamDisplayLine and 43 more | 1, 44, 153, 185, 198, 199, 209, 226, 316, 378 | open |
+| 212 | `parts/09-predict/10-extract-inputs.js` | 113 | withErrorBoundary, extractInputs, readLine, readSeries, bbCloneRunExtractedInputs, bbRunDataStamp, bbCaptureRunInputSnapshot, msg and 15 more | 8, 44, 193, 200, 216, 220, 221, 222, 223, 262 | open |
+| 213 | `parts/09-predict/11-validate-input-integrity-for-run.js` | 354 | validateInputIntegrityForRun, validateExtractedInputs, chk, bbRunPaintClock, bbRunClearWatchdog, bbRunArmWatchdog, bbRunRenderNaNTable, bbRunProgressRow and 82 more | 8, 44, 53, 122, 193, 214, 216, 220, 225, 229 | open |
+| 214 | `parts/09-predict/12-run-engine.js` | 156 | bbCtxCarryRestore, bbRunWhenInputsArrive, bbRunReleaseQueued, bbLineBoxes, bbLinesAt, bbRunFresh, bbReadNewLines, bbShowPredicted and 32 more | 9, 120, 213, 215, 228, 229, 302, 367, 369, 380 | open |
+| 215 | `parts/09-predict/13-run-engine-1-typo.js` | 103 | bbRunEngineImpl, _countSeries, _currentRunMarket, _runMatchGeneration, _bbRunAbandoned, runBtn, table, leagueSelectEl and 14 more | 145, 214, 216, 220, 221, 225, 226, 228, 229, 395 | open |
+| 216 | `parts/09-predict/14-run-engine-1-policy-no-play-reason.js` | 358 | _localState, _merged, isWnbaRun, leagueAllowedMarkets, marketAllowedForLeague, _liveNoPlayReasons, _runMinValidGames, _policyNoPlayReason and 52 more | 196, 212, 213, 218, 220, 221, 222, 223, 224, 397 | open |
+| 217 | `parts/09-predict/15-run-engine-2.js` | 34 | _qxBase, _pre | 8, 132, 153, 196, 212, 215, 216, 404 | open |
+| 218 | `parts/09-predict/16-run-engine-3-qx-row.js` | 80 | _qxRow, out, sub, b, lineOk, san | 130, 132, 133, 168, 196, 212, 215, 216, 219, 221 | open |
+| 219 | `parts/09-predict/17-run-engine-4-q1-team-market.js` | 95 | hqQ, hqPick, qQ, _qxPreOf, _q1TeamMarket, out, teamIsA, ownShares and 12 more | 56, 168, 192, 196, 215, 216, 218, 220, 221, 223 | open |
+| 220 | `parts/09-predict/18-run-engine-5-p10-push.js` | 273 | q1TeamAQ, q1TeamBQ, _simHandicapLine, _rawSimHandicapLine, _simPeriodCount, _simFixtureId, _p10PreSimCandidates, _p10CandidateByKey and 37 more | 196, 197, 212, 213, 215, 216, 221, 223, 288, 308 | open |
+| 221 | `parts/09-predict/19-run-engine-6-refresh-final-pick.js` | 267 | _simAligned, _simRegDeltaA, _simRegDeltaB, qxFinalRes, _qxFinalBase, _why, _q1TeamA_final, _q1TeamB_final and 4 more | 132, 194, 196, 197, 212, 215, 216, 219, 220, 222 | open |
+| 222 | `parts/09-predict/20-run-engine-7-q1-team-grade.js` | 220 | ftConfidence, h1VolatilityForConf, h2VolatilityForConf, h2Trap, h2Confidence, h1Trap, h1Confidence, h1ConfidenceFinal and 21 more | 47, 50, 168, 194, 196, 197, 212, 216, 221, 223 | open |
+| 223 | `parts/09-predict/21-run-engine-8-picks.js` | 279 | _q1TeamAG, _q1TeamBG, _qG, phase2Activation, netA, netB, picks | 168, 185, 196, 197, 212, 216, 220, 221, 222, 263 | open |
+| 224 | `parts/09-predict/22-run-engine-9-final-picks-for-display.js` | 262 | edgeValue, side, selectedEdge, outcome, _ftWipeKeys, mk, _ftReason, proj and 24 more | 12, 107, 130, 148, 168, 169, 185, 216, 225, 253 | open |
+| 225 | `parts/09-predict/23-run-engine-10-validate-final-prediction-integrity.js` | 262 | bbGateFailed, validateFinalPredictionIntegrity, _simErrMarket, _mkSimFail, _g2, safely, netADisplay, netBDisplay and 28 more | 80, 169, 182, 185, 188, 195, 213, 215, 216, 224 | open |
+| 226 | `parts/09-predict/24-run-engine-11-lock-idx.js` | 29 | _heBase, threshold, edgeMultiple, _heGrade, _strongThr, lockIdx | 115, 168, 185, 186, 194, 199, 211, 213, 215, 224 | open |
+| 227 | `parts/09-predict/25-run-engine-12-tracked-to-save.js` | 67 | trackedToSave, s, m | 8, 47, 50, 168, 196, 197, 210, 215, 216, 221 | open |
+| 228 | `parts/09-predict/26-run-engine-13-actionable-picks.js` | 183 | actionablePicks, _bbTrackablePicks, persistableTrackedPicks, _withPersistTimeout, operation, settled, timer, error and 21 more | 3, 10, 53, 56, 99, 111, 185, 214, 215, 397 | open |
+| 229 | `parts/09-predict/27-run-engine-14.js` | 69 | _invariantMsg, _runFailureLeague, _runFailureMarket, _runFailureSample, _runFailureProposal, __engineRunInProgress | 47, 53, 122, 185, 199, 213, 214, 215, 224, 280 | open |
+| 230 | `parts/09-predict/28-clear-all.js` | 92 | clearAll, ls, espn, el, t, dash, fixtureSelect, __seriesDateCache and 6 more | 8, 42, 47, 50, 53, 107, 115, 145, 195, 396 | open |
 
 ## 10. Tracked Picks page
 
 | No. | File | Lines | What stands in it | Works with | Audit |
 |---|---|---|---|---|---|
-| 230 | `parts/10-tracked-picks/01-page-tracker-analytics-panel.html` | 79 | #trackerSummary, #trackedPicksWrap, #trackerAnalyticsPanel, #trackerEmpty, #trackedPicksTable, #trackedPicksBody, #waitingGamesBody, #trackerDeleteConfirm and 17 more | 9, 173, 184, 210, 286, 305, 347, 379 | open |
-| 231 | `parts/10-tracked-picks/02-get-tracker-state-local-score.js` | 215 | purgeLineMemoryTTL, getTrackerUserKey, getTrackerLocalStateStableKey, getTrackerLocalStateBuildKey, getTrackerLocalStateCandidateKeys, getTrackerStateLocalScore, isBetterTrackerStateCandidate, unionDeletedSignaturesAcrossCandidates and 65 more | 7, 109, 232, 234, 235, 236, 244, 287, 396, 442 | open |
-| 232 | `parts/10-tracked-picks/03-load-tracker-state-from-local.js` | 268 | loadTrackerStateFromLocal, bbStartTrackerHydrationBackground, bbTrackerStateCopy, bbTrackerJoinOtherTab, _saveTrackerStateToLocalUnsafe, saveTrackerStateToLocal, keys, candidates and 55 more | 3, 7, 215, 231, 234, 239, 241, 244, 245, 395 | open |
-| 233 | `parts/10-tracked-picks/04-default-tracker-derived-state.js` | 42 | getTrackerHeaders, defaultTrackerDerivedState, headers, g_trackerState | 3, 8, 236, 239, 240, 241, 244, 258, 259, 412 | open |
-| 234 | `parts/10-tracked-picks/05-tracker-ledger-entry-for.js` | 304 | isPickEligibleForLearning, getLearningTrackedPicks, getTotalSettledCountForLeague, getCanonicalTrackedPicksPool, bbBuildCanonicalTrackedPicksPool, getAllTrackedPicksForReport, bbTrackerStatusCategory, bbTrackerPickOutcome and 67 more | 231, 232, 235, 236, 244, 245, 249, 250, 273, 285 | open |
-| 235 | `parts/10-tracked-picks/06-resolve-tracked-pick-core.js` | 311 | bbTrackerIsOver, bbTrackerRetainArchive, bbTrackerLifetimeAggregate, bbTrackerHistoryMeta, bbTrackedResultOf, bbTrackedManualState, bbTrackedEvidence, bbCompareEvidenceArrays and 67 more | 1, 8, 231, 234, 236, 244, 245, 253, 344, 469 | open |
-| 236 | `parts/10-tracked-picks/07-rd-build-tracker-derived-state-from.js` | 273 | finalizeDerivedBucket, collectDerivedSignals, applyResultToDerivedBucket, upsertDerivedBucket, derivedMapToObject, buildFallbackProfileKey, buildFallbackEnvironmentKey, buildTrackerDerivedStateFromPicks and 88 more | 8, 234, 235, 239, 241, 242, 250, 253, 262, 288 | open |
-| 237 | `parts/10-tracked-picks/08-ensure-tracked-pick-keys.js` | 310 | bbTrackerSlimMemory, bbTrackerSlimPick, bbPriceReceiptSummary, bbShadowMeasurementReport, ensureTrackedPickKeys, getConfidenceRank, getTrackedPickEdgeAbsPoints, getEdgeBucketSortRank and 69 more | 184, 190, 201, 210, 234, 248, 249, 250, 253, 262 | open |
-| 238 | `parts/10-tracked-picks/09-normalize-tracker-state.js` | 289 | repairMisclassifiedNoPlayTrackedPicks, bbStoredScoreImplausible, bbRestoreWronglyRepairedPicks, getLeagueRegulationPeriods, bbRepairImplausibleSettledPicks, bbActiveOverflowEntries, bbSplitActive, bbArchiveActiveOverflow and 56 more | 41, 47, 184, 197, 236, 239, 245, 253, 267, 333 | open |
-| 239 | `parts/10-tracked-picks/10-push-tracker-state-to-server.js` | 315 | pushTrackerStateToServer, _flushTrackerSaveUnsafe, flushTrackerSave, scheduleTrackerSave, getPersistedTrackerCoverageKeys, repairMissingTrackerCoverage, _empty, _t3 and 43 more | 7, 119, 232, 233, 236, 238, 240, 245, 249, 258 | open |
-| 240 | `parts/10-tracked-picks/11-tk3-cache-read.js` | 286 | forceTrackerSaveNow, bbTk3Day, bbTk3IsSettled, bbTk3Key, bbTk3CacheKey, bbTk3Stable, bbTk3HashStr, bbTk3LeanForUpload and 52 more | 7, 233, 236, 239, 241, 244, 245, 253, 258, 259 | open |
-| 241 | `parts/10-tracked-picks/12-tk3-load-missing-snapshots.js` | 286 | bbTk3LoadMissingSnapshots, bbTk3DeleteQueueKey, bbTk3NormalizeDeleteQueue, bbTk3ReadDeleteQueue, bbTk3WriteDeleteQueue, bbTk3EnsureDeleteQueueLoaded, bbTk3QueueDelete, bbTk3ServerIndex and 48 more | 232, 233, 236, 240, 242, 244, 248, 249, 258, 259 | open |
-| 242 | `parts/10-tracked-picks/13-refresh-tracker-in-background.js` | 302 | refreshTrackerInBackground, parseClockToSeconds, secondsToClock, bbLiveRemember, bbLiveEffectivePeriod, bbLiveNormalizeInfo, bbLiveTeamAIsAway, bbLiveOvertimeLabel and 77 more | 9, 71, 80, 86, 236, 243, 248, 274, 396, 469 | open |
-| 243 | `parts/10-tracked-picks/14-poll-live-game-clocks-impl.js` | 210 | freshLiveGameClocks, _pollLiveGameClocksImpl, _liveClockSignal, mine, _stageAbort, _ownPoll, _scheduleIfStandalone, byLeague and 31 more | 35, 42, 71, 80, 86, 236, 242, 244, 263, 396 | open |
-| 244 | `parts/10-tracked-picks/15-hydrate-tracked-picks.js` | 280 | hydrateTrackedPicks, createEmptyTrackerState, getPendingActivePickCount, bbOpenPickCount, getTrackerActivePickCount, getTrackerArchivedPickCount, getTrackerPickStamp, trackedLineSegment and 69 more | 231, 232, 233, 234, 235, 236, 240, 241, 245, 258 | open |
-| 245 | `parts/10-tracked-picks/16-reconcile-tracker-bucket-conflicts.js` | 292 | eventStillHasPendingPicks, isPeriodAutoSettleMarket, lockDeletedPickKeys, bbKeyTwins, isPickDeleted, mergeTrackerStates, mergeTrackerActivePicks, mergeTrackerArchivedPicks and 69 more | 234, 235, 236, 238, 244, 246, 253, 259, 263, 274 | open |
-| 246 | `parts/10-tracked-picks/17-tracker-repair-sweep.js` | 81 | bbTrackerRepairIsStalePending, bbTrackerRepairVoid, bbTrackerRepairSweep, status, gameTs, seen, at, state and 9 more | 8, 50, 237, 241, 244, 245, 247, 253, 274, 279 | open |
-| 247 | `parts/10-tracked-picks/18-sort-tracked-picks-by-status-and.js` | 85 | safeParseDate, makeTrackedSignature, getTrackedPickTimeMs, isTrackedPickLiveOnPage, getTrackedPickListGroup, bbScheduledFixtureStartMs, bbIsFutureFixtureDate, bbSortTrackedPicksByStatusAndStartTime and 12 more | 7, 47, 74, 80, 91, 121, 201, 234, 244, 248 | open |
-| 248 | `parts/10-tracked-picks/19-render-tracked-picks.js` | 292 | lockPageBehindTracker, unlockPageBehindTracker, startTrackerHousekeepingTicker, stopTrackerHousekeepingTicker, openTrackerModal, closeTrackerModal, isRetainedMarketKey, bbTrackerLeagueLabel and 83 more | 9, 184, 241, 242, 247, 250, 252, 253, 388, 469 | open |
-| 249 | `parts/10-tracked-picks/20-tracker-look.js` | 126 | bbSetTrackerSyncError, bbScheduleSyncRetry, bbSyncRetryIfNeeded, bbTrackerLook, bbTrackerSummarySnapshot, bbRenderTrackerSummaryHeader, bbEdgePctText, g_bbTrackerSyncError and 22 more | 7, 234, 236, 237, 239, 241, 248, 253, 259, 469 | open |
-| 250 | `parts/10-tracked-picks/21-render-tracker-analytics-1-market-label.js` | 220 | renderTrackerAnalytics, marketLabel, formatPct, buildRecord, buildGroupedRows, statusFromTeamRow, getReviewStatusClass, makeReviewItem and 62 more | 184, 210, 234, 236, 237, 248, 251, 252, 285, 398 | open |
-| 251 | `parts/10-tracked-picks/22-render-tracker-analytics-2-report-body-html.js` | 11 | reportBodyHtml, engineStatus, statusClass, diag, nA, nB, edge, _geSig | 53, 163, 165, 167, 234, 236, 248, 250, 253, 469 | open |
-| 252 | `parts/10-tracked-picks/23-refresh-tracker-signal-snapshot.js` | 287 | getEmpiricalPriorWinRate, loadTrackerSignalSnapshot, saveTrackerSignalSnapshot, computeTrackerSignalBuckets, getTrackerPosteriorWinProbFromSnapshot, refreshTrackerSignalSnapshot, getAllSettledTrackedPicks, getPickSideFromText and 65 more | 35, 210, 223, 234, 248, 250, 253, 272, 273, 285 | open |
-| 253 | `parts/10-tracked-picks/24-handle-tracked-picks-action-click.js` 🔒 | 263 | hideTrackerDeleteConfirm, showTrackerDeleteConfirm, applyTrackedPickDeletion, deleteTrackedPickBySignature, bbSigEncode, bbSigDecode, handleTrackedPicksActionClick, bbEspnNotPlayed and 56 more | 9, 61, 236, 240, 245, 248, 267, 268, 270, 271 | open |
-| 254 | `parts/10-tracked-picks/25-competition-matches-tracked-pick.js` | 71 | bbTrackedCompetitionIds, bbTrackedCompetitionIdentity, bbCompetitionMatchesTrackedPick, out, v, c, fixture, snapFixture and 27 more | 13, 36, 47, 102, 247, 253, 270, 271, 303, 322 | open |
-| 255 | `parts/10-tracked-picks/26-archive-pull.js` | 324 | bbArchiveAlertThrottled, bbArchivePermanentFailure, bbArchiveUser, bbArchiveUrl, bbArchiveLog, bbArchiveCanonical, bbArchiveFingerprint, bbArchiveChecksum and 38 more | 3, 8, 47, 50, 57, 128, 167, 256, 257, 262 | open |
-| 256 | `parts/10-tracked-picks/27-archive-flush-samples.js` | 321 | bbArchiveEmptyQueue, bbArchiveParseQueue, bbArchiveQueueMerge, bbArchiveEnsureQueueReady, bbArchiveLoadQueue, bbArchiveSaveQueue, bbArchiveQueueHas, bbArchiveQueueInsert and 17 more | 7, 56, 69, 105, 128, 232, 233, 255, 257, 396 | open |
-| 257 | `parts/10-tracked-picks/28-add-tracked-picks.js` | 291 | bbArchiveScheduleTrackerBackup, bbArchiveBackupLedger, bbArchiveBoot, bbArchiveResolveConfig, bbArchiveBuildConfigSnapshot, bbArchiveStableConfigsBody, bbArchiveBackupConfigs, loadTrackedPicks and 28 more | 8, 36, 74, 105, 138, 146, 147, 195, 255, 256 | open |
-| 258 | `parts/10-tracked-picks/29-tk3-fetch-server-state-inner.js` | 212 | withTrackerCacheBust, fetchTrackerJson, _armedFetch, bbTk3FetchChunks, bbTk3Serialize, bbTk3FetchServerState, bbTk3FetchServerStateInner, bbTk3PushDelta and 37 more | 231, 233, 239, 240, 241, 244, 259, 347, 412, 449 | open |
-| 259 | `parts/10-tracked-picks/30-tk3-push-delta-inner.js` | 279 | bbTk3PushDeltaInner, cache, _revBefore, _revSteps, _breath, idx, deletedList, items and 42 more | 3, 7, 210, 233, 236, 240, 241, 245, 249, 258 | open |
-| 260 | `parts/10-tracked-picks/31-live-fetch-json.js` 🔒 | 63 | bbLiveEspnDateKeys, bbLiveFetchJson, keys, addTs, d, parts, g, active and 4 more | 36, 42, 57, 58, 194, 233, 247, 308 | open |
-| 261 | `parts/10-tracked-picks/32-build-tracked-pick-payload-1-snapshot.js` | 238 | buildTrackedPickPayload, getSampleTierForMarket, getProjectionOnlyForMarket, getHasH2HForMarket, getVolatilityBucket, getInjuryBucketForPayload, getEdgeBucket, getLineBucket and 32 more | 8, 36, 47, 184, 195, 196, 210, 211, 262, 277 | open |
-| 262 | `parts/10-tracked-picks/33-build-tracked-pick-payload-2-payload.js` | 208 | getPaceRiskForMarket, getDefFloorForMarket, sampleTier, projectionOnly, hasH2H, volatilityValue, volatilityBucket, injuryBucket and 17 more | 116, 192, 222, 236, 237, 255, 261, 287, 301, 404 | open |
-| 263 | `parts/10-tracked-picks/34-auto-picks.js` | 132 | bbAutoPicksInstall, loadDone, saveDone, slotKey, onMain, relock, mainOf, toMainLine and 10 more | 3, 210, 237, 243, 245, 328, 367, 378, 396, 453 | open |
-| 264 | `parts/10-tracked-picks/35-tracker-fullscreen.js` | 148 | cs, alphaOf, isOpenStyle, stillOpen, sheetOf, opaque, isFullOverlay, lockedY and 16 more | 42, 184, 286, 308, 328, 379, 461 | open |
+| 231 | `parts/10-tracked-picks/01-page-tracker-analytics-panel.html` | 79 | #trackerSummary, #trackedPicksWrap, #trackerAnalyticsPanel, #trackerEmpty, #trackedPicksTable, #trackedPicksBody, #waitingGamesBody, #trackerDeleteConfirm and 17 more | 9, 174, 185, 211, 287, 306, 348, 380 | open |
+| 232 | `parts/10-tracked-picks/02-get-tracker-state-local-score.js` | 215 | purgeLineMemoryTTL, getTrackerUserKey, getTrackerLocalStateStableKey, getTrackerLocalStateBuildKey, getTrackerLocalStateCandidateKeys, getTrackerStateLocalScore, isBetterTrackerStateCandidate, unionDeletedSignaturesAcrossCandidates and 65 more | 7, 109, 233, 235, 236, 237, 245, 288, 397, 443 | open |
+| 233 | `parts/10-tracked-picks/03-load-tracker-state-from-local.js` | 268 | loadTrackerStateFromLocal, bbStartTrackerHydrationBackground, bbTrackerStateCopy, bbTrackerJoinOtherTab, _saveTrackerStateToLocalUnsafe, saveTrackerStateToLocal, keys, candidates and 55 more | 3, 7, 216, 232, 235, 240, 242, 245, 246, 396 | open |
+| 234 | `parts/10-tracked-picks/04-default-tracker-derived-state.js` | 42 | getTrackerHeaders, defaultTrackerDerivedState, headers, g_trackerState | 3, 8, 237, 240, 241, 242, 245, 259, 260, 413 | open |
+| 235 | `parts/10-tracked-picks/05-tracker-ledger-entry-for.js` | 304 | isPickEligibleForLearning, getLearningTrackedPicks, getTotalSettledCountForLeague, getCanonicalTrackedPicksPool, bbBuildCanonicalTrackedPicksPool, getAllTrackedPicksForReport, bbTrackerStatusCategory, bbTrackerPickOutcome and 67 more | 232, 233, 236, 237, 245, 246, 250, 251, 274, 286 | open |
+| 236 | `parts/10-tracked-picks/06-resolve-tracked-pick-core.js` | 311 | bbTrackerIsOver, bbTrackerRetainArchive, bbTrackerLifetimeAggregate, bbTrackerHistoryMeta, bbTrackedResultOf, bbTrackedManualState, bbTrackedEvidence, bbCompareEvidenceArrays and 67 more | 1, 8, 232, 235, 237, 245, 246, 254, 345, 471 | open |
+| 237 | `parts/10-tracked-picks/07-rd-build-tracker-derived-state-from.js` | 273 | finalizeDerivedBucket, collectDerivedSignals, applyResultToDerivedBucket, upsertDerivedBucket, derivedMapToObject, buildFallbackProfileKey, buildFallbackEnvironmentKey, buildTrackerDerivedStateFromPicks and 88 more | 8, 235, 236, 240, 242, 243, 251, 254, 263, 289 | open |
+| 238 | `parts/10-tracked-picks/08-ensure-tracked-pick-keys.js` | 311 | bbTrackerSlimMemory, bbTrackerSlimPick, bbPriceReceiptSummary, bbShadowMeasurementReport, ensureTrackedPickKeys, getConfidenceRank, getTrackedPickEdgeAbsPoints, getEdgeBucketSortRank and 69 more | 185, 191, 202, 211, 235, 249, 250, 251, 254, 263 | open |
+| 239 | `parts/10-tracked-picks/09-normalize-tracker-state.js` | 289 | repairMisclassifiedNoPlayTrackedPicks, bbStoredScoreImplausible, bbRestoreWronglyRepairedPicks, getLeagueRegulationPeriods, bbRepairImplausibleSettledPicks, bbActiveOverflowEntries, bbSplitActive, bbArchiveActiveOverflow and 56 more | 41, 47, 185, 198, 237, 240, 246, 254, 268, 334 | open |
+| 240 | `parts/10-tracked-picks/10-push-tracker-state-to-server.js` | 315 | pushTrackerStateToServer, _flushTrackerSaveUnsafe, flushTrackerSave, scheduleTrackerSave, getPersistedTrackerCoverageKeys, repairMissingTrackerCoverage, _empty, _t3 and 43 more | 7, 120, 233, 234, 237, 239, 241, 246, 250, 259 | open |
+| 241 | `parts/10-tracked-picks/11-tk3-cache-read.js` | 286 | forceTrackerSaveNow, bbTk3Day, bbTk3IsSettled, bbTk3Key, bbTk3CacheKey, bbTk3Stable, bbTk3HashStr, bbTk3LeanForUpload and 52 more | 7, 234, 237, 240, 242, 245, 246, 254, 259, 260 | open |
+| 242 | `parts/10-tracked-picks/12-tk3-load-missing-snapshots.js` | 286 | bbTk3LoadMissingSnapshots, bbTk3DeleteQueueKey, bbTk3NormalizeDeleteQueue, bbTk3ReadDeleteQueue, bbTk3WriteDeleteQueue, bbTk3EnsureDeleteQueueLoaded, bbTk3QueueDelete, bbTk3ServerIndex and 48 more | 233, 234, 237, 241, 243, 245, 249, 250, 259, 260 | open |
+| 243 | `parts/10-tracked-picks/13-refresh-tracker-in-background.js` | 302 | refreshTrackerInBackground, parseClockToSeconds, secondsToClock, bbLiveRemember, bbLiveEffectivePeriod, bbLiveNormalizeInfo, bbLiveTeamAIsAway, bbLiveOvertimeLabel and 77 more | 9, 71, 80, 86, 237, 244, 249, 275, 397, 471 | open |
+| 244 | `parts/10-tracked-picks/14-poll-live-game-clocks-impl.js` | 210 | freshLiveGameClocks, _pollLiveGameClocksImpl, _liveClockSignal, mine, _stageAbort, _ownPoll, _scheduleIfStandalone, byLeague and 31 more | 35, 42, 71, 80, 86, 237, 243, 245, 264, 397 | open |
+| 245 | `parts/10-tracked-picks/15-hydrate-tracked-picks.js` | 280 | hydrateTrackedPicks, createEmptyTrackerState, getPendingActivePickCount, bbOpenPickCount, getTrackerActivePickCount, getTrackerArchivedPickCount, getTrackerPickStamp, trackedLineSegment and 69 more | 232, 233, 234, 235, 236, 237, 241, 242, 246, 259 | open |
+| 246 | `parts/10-tracked-picks/16-reconcile-tracker-bucket-conflicts.js` | 292 | eventStillHasPendingPicks, isPeriodAutoSettleMarket, lockDeletedPickKeys, bbKeyTwins, isPickDeleted, mergeTrackerStates, mergeTrackerActivePicks, mergeTrackerArchivedPicks and 69 more | 235, 236, 237, 239, 245, 247, 254, 260, 264, 275 | open |
+| 247 | `parts/10-tracked-picks/17-tracker-repair-sweep.js` | 81 | bbTrackerRepairIsStalePending, bbTrackerRepairVoid, bbTrackerRepairSweep, status, gameTs, seen, at, state and 9 more | 8, 50, 238, 242, 245, 246, 248, 254, 275, 280 | open |
+| 248 | `parts/10-tracked-picks/18-sort-tracked-picks-by-status-and.js` | 85 | safeParseDate, makeTrackedSignature, getTrackedPickTimeMs, isTrackedPickLiveOnPage, getTrackedPickListGroup, bbScheduledFixtureStartMs, bbIsFutureFixtureDate, bbSortTrackedPicksByStatusAndStartTime and 12 more | 7, 47, 74, 80, 91, 122, 202, 235, 245, 249 | open |
+| 249 | `parts/10-tracked-picks/19-render-tracked-picks.js` | 292 | lockPageBehindTracker, unlockPageBehindTracker, startTrackerHousekeepingTicker, stopTrackerHousekeepingTicker, openTrackerModal, closeTrackerModal, isRetainedMarketKey, bbTrackerLeagueLabel and 83 more | 9, 185, 242, 243, 248, 251, 253, 254, 389, 471 | open |
+| 250 | `parts/10-tracked-picks/20-tracker-look.js` | 126 | bbSetTrackerSyncError, bbScheduleSyncRetry, bbSyncRetryIfNeeded, bbTrackerLook, bbTrackerSummarySnapshot, bbRenderTrackerSummaryHeader, bbEdgePctText, g_bbTrackerSyncError and 22 more | 7, 235, 237, 238, 240, 242, 249, 254, 260, 471 | open |
+| 251 | `parts/10-tracked-picks/21-render-tracker-analytics-1-market-label.js` | 220 | renderTrackerAnalytics, marketLabel, formatPct, buildRecord, buildGroupedRows, statusFromTeamRow, getReviewStatusClass, makeReviewItem and 62 more | 185, 211, 235, 237, 238, 249, 252, 253, 286, 399 | open |
+| 252 | `parts/10-tracked-picks/22-render-tracker-analytics-2-report-body-html.js` | 11 | reportBodyHtml, engineStatus, statusClass, diag, nA, nB, edge, _geSig | 53, 164, 166, 168, 235, 237, 249, 251, 254, 471 | open |
+| 253 | `parts/10-tracked-picks/23-refresh-tracker-signal-snapshot.js` | 287 | getEmpiricalPriorWinRate, loadTrackerSignalSnapshot, saveTrackerSignalSnapshot, computeTrackerSignalBuckets, getTrackerPosteriorWinProbFromSnapshot, refreshTrackerSignalSnapshot, getAllSettledTrackedPicks, getPickSideFromText and 65 more | 35, 211, 224, 235, 249, 251, 254, 273, 274, 286 | open |
+| 254 | `parts/10-tracked-picks/24-handle-tracked-picks-action-click.js` 🔒 | 263 | hideTrackerDeleteConfirm, showTrackerDeleteConfirm, applyTrackedPickDeletion, deleteTrackedPickBySignature, bbSigEncode, bbSigDecode, handleTrackedPicksActionClick, bbEspnNotPlayed and 56 more | 9, 61, 237, 241, 246, 249, 268, 269, 271, 272 | open |
+| 255 | `parts/10-tracked-picks/25-competition-matches-tracked-pick.js` | 71 | bbTrackedCompetitionIds, bbTrackedCompetitionIdentity, bbCompetitionMatchesTrackedPick, out, v, c, fixture, snapFixture and 27 more | 13, 36, 47, 102, 248, 254, 271, 272, 304, 323 | open |
+| 256 | `parts/10-tracked-picks/26-archive-pull.js` | 324 | bbArchiveAlertThrottled, bbArchivePermanentFailure, bbArchiveUser, bbArchiveUrl, bbArchiveLog, bbArchiveCanonical, bbArchiveFingerprint, bbArchiveChecksum and 38 more | 3, 8, 47, 50, 57, 129, 168, 257, 258, 263 | open |
+| 257 | `parts/10-tracked-picks/27-archive-flush-samples.js` | 321 | bbArchiveEmptyQueue, bbArchiveParseQueue, bbArchiveQueueMerge, bbArchiveEnsureQueueReady, bbArchiveLoadQueue, bbArchiveSaveQueue, bbArchiveQueueHas, bbArchiveQueueInsert and 17 more | 7, 56, 69, 105, 129, 233, 234, 256, 258, 397 | open |
+| 258 | `parts/10-tracked-picks/28-add-tracked-picks.js` | 291 | bbArchiveScheduleTrackerBackup, bbArchiveBackupLedger, bbArchiveBoot, bbArchiveResolveConfig, bbArchiveBuildConfigSnapshot, bbArchiveStableConfigsBody, bbArchiveBackupConfigs, loadTrackedPicks and 28 more | 8, 36, 74, 105, 139, 147, 148, 196, 256, 257 | open |
+| 259 | `parts/10-tracked-picks/29-tk3-fetch-server-state-inner.js` | 212 | withTrackerCacheBust, fetchTrackerJson, _armedFetch, bbTk3FetchChunks, bbTk3Serialize, bbTk3FetchServerState, bbTk3FetchServerStateInner, bbTk3PushDelta and 37 more | 232, 234, 240, 241, 242, 245, 260, 348, 413, 450 | open |
+| 260 | `parts/10-tracked-picks/30-tk3-push-delta-inner.js` | 279 | bbTk3PushDeltaInner, cache, _revBefore, _revSteps, _breath, idx, deletedList, items and 42 more | 3, 7, 211, 234, 237, 241, 242, 246, 250, 259 | open |
+| 261 | `parts/10-tracked-picks/31-live-fetch-json.js` 🔒 | 63 | bbLiveEspnDateKeys, bbLiveFetchJson, keys, addTs, d, parts, g, active and 4 more | 36, 42, 57, 58, 195, 234, 248, 309 | open |
+| 262 | `parts/10-tracked-picks/32-build-tracked-pick-payload-1-snapshot.js` | 238 | buildTrackedPickPayload, getSampleTierForMarket, getProjectionOnlyForMarket, getHasH2HForMarket, getVolatilityBucket, getInjuryBucketForPayload, getEdgeBucket, getLineBucket and 32 more | 8, 36, 47, 185, 196, 197, 211, 212, 263, 278 | open |
+| 263 | `parts/10-tracked-picks/33-build-tracked-pick-payload-2-payload.js` | 209 | getPaceRiskForMarket, getDefFloorForMarket, sampleTier, projectionOnly, hasH2H, volatilityValue, volatilityBucket, injuryBucket and 17 more | 116, 193, 223, 237, 238, 256, 262, 288, 302, 405 | open |
+| 264 | `parts/10-tracked-picks/34-auto-picks.js` | 132 | bbAutoPicksInstall, loadDone, saveDone, slotKey, onMain, relock, mainOf, toMainLine and 10 more | 3, 211, 238, 244, 246, 329, 368, 379, 397, 455 | open |
+| 265 | `parts/10-tracked-picks/35-tracker-fullscreen.js` | 148 | cs, alphaOf, isOpenStyle, stillOpen, sheetOf, opaque, isFullOverlay, lockedY and 16 more | 42, 185, 287, 309, 329, 380, 463 | open |
 
 ## 11. Settling picks: win, loss, push
 
 | No. | File | Lines | What stands in it | Works with | Audit |
 |---|---|---|---|---|---|
-| 265 | `parts/11-settle-picks/01-shadow-settle-from-competition.js` | 66 | bbShadowSettle, bbShadowSettleFromCompetition, arr, a, open, comps, homes, home and 12 more | 132, 167, 238, 253, 268, 270, 394 | open |
-| 266 | `parts/11-settle-picks/02-validate-manual-settlement-score.js` | 336 | isTrackerSupportedLeague, isWinnerMarketKey, manualSettlePlaceholder, manualSettleMarketLabel, combineManualTeamScores, normalizeManualSettleValue, bbSetManualSettlementViewportLock, promptManualSettleValue and 64 more | 12, 35, 36, 56, 115, 157, 167, 168, 173, 267 | open |
-| 267 | `parts/11-settle-picks/03-apply-manual-settlement-to-tracked-pick.js` | 259 | settleTrackedPick, settleTrackedPickManualFull, applyManualSettlementToTrackedPick, pick, _sigMatch, score, _validation, _newClosing and 36 more | 190, 236, 237, 238, 239, 244, 245, 253, 266, 273 | open |
-| 268 | `parts/11-settle-picks/04-is-pick-period-complete.js` | 118 | bbEarlyWrong, bbFinalSettled, bbFinalToCheck, bbEarlySettled, bbCheckWithFinal, bbEarlyToCheck, isPickPeriodComplete, D and 26 more | 35, 98, 112, 132, 253, 270, 271, 274, 302, 457 | open |
-| 269 | `parts/11-settle-picks/05-apply-auto-settle-status.js` | 47 | bbIsCommitSafeSettlementStatus, applyAutoSettleStatus, queueSettleSave, g_settleSaveTimer, g_settleSavePicks, batch | 231, 236, 240, 245, 253, 268, 270, 274, 394 | open |
-| 270 | `parts/11-settle-picks/06-settle-pending-picks-from-competition.js` | 242 | bbStatsSoon, settlePendingPicksFromCompetition, bbSettleNum, bbSettleScoresFromCompetition, bbSettleIsH1Market, bbTwoSides, bbWholeScore, bbSettleFtPlausible and 55 more | 44, 47, 52, 253, 254, 268, 269, 271, 272, 302 | open |
-| 271 | `parts/11-settle-picks/07-settle-gate.js` | 246 | bbSettleGate, settleTrackedPickFromCompetition, bbScNorm, bbScNameMatch, bbScPeriodOfMarket, bbPeriodScorelineForPick, bbFinalWord, bbIsCompetitionFinalStatus and 46 more | 44, 52, 132, 253, 268, 270, 272, 274, 326, 454 | open |
-| 272 | `parts/11-settle-picks/08-settle-tracked-pick-from-competition-core.js` | 332 | _settleTrackedPickFromCompetitionCore, completed, state, status, competitors, _curPeriod, _liveMeta, _feedRegP and 67 more | 47, 132, 167, 238, 242, 252, 253, 270, 271, 302 | open |
-| 273 | `parts/11-settle-picks/09-record-settled-results-now.js` | 207 | bbTrackerResultDue, bbRealGameIds, bbAccuracyName, bbForgetSettledResult, bbRecordSettledResults, bbRecordSettledResultsNow, BB_GAME_CAN_END_MS, g_bbResultAskedAt and 42 more | 3, 12, 184, 234, 252, 267, 274, 285, 289, 396 | open |
-| 274 | `parts/11-settle-picks/10-refresh-tracked-pick-results.js` | 373 | refreshTrackedPickResults, active, archived, allBuckets, changed, changedPicks, _askNow, pendingPicks and 55 more | 35, 86, 236, 237, 242, 245, 253, 268, 271, 273 | open |
+| 266 | `parts/11-settle-picks/01-shadow-settle-from-competition.js` | 66 | bbShadowSettle, bbShadowSettleFromCompetition, arr, a, open, comps, homes, home and 12 more | 133, 168, 239, 254, 269, 271, 395 | open |
+| 267 | `parts/11-settle-picks/02-validate-manual-settlement-score.js` | 336 | isTrackerSupportedLeague, isWinnerMarketKey, manualSettlePlaceholder, manualSettleMarketLabel, combineManualTeamScores, normalizeManualSettleValue, bbSetManualSettlementViewportLock, promptManualSettleValue and 64 more | 12, 35, 36, 56, 115, 158, 168, 169, 174, 268 | open |
+| 268 | `parts/11-settle-picks/03-apply-manual-settlement-to-tracked-pick.js` | 259 | settleTrackedPick, settleTrackedPickManualFull, applyManualSettlementToTrackedPick, pick, _sigMatch, score, _validation, _newClosing and 36 more | 191, 237, 238, 239, 240, 245, 246, 254, 267, 274 | open |
+| 269 | `parts/11-settle-picks/04-is-pick-period-complete.js` | 118 | bbEarlyWrong, bbFinalSettled, bbFinalToCheck, bbEarlySettled, bbCheckWithFinal, bbEarlyToCheck, isPickPeriodComplete, D and 26 more | 35, 98, 112, 133, 254, 271, 272, 275, 303, 459 | open |
+| 270 | `parts/11-settle-picks/05-apply-auto-settle-status.js` | 47 | bbIsCommitSafeSettlementStatus, applyAutoSettleStatus, queueSettleSave, g_settleSaveTimer, g_settleSavePicks, batch | 232, 237, 241, 246, 254, 269, 271, 275, 395 | open |
+| 271 | `parts/11-settle-picks/06-settle-pending-picks-from-competition.js` | 242 | bbStatsSoon, settlePendingPicksFromCompetition, bbSettleNum, bbSettleScoresFromCompetition, bbSettleIsH1Market, bbTwoSides, bbWholeScore, bbSettleFtPlausible and 55 more | 44, 47, 52, 254, 255, 269, 270, 272, 273, 303 | open |
+| 272 | `parts/11-settle-picks/07-settle-gate.js` | 246 | bbSettleGate, settleTrackedPickFromCompetition, bbScNorm, bbScNameMatch, bbScPeriodOfMarket, bbPeriodScorelineForPick, bbFinalWord, bbIsCompetitionFinalStatus and 46 more | 44, 52, 133, 254, 269, 271, 273, 275, 327, 456 | open |
+| 273 | `parts/11-settle-picks/08-settle-tracked-pick-from-competition-core.js` | 332 | _settleTrackedPickFromCompetitionCore, completed, state, status, competitors, _curPeriod, _liveMeta, _feedRegP and 67 more | 47, 133, 168, 239, 243, 253, 254, 271, 272, 303 | open |
+| 274 | `parts/11-settle-picks/09-record-settled-results-now.js` | 207 | bbTrackerResultDue, bbRealGameIds, bbAccuracyName, bbForgetSettledResult, bbRecordSettledResults, bbRecordSettledResultsNow, BB_GAME_CAN_END_MS, g_bbResultAskedAt and 42 more | 3, 12, 185, 235, 253, 268, 275, 286, 290, 397 | open |
+| 275 | `parts/11-settle-picks/10-refresh-tracked-pick-results.js` | 373 | refreshTrackedPickResults, active, archived, allBuckets, changed, changedPicks, _askNow, pendingPicks and 55 more | 35, 86, 237, 238, 243, 246, 254, 269, 272, 274 | open |
 
 ## 12. Learner
 
 | No. | File | Lines | What stands in it | Works with | Audit |
 |---|---|---|---|---|---|
-| 275 | `parts/12-learner/01-learners-are-fully-automatic.js` | 93 | isActive, blocked, allowsMutation, ENABLED, VERSION, initAt, blockedLog, entry and 6 more | 103, 106, 118, 236, 250, 278, 280, 281, 308, 312 | open |
-| 276 | `parts/12-learner/02-get-market-calibration-correction.js` | 76 | bbGetMarketCalibrationCorrection, bbApplyMarketCalibrationBin, p, strength, _cutMs, _asOfActive, raw, map and 12 more | 8, 12, 36, 121, 167, 253, 263, 268, 278, 287 | open |
-| 277 | `parts/12-learner/03-tunable-param-registry.js` | 393 | injuryOpponentBoostMultiplier, resolveFtSeries, inj, f, BB_LIVE_FORM_WINDOW, limit, contextData, manual and 2 more | 67, 148, 152, 154, 163, 184, 192, 193, 195, 196 | open |
-| 278 | `parts/12-learner/04-set-tunable-param.js` | 308 | bbClampRegistryValue, loadTunableParamRegistryOverrides, saveTunableParamRegistryOverrides, loadTunableParamLeagueOverrides, saveTunableParamLeagueOverrides, bbStaticSeedVolLimit, pruneUnverifiedLeagueOverrideDrift, getTunableParam and 44 more | 15, 33, 34, 36, 54, 134, 147, 279, 280, 285 | open |
-| 279 | `parts/12-learner/05-mark-tuner-proposal-freshness.js` | 175 | getTunerScopeKey, getTunerConfigSnapshot, getConfigFingerprintSafe, getStoredTunerProposalRaw, markTunerProposalFreshness, getTunerProposalStatus, recordTunerAppliedHistory, createTunerProposalRecord and 26 more | 148, 209, 228, 277, 278, 280, 285, 287, 329, 344 | open |
-| 280 | `parts/12-learner/06-apply-tuner-proposal.js` | 295 | applyTunerProposal, getParam, initLeagueOverridesFromDefaults, _frzG18, scopeKey, rawProposal, proposal, forMarket and 31 more | 1, 148, 262, 278, 279, 285, 308, 311, 325, 331 | open |
-| 281 | `parts/12-learner/07-refresh-all-market-ece-from-tracker.js` | 172 | getTotalSettledCountForLeagueMarket, testConfigurationSignificance, calculateCalibrationMetrics, bbPlainStore, recordMarketECE, recordMarketCalibrationBins, refreshAllMarketECEFromTracker, all and 32 more | 1, 36, 70, 72, 148, 167, 228, 234, 252, 253 | open |
-| 282 | `parts/12-learner/08-edge-mining.js` | 210 | bbMatchupProfiles, bbEdgeMining, fin, wilson, p, out, list, buckets and 21 more | 167, 181, 283, 296, 308, 328, 333 | open |
-| 283 | `parts/12-learner/09-start-finish-tendency.js` | 229 | bbStartFinishTendency, updateEnginePerformanceScore, parseFinalScore, fin, wilson, p, tendOf, m and 33 more | 9, 47, 162, 167, 184, 234, 235, 236, 250, 333 | open |
-| 284 | `parts/12-learner/10-evaluate-pick-with-params.js` | 252 | actualForMarket, evaluatePickWithParams, buildRecordFromEval, _seededRandom, seededShuffle, assertInvariant, computeRMSE, pairedBootstrapTest and 59 more | 98, 128, 167, 195, 196, 228, 231, 237, 285, 300 | open |
-| 285 | `parts/12-learner/11-run-coordinate-ascent-tuner.js` | 300 | _getCanaryHealth, checkTunerCanaries, runCoordinateAscentTuner, getPhase2ActivationState, canaries, c, league, health and 68 more | 1, 234, 236, 250, 252, 273, 278, 279, 280, 284 | open |
-| 286 | `parts/12-learner/12-observed-league-margin-threshold.js` | 75 | bbVerifiedLeagueParam, bbProtectedEdgeFloor, bbObservedLeagueMarginThreshold, _bbLeagueFtEdge, _ro, lk, e, P and 26 more | 1, 7, 8, 15, 33, 36, 121, 215, 234, 285 | open |
-| 287 | `parts/12-learner/13-get-live-config-fingerprint.js` | 69 | normalizeModelVersion, getCurrentModelVersion, getCurrentPipelineCompatId, bbPipelineCompatIdOf, getLiveConfigFingerprint, djb2Hash, bbCanonicalJson, bbCyrb53 and 14 more | 35, 36, 168, 193, 219, 231, 234, 262, 279, 301 | open |
-| 288 | `parts/12-learner/14-get-bucket-reliability-score.js` | 48 | getBucketReliabilityScore, getBucketReliabilityTier, getStabilizedBucketWinRate, getBucketSignalStrength, getBucketSignalDirection, getBucketActionability, n, w and 5 more | 167, 236, 296 | open |
-| 289 | `parts/12-learner/15-collapse-picks-to-event-observations.js` | 85 | bbCollapsePicksToEventObservations, bbMeanEventWinFraction, bbEventMeanStandardError, runOutOfSampleValidation, persistOutOfSampleValidationResult, groups, outcome, directEventId and 15 more | 35, 36, 121, 128, 234, 267, 273, 279, 283, 404 | open |
-| 290 | `parts/12-learner/16-line-score.js` | 10 | bbLineScore, x, BB_MIN_WIN_RATE | 35, 181, 306, 312, 313, 316, 337 | open |
-| 291 | `parts/12-learner/17-learner-1-al-safe-clone.js` | 272 | installBBAutonomousLearner, bbALStores, bbALNowIso, bbALYieldToBrowser, bbALInvalidateCaches, bbALMarkSizeEstimateDirty, bbALNum, bbALDateMs and 84 more | 292, 293, 294, 295, 299, 304, 306, 308, 309, 314 | open |
-| 292 | `parts/12-learner/18-learner-2-al-vault-flush-run.js` | 311 | bbALVaultFetch, bbIRServerEnable, bbIRServerCardRow, bbIRServerStatus, bbIRProgressStripHtml, bbIRPullTwins, bbALVaultMetaSig, bbALVaultQueueMeta and 49 more | 7, 52, 198, 233, 291, 293, 294, 295, 297, 333 | open |
-| 293 | `parts/12-learner/19-learner-3-al-vault-restore.js` | 395 | bbALVaultList, bbALVaultFile, bbALVaultIdSetLoad, bbALVaultIdSetSave, bbALDeviceCopy, bbALSealCompact, bbALBusyForUser, bbALWaitIdle and 82 more | 173, 198, 232, 291, 292, 295, 299, 314, 379, 453 | open |
-| 294 | `parts/12-learner/20-learner-4-al-seal-original-prediction-snapshot.js` | 284 | bbALVaultScheduleRestore, bbALSaveMeta, bbALFlushFallbackBatchWrites, bbALFreezeDeep, bbALSnapshotHashValid, bbALFrozenSnapshotMarket, bbALSealOriginalPredictionSnapshot, bbALGoneSave and 34 more | 291, 292, 295, 297, 299, 300, 301, 304, 309, 314 | open |
-| 295 | `parts/12-learner/21-learner-5-al-put-batch.js` | 297 | bbALPutBatch, bbALSaveBatch, bbALRecomputeBatch, bbIRLoadState, bbIRPersistState, bbIRNormLg, bbIRTeamKey, bbIRPushGame and 47 more | 36, 98, 209, 291, 292, 293, 294, 296, 297, 298 | open |
-| 296 | `parts/12-learner/22-learner-6-ir-repair-market.js` | 260 | bbIRWindow, bbIRStoredTeamDelta, bbIRRepairMarket, bbIRMemoryMatchFor, bbIRRecoverProvenance, bbInputRepairStatus, bbIRSaver, once and 44 more | 1, 6, 52, 111, 295, 297, 330, 351, 400, 432 | open |
-| 297 | `parts/12-learner/23-learner-7-input-repair-run.js` | 296 | bbInputRepairRun, bbALDeleteBatches, bbALRowHasNoLine, bbALPurgeNoLineRecords, st, runState, unsaved, auditOnly and 41 more | 3, 52, 105, 111, 291, 292, 294, 295, 296, 298 | open |
-| 298 | `parts/12-learner/24-learner-8-al-purge-unsettled-records.js` | 268 | bbALPurgeUnsettleableRecords, bbALPurgeUnsettledRecords, bbALUnrepairableIds, bbALPurgeUnrepairableRecords, bbALEstimateBatchBytes, bbALRefreshSizeEstimate, bbALUpdateBatchSizeEstimate, bbALNotify and 34 more | 56, 105, 122, 167, 198, 235, 291, 295, 297, 299 | open |
-| 299 | `parts/12-learner/25-learner-9-al-init.js` | 308 | bbALInit, bbALMergeMeta, bbALAddBatch, bbALGetLegacyTrackerState, bbALLegacyMarketKey, myGen, _noCache, _failOpen and 18 more | 8, 69, 192, 291, 293, 294, 298, 301, 314, 407 | open |
-| 300 | `parts/12-learner/26-learner-10-al-legacy-actual-value.js` | 164 | bbALLegacyActualValue, bbALTryLegacyMigration, bbALScheduleLegacyMigration, bbALReadInputNames, bbALInferSide, bbALReason, bbALGateClass, bbALCaptureVisibleInputs and 37 more | 143, 144, 167, 184, 192, 284, 291, 294, 301, 315 | open |
-| 301 | `parts/12-learner/27-learner-11-al-capture-prediction-batch.js` | 332 | bbALCapturePredictionBatch, finalPicks, meta, league, names, roleA, r, capturedAtMs and 50 more | 47, 108, 201, 262, 291, 300, 304, 312, 319, 453 | open |
-| 302 | `parts/12-learner/28-learner-12-al-competition-scores.js` | 239 | bbALResolveTeamARole, bbALSides, bbALCompetitionScores, bbALActualForMarket, bbALWouLegs, bbALScoreWinnerTotal, bbALScoreResult, bbALEarlyActual and 71 more | 36, 242, 268, 270, 272, 291, 303, 304, 314, 454 | open |
-| 303 | `parts/12-learner/29-learner-13-al-settle-from-competition.js` | 290 | bbALSettleFromCompetition, bbALQxStoreMatches, bbALQxSyntheticCompetition, bbALVenueBackfillFromQxStore, final, _notPlayed, _settleStatus, eid and 39 more | 5, 47, 56, 102, 132, 167, 291, 294, 302, 304 | open |
-| 304 | `parts/12-learner/30-learner-14-al-settle-from-qx-store.js` | 253 | bbALSettleFromQxStore, bbALRoleKept, bbALFrozenMarketIntegrity, bbALRecordPregameEligible, bbALLatestByEventMarket, bbALAllMarketRows, bbALAllTrainingRows, bbALForecastErrorProjectionForMarket and 53 more | 1, 291, 294, 301, 302, 303, 305, 308, 313, 314 | open |
-| 305 | `parts/12-learner/31-learner-15-al-forecast-error-profile.js` | 282 | bbALForecastFeatureValue, bbALForecastFeatureCorrelation, bbALForecastErrorStats, bbALForecastErrorProfile, bbALGateAllowedForThreshold, bbALGetThresholdEvents, f, fv and 47 more | 1, 6, 35, 36, 52, 291, 301, 304, 306, 314 | open |
-| 306 | `parts/12-learner/32-learner-16-al-analyze-threshold-bucket.js` | 290 | bbALSettledGateIndex, bbALScoreEventAtMultiplier, bbALBootCi, bbALEvaluateMultiplier, bbALAnalyzeThresholdBucket, bbALTeamKeys, bbALPairKey, bbALClamp and 62 more | 104, 143, 157, 199, 291, 301, 305, 307, 308, 314 | open |
-| 307 | `parts/12-learner/33-learner-17-al-fit-bias-with-validation.js` | 289 | bbALEstimateCorrection, bbALFitBiasWithValidation, bbALBuildSampleFromPick, bbALRecalcProbability, bbALBuildPickForEdge, bbALCanReviveNoPlay, bbBrShadowEvaluate, bbALApplyProjectionCorrections and 38 more | 116, 168, 184, 193, 291, 306, 308, 310, 312, 364 | open |
-| 308 | `parts/12-learner/34-learner-18-al-train-all.js` | 318 | bbALFirstId, bbALBatchCompetitionId, bbALBatchSeasonId, bbALScheduleTraining, bbALTrainAll, bbALCheckCanaries, v, b and 31 more | 3, 47, 275, 280, 291, 304, 306, 307, 310, 312 | open |
-| 309 | `parts/12-learner/35-learner-19-al-import-file.js` | 347 | bbALExport, bbALTunHash, bbALInternTunables, bbALStreamBatches, bbALApplyLearner, bbALAwaitPersistenceSettled, bbALAfterMerge, bbALCloneForImport and 44 more | 132, 173, 198, 237, 244, 291, 294, 334, 344, 409 | open |
-| 310 | `parts/12-learner/36-al-render-page-1-recent-html.js` | 65 | bbALBuildCodeSnippet, bbALRenderStatusPill, bbALRenderPage, multiplier, models, stats, allMarkets, latest and 24 more | 56, 104, 139, 167, 198, 291, 307, 308, 311, 312 | open |
-| 311 | `parts/12-learner/37-al-render-page-2.js` | 3 |  | 54, 56, 80, 153, 184, 198, 280, 291, 310, 379 | open |
-| 312 | `parts/12-learner/38-learner-23-bbo-snapshot-estimator.js` | 269 | bbALForceTrain, bbRenderLearnerPage, bbLiveChangeCount, bbRenderLearnerSection, bbALOpenConfigPage, bbALSetMode, bboCdf, bboGroup and 42 more | 12, 105, 291, 301, 307, 308, 310, 313, 314, 364 | open |
-| 313 | `parts/12-learner/39-learner-24-bbo-backtest.js` | 318 | bboBacktest, bboCells, bboBinomP, bboFdr, bboNull, bboWhy, bboFunnel, bboHash and 42 more | 198, 290, 291, 293, 294, 301, 304, 305, 312, 314 | open |
-| 314 | `parts/12-learner/40-learner-25-br-run.js` | 353 | bboReadinessHtml, bboNorm, bbBrSave, bbBrLog, bbBrWilson, bbBrEngineFp, bbBrCheckEra, bbBrRows and 67 more | 168, 291, 293, 294, 302, 306, 312, 313, 315, 332 | open |
-| 315 | `parts/12-learner/41-learner-26-br-render.js` | 213 | bbBrApply, bbBrRender, bbBrRepairLegacyActuals, bbBrCapAudit, bbBrTick, traps, mk, side and 38 more | 3, 184, 210, 291, 294, 300, 307, 314, 332, 335 | open |
-| 316 | `parts/12-learner/42-omega-1-boot-ci.js` | 285 | installBBOmega, sdOf, erf, lgamma, betacf, betaCdf, cyrb53, bbOmegaLookAlpha and 53 more | 290, 317, 318, 321, 322, 324, 326, 328, 329, 332 | open |
-| 317 | `parts/12-learner/43-omega-2-hist-event-row.js` | 309 | kvSet, kvGet, histCpSave, histCpLoad, histBatchId, histBatchKey, histRecoverySummary, histFixtureMeta and 58 more | 5, 47, 56, 69, 316, 318, 320, 321, 334, 406 | open |
-| 318 | `parts/12-learner/44-omega-3-recover-historical-ledger.js` | 305 | recoverHistoricalLedger, cp, processed, st, store, touchedFacts, writeOwnFacts, fresh and 28 more | 56, 69, 95, 108, 301, 316, 317, 319, 332, 334 | open |
-| 319 | `parts/12-learner/45-omega-4-load-facts.js` | 349 | alReady, cfgSnapshot, checkEra, checkCfg, probationActive, corrScale, allRowsRaw, latestPerEventMarket and 57 more | 52, 301, 320, 324, 325, 326, 330, 332, 333, 334 | open |
-| 320 | `parts/12-learner/46-omega-5-build-facts.js` | 304 | buildFacts, canonToks, canonIndex, resolveTeam, games, teamId, rawId, canonical and 50 more | 1, 3, 52, 94, 95, 119, 317, 319, 321, 322 | open |
-| 321 | `parts/12-learner/47-omega-6-mem-predict.js` | 274 | leagueBase, fixtureUt, teamSide, memPredict, playRows, segKeys, thetaGrid, upper and 41 more | 108, 191, 301, 316, 317, 319, 320, 322, 329, 334 | open |
-| 322 | `parts/12-learner/48-omega-7-run-lab.js` | 287 | evalTheta, breath, budgetYield, runLab, plays, diffs, M, r and 38 more | 3, 68, 69, 87, 152, 157, 316, 320, 321, 334 | open |
-| 323 | `parts/12-learner/49-omega-8-core-proj.js` | 298 | applyLabResult, captureSeries, bbOmegaQxSeriesIndex, bbOmegaQxPeriodPts, bbOmegaQxSeriesFor, extractSeries, bbMeetPairs, coreProj and 64 more | 132, 133, 236, 238, 277, 279, 296, 301, 324, 334 | open |
-| 324 | `parts/12-learner/50-omega-9-run-core-lab.js` | 291 | runCoreLab, compOf, f, v, out, lgOf, raw, latest and 63 more | 47, 56, 108, 212, 253, 275, 279, 316, 319, 323 | open |
-| 325 | `parts/12-learner/51-omega-10-core-canary.js` | 271 | coreCanary, coreWeight, tunerAutopilot, eceOf, logLoss, fitPlattLite, calibRows, refitCalibration and 59 more | 8, 54, 56, 104, 280, 301, 319, 328, 330, 334 | open |
-| 326 | `parts/12-learner/52-omega-11-catch-up-settle.js` | 275 | bbALMemoryCompetitionFor, fetchCompetitionFor, pendingLedgerEvents, catchUpSettle, bbSettleServerEnable, settleResultNotNeeded, b0, F and 40 more | 35, 42, 86, 271, 316, 319, 327, 330, 332, 334 | open |
-| 327 | `parts/12-learner/53-omega-12-settle-pull.js` | 228 | bbWaitingGamesSave, bbWaitingGamesLoad, bbWaitingGamesCapture, bbWaitingGamesMarketLabel, pending, againIds, againNow, pendingIds and 34 more | 86, 105, 112, 184, 258, 263, 276, 297, 326, 328 | open |
-| 328 | `parts/12-learner/54-omega-13-watchdog.js` | 382 | bbRenderWaitingGames, storageGuard, changepoints, watchdog, body, saved, snap, live and 70 more | 1, 190, 248, 263, 282, 307, 308, 316, 325, 327 | open |
-| 329 | `parts/12-learner/55-omega-14-learner-change-report.js` | 292 | hardcodePack, bbLearnerChangeReport, liveWalk, metaTime, blendDelta, postGate, onCapture, noteError and 42 more | 15, 47, 50, 252, 279, 316, 321, 330, 333, 334 | open |
-| 330 | `parts/12-learner/56-omega-15-css.js` | 107 | runJob, tick, sig, rows, res, histLastCheckAt, stale, CSS and 2 more | 3, 69, 80, 296, 319, 325, 326, 328, 329, 334 | open |
-| 331 | `parts/12-learner/57-omega-16-info.js` | 103 | showInfo, closeInfo, INFO, lastInfoTrigger, overlay, title, body, d and 3 more | 198, 280, 285, 308, 316, 328, 332, 333, 334, 387 | open |
-| 332 | `parts/12-learner/58-omega-17-learning-hub-html.js` | 230 | rejectedLab, learningHubHtml, bbOmegaSettleCoverageSection, all, sig, CLS, MIN, k and 56 more | 198, 236, 301, 308, 314, 315, 316, 318, 319, 333 | open |
-| 333 | `parts/12-learner/59-omega-18-render.js` | 142 | render, j, row, infoBtn, sec, metric, sm, statusClass and 28 more | 90, 236, 238, 282, 283, 292, 308, 319, 332, 402 | open |
-| 334 | `parts/12-learner/60-omega-19.js` | 239 | refreshUi, captureDetailsState, restoreDetailsState, ensureLearnerInfoButtons, boot, uiT, state, key and 33 more | 307, 309, 316, 317, 318, 319, 321, 325, 329, 330 | open |
-| 335 | `parts/12-learner/61-learner-copy.js` | 215 | sleep, fallbackCopy, bbCopyControlText, ta, t, panel, doneLabel, prior and 40 more | 8, 9, 82, 201, 210, 285, 296, 315, 333, 379 | open |
-| 336 | `parts/12-learner/62-learner-mode-at-start.js` | 17 | _frzG13, state | 275, 291, 312, 334 | open |
-| 337 | `parts/12-learner/63-edge-lab-1-ledger-rows.js` | 274 | bbEdgeLabModule, num, lc, esc, pct, fx, sgn, $ and 47 more | 1, 301, 314, 338, 339, 340, 341, 342, 344, 363 | open |
-| 338 | `parts/12-learner/64-edge-lab-2-replay-scope.js` | 299 | replayScope, shDecided, computeScopes, releaseEpoch, relStore, scopeSig, scopeSigNow, scopes and 32 more | 108, 141, 184, 187, 210, 301, 306, 337, 341, 342 | open |
-| 339 | `parts/12-learner/65-edge-lab-3-calibration.js` | 340 | calibration, pickSide, sideDir, parseLines, loadEvent, captureClosing, clvData, split and 55 more | 8, 74, 103, 105, 116, 190, 337, 340, 341, 343 | open |
-| 340 | `parts/12-learner/66-edge-lab-4-render-pause.js` | 259 | registerTab, buildTabs, table, cls, renderClv, recRow, topGroups, groupBy and 32 more | 34, 42, 119, 189, 208, 210, 337, 339, 341, 344 | open |
-| 341 | `parts/12-learner/67-edge-lab-5.js` | 86 | wire, closing, bbEdgeLab, bbApplyAutoPauseGate | 3, 7, 224, 237, 251, 333, 337, 338, 339, 340 | open |
-| 342 | `parts/12-learner/68-edge-lab-two-1-w.js` | 294 | bbEdgeLab2Module, ago, loadS, saveS, fail, send, start, scopesSource and 38 more | 8, 112, 119, 184, 234, 237, 337, 338, 343, 344 | open |
-| 343 | `parts/12-learner/69-edge-lab-two-2-line-watch-tick.js` | 286 | renderQuality, rec, notifPerm, notify, tell, pay, settledWatch, rememberAlert and 45 more | 1, 102, 112, 184, 192, 239, 339, 342, 344, 469 | open |
-| 344 | `parts/12-learner/70-edge-lab-two-3-render-tools.js` | 250 | toCsv, stamp, z, deliver, exportPicksCsv, exportLedgerCsv, exportBackup, restoreFrom and 31 more | 3, 235, 239, 245, 279, 309, 337, 340, 342, 343 | open |
-| 345 | `parts/12-learner/71-learn-tidy.js` | 98 | bbLearnTidyInstall, opened, boxKey, glance, automationTiles, tidy, ensureGlance, schedule and 7 more | 1, 58, 59, 60, 61, 66, 67, 81, 95, 364 | open |
+| 276 | `parts/12-learner/01-learners-are-fully-automatic.js` | 93 | isActive, blocked, allowsMutation, ENABLED, VERSION, initAt, blockedLog, entry and 6 more | 103, 106, 119, 237, 251, 279, 281, 282, 309, 313 | open |
+| 277 | `parts/12-learner/02-get-market-calibration-correction.js` | 76 | bbGetMarketCalibrationCorrection, bbApplyMarketCalibrationBin, p, strength, _cutMs, _asOfActive, raw, map and 12 more | 8, 12, 36, 122, 168, 254, 264, 269, 279, 288 | open |
+| 278 | `parts/12-learner/03-tunable-param-registry.js` | 393 | injuryOpponentBoostMultiplier, resolveFtSeries, inj, f, BB_LIVE_FORM_WINDOW, limit, contextData, manual and 2 more | 67, 149, 153, 155, 164, 185, 193, 194, 196, 197 | open |
+| 279 | `parts/12-learner/04-set-tunable-param.js` | 308 | bbClampRegistryValue, loadTunableParamRegistryOverrides, saveTunableParamRegistryOverrides, loadTunableParamLeagueOverrides, saveTunableParamLeagueOverrides, bbStaticSeedVolLimit, pruneUnverifiedLeagueOverrideDrift, getTunableParam and 44 more | 15, 33, 34, 36, 54, 135, 148, 280, 281, 286 | open |
+| 280 | `parts/12-learner/05-mark-tuner-proposal-freshness.js` | 175 | getTunerScopeKey, getTunerConfigSnapshot, getConfigFingerprintSafe, getStoredTunerProposalRaw, markTunerProposalFreshness, getTunerProposalStatus, recordTunerAppliedHistory, createTunerProposalRecord and 26 more | 149, 210, 229, 278, 279, 281, 286, 288, 330, 345 | open |
+| 281 | `parts/12-learner/06-apply-tuner-proposal.js` | 295 | applyTunerProposal, getParam, initLeagueOverridesFromDefaults, _frzG18, scopeKey, rawProposal, proposal, forMarket and 31 more | 1, 149, 263, 279, 280, 286, 309, 312, 326, 332 | open |
+| 282 | `parts/12-learner/07-refresh-all-market-ece-from-tracker.js` | 172 | getTotalSettledCountForLeagueMarket, testConfigurationSignificance, calculateCalibrationMetrics, bbPlainStore, recordMarketECE, recordMarketCalibrationBins, refreshAllMarketECEFromTracker, all and 32 more | 1, 36, 70, 72, 149, 168, 229, 235, 253, 254 | open |
+| 283 | `parts/12-learner/08-edge-mining.js` | 210 | bbMatchupProfiles, bbEdgeMining, fin, wilson, p, out, list, buckets and 21 more | 168, 182, 284, 297, 309, 329, 334 | open |
+| 284 | `parts/12-learner/09-start-finish-tendency.js` | 229 | bbStartFinishTendency, updateEnginePerformanceScore, parseFinalScore, fin, wilson, p, tendOf, m and 33 more | 9, 47, 163, 168, 185, 235, 236, 237, 251, 334 | open |
+| 285 | `parts/12-learner/10-evaluate-pick-with-params.js` | 252 | actualForMarket, evaluatePickWithParams, buildRecordFromEval, _seededRandom, seededShuffle, assertInvariant, computeRMSE, pairedBootstrapTest and 59 more | 98, 129, 168, 196, 197, 229, 232, 238, 286, 301 | open |
+| 286 | `parts/12-learner/11-run-coordinate-ascent-tuner.js` | 300 | _getCanaryHealth, checkTunerCanaries, runCoordinateAscentTuner, getPhase2ActivationState, canaries, c, league, health and 68 more | 1, 235, 237, 251, 253, 274, 279, 280, 281, 285 | open |
+| 287 | `parts/12-learner/12-observed-league-margin-threshold.js` | 75 | bbVerifiedLeagueParam, bbProtectedEdgeFloor, bbObservedLeagueMarginThreshold, _bbLeagueFtEdge, _ro, lk, e, P and 26 more | 1, 7, 8, 15, 33, 36, 122, 216, 235, 286 | open |
+| 288 | `parts/12-learner/13-get-live-config-fingerprint.js` | 69 | normalizeModelVersion, getCurrentModelVersion, getCurrentPipelineCompatId, bbPipelineCompatIdOf, getLiveConfigFingerprint, djb2Hash, bbCanonicalJson, bbCyrb53 and 14 more | 35, 36, 169, 194, 220, 232, 235, 263, 280, 302 | open |
+| 289 | `parts/12-learner/14-get-bucket-reliability-score.js` | 48 | getBucketReliabilityScore, getBucketReliabilityTier, getStabilizedBucketWinRate, getBucketSignalStrength, getBucketSignalDirection, getBucketActionability, n, w and 5 more | 168, 237, 297 | open |
+| 290 | `parts/12-learner/15-collapse-picks-to-event-observations.js` | 85 | bbCollapsePicksToEventObservations, bbMeanEventWinFraction, bbEventMeanStandardError, runOutOfSampleValidation, persistOutOfSampleValidationResult, groups, outcome, directEventId and 15 more | 35, 36, 122, 129, 235, 268, 274, 280, 284, 405 | open |
+| 291 | `parts/12-learner/16-line-score.js` | 10 | bbLineScore, x, BB_MIN_WIN_RATE | 35, 182, 307, 313, 314, 317, 338 | open |
+| 292 | `parts/12-learner/17-learner-1-al-safe-clone.js` | 272 | installBBAutonomousLearner, bbALStores, bbALNowIso, bbALYieldToBrowser, bbALInvalidateCaches, bbALMarkSizeEstimateDirty, bbALNum, bbALDateMs and 84 more | 293, 294, 295, 296, 300, 305, 307, 309, 310, 315 | open |
+| 293 | `parts/12-learner/18-learner-2-al-vault-flush-run.js` | 311 | bbALVaultFetch, bbIRServerEnable, bbIRServerCardRow, bbIRServerStatus, bbIRProgressStripHtml, bbIRPullTwins, bbALVaultMetaSig, bbALVaultQueueMeta and 49 more | 7, 52, 199, 234, 292, 294, 295, 296, 298, 334 | open |
+| 294 | `parts/12-learner/19-learner-3-al-vault-restore.js` | 395 | bbALVaultList, bbALVaultFile, bbALVaultIdSetLoad, bbALVaultIdSetSave, bbALDeviceCopy, bbALSealCompact, bbALBusyForUser, bbALWaitIdle and 82 more | 174, 199, 233, 292, 293, 296, 300, 315, 380, 455 | open |
+| 295 | `parts/12-learner/20-learner-4-al-seal-original-prediction-snapshot.js` | 284 | bbALVaultScheduleRestore, bbALSaveMeta, bbALFlushFallbackBatchWrites, bbALFreezeDeep, bbALSnapshotHashValid, bbALFrozenSnapshotMarket, bbALSealOriginalPredictionSnapshot, bbALGoneSave and 34 more | 292, 293, 296, 298, 300, 301, 302, 305, 310, 315 | open |
+| 296 | `parts/12-learner/21-learner-5-al-put-batch.js` | 297 | bbALPutBatch, bbALSaveBatch, bbALRecomputeBatch, bbIRLoadState, bbIRPersistState, bbIRNormLg, bbIRTeamKey, bbIRPushGame and 47 more | 36, 98, 210, 292, 293, 294, 295, 297, 298, 299 | open |
+| 297 | `parts/12-learner/22-learner-6-ir-repair-market.js` | 260 | bbIRWindow, bbIRStoredTeamDelta, bbIRRepairMarket, bbIRMemoryMatchFor, bbIRRecoverProvenance, bbInputRepairStatus, bbIRSaver, once and 44 more | 1, 6, 52, 111, 296, 298, 331, 352, 401, 433 | open |
+| 298 | `parts/12-learner/23-learner-7-input-repair-run.js` | 296 | bbInputRepairRun, bbALDeleteBatches, bbALRowHasNoLine, bbALPurgeNoLineRecords, st, runState, unsaved, auditOnly and 41 more | 3, 52, 105, 111, 292, 293, 295, 296, 297, 299 | open |
+| 299 | `parts/12-learner/24-learner-8-al-purge-unsettled-records.js` | 268 | bbALPurgeUnsettleableRecords, bbALPurgeUnsettledRecords, bbALUnrepairableIds, bbALPurgeUnrepairableRecords, bbALEstimateBatchBytes, bbALRefreshSizeEstimate, bbALUpdateBatchSizeEstimate, bbALNotify and 34 more | 56, 105, 123, 168, 199, 236, 292, 296, 298, 300 | open |
+| 300 | `parts/12-learner/25-learner-9-al-init.js` | 308 | bbALInit, bbALMergeMeta, bbALAddBatch, bbALGetLegacyTrackerState, bbALLegacyMarketKey, myGen, _noCache, _failOpen and 18 more | 8, 69, 193, 292, 294, 295, 299, 302, 315, 408 | open |
+| 301 | `parts/12-learner/26-learner-10-al-legacy-actual-value.js` | 164 | bbALLegacyActualValue, bbALTryLegacyMigration, bbALScheduleLegacyMigration, bbALReadInputNames, bbALInferSide, bbALReason, bbALGateClass, bbALCaptureVisibleInputs and 37 more | 144, 145, 168, 185, 193, 285, 292, 295, 302, 316 | open |
+| 302 | `parts/12-learner/27-learner-11-al-capture-prediction-batch.js` | 333 | bbALCapturePredictionBatch, finalPicks, meta, league, names, roleA, r, capturedAtMs and 50 more | 47, 108, 202, 263, 292, 301, 305, 313, 320, 455 | open |
+| 303 | `parts/12-learner/28-learner-12-al-competition-scores.js` | 239 | bbALResolveTeamARole, bbALSides, bbALCompetitionScores, bbALActualForMarket, bbALWouLegs, bbALScoreWinnerTotal, bbALScoreResult, bbALEarlyActual and 71 more | 36, 243, 269, 271, 273, 292, 304, 305, 315, 456 | open |
+| 304 | `parts/12-learner/29-learner-13-al-settle-from-competition.js` | 290 | bbALSettleFromCompetition, bbALQxStoreMatches, bbALQxSyntheticCompetition, bbALVenueBackfillFromQxStore, final, _notPlayed, _settleStatus, eid and 39 more | 5, 47, 56, 102, 133, 168, 292, 295, 303, 305 | open |
+| 305 | `parts/12-learner/30-learner-14-al-settle-from-qx-store.js` | 253 | bbALSettleFromQxStore, bbALRoleKept, bbALFrozenMarketIntegrity, bbALRecordPregameEligible, bbALLatestByEventMarket, bbALAllMarketRows, bbALAllTrainingRows, bbALForecastErrorProjectionForMarket and 53 more | 1, 292, 295, 302, 303, 304, 306, 309, 314, 315 | open |
+| 306 | `parts/12-learner/31-learner-15-al-forecast-error-profile.js` | 282 | bbALForecastFeatureValue, bbALForecastFeatureCorrelation, bbALForecastErrorStats, bbALForecastErrorProfile, bbALGateAllowedForThreshold, bbALGetThresholdEvents, f, fv and 47 more | 1, 6, 35, 36, 52, 292, 302, 305, 307, 315 | open |
+| 307 | `parts/12-learner/32-learner-16-al-analyze-threshold-bucket.js` | 290 | bbALSettledGateIndex, bbALScoreEventAtMultiplier, bbALBootCi, bbALEvaluateMultiplier, bbALAnalyzeThresholdBucket, bbALTeamKeys, bbALPairKey, bbALClamp and 62 more | 104, 144, 158, 200, 292, 302, 306, 308, 309, 315 | open |
+| 308 | `parts/12-learner/33-learner-17-al-fit-bias-with-validation.js` | 289 | bbALEstimateCorrection, bbALFitBiasWithValidation, bbALBuildSampleFromPick, bbALRecalcProbability, bbALBuildPickForEdge, bbALCanReviveNoPlay, bbBrShadowEvaluate, bbALApplyProjectionCorrections and 38 more | 116, 169, 185, 194, 292, 307, 309, 311, 313, 365 | open |
+| 309 | `parts/12-learner/34-learner-18-al-train-all.js` | 318 | bbALFirstId, bbALBatchCompetitionId, bbALBatchSeasonId, bbALScheduleTraining, bbALTrainAll, bbALCheckCanaries, v, b and 31 more | 3, 47, 276, 281, 292, 305, 307, 308, 311, 313 | open |
+| 310 | `parts/12-learner/35-learner-19-al-import-file.js` | 347 | bbALExport, bbALTunHash, bbALInternTunables, bbALStreamBatches, bbALApplyLearner, bbALAwaitPersistenceSettled, bbALAfterMerge, bbALCloneForImport and 44 more | 133, 174, 199, 238, 245, 292, 295, 335, 345, 410 | open |
+| 311 | `parts/12-learner/36-al-render-page-1-recent-html.js` | 65 | bbALBuildCodeSnippet, bbALRenderStatusPill, bbALRenderPage, multiplier, models, stats, allMarkets, latest and 24 more | 56, 104, 140, 168, 199, 292, 308, 309, 312, 313 | open |
+| 312 | `parts/12-learner/37-al-render-page-2.js` | 3 |  | 54, 56, 80, 154, 185, 199, 281, 292, 311, 380 | open |
+| 313 | `parts/12-learner/38-learner-23-bbo-snapshot-estimator.js` | 269 | bbALForceTrain, bbRenderLearnerPage, bbLiveChangeCount, bbRenderLearnerSection, bbALOpenConfigPage, bbALSetMode, bboCdf, bboGroup and 42 more | 12, 105, 292, 302, 308, 309, 311, 314, 315, 365 | open |
+| 314 | `parts/12-learner/39-learner-24-bbo-backtest.js` | 318 | bboBacktest, bboCells, bboBinomP, bboFdr, bboNull, bboWhy, bboFunnel, bboHash and 42 more | 199, 291, 292, 294, 295, 302, 305, 306, 313, 315 | open |
+| 315 | `parts/12-learner/40-learner-25-br-run.js` | 353 | bboReadinessHtml, bboNorm, bbBrSave, bbBrLog, bbBrWilson, bbBrEngineFp, bbBrCheckEra, bbBrRows and 67 more | 169, 292, 294, 295, 303, 307, 313, 314, 316, 333 | open |
+| 316 | `parts/12-learner/41-learner-26-br-render.js` | 213 | bbBrApply, bbBrRender, bbBrRepairLegacyActuals, bbBrCapAudit, bbBrTick, traps, mk, side and 38 more | 3, 185, 211, 292, 295, 301, 308, 315, 333, 336 | open |
+| 317 | `parts/12-learner/42-omega-1-boot-ci.js` | 285 | installBBOmega, sdOf, erf, lgamma, betacf, betaCdf, cyrb53, bbOmegaLookAlpha and 53 more | 291, 318, 319, 322, 323, 325, 327, 329, 330, 333 | open |
+| 318 | `parts/12-learner/43-omega-2-hist-event-row.js` | 309 | kvSet, kvGet, histCpSave, histCpLoad, histBatchId, histBatchKey, histRecoverySummary, histFixtureMeta and 58 more | 5, 47, 56, 69, 317, 319, 321, 322, 335, 407 | open |
+| 319 | `parts/12-learner/44-omega-3-recover-historical-ledger.js` | 305 | recoverHistoricalLedger, cp, processed, st, store, touchedFacts, writeOwnFacts, fresh and 28 more | 56, 69, 95, 108, 302, 317, 318, 320, 333, 335 | open |
+| 320 | `parts/12-learner/45-omega-4-load-facts.js` | 349 | alReady, cfgSnapshot, checkEra, checkCfg, probationActive, corrScale, allRowsRaw, latestPerEventMarket and 57 more | 52, 302, 321, 325, 326, 327, 331, 333, 334, 335 | open |
+| 321 | `parts/12-learner/46-omega-5-build-facts.js` | 304 | buildFacts, canonToks, canonIndex, resolveTeam, games, teamId, rawId, canonical and 50 more | 1, 3, 52, 94, 95, 120, 318, 320, 322, 323 | open |
+| 322 | `parts/12-learner/47-omega-6-mem-predict.js` | 274 | leagueBase, fixtureUt, teamSide, memPredict, playRows, segKeys, thetaGrid, upper and 41 more | 108, 192, 302, 317, 318, 320, 321, 323, 330, 335 | open |
+| 323 | `parts/12-learner/48-omega-7-run-lab.js` | 287 | evalTheta, breath, budgetYield, runLab, plays, diffs, M, r and 38 more | 3, 68, 69, 87, 153, 158, 317, 321, 322, 335 | open |
+| 324 | `parts/12-learner/49-omega-8-core-proj.js` | 298 | applyLabResult, captureSeries, bbOmegaQxSeriesIndex, bbOmegaQxPeriodPts, bbOmegaQxSeriesFor, extractSeries, bbMeetPairs, coreProj and 64 more | 133, 134, 237, 239, 278, 280, 297, 302, 325, 335 | open |
+| 325 | `parts/12-learner/50-omega-9-run-core-lab.js` | 291 | runCoreLab, compOf, f, v, out, lgOf, raw, latest and 63 more | 47, 56, 108, 213, 254, 276, 280, 317, 320, 324 | open |
+| 326 | `parts/12-learner/51-omega-10-core-canary.js` | 271 | coreCanary, coreWeight, tunerAutopilot, eceOf, logLoss, fitPlattLite, calibRows, refitCalibration and 59 more | 8, 54, 56, 104, 281, 302, 320, 329, 331, 335 | open |
+| 327 | `parts/12-learner/52-omega-11-catch-up-settle.js` | 275 | bbALMemoryCompetitionFor, fetchCompetitionFor, pendingLedgerEvents, catchUpSettle, bbSettleServerEnable, settleResultNotNeeded, b0, F and 40 more | 35, 42, 86, 272, 317, 320, 328, 331, 333, 335 | open |
+| 328 | `parts/12-learner/53-omega-12-settle-pull.js` | 228 | bbWaitingGamesSave, bbWaitingGamesLoad, bbWaitingGamesCapture, bbWaitingGamesMarketLabel, pending, againIds, againNow, pendingIds and 34 more | 86, 105, 112, 185, 259, 264, 277, 298, 327, 329 | open |
+| 329 | `parts/12-learner/54-omega-13-watchdog.js` | 382 | bbRenderWaitingGames, storageGuard, changepoints, watchdog, body, saved, snap, live and 70 more | 1, 191, 249, 264, 283, 308, 309, 317, 326, 328 | open |
+| 330 | `parts/12-learner/55-omega-14-learner-change-report.js` | 292 | hardcodePack, bbLearnerChangeReport, liveWalk, metaTime, blendDelta, postGate, onCapture, noteError and 42 more | 15, 47, 50, 253, 280, 317, 322, 331, 334, 335 | open |
+| 331 | `parts/12-learner/56-omega-15-css.js` | 107 | runJob, tick, sig, rows, res, histLastCheckAt, stale, CSS and 2 more | 3, 69, 80, 297, 320, 326, 327, 329, 330, 335 | open |
+| 332 | `parts/12-learner/57-omega-16-info.js` | 103 | showInfo, closeInfo, INFO, lastInfoTrigger, overlay, title, body, d and 3 more | 199, 281, 286, 309, 317, 329, 333, 334, 335, 388 | open |
+| 333 | `parts/12-learner/58-omega-17-learning-hub-html.js` | 230 | rejectedLab, learningHubHtml, bbOmegaSettleCoverageSection, all, sig, CLS, MIN, k and 56 more | 199, 237, 302, 309, 315, 316, 317, 319, 320, 334 | open |
+| 334 | `parts/12-learner/59-omega-18-render.js` | 142 | render, j, row, infoBtn, sec, metric, sm, statusClass and 28 more | 90, 237, 239, 283, 284, 293, 309, 320, 333, 403 | open |
+| 335 | `parts/12-learner/60-omega-19.js` | 239 | refreshUi, captureDetailsState, restoreDetailsState, ensureLearnerInfoButtons, boot, uiT, state, key and 33 more | 308, 310, 317, 318, 319, 320, 322, 326, 330, 331 | open |
+| 336 | `parts/12-learner/61-learner-copy.js` | 215 | sleep, fallbackCopy, bbCopyControlText, ta, t, panel, doneLabel, prior and 40 more | 8, 9, 82, 202, 211, 286, 297, 316, 334, 380 | open |
+| 337 | `parts/12-learner/62-learner-mode-at-start.js` | 17 | _frzG13, state | 276, 292, 313, 335 | open |
+| 338 | `parts/12-learner/63-edge-lab-1-ledger-rows.js` | 274 | bbEdgeLabModule, num, lc, esc, pct, fx, sgn, $ and 47 more | 1, 302, 315, 339, 340, 341, 342, 343, 345, 364 | open |
+| 339 | `parts/12-learner/64-edge-lab-2-replay-scope.js` | 299 | replayScope, shDecided, computeScopes, releaseEpoch, relStore, scopeSig, scopeSigNow, scopes and 32 more | 108, 142, 185, 188, 211, 302, 307, 338, 342, 343 | open |
+| 340 | `parts/12-learner/65-edge-lab-3-calibration.js` | 340 | calibration, pickSide, sideDir, parseLines, loadEvent, captureClosing, clvData, split and 55 more | 8, 74, 103, 105, 116, 191, 338, 341, 342, 344 | open |
+| 341 | `parts/12-learner/66-edge-lab-4-render-pause.js` | 259 | registerTab, buildTabs, table, cls, renderClv, recRow, topGroups, groupBy and 32 more | 34, 42, 120, 190, 209, 211, 338, 340, 342, 345 | open |
+| 342 | `parts/12-learner/67-edge-lab-5.js` | 86 | wire, closing, bbEdgeLab, bbApplyAutoPauseGate | 3, 7, 225, 238, 252, 334, 338, 339, 340, 341 | open |
+| 343 | `parts/12-learner/68-edge-lab-two-1-w.js` | 294 | bbEdgeLab2Module, ago, loadS, saveS, fail, send, start, scopesSource and 38 more | 8, 112, 120, 185, 235, 238, 338, 339, 344, 345 | open |
+| 344 | `parts/12-learner/69-edge-lab-two-2-line-watch-tick.js` | 286 | renderQuality, rec, notifPerm, notify, tell, pay, settledWatch, rememberAlert and 45 more | 1, 102, 112, 185, 193, 240, 340, 343, 345, 471 | open |
+| 345 | `parts/12-learner/70-edge-lab-two-3-render-tools.js` | 250 | toCsv, stamp, z, deliver, exportPicksCsv, exportLedgerCsv, exportBackup, restoreFrom and 31 more | 3, 236, 240, 246, 280, 310, 338, 341, 343, 344 | open |
+| 346 | `parts/12-learner/71-learn-tidy.js` | 98 | bbLearnTidyInstall, opened, boxKey, glance, automationTiles, tidy, ensureGlance, schedule and 7 more | 1, 58, 59, 60, 61, 66, 67, 81, 95, 365 | open |
 
 ## 13. Brain that works in the background
 
 | No. | File | Lines | What stands in it | Works with | Audit |
 |---|---|---|---|---|---|
-| 346 | `parts/ORDER-shared-bb-evidence-engine.js` | 11 |  | 285, 296 | open |
-| 347 | `parts/13-background-brain/01-shadow-slate-guard.js` | 91 | bbShadowSlateGuard, markedUpload, allowed, workerRoute, unneeded, on, nativeFetch, verifyingOnly and 12 more | 1, 3, 7, 119, 138, 163, 258, 366, 368, 369 | open |
-| 348 | `parts/13-background-brain/02-710-shadow-log-veto.js` | 63 | bb710ShadowMarginSide, bb710ShadowLogVeto, roleA, pickA, form, entry, h2h, pickText and 2 more | 108, 121, 167, 169, 173, 188, 189, 231 | open |
-| 349 | `parts/13-background-brain/03-resolve-team-venue-is-home.js` 🔒 | 212 | bbPackFetchPair, bbSlateResetForLeague, bbSlateCollect, bbSlateEligible, bbSlateFetch, bbPreloadSlate, bbPackTouch, bbSlateTimer and 26 more | 3, 7, 36, 48, 53, 58, 59, 60, 62, 72 | open |
-| 350 | `parts/13-background-brain/04-shadow-veto-lab.js` | 105 | esc, readArr, agg, stats, table, renderTab, a, settled and 17 more | 189, 337, 340, 341, 366 | open |
-| 351 | `parts/13-background-brain/05-point-in-time-window.js` | 265 | spendAlpha, num, isMs, lower, normName, mean, sd, round and 19 more | 47, 54, 56, 296, 332, 352, 355, 356, 357, 361 | open |
-| 352 | `parts/13-background-brain/06-flatten.js` | 267 | sideOf, gradeOf, pickActual, savedPickOf, actualOf, pairClean, seriesOf, seriesDepth and 14 more | 108, 184, 236, 301, 351, 353, 354, 355, 357, 361 | open |
-| 353 | `parts/13-background-brain/07-coverage-matrix.js` | 287 | tierOf, coverageMatrix, bucket, recencyBlendMean, coreProjection, wavg, fin, h2hWeight and 14 more | 1, 47, 52, 54, 56, 148, 352, 354, 358, 361 | open |
-| 354 | `parts/13-background-brain/08-complete-games.js` | 244 | rawOf, deltaReplay, codeId, plus, formOf, median, averagesOf, completeGames and 19 more | 66, 95, 352, 353, 355, 356, 357, 358, 360, 361 | open |
-| 355 | `parts/13-background-brain/09-projection-experiment.js` | 234 | projectionPrior, uniqEvents, exclusionTally, fingerprintOf, dataFingerprint, stampExperiment, frozenOf, hypothesisOf and 12 more | 56, 153, 193, 351, 352, 354, 356, 357, 358, 361 | open |
-| 356 | `parts/13-background-brain/10-threshold-experiment.js` | 210 | thresholdExperiment, gains, advReplay, advancedExperiment, err, diffs, thresholdMultExperiment, calibrationLab and 3 more | 56, 184, 193, 198, 231, 351, 354, 355, 358, 361 | open |
-| 357 | `parts/13-background-brain/11-canary-monitor.js` | 261 | teamMarketMemory, shadowVetoLab, slimFeatures, slimBatch, mixtureRho, asObs, clusteredSigma2, harmSequence and 17 more | 108, 143, 301, 351, 352, 354, 355, 358, 361, 362 | open |
-| 358 | `parts/13-background-brain/12-advance-promotions.js` | 257 | incumbentOf, incumbentKey, freshDiffs, scopeWho, promotionExplain, syncMirror, newEntry, validateRegistry and 10 more | 1, 7, 9, 353, 354, 355, 356, 357, 361, 362 | open |
-| 359 | `parts/13-background-brain/13-honest-walk.js` | 201 | legacyLive, livePromotionFor, live, pack, controlRepeatedTesting, honestSide, honestRow, honestRows and 17 more | 56, 70, 132, 193, 198, 208, 236, 360, 361, 364 | open |
-| 360 | `parts/13-background-brain/14-rated-report.js` | 139 | honestDrift, honestReport, tidy, soundRate, ratedNumbers, pair, ratedGame, pairs and 8 more | 70, 131, 198, 200, 208, 245, 279, 354, 359, 361 | open |
-| 361 | `parts/13-background-brain/15-run-all.js` | 164 | runAll, inc, liveThreshold | 351, 352, 353, 354, 355, 356, 357, 358, 359, 360 | open |
-| 362 | `parts/13-background-brain/16-evidence-runner-1-live-changes-html.js` | 203 | bbEvidenceRunnerInstall, esc, pct, whole, trim, batches, thresholds, engineSource and 15 more | 3, 56, 80, 112, 119, 184, 357, 358, 363, 364 | open |
-| 363 | `parts/13-background-brain/17-evidence-runner-2-card-html.js` | 168 | ratingsHtml, formulaHtml, brainHtml, backtestHtml, cardHtml, render, evOpen, prevRender and 2 more | 34, 35, 56, 74, 80, 112, 184, 191, 337, 362 | open |
-| 364 | `parts/13-background-brain/18-evidence-promotion.js` | 248 | bbEvidencePromotionInstall, add, E, lower, killed, resting, parseSeries, seriesFor and 18 more | 3, 8, 116, 219, 307, 312, 333, 345, 359, 362 | open |
-| 365 | `parts/13-background-brain/19-specials.js` | 61 | pull, fresh, good, pair, sure, grade, word, why and 8 more | 3, 132, 159, 200, 208, 210, 245, 296, 347, 353 | open |
-| 366 | `parts/13-background-brain/20-fast-repredict.js` | 300 | bbFastRepredictInstall, fieldEls, marketEls, jclone, jsonOf, plainOf, baseline, storeSlice and 42 more | 35, 50, 119, 129, 135, 213, 301, 314, 368, 369 | open |
-| 367 | `parts/13-background-brain/21-ready.js` | 156 | bbReadyInstall, disk, take, use, join, joined, deleted, extra and 12 more | 9, 34, 35, 36, 194, 201, 263, 377, 378, 384 | open |
-| 368 | `parts/13-background-brain/22-shadow-slate-1-cloudbet-plan.js` | 235 | bbShadowSlateInstall, save, log, sleep, waitFor, withTimeout, lk, providerFor and 34 more | 3, 8, 35, 47, 114, 213, 301, 347, 366, 369 | open |
-| 369 | `parts/13-background-brain/23-shadow-slate-2-main.js` | 265 | main, nearWorkerCap, collectCapHit, finishSlate, predictAndUpload, awaitFastVerdicts, learnedSettings, verifyFast and 12 more | 3, 56, 114, 115, 119, 141, 192, 347, 366, 368 | open |
+| 347 | `parts/ORDER-shared-bb-evidence-engine.js` | 11 |  | 286, 297 | open |
+| 348 | `parts/13-background-brain/01-shadow-slate-guard.js` | 91 | bbShadowSlateGuard, markedUpload, allowed, workerRoute, unneeded, on, nativeFetch, verifyingOnly and 12 more | 1, 3, 7, 120, 139, 164, 259, 367, 369, 370 | open |
+| 349 | `parts/13-background-brain/02-710-shadow-log-veto.js` | 63 | bb710ShadowMarginSide, bb710ShadowLogVeto, roleA, pickA, form, entry, h2h, pickText and 2 more | 108, 122, 168, 170, 174, 189, 190, 232 | open |
+| 350 | `parts/13-background-brain/03-resolve-team-venue-is-home.js` 🔒 | 212 | bbPackFetchPair, bbSlateResetForLeague, bbSlateCollect, bbSlateEligible, bbSlateFetch, bbPreloadSlate, bbPackTouch, bbSlateTimer and 26 more | 3, 7, 36, 48, 53, 58, 59, 60, 62, 72 | open |
+| 351 | `parts/13-background-brain/04-shadow-veto-lab.js` | 105 | esc, readArr, agg, stats, table, renderTab, a, settled and 17 more | 190, 338, 341, 342, 367 | open |
+| 352 | `parts/13-background-brain/05-point-in-time-window.js` | 265 | spendAlpha, num, isMs, lower, normName, mean, sd, round and 19 more | 47, 54, 56, 297, 333, 353, 356, 357, 358, 362 | open |
+| 353 | `parts/13-background-brain/06-flatten.js` | 267 | sideOf, gradeOf, pickActual, savedPickOf, actualOf, pairClean, seriesOf, seriesDepth and 14 more | 108, 185, 237, 302, 352, 354, 355, 356, 358, 362 | open |
+| 354 | `parts/13-background-brain/07-coverage-matrix.js` | 287 | tierOf, coverageMatrix, bucket, recencyBlendMean, coreProjection, wavg, fin, h2hWeight and 14 more | 1, 47, 52, 54, 56, 149, 353, 355, 359, 362 | open |
+| 355 | `parts/13-background-brain/08-complete-games.js` | 244 | rawOf, deltaReplay, codeId, plus, formOf, median, averagesOf, completeGames and 19 more | 66, 95, 353, 354, 356, 357, 358, 359, 361, 362 | open |
+| 356 | `parts/13-background-brain/09-projection-experiment.js` | 234 | projectionPrior, uniqEvents, exclusionTally, fingerprintOf, dataFingerprint, stampExperiment, frozenOf, hypothesisOf and 12 more | 56, 154, 194, 352, 353, 355, 357, 358, 359, 362 | open |
+| 357 | `parts/13-background-brain/10-threshold-experiment.js` | 210 | thresholdExperiment, gains, advReplay, advancedExperiment, err, diffs, thresholdMultExperiment, calibrationLab and 3 more | 56, 185, 194, 199, 232, 352, 355, 356, 359, 362 | open |
+| 358 | `parts/13-background-brain/11-canary-monitor.js` | 261 | teamMarketMemory, shadowVetoLab, slimFeatures, slimBatch, mixtureRho, asObs, clusteredSigma2, harmSequence and 17 more | 108, 144, 302, 352, 353, 355, 356, 359, 362, 363 | open |
+| 359 | `parts/13-background-brain/12-advance-promotions.js` | 257 | incumbentOf, incumbentKey, freshDiffs, scopeWho, promotionExplain, syncMirror, newEntry, validateRegistry and 10 more | 1, 7, 9, 354, 355, 356, 357, 358, 362, 363 | open |
+| 360 | `parts/13-background-brain/13-honest-walk.js` | 201 | legacyLive, livePromotionFor, live, pack, controlRepeatedTesting, honestSide, honestRow, honestRows and 17 more | 56, 70, 133, 194, 199, 209, 237, 361, 362, 365 | open |
+| 361 | `parts/13-background-brain/14-rated-report.js` | 139 | honestDrift, honestReport, tidy, soundRate, ratedNumbers, pair, ratedGame, pairs and 8 more | 70, 132, 199, 201, 209, 246, 280, 355, 360, 362 | open |
+| 362 | `parts/13-background-brain/15-run-all.js` | 164 | runAll, inc, liveThreshold | 352, 353, 354, 355, 356, 357, 358, 359, 360, 361 | open |
+| 363 | `parts/13-background-brain/16-evidence-runner-1-live-changes-html.js` | 203 | bbEvidenceRunnerInstall, esc, pct, whole, trim, batches, thresholds, engineSource and 15 more | 3, 56, 80, 112, 120, 185, 358, 359, 364, 365 | open |
+| 364 | `parts/13-background-brain/17-evidence-runner-2-card-html.js` | 168 | ratingsHtml, formulaHtml, brainHtml, backtestHtml, cardHtml, render, evOpen, prevRender and 2 more | 34, 35, 56, 74, 80, 112, 185, 192, 338, 363 | open |
+| 365 | `parts/13-background-brain/18-evidence-promotion.js` | 248 | bbEvidencePromotionInstall, add, E, lower, killed, resting, parseSeries, seriesFor and 18 more | 3, 8, 116, 220, 308, 313, 334, 346, 360, 363 | open |
+| 366 | `parts/13-background-brain/19-specials.js` | 61 | pull, fresh, good, pair, sure, grade, word, why and 8 more | 3, 133, 160, 201, 209, 211, 246, 297, 348, 354 | open |
+| 367 | `parts/13-background-brain/20-fast-repredict.js` | 300 | bbFastRepredictInstall, fieldEls, marketEls, jclone, jsonOf, plainOf, baseline, storeSlice and 42 more | 35, 50, 120, 130, 136, 214, 302, 315, 369, 370 | open |
+| 368 | `parts/13-background-brain/21-ready.js` | 156 | bbReadyInstall, disk, take, use, join, joined, deleted, extra and 12 more | 9, 34, 35, 36, 195, 202, 264, 378, 379, 385 | open |
+| 369 | `parts/13-background-brain/22-shadow-slate-1-cloudbet-plan.js` | 235 | bbShadowSlateInstall, save, log, sleep, waitFor, withTimeout, lk, providerFor and 34 more | 3, 8, 35, 47, 114, 214, 302, 348, 367, 370 | open |
+| 370 | `parts/13-background-brain/23-shadow-slate-2-main.js` | 265 | main, nearWorkerCap, collectCapHit, finishSlate, predictAndUpload, awaitFastVerdicts, learnedSettings, verifyFast and 12 more | 3, 56, 114, 115, 120, 142, 193, 348, 367, 369 | open |
 
 ## 14. Auto Parlay
 
 | No. | File | Lines | What stands in it | Works with | Audit |
 |---|---|---|---|---|---|
-| 370 | `parts/14-auto-parlay/01-page-ap-modal.html` | 85 | #apModal, #apHead, #apClose, #apToolbar, #apLegsMinus, #apLegs, #apLegsPlus, #apDayWrap and 52 more | 80, 184, 375 | open |
-| 371 | `parts/14-auto-parlay/02-load.js` | 309 | $, sleep, esc, fin, clampInt, waitFor, withTimeout, dayKeyOf and 44 more | 47, 372, 376, 378, 379, 380, 381, 382, 384, 385 | open |
-| 372 | `parts/14-auto-parlay/03-ap-attach-sporty-book.js` | 275 | saveNow, save, flushSaveNow, hydrateFromIdb, gradeRank, usedLine, isFullPlay, strength and 53 more | 168, 184, 237, 262, 371, 373, 377, 378, 381, 385 | open |
-| 373 | `parts/14-auto-parlay/04-ap-resolve-sporty-book-async.js` | 314 | apResolveSportyBookAsync, bestOfGame, dirOfCand, leagueTier, normLg, sideDir, buildTrackRecord, add and 44 more | 3, 8, 36, 57, 102, 372, 374, 377, 385, 386 | open |
-| 374 | `parts/14-auto-parlay/05-select-parlay-ex.js` | 289 | getTrack, getTrackCached, shrinkRes, calibrate, candKey, selectParlayEx, rank, better and 61 more | 44, 48, 56, 74, 372, 373, 375, 380, 381, 385 | open |
-| 375 | `parts/14-auto-parlay/06-draw-leagues-all.js` | 331 | matchSportyTournamentToLeague, spCache, spBase, spFresh, allFresh, spDayKeyOfMs, bbMatchCloudbetTournamentToLeague, bbAllLeaguesForDay and 52 more | 3, 47, 106, 374, 376, 378, 384, 385, 388, 460 | open |
-| 376 | `parts/14-auto-parlay/07-predict-one-now.js` | 316 | leagueLabel, readFixtureOptions, hasFixture, ensureFixtures, apFindSameGame, apOfDay, apToDay, discover and 46 more | 9, 114, 198, 371, 375, 377, 378, 379, 384, 385 | open |
-| 377 | `parts/14-auto-parlay/08-ap-tracked-picks-for.js` | 294 | apHasLines, apNoLineGame, apKeepReady, apBookTurn, go, apFinishGame, apTrackedPicksFor, apShadowNormalizeName and 40 more | 119, 201, 210, 367, 372, 373, 376, 378, 379, 385 | open |
-| 378 | `parts/14-auto-parlay/09-ap-shadow-slate-picks-for.js` | 263 | apShadowHasLine, apLoadShadowFastDay, apRowUsable, apReadyGames, apReadyLeagues, apBrokenGame, apNoAnswer, apReadyBeats and 19 more | 201, 210, 263, 372, 376, 377, 379, 384, 385, 453 | open |
-| 379 | `parts/14-auto-parlay/10-run-loop.js` | 340 | apIntentGet, apAutoResume, apAutoResumeSoon, apNotifyDone, apAskNotifyOnce, runLoop, pauseRun, counts and 37 more | 47, 213, 293, 311, 376, 377, 378, 380, 384, 385 | open |
-| 380 | `parts/14-auto-parlay/11-render-all-games.js` | 324 | lineOf, apStoredHasH2HFail, apNoGamesText, renderAllGames, candidates, addCandidate, candidateRank, liveStatusRows and 60 more | 44, 184, 371, 372, 374, 379, 381, 382, 383, 385 | open |
-| 381 | `parts/14-auto-parlay/12-sporty-validate-live-selection.js` 🔒 | 300 | slipStats, parlayText, bbSportyValidateLiveSelection, bookBaseUrl, legName, usedAlready, bookIdOf, skipHtmlOf and 59 more | 44, 103, 104, 105, 106, 112, 372, 382, 383, 385 | open |
-| 382 | `parts/14-auto-parlay/13-book-slip-now.js` | 279 | bookSafe, postBook, sortByKickoff, splitIsCorrect, legLine, bindCopyBox, bookSlip, bookSlipNow and 44 more | 57, 80, 97, 105, 112, 371, 380, 381, 383, 385 | open |
-| 383 | `parts/14-auto-parlay/14-run-split.js` | 303 | multiKey, multiN, askGone, setMultiN, updateMultiHint, setMultiMode, renderMultiTools, randomInt and 44 more | 59, 80, 105, 112, 153, 157, 184, 380, 381, 382 | open |
-| 384 | `parts/14-auto-parlay/15-bind.js` | 412 | copyText, fallback, apSportyBoard, apBoardFilter, openLeagues, closeLeagues, drawLeagues, setLeague and 47 more | 3, 42, 102, 367, 371, 375, 376, 378, 379, 385 | open |
-| 385 | `parts/14-auto-parlay/16-bb-auto-parlay.js` | 125 | init, m, __bbApShowAllRows, __bbParlaySuppressAutoload, __bbFixtureFetchP, BBAutoParlay | 372, 373, 374, 375, 376, 377, 378, 379, 381, 384 | open |
-| 386 | `parts/14-auto-parlay/17-ticket-book.js` | 54 | digits, lineOf, sideOf, startOf, teamsMatch, identityFor, bbTicketBook | 102, 103, 104, 105, 108, 121, 237, 247, 317, 373 | open |
-| 387 | `parts/14-auto-parlay/18-lock-rank.js` | 151 | gradeRank, outcome, prob, newStats, slot, addRow, buildStats, score and 10 more | 1, 127, 138, 173, 187, 193, 198, 236, 255, 331 | open |
+| 371 | `parts/14-auto-parlay/01-page-ap-modal.html` | 85 | #apModal, #apHead, #apClose, #apToolbar, #apLegsMinus, #apLegs, #apLegsPlus, #apDayWrap and 52 more | 80, 185, 376 | open |
+| 372 | `parts/14-auto-parlay/02-load.js` | 309 | $, sleep, esc, fin, clampInt, waitFor, withTimeout, dayKeyOf and 44 more | 47, 373, 377, 379, 380, 381, 382, 383, 385, 386 | open |
+| 373 | `parts/14-auto-parlay/03-ap-attach-sporty-book.js` | 275 | saveNow, save, flushSaveNow, hydrateFromIdb, gradeRank, usedLine, isFullPlay, strength and 53 more | 169, 185, 238, 263, 372, 374, 378, 379, 382, 386 | open |
+| 374 | `parts/14-auto-parlay/04-ap-resolve-sporty-book-async.js` | 314 | apResolveSportyBookAsync, bestOfGame, dirOfCand, leagueTier, normLg, sideDir, buildTrackRecord, add and 44 more | 3, 8, 36, 57, 102, 373, 375, 378, 386, 387 | open |
+| 375 | `parts/14-auto-parlay/05-select-parlay-ex.js` | 289 | getTrack, getTrackCached, shrinkRes, calibrate, candKey, selectParlayEx, rank, better and 61 more | 44, 48, 56, 74, 373, 374, 376, 381, 382, 386 | open |
+| 376 | `parts/14-auto-parlay/06-draw-leagues-all.js` | 331 | matchSportyTournamentToLeague, spCache, spBase, spFresh, allFresh, spDayKeyOfMs, bbMatchCloudbetTournamentToLeague, bbAllLeaguesForDay and 52 more | 3, 47, 106, 375, 377, 379, 385, 386, 389, 462 | open |
+| 377 | `parts/14-auto-parlay/07-predict-one-now.js` | 316 | leagueLabel, readFixtureOptions, hasFixture, ensureFixtures, apFindSameGame, apOfDay, apToDay, discover and 46 more | 9, 114, 199, 372, 376, 378, 379, 380, 385, 386 | open |
+| 378 | `parts/14-auto-parlay/08-ap-tracked-picks-for.js` | 294 | apHasLines, apNoLineGame, apKeepReady, apBookTurn, go, apFinishGame, apTrackedPicksFor, apShadowNormalizeName and 40 more | 120, 202, 211, 368, 373, 374, 377, 379, 380, 386 | open |
+| 379 | `parts/14-auto-parlay/09-ap-shadow-slate-picks-for.js` | 263 | apShadowHasLine, apLoadShadowFastDay, apRowUsable, apReadyGames, apReadyLeagues, apBrokenGame, apNoAnswer, apReadyBeats and 19 more | 202, 211, 264, 373, 377, 378, 380, 385, 386, 455 | open |
+| 380 | `parts/14-auto-parlay/10-run-loop.js` | 340 | apIntentGet, apAutoResume, apAutoResumeSoon, apNotifyDone, apAskNotifyOnce, runLoop, pauseRun, counts and 37 more | 47, 214, 294, 312, 377, 378, 379, 381, 385, 386 | open |
+| 381 | `parts/14-auto-parlay/11-render-all-games.js` | 324 | lineOf, apStoredHasH2HFail, apNoGamesText, renderAllGames, candidates, addCandidate, candidateRank, liveStatusRows and 60 more | 44, 185, 372, 373, 375, 380, 382, 383, 384, 386 | open |
+| 382 | `parts/14-auto-parlay/12-sporty-validate-live-selection.js` 🔒 | 300 | slipStats, parlayText, bbSportyValidateLiveSelection, bookBaseUrl, legName, usedAlready, bookIdOf, skipHtmlOf and 59 more | 44, 103, 104, 105, 106, 112, 373, 383, 384, 386 | open |
+| 383 | `parts/14-auto-parlay/13-book-slip-now.js` | 279 | bookSafe, postBook, sortByKickoff, splitIsCorrect, legLine, bindCopyBox, bookSlip, bookSlipNow and 44 more | 57, 80, 97, 105, 112, 372, 381, 382, 384, 386 | open |
+| 384 | `parts/14-auto-parlay/14-run-split.js` | 303 | multiKey, multiN, askGone, setMultiN, updateMultiHint, setMultiMode, renderMultiTools, randomInt and 44 more | 59, 80, 105, 112, 154, 158, 185, 381, 382, 383 | open |
+| 385 | `parts/14-auto-parlay/15-bind.js` | 412 | copyText, fallback, apSportyBoard, apBoardFilter, openLeagues, closeLeagues, drawLeagues, setLeague and 47 more | 3, 42, 102, 368, 372, 376, 377, 379, 380, 386 | open |
+| 386 | `parts/14-auto-parlay/16-bb-auto-parlay.js` | 125 | init, m, __bbApShowAllRows, __bbParlaySuppressAutoload, __bbFixtureFetchP, BBAutoParlay | 373, 374, 375, 376, 377, 378, 379, 380, 382, 385 | open |
+| 387 | `parts/14-auto-parlay/17-ticket-book.js` | 54 | digits, lineOf, sideOf, startOf, teamsMatch, identityFor, bbTicketBook | 102, 103, 104, 105, 108, 122, 238, 248, 318, 374 | open |
+| 388 | `parts/14-auto-parlay/18-lock-rank.js` | 151 | gradeRank, outcome, prob, newStats, slot, addRow, buildStats, score and 10 more | 1, 128, 139, 174, 188, 194, 199, 237, 256, 332 | open |
 
 ## 15. Results by match and reports
 
 | No. | File | Lines | What stands in it | Works with | Audit |
 |---|---|---|---|---|---|
-| 388 | `parts/15-results-and-reports/01-results-by-match.js` | 215 | gradeScore, winOf, cmpPick, dayKey, dayLabel, badge, install, allRows and 17 more | 9, 80, 184, 210, 234, 242, 248, 252, 375, 469 | open |
+| 389 | `parts/15-results-and-reports/01-results-by-match.js` | 215 | gradeScore, winOf, cmpPick, dayKey, dayLabel, badge, install, allRows and 17 more | 9, 80, 185, 211, 235, 243, 249, 253, 376, 471 | open |
 
 ## 16. Debug
 
 | No. | File | Lines | What stands in it | Works with | Audit |
 |---|---|---|---|---|---|
-| 389 | `parts/16-debug/01-cloudflare-count.js` | 17 | bbUsageFmt, bbUsageBadgeHtml, bbUsageRefresh, g_bbUsage | 3, 119, 184, 375, 379, 395 | open |
-| 390 | `parts/16-debug/02-early-debug.js` | 78 | earlyEngineDebug, replay, bbToDate12, bbFmt12Time, bbFmt12DateTime, queue, attempts, BB_MON_SHORT and 13 more | 1, 8, 47, 62, 63, 148, 168, 190, 194, 214 | open |
-| 391 | `parts/16-debug/03-710-build-form-window-diagnostics.js` | 49 | bb710BuildFormWindowDiagnostics, dirWord, S, summarize, seen, valid, isRecord, value and 2 more | 1, 122, 128, 152, 169, 173, 236, 272, 277, 301 | open |
-| 392 | `parts/16-debug/04-classify-engine-diagnostic.js` | 140 | bbEngineDiagnosticContext, bbClassifyEngineDiagnostic, bbEngineDiagnosticSignature, bbCaptureEngineErrorNote, out, ls, fs, opt and 13 more | 7, 8, 56, 58, 66, 87, 104, 112, 381, 396 | open |
-| 393 | `parts/16-debug/05-loss-forensics.js` | 99 | bbLossForensics, fin, wilsonLow, p, out, list, plays, cats and 10 more | 167, 283, 328, 332, 333 | open |
-| 394 | `parts/16-debug/06-tracker-debug.js` | 63 | isTrackerPicksView, isTrackerReportView, isTrackerDebugView, isTrackerConfigsView, isTrackerHealthView, trackerDebug, renderTrackerDebugPanel, stamp and 8 more | 8, 9, 214, 236, 239, 241, 248, 395, 396, 398 | open |
-| 395 | `parts/16-debug/07-debug-panel.js` | 267 | renderEngineDebugPanel, esc, log, clear, toggleFilter, copy, _render, open and 47 more | 8, 53, 86, 98, 119, 207, 214, 229, 394, 396 | open |
-| 396 | `parts/16-debug/08-trigger-tracker-military-raid.js` | 270 | triggerTrackerMilitaryRaid, getDebugSeverity, getDebugSeverityClass, isIgnoredEngineWatchLine, maybeReadH2HEnabled, summarizeFetchMetaForDebug, summarizeFixtureMetaForDebug, summarizeParsedForDebug and 42 more | 8, 9, 184, 195, 196, 215, 227, 231, 394, 395 | open |
-| 397 | `parts/16-debug/09-copy-tracker-data.js` | 28 | copyTrackerData, copyConfigsData, text | 9, 233, 396 | open |
-| 398 | `parts/16-debug/10-render-header-error-state.js` | 100 | syncTrackerModalView, setTrackerModalView, toggleTrackerDebugView, toggleTrackerConfigsView, toggleTrackerHealthView, renderHeaderErrorState, setFetchInputErrors, setFetchAuditIssues and 18 more | 8, 9, 42, 45, 93, 115, 207, 250, 394, 395 | open |
-| 399 | `parts/16-debug/11-build-fetch-audit-issues.js` | 51 | getSelectedFixtureOption, buildFetchAuditIssues, select, opt, issues, fixtureOpt, homeId, awayId and 12 more | 36, 50, 56, 76, 81, 82, 90, 93, 95, 97 | open |
-| 400 | `parts/16-debug/12-pace-audit-read-inputs.js` | 236 | bbPaceAuditReadStat, bbPaceAuditReadMadeStat, bbPaceAuditReadPossessionStat, bbPaceAuditReadInputs, bbBuildPaceAuditFeatureSide, bbPaceAuditRelativeDisagreement, bbPaceAuditResolveConsistencyPolicy, bbPaceAuditAcceptStoredPolicy and 58 more | 52, 56, 70, 88, 148, 149, 186, 189, 296, 401 | open |
-| 401 | `parts/16-debug/13-build-pace-audit-observation.js` | 301 | bbBuildPaceAuditPeriodMetrics, bbBuildPaceAuditObservation, logDebug, source, periods, keys, item, a and 30 more | 34, 42, 52, 56, 62, 70, 115, 149, 186, 400 | open |
-| 402 | `parts/16-debug/14-render-health-dashboard-panel.js` | 86 | getEngineHealthSnapshot, renderHealthDashboardPanel, g_lastRenderedTrackerView, BB_HEALTH_LOG_WINDOW, league, modelHealth, calibration, recentDebugLines and 17 more | 3, 8, 53, 167, 184, 198, 231, 250, 333, 396 | open |
-| 403 | `parts/16-debug/15-pace-audit-self-derived-period-reconciliation.js` | 204 | bbPaceAuditSelfDerivedPeriodReconciliation, bbPaceAuditBuildQuarterProjectionBundle, bbPaceAuditSelfDerivedRatingRange, bbPaceAuditResolveCompetitionEfficiencyBaseline, BB_PACE_SELF_DERIVED_PERIOD_MAX_REL_DEVIATION, fullA, list, valid and 19 more | 8, 42, 54, 77, 97, 131, 149, 209, 238, 400 | open |
-| 404 | `parts/16-debug/16-compute-model-health-from-picks.js` | 64 | bbComputeModelHealthFromPicks, checkModelHealth, getTrackedInputSource, bbChance, bbPickChances, allEvents, recentWindow, recentEvents and 19 more | 8, 36, 167, 168, 234, 262, 273, 279, 285, 289 | open |
+| 390 | `parts/16-debug/01-cloudflare-count.js` | 17 | bbUsageFmt, bbUsageBadgeHtml, bbUsageRefresh, g_bbUsage | 3, 120, 185, 376, 380, 396 | open |
+| 391 | `parts/16-debug/02-early-debug.js` | 78 | earlyEngineDebug, replay, bbToDate12, bbFmt12Time, bbFmt12DateTime, queue, attempts, BB_MON_SHORT and 13 more | 1, 8, 47, 62, 63, 149, 169, 191, 195, 215 | open |
+| 392 | `parts/16-debug/03-710-build-form-window-diagnostics.js` | 49 | bb710BuildFormWindowDiagnostics, dirWord, S, summarize, seen, valid, isRecord, value and 2 more | 1, 123, 129, 153, 170, 174, 237, 273, 278, 302 | open |
+| 393 | `parts/16-debug/04-classify-engine-diagnostic.js` | 140 | bbEngineDiagnosticContext, bbClassifyEngineDiagnostic, bbEngineDiagnosticSignature, bbCaptureEngineErrorNote, out, ls, fs, opt and 13 more | 7, 8, 56, 58, 66, 87, 104, 112, 382, 397 | open |
+| 394 | `parts/16-debug/05-loss-forensics.js` | 99 | bbLossForensics, fin, wilsonLow, p, out, list, plays, cats and 10 more | 168, 284, 329, 333, 334 | open |
+| 395 | `parts/16-debug/06-tracker-debug.js` | 63 | isTrackerPicksView, isTrackerReportView, isTrackerDebugView, isTrackerConfigsView, isTrackerHealthView, trackerDebug, renderTrackerDebugPanel, stamp and 8 more | 8, 9, 215, 237, 240, 242, 249, 396, 397, 399 | open |
+| 396 | `parts/16-debug/07-debug-panel.js` | 267 | renderEngineDebugPanel, esc, log, clear, toggleFilter, copy, _render, open and 47 more | 8, 53, 86, 98, 120, 208, 215, 230, 395, 397 | open |
+| 397 | `parts/16-debug/08-trigger-tracker-military-raid.js` | 270 | triggerTrackerMilitaryRaid, getDebugSeverity, getDebugSeverityClass, isIgnoredEngineWatchLine, maybeReadH2HEnabled, summarizeFetchMetaForDebug, summarizeFixtureMetaForDebug, summarizeParsedForDebug and 42 more | 8, 9, 185, 196, 197, 216, 228, 232, 395, 396 | open |
+| 398 | `parts/16-debug/09-copy-tracker-data.js` | 28 | copyTrackerData, copyConfigsData, text | 9, 234, 397 | open |
+| 399 | `parts/16-debug/10-render-header-error-state.js` | 100 | syncTrackerModalView, setTrackerModalView, toggleTrackerDebugView, toggleTrackerConfigsView, toggleTrackerHealthView, renderHeaderErrorState, setFetchInputErrors, setFetchAuditIssues and 18 more | 8, 9, 42, 45, 93, 115, 208, 251, 395, 396 | open |
+| 400 | `parts/16-debug/11-build-fetch-audit-issues.js` | 51 | getSelectedFixtureOption, buildFetchAuditIssues, select, opt, issues, fixtureOpt, homeId, awayId and 12 more | 36, 50, 56, 76, 81, 82, 90, 93, 95, 97 | open |
+| 401 | `parts/16-debug/12-pace-audit-read-inputs.js` | 236 | bbPaceAuditReadStat, bbPaceAuditReadMadeStat, bbPaceAuditReadPossessionStat, bbPaceAuditReadInputs, bbBuildPaceAuditFeatureSide, bbPaceAuditRelativeDisagreement, bbPaceAuditResolveConsistencyPolicy, bbPaceAuditAcceptStoredPolicy and 58 more | 52, 56, 70, 88, 149, 150, 187, 190, 297, 402 | open |
+| 402 | `parts/16-debug/13-build-pace-audit-observation.js` | 301 | bbBuildPaceAuditPeriodMetrics, bbBuildPaceAuditObservation, logDebug, source, periods, keys, item, a and 30 more | 34, 42, 52, 56, 62, 70, 115, 150, 187, 401 | open |
+| 403 | `parts/16-debug/14-render-health-dashboard-panel.js` | 86 | getEngineHealthSnapshot, renderHealthDashboardPanel, g_lastRenderedTrackerView, BB_HEALTH_LOG_WINDOW, league, modelHealth, calibration, recentDebugLines and 17 more | 3, 8, 53, 168, 185, 199, 232, 251, 334, 397 | open |
+| 404 | `parts/16-debug/15-pace-audit-self-derived-period-reconciliation.js` | 204 | bbPaceAuditSelfDerivedPeriodReconciliation, bbPaceAuditBuildQuarterProjectionBundle, bbPaceAuditSelfDerivedRatingRange, bbPaceAuditResolveCompetitionEfficiencyBaseline, BB_PACE_SELF_DERIVED_PERIOD_MAX_REL_DEVIATION, fullA, list, valid and 19 more | 8, 42, 54, 77, 97, 132, 150, 210, 239, 401 | open |
+| 405 | `parts/16-debug/16-compute-model-health-from-picks.js` | 64 | bbComputeModelHealthFromPicks, checkModelHealth, getTrackedInputSource, bbChance, bbPickChances, allEvents, recentWindow, recentEvents and 19 more | 8, 36, 168, 169, 235, 263, 274, 280, 286, 290 | open |
 
 ## 17. Phone app: messages, storage, refresh, cloud copy
 
 | No. | File | Lines | What stands in it | Works with | Audit |
 |---|---|---|---|---|---|
-| 405 | `parts/17-phone-app/01-durable-storage-1-open-db.js` | 303 | bbDurableInstall, qxInv, tombs, setTombs, skipKey, lsGet, lsSet, now and 41 more | 5, 134, 198, 307, 406, 407, 408, 409 | open |
-| 406 | `parts/17-phone-app/02-durable-storage-2-merge-stores.js` | 293 | makeRoom, spaceByKey, parse, mergeStores, trimmedCopy, scheduleBigWrites, writeBigIdb, writeBigLs and 28 more | 5, 101, 132, 174, 307, 309, 317, 405, 407, 409 | open |
-| 407 | `parts/17-phone-app/03-durable-storage-3-sync-ledger.js` | 308 | hydrate, lateHydrateBig, askPersist, mirrorBatch, mirrorMeta, flushLedger, flushLedgerNow, pendingDeletes and 36 more | 1, 87, 134, 210, 227, 299, 405, 406, 408, 409 | open |
-| 408 | `parts/17-phone-app/04-durable-storage-4-drain-main-ledger.js` | 285 | trackerNow, trackerWait, trackerBack, collectLs, alHash36, buildBackup, setLastBackup, ledgerFollowUp and 39 more | 1, 7, 69, 80, 184, 210, 232, 405, 407, 409 | open |
-| 409 | `parts/17-phone-app/05-durable-storage-5-restore-from-input.js` | 327 | restoreFromInput, fmt, panelHtml, f, files, importDone, parsed, raw and 40 more | 5, 69, 112, 294, 309, 333, 405, 406, 407, 408 | open |
-| 410 | `parts/17-phone-app/06-no-last-visit.js` | 7 |  | 236 | open |
-| 411 | `parts/17-phone-app/09-refresh-fab.js` | 94 | clamp, vw, vh, place, saved, save, wait, refreshToNewest and 2 more | 42, 80, 98, 184, 236, 250, 262, 263, 279, 286 | open |
-| 412 | `parts/17-phone-app/10-app-notify.js` 🔒 | 186 | cfg, saveCfg, txt, perm, swReg, show, api, keyBytes and 19 more | 8, 47, 80, 112, 184, 201, 233, 238, 258, 379 | open |
-| 413 | `parts/17-phone-app/11-app-fullbleed.js` | 33 | solid, bgOf, overlayAt, check, soon, start | 3, 184, 198, 379 | open |
-| 414 | `parts/17-phone-app/12-refresh-on-open.js` | 116 | touched, busy, held, offer, typing, reloadOnce, askWorker, check and 1 more | 10, 34, 98, 134, 157, 184, 236, 263, 300, 308 | open |
+| 406 | `parts/17-phone-app/01-durable-storage-1-open-db.js` | 303 | bbDurableInstall, qxInv, tombs, setTombs, skipKey, lsGet, lsSet, now and 41 more | 5, 135, 199, 308, 407, 408, 409, 410 | open |
+| 407 | `parts/17-phone-app/02-durable-storage-2-merge-stores.js` | 293 | makeRoom, spaceByKey, parse, mergeStores, trimmedCopy, scheduleBigWrites, writeBigIdb, writeBigLs and 28 more | 5, 101, 133, 175, 308, 310, 318, 406, 408, 410 | open |
+| 408 | `parts/17-phone-app/03-durable-storage-3-sync-ledger.js` | 308 | hydrate, lateHydrateBig, askPersist, mirrorBatch, mirrorMeta, flushLedger, flushLedgerNow, pendingDeletes and 36 more | 1, 87, 135, 211, 228, 300, 406, 407, 409, 410 | open |
+| 409 | `parts/17-phone-app/04-durable-storage-4-drain-main-ledger.js` | 285 | trackerNow, trackerWait, trackerBack, collectLs, alHash36, buildBackup, setLastBackup, ledgerFollowUp and 39 more | 1, 7, 69, 80, 185, 211, 233, 406, 408, 410 | open |
+| 410 | `parts/17-phone-app/05-durable-storage-5-restore-from-input.js` | 327 | restoreFromInput, fmt, panelHtml, f, files, importDone, parsed, raw and 40 more | 5, 69, 112, 295, 310, 334, 406, 407, 408, 409 | open |
+| 411 | `parts/17-phone-app/06-no-last-visit.js` | 7 |  | 237 | open |
+| 412 | `parts/17-phone-app/09-refresh-fab.js` | 94 | clamp, vw, vh, place, saved, save, wait, refreshToNewest and 2 more | 42, 80, 98, 185, 237, 251, 263, 264, 280, 287 | open |
+| 413 | `parts/17-phone-app/10-app-notify.js` 🔒 | 186 | cfg, saveCfg, txt, perm, swReg, show, api, keyBytes and 19 more | 8, 47, 80, 112, 185, 202, 234, 239, 259, 380 | open |
+| 414 | `parts/17-phone-app/11-app-fullbleed.js` | 33 | solid, bgOf, overlayAt, check, soon, start | 3, 185, 199, 380 | open |
+| 415 | `parts/17-phone-app/12-refresh-on-open.js` | 116 | touched, busy, held, offer, typing, reloadOnce, askWorker, check and 1 more | 10, 34, 98, 135, 158, 185, 237, 264, 301, 309 | open |
 
 ## 18. Look: colours, sizes, places
 
 | No. | File | Lines | What stands in it | Works with | Audit |
 |---|---|---|---|---|---|
-| 415 | `parts/18-look/01-engine-1-dark-mode-section.css` | 308 |  | 42, 80, 184, 262, 286, 296, 300, 305, 337, 375 | open |
-| 416 | `parts/18-look/02-engine-2-autocomplete-list-fetch-status.css` | 307 |  | 9, 80, 114, 184, 296, 300, 337, 379, 459 | open |
-| 417 | `parts/18-look/03-engine-3-tracked-picks-table-dark-mode.css` | 310 |  | 80, 114, 173, 184, 210, 250, 262, 286, 305, 337 | open |
-| 418 | `parts/18-look/04-engine-4-engine-alert-tracker-kpi-card.css` | 309 |  | 9, 80, 173, 184, 250, 262, 286, 296, 337, 347 | open |
-| 419 | `parts/18-look/05-engine-5-tracker-analytics-table-tracker-gods-eye.css` | 310 |  | 9, 80, 184, 250, 262, 285, 286, 296, 375, 380 | open |
-| 420 | `parts/18-look/06-engine-6-bb-edge-lab-tracked-picks-table.css` | 312 |  | 80, 173, 184, 262, 286, 296, 337, 341, 375, 379 | open |
-| 421 | `parts/18-look/07-theme.js` | 10 |  | 308, 461 | open |
-| 422 | `parts/18-look/08-league-picker.css` | 18 |  | 80, 173, 184, 250, 262, 305, 379, 392 | open |
-| 423 | `parts/18-look/09-auto-parlay.css` | 245 |  | 80, 114, 173, 184, 250, 262, 300, 337, 375, 379 | open |
-| 424 | `parts/18-look/10-copy-confirm.js` | 12 |  | 9, 347 | open |
-| 425 | `parts/18-look/11-tracker-fullscreen.css` | 30 |  | 80, 184, 262, 286, 300, 337, 379 | open |
-| 426 | `parts/18-look/12-touch-area.css` | 27 |  | 9, 262, 300, 379 | open |
+| 416 | `parts/18-look/01-engine-1-dark-mode-section.css` | 308 |  | 42, 80, 185, 263, 287, 297, 301, 306, 338, 376 | open |
+| 417 | `parts/18-look/02-engine-2-autocomplete-list-fetch-status.css` | 307 |  | 9, 80, 114, 185, 297, 301, 338, 380, 461 | open |
+| 418 | `parts/18-look/03-engine-3-tracked-picks-table-dark-mode.css` | 310 |  | 80, 114, 174, 185, 211, 251, 263, 287, 306, 338 | open |
+| 419 | `parts/18-look/04-engine-4-engine-alert-tracker-kpi-card.css` | 309 |  | 9, 80, 174, 185, 251, 263, 287, 297, 338, 348 | open |
+| 420 | `parts/18-look/05-engine-5-tracker-analytics-table-tracker-gods-eye.css` | 310 |  | 9, 80, 185, 251, 263, 286, 287, 297, 376, 381 | open |
+| 421 | `parts/18-look/06-engine-6-bb-edge-lab-tracked-picks-table.css` | 312 |  | 80, 174, 185, 263, 287, 297, 338, 342, 376, 380 | open |
+| 422 | `parts/18-look/07-theme.js` | 10 |  | 309, 463 | open |
+| 423 | `parts/18-look/08-league-picker.css` | 18 |  | 80, 174, 185, 251, 263, 306, 380, 393 | open |
+| 424 | `parts/18-look/09-auto-parlay.css` | 245 |  | 80, 114, 174, 185, 251, 263, 301, 338, 376, 380 | open |
+| 425 | `parts/18-look/10-copy-confirm.js` | 12 |  | 9, 348 | open |
+| 426 | `parts/18-look/11-tracker-fullscreen.css` | 30 |  | 80, 185, 263, 287, 301, 338, 380 | open |
+| 427 | `parts/18-look/12-touch-area.css` | 27 |  | 9, 263, 301, 380 | open |
 
 ## 19. Server
 
 | No. | File | Lines | What stands in it | Works with | Audit |
 |---|---|---|---|---|---|
-| 427 | `parts/ORDER-new-worker.js` | 24 |  | 245, 286, 459 | open |
-| 428 | `parts/19-server/01-sb-settle-batch-candidate.js` 🔒 | 249 | bbFetch, liveJson, sbSettleEspnSlug, sbSettleNewState, sbSoundState, sbRepSoundState, sbSettleSoundState, sbSettleBatchCandidate and 67 more | 429, 430, 431, 432, 433, 434, 437, 442, 448, 449 | open |
-| 429 | `parts/19-server/02-sporty-bet-gate-1-fetch-locked.js` | 301 | SportyBetGate | 7, 35, 87, 122, 201, 231, 233, 296, 322, 428 | open |
-| 430 | `parts/19-server/03-sporty-bet-gate-2-repair-tick.js` | 291 |  | 52, 105, 111, 198, 231, 233, 236, 428, 432, 442 | open |
-| 431 | `parts/19-server/04-sporty-bet-gate-3-settle-scan-step.js` | 266 |  | 70, 111, 132, 231, 233, 318, 328, 379, 428, 442 | open |
-| 432 | `parts/19-server/05-sb-gate-fetch.js` 🔒 | 271 | sbRepNewState, sbRepNormLg, sbRepTeamKey, sbRepShardAddGame, sbRepAddBatchGames, sbRepRecomputeForm, sbRepDelta, sbRepRepairBatch and 4 more | 52, 57, 98, 105, 296, 428, 430, 433, 434, 447 | open |
-| 433 | `parts/19-server/06-sporty-book-route.js` 🔒 | 272 | sbRetryAfterSecs, sbSleep, sbParseUpstream, sbNormalizeEnvelope, sbCacheBuster, sbReadText, bbReadJson, sbCacheGet and 24 more | 7, 212, 428, 432, 434, 436, 437, 438, 439, 449 | open |
-| 434 | `parts/19-server/07-sporty-booking-route.js` 🔒 | 241 | bbSportyBookingRoute, sbReqId, sbDiag, sbFetchWithBackoff, sbCacheStatusRoute, cbCacheKey, cbFetch, cbParseKv and 12 more | 7, 98, 258, 428, 432, 433, 435, 436, 438, 439 | open |
-| 435 | `parts/19-server/08-cb-explicitly-unsupported-markets.js` 🔒 | 326 | cbClassifyMarketKeys, cbCanonicalComps, cbLineNum, cbResolveTeamSide, cbOutcome, cbMapMarkets, CB_EXPLICITLY_UNSUPPORTED_MARKETS, CB_COMPETITION_ALIASES | 263, 275, 308, 381, 428, 434, 436 | open |
-| 436 | `parts/19-server/09-aggregate.js` 🔒 | 314 | cbCountryFromCompKey, cbUtcDate, cbNamesLoad, cbNamed, bbRealIds, cbAggregate, cbAggregateComps, cbEventFromCloudbet and 3 more | 7, 111, 117, 308, 433, 434, 435, 438, 439, 454 | open |
-| 437 | `parts/19-server/10-srm-team-score.js` 🔒 | 234 | cbEventsBatchRoute, one, worker, bbSnapshotStatus, bbSnapshotCron, srmNorm, srmWomen, srmYouth and 18 more | 7, 34, 35, 119, 201, 428, 433, 438, 439, 449 | open |
-| 438 | `parts/19-server/11-book-translate.js` 🔒 | 228 | bbBookTranslate, bbSportyBookTranslated, bbSnapNameKey, bbCbNum, sridMapLoad, sridMapSave, sridMapReverse, sridMapGet and 9 more | 7, 34, 69, 201, 233, 433, 434, 436, 437, 439 | open |
-| 439 | `parts/19-server/12-sporty-route.js` 🔒 | 287 | bbSportyRoute, tk3Key, tk3RealDay, tk3Day, tk3IsSettled, tk3PickKey, tk3Stamp, tk3Prefer and 14 more | 433, 434, 436, 437, 438, 440, 441, 442, 446, 449 | open |
-| 440 | `parts/19-server/13-write-tracker-state.js` | 303 | jsonResponse, textResponse, cloneDefaultTrackerState, sanitizeTrackerUser, getTrackerStateKey, normalizeTeamName, trackedLine, normalizeModelVersion and 18 more | 184, 231, 439, 441, 442, 443, 444, 445, 446, 449 | open |
-| 441 | `parts/19-server/14-tk3-delta-attempt.js` | 322 | tk3Text, tk3Err, tk3HasV2, tk3IdList, tk3Whole, tk3HandleGet, tk3HandleDelta, tk3DeltaAttempt and 8 more | 7, 231, 233, 258, 259, 381, 439, 440, 442, 449 | open |
-| 442 | `parts/19-server/15-evidence-route.js` 🔒 | 288 | tk3LegacyGet, sbSrGetCacheKey, getAllowedProxyConfig, learnJson, bbEvidenceRoute, bbEvidenceBaseRoute, SB_SRGET_TTL_MS, SB_SRGET_HISTORY_TTL_MS and 14 more | 231, 428, 430, 439, 440, 441, 446, 447, 448, 449 | open |
-| 443 | `parts/19-server/16-ratings-route.js` | 230 | bbRatingsRoute, histJson, histListAll, histListVersions, histPutVersion, histReadBodyText, histPutLatest, histHandlePut and 15 more | 7, 69, 193, 231, 233, 258, 440, 442, 444, 449 | open |
-| 444 | `parts/19-server/17-hist-handle-chunk-put.js` | 269 | histHandleChunkPut, histHandleChunkGet, histIngestJson, histSha256Hex, histHandleIngest, bbMaintTimingSafeEq, bbAdminTokenOk, bbAdminAuth and 7 more | 7, 231, 233, 238, 258, 259, 440, 443, 445, 449 | open |
-| 445 | `parts/19-server/18-inventory-route.js` | 260 | bbMaintBlockedPayload, bbMaintBlockedResponse, bbMaintGate, bbMaintRoute, bbInventoryNamespaceOf, bbRedactKeyForViewer, bbInventoryClassify, bbInventorySummarize and 22 more | 7, 35, 56, 87, 136, 440, 442, 444, 446, 449 | open |
-| 446 | `parts/19-server/19-lock-route.js` | 267 | bbLockGate, shortText, bbLockRoute, callerOf, soundCount, bbPurgeV1Route, learnTombsLoad, learnTombsAdd and 10 more | 7, 52, 258, 439, 440, 442, 445, 447, 448, 449 | open |
-| 447 | `parts/19-server/20-learn-handle-get.js` | 253 | learnShadowEntry, learnShadowIndexWrite, learnShadowEntryOk, learnShadowIndexReadDay, learnFetchRowsFast, learnShadowUtcDays, learnShadowFastGet, learnHandleGet and 1 more | 119, 201, 231, 233, 238, 432, 439, 442, 446, 453 | open |
-| 448 | `parts/19-server/21-learn-handle-post.js` | 162 | learnHandlePost, bbCbLines, bbDayScores, bbOwnPagesOnly, BB_OWN_PAGE_RE | 7, 105, 119, 201, 231, 428, 442, 446, 449, 453 | open |
-| 449 | `parts/19-server/22-worker-v3-default.js` | 298 | worker_v3_default, APP_MIRROR_ORIGIN, APP_MIRROR_TYPES | 258, 428, 433, 440, 442, 443, 444, 445, 448, 450 | open |
-| 450 | `parts/19-server/23-push-watch-tick.js` | 221 | appMirrorRoute, pushBucket, pushB64u, pushUnb64u, pushCat, pushHmac, pushLoad, pushChange and 20 more | 2, 7, 87, 115, 119, 233, 258, 270, 449, 451 | open |
-| 451 | `parts/19-server/24-push-route.js` | 64 | pushCleanSub, pushRenew, pushRoute, BB_PUSH_CFG | 2, 7, 87, 233, 245, 258, 309, 407, 449, 450 | open |
+| 428 | `parts/ORDER-new-worker.js` | 25 |  | 246, 287, 461 | open |
+| 429 | `parts/19-server/01-sb-settle-batch-candidate.js` 🔒 | 249 | bbFetch, liveJson, sbSettleEspnSlug, sbSettleNewState, sbSoundState, sbRepSoundState, sbSettleSoundState, sbSettleBatchCandidate and 67 more | 430, 431, 432, 433, 434, 435, 438, 443, 449, 450 | open |
+| 430 | `parts/19-server/02-sporty-bet-gate-1-fetch-locked.js` | 301 | SportyBetGate | 7, 35, 87, 123, 202, 232, 234, 297, 323, 429 | open |
+| 431 | `parts/19-server/03-sporty-bet-gate-2-repair-tick.js` | 291 |  | 52, 105, 111, 199, 232, 234, 237, 429, 433, 443 | open |
+| 432 | `parts/19-server/04-sporty-bet-gate-3-settle-scan-step.js` | 266 |  | 70, 111, 133, 232, 234, 319, 329, 380, 429, 443 | open |
+| 433 | `parts/19-server/05-sb-gate-fetch.js` 🔒 | 271 | sbRepNewState, sbRepNormLg, sbRepTeamKey, sbRepShardAddGame, sbRepAddBatchGames, sbRepRecomputeForm, sbRepDelta, sbRepRepairBatch and 4 more | 52, 57, 98, 105, 297, 429, 431, 434, 435, 448 | open |
+| 434 | `parts/19-server/06-sporty-book-route.js` 🔒 | 272 | sbRetryAfterSecs, sbSleep, sbParseUpstream, sbNormalizeEnvelope, sbCacheBuster, sbReadText, bbReadJson, sbCacheGet and 24 more | 7, 213, 429, 433, 435, 437, 438, 439, 440, 450 | open |
+| 435 | `parts/19-server/07-sporty-booking-route.js` 🔒 | 241 | bbSportyBookingRoute, sbReqId, sbDiag, sbFetchWithBackoff, sbCacheStatusRoute, cbCacheKey, cbFetch, cbParseKv and 12 more | 7, 98, 259, 429, 433, 434, 436, 437, 439, 440 | open |
+| 436 | `parts/19-server/08-cb-explicitly-unsupported-markets.js` 🔒 | 326 | cbClassifyMarketKeys, cbCanonicalComps, cbLineNum, cbResolveTeamSide, cbOutcome, cbMapMarkets, CB_EXPLICITLY_UNSUPPORTED_MARKETS, CB_COMPETITION_ALIASES | 264, 276, 309, 382, 429, 435, 437 | open |
+| 437 | `parts/19-server/09-aggregate.js` 🔒 | 314 | cbCountryFromCompKey, cbUtcDate, cbNamesLoad, cbNamed, bbRealIds, cbAggregate, cbAggregateComps, cbEventFromCloudbet and 3 more | 7, 111, 118, 434, 435, 436, 439, 440, 451, 456 | open |
+| 438 | `parts/19-server/10-srm-team-score.js` 🔒 | 234 | cbEventsBatchRoute, one, worker, bbSnapshotStatus, bbSnapshotCron, srmNorm, srmWomen, srmYouth and 18 more | 7, 34, 35, 120, 429, 434, 439, 440, 450, 451 | open |
+| 439 | `parts/19-server/11-book-translate.js` 🔒 | 228 | bbBookTranslate, bbSportyBookTranslated, bbSnapNameKey, bbCbNum, sridMapLoad, sridMapSave, sridMapReverse, sridMapGet and 9 more | 7, 34, 69, 202, 434, 435, 437, 438, 440, 451 | open |
+| 440 | `parts/19-server/12-sporty-route.js` 🔒 | 287 | bbSportyRoute, tk3Key, tk3RealDay, tk3Day, tk3IsSettled, tk3PickKey, tk3Stamp, tk3Prefer and 14 more | 434, 435, 437, 438, 439, 441, 442, 443, 447, 450 | open |
+| 441 | `parts/19-server/13-write-tracker-state.js` | 303 | jsonResponse, textResponse, cloneDefaultTrackerState, sanitizeTrackerUser, getTrackerStateKey, normalizeTeamName, trackedLine, normalizeModelVersion and 18 more | 185, 232, 440, 442, 443, 444, 445, 446, 447, 450 | open |
+| 442 | `parts/19-server/14-tk3-delta-attempt.js` | 322 | tk3Text, tk3Err, tk3HasV2, tk3IdList, tk3Whole, tk3HandleGet, tk3HandleDelta, tk3DeltaAttempt and 8 more | 7, 232, 234, 259, 260, 382, 440, 441, 443, 450 | open |
+| 443 | `parts/19-server/15-evidence-route.js` 🔒 | 288 | tk3LegacyGet, sbSrGetCacheKey, getAllowedProxyConfig, learnJson, bbEvidenceRoute, bbEvidenceBaseRoute, SB_SRGET_TTL_MS, SB_SRGET_HISTORY_TTL_MS and 14 more | 232, 429, 431, 440, 441, 442, 447, 448, 449, 450 | open |
+| 444 | `parts/19-server/16-ratings-route.js` | 230 | bbRatingsRoute, histJson, histListAll, histListVersions, histPutVersion, histReadBodyText, histPutLatest, histHandlePut and 15 more | 7, 69, 194, 232, 234, 259, 441, 443, 445, 450 | open |
+| 445 | `parts/19-server/17-hist-handle-chunk-put.js` | 269 | histHandleChunkPut, histHandleChunkGet, histIngestJson, histSha256Hex, histHandleIngest, bbMaintTimingSafeEq, bbAdminTokenOk, bbAdminAuth and 7 more | 7, 232, 234, 239, 259, 260, 441, 444, 446, 450 | open |
+| 446 | `parts/19-server/18-inventory-route.js` | 260 | bbMaintBlockedPayload, bbMaintBlockedResponse, bbMaintGate, bbMaintRoute, bbInventoryNamespaceOf, bbRedactKeyForViewer, bbInventoryClassify, bbInventorySummarize and 22 more | 7, 35, 56, 87, 137, 441, 443, 445, 447, 450 | open |
+| 447 | `parts/19-server/19-lock-route.js` | 267 | bbLockGate, shortText, bbLockRoute, callerOf, soundCount, bbPurgeV1Route, learnTombsLoad, learnTombsAdd and 10 more | 7, 52, 259, 440, 441, 443, 446, 448, 449, 450 | open |
+| 448 | `parts/19-server/20-learn-handle-get.js` | 253 | learnShadowEntry, learnShadowIndexWrite, learnShadowEntryOk, learnShadowIndexReadDay, learnFetchRowsFast, learnShadowUtcDays, learnShadowFastGet, learnHandleGet and 1 more | 120, 202, 232, 234, 239, 433, 440, 443, 447, 455 | open |
+| 449 | `parts/19-server/21-learn-handle-post.js` | 162 | learnHandlePost, bbCbLines, bbDayScores, bbOwnPagesOnly, BB_OWN_PAGE_RE | 7, 105, 120, 202, 232, 429, 443, 447, 450, 455 | open |
+| 450 | `parts/19-server/22-worker-v3-default.js` | 299 | worker_v3_default, APP_MIRROR_ORIGIN, APP_MIRROR_TYPES | 259, 429, 434, 441, 443, 444, 445, 446, 449, 452 | open |
+| 451 | `parts/19-server/23-extra-prices.js` | 23 | bbExtraPrices | 7, 34, 87, 234, 259, 309, 367, 437, 438, 439 | open |
+| 452 | `parts/19-server/23-push-watch-tick.js` | 221 | appMirrorRoute, pushBucket, pushB64u, pushUnb64u, pushCat, pushHmac, pushLoad, pushChange and 20 more | 2, 7, 87, 115, 120, 234, 259, 271, 450, 453 | open |
+| 453 | `parts/19-server/24-push-route.js` | 64 | pushCleanSub, pushRenew, pushRoute, BB_PUSH_CFG | 2, 7, 87, 234, 246, 259, 310, 408, 450, 452 | open |
 
 ## 20. Files that all six engines share
 
 | No. | File | Lines | What stands in it | Works with | Audit |
 |---|---|---|---|---|---|
-| 452 | `shared/absences.js` | 38 | pull, ready, id, find, ABSENCES_CFG, engineAbsences | 1, 35, 47, 69, 87, 198, 213, 245, 337, 353 | open |
-| 453 | `shared/bb-compact.js` | 134 | features, lean, ready, compact, mergeInto, technical, pickOf, offMain and 11 more | 201, 263, 293, 301, 378, 428, 448, 514, 526, 535 | open |
-| 454 | `shared/bb-teams.js` | 167 | set, norm, women, youth, reserve, words, glue, near and 13 more | 88, 102, 114, 183, 271, 302, 471, 498, 503, 526 | open |
-| 455 | `shared/brain-watch.js` | 36 | pull, rows, BRAIN_WATCH_CFG, engineBrain | 1, 35, 87, 198, 208, 245, 263, 322, 332, 353 | open |
-| 456 | `shared/data-quality.js` | 25 | make, count, pack, level, why, html, DataQuality | 35, 195, 196, 198, 301, 322, 342, 372, 380 | open |
-| 457 | `shared/decided.js` | 65 | num, grade, sure, forget, again, wait, game, Decided | 35, 74, 112, 192, 242, 253, 268, 322, 353, 376 | open |
-| 458 | `shared/games-used.js` | 51 | day, last, apart, rest, playedSince, season, recent, label and 7 more | 35, 70, 138, 161, 183, 366, 379 | open |
-| 459 | `shared/line-watch.js` | 204 | hard, half, noWhole, judge, open, stand, text, firstOf and 28 more | 3, 9, 10, 35, 107, 116, 168, 201, 210, 250 | open |
-| 460 | `shared/look.css` | 87 |  | 9, 35, 42, 80, 173, 184, 192, 250, 262, 375 | open |
-| 461 | `shared/look.js` | 253 | $, esc, get, put, chosen, phoneDark, isDark, mark and 42 more | 9, 35, 42, 46, 74, 80, 87, 184, 258, 379 | open |
-| 462 | `shared/match-list.js` | 60 | games, head, loading, known, row, draw, settle, choose and 4 more | 35, 80, 173, 184, 250, 262, 308, 337, 367, 379 | open |
-| 463 | `shared/match-open.js` | 64 | name, link, say, wait, open, choose, dayOf, start and 1 more | 35, 80, 198, 248, 308, 309, 337, 340, 365, 376 | open |
-| 464 | `shared/one-rule.js` | 56 | num, need, count, form, agree, reach, hard, paint and 2 more | 35, 127, 143, 169, 173, 201, 497, 514, 536, 539 | open |
-| 465 | `shared/price-rule.js` | 27 | price, shut, keeps, key, list, of, PriceRule | 35, 116, 117, 208, 262, 275, 301, 381 | open |
-| 466 | `shared/push-all.js` | 51 | get, put, bytes, pathOf, own, awake, note, ask and 4 more | 35, 87, 233, 245, 258, 263, 412, 461 | open |
-| 467 | `shared/raid.js` | 75 | watch, end, say, wait, run, each, fetch, __fetchLimit and 1 more | 9, 35, 112, 141, 189, 201, 245, 263, 286, 296 | open |
-| 468 | `shared/slip-book.js` | 140 | refused, no, say, why, noAnswer, keyOf, idOf, lineIn and 9 more | 7, 35, 70, 143, 201, 245, 263, 275, 381, 382 | open |
-| 469 | `shared/table-view.js` | 88 | shown, num, edge, hcp, team, hcpPick, side, margin and 15 more | 7, 198, 208, 210, 234, 235, 236, 242, 248, 388 | open |
+| 454 | `shared/absences.js` | 38 | pull, ready, id, find, ABSENCES_CFG, engineAbsences | 1, 35, 47, 69, 87, 199, 214, 246, 338, 354 | open |
+| 455 | `shared/bb-compact.js` | 134 | features, lean, ready, compact, mergeInto, technical, pickOf, offMain and 11 more | 202, 264, 294, 302, 379, 429, 449, 517, 529, 538 | open |
+| 456 | `shared/bb-teams.js` | 167 | set, norm, women, youth, reserve, words, glue, near and 13 more | 88, 102, 114, 184, 272, 303, 472, 501, 506, 529 | open |
+| 457 | `shared/brain-watch.js` | 36 | pull, rows, BRAIN_WATCH_CFG, engineBrain | 1, 35, 87, 199, 209, 246, 264, 323, 333, 354 | open |
+| 458 | `shared/data-quality.js` | 25 | make, count, pack, level, why, html, DataQuality | 35, 196, 197, 199, 302, 323, 343, 373, 381 | open |
+| 459 | `shared/decided.js` | 65 | num, grade, sure, forget, again, wait, game, Decided | 35, 74, 112, 193, 243, 254, 269, 323, 354, 377 | open |
+| 460 | `shared/games-used.js` | 51 | day, last, apart, rest, playedSince, season, recent, label and 7 more | 35, 70, 139, 162, 184, 367, 380 | open |
+| 461 | `shared/line-watch.js` | 204 | hard, half, noWhole, judge, open, stand, text, firstOf and 28 more | 3, 9, 10, 35, 107, 116, 117, 202, 211, 251 | open |
+| 462 | `shared/look.css` | 87 |  | 9, 35, 42, 80, 174, 185, 193, 251, 263, 376 | open |
+| 463 | `shared/look.js` | 253 | $, esc, get, put, chosen, phoneDark, isDark, mark and 42 more | 9, 35, 42, 46, 74, 80, 87, 185, 259, 380 | open |
+| 464 | `shared/match-list.js` | 60 | games, head, loading, known, row, draw, settle, choose and 4 more | 35, 80, 174, 185, 251, 263, 309, 338, 368, 380 | open |
+| 465 | `shared/match-open.js` | 64 | name, link, say, wait, open, choose, dayOf, start and 1 more | 35, 80, 199, 249, 309, 310, 338, 341, 366, 377 | open |
+| 466 | `shared/one-rule.js` | 56 | num, need, count, form, agree, reach, hard, paint and 2 more | 35, 128, 144, 170, 174, 202, 500, 517, 539, 542 | open |
+| 467 | `shared/price-rule.js` | 27 | price, shut, keeps, key, list, of, PriceRule | 35, 116, 117, 118, 209, 263, 276, 302, 382 | open |
+| 468 | `shared/push-all.js` | 51 | get, put, bytes, pathOf, own, awake, note, ask and 4 more | 35, 87, 234, 246, 259, 264, 413, 463 | open |
+| 469 | `shared/raid.js` | 75 | watch, end, say, wait, run, each, fetch, __fetchLimit and 1 more | 9, 35, 112, 142, 190, 202, 246, 264, 287, 297 | open |
+| 470 | `shared/slip-book.js` | 140 | refused, no, say, why, noAnswer, keyOf, idOf, lineIn and 9 more | 7, 35, 70, 144, 202, 246, 264, 276, 382, 383 | open |
+| 471 | `shared/table-view.js` | 88 | shown, num, edge, hcp, team, hcpPick, side, margin and 15 more | 7, 199, 209, 211, 235, 236, 237, 243, 249, 389 | open |
 
 ## 21. Server: its other files
 
 | No. | File | Lines | What stands in it | Works with | Audit |
 |---|---|---|---|---|---|
-| 470 | `worker/bb-books.js` | 128 | keep, bangbetPrices, bangbetGames, superbetPrices, superbetGames, ask, bbkNext, round and 18 more | 503 | open |
-| 471 | `worker/bb-line-history.js` | 176 | lhRow, lhMarkets, lhPackSporty, lhPackCloudbet, lhPackScores, lhCloudbetPath, lhNext, lhTick and 13 more | 454, 472, 503, 525, 526, 527 | open |
-| 472 | `worker/bb-snapshot.js` 🔒 | 235 | bbsListPath, bbsBlocked, bbsMarket, bbsEvent, bbsRawCount, bbsMerge, bbsSoonFits, bbsMergeSoon and 25 more | 471, 489 | open |
-| 473 | `worker/usage.js` | 28 | readUsage, usageRoute, USAGE_CACHE_S, FREE_DAILY |  | open |
+| 472 | `worker/bb-line-history.js` | 176 | lhRow, lhMarkets, lhPackSporty, lhPackCloudbet, lhPackScores, lhCloudbetPath, lhNext, lhTick and 13 more | 456, 473, 506, 528, 529, 530 | open |
+| 473 | `worker/bb-snapshot.js` 🔒 | 235 | bbsListPath, bbsBlocked, bbsMarket, bbsEvent, bbsRawCount, bbsMerge, bbsSoonFits, bbsMergeSoon and 25 more | 472, 492 | open |
+| 474 | `worker/books-sport.js` | 12 | OU, PREFIX, MARKETS, FULL, SUPER | 475 | open |
+| 475 | `worker/books.js` | 146 | keep, bangbetPrices, bangbetGames, superbetPrices, superbetGames, ask, nextGames, round and 17 more | 474, 506 | open |
+| 476 | `worker/usage.js` | 28 | readUsage, usageRoute, USAGE_CACHE_S, FREE_DAILY |  | open |
 
 ## 22. App: service worker and small pages
 
 | No. | File | Lines | What stands in it | Works with | Audit |
 |---|---|---|---|---|---|
-| 474 | `american-football/index.html` | 1 |  |  | open |
-| 475 | `baseball/index.html` | 1 |  |  | open |
-| 476 | `football/index.html` | 1 |  |  | open |
-| 477 | `functions/_side.js` | 24 | side, SIDES, TYPES, FILES | 478, 479, 480, 481, 482 | open |
-| 478 | `functions/american-football/[[path]].js` | 2 | onRequest | 477 | open |
-| 479 | `functions/baseball/[[path]].js` | 2 | onRequest | 477 | open |
-| 480 | `functions/football/[[path]].js` | 2 | onRequest | 477 | open |
-| 481 | `functions/ice-hockey/[[path]].js` | 2 | onRequest | 477 | open |
-| 482 | `functions/tennis/[[path]].js` | 2 | onRequest | 477 | open |
-| 483 | `ice-hockey/index.html` | 1 |  |  | open |
-| 484 | `sw-app.js` | 143 | mine, relPath, keyOf, timed, savedCopy, isHome, sameBytes, roomLeft and 15 more |  | open |
-| 485 | `tennis/index.html` | 1 |  |  | open |
+| 477 | `american-football/index.html` | 1 |  |  | open |
+| 478 | `baseball/index.html` | 1 |  |  | open |
+| 479 | `football/index.html` | 1 |  |  | open |
+| 480 | `functions/_side.js` | 24 | side, SIDES, TYPES, FILES | 481, 482, 483, 484, 485 | open |
+| 481 | `functions/american-football/[[path]].js` | 2 | onRequest | 480 | open |
+| 482 | `functions/baseball/[[path]].js` | 2 | onRequest | 480 | open |
+| 483 | `functions/football/[[path]].js` | 2 | onRequest | 480 | open |
+| 484 | `functions/ice-hockey/[[path]].js` | 2 | onRequest | 480 | open |
+| 485 | `functions/tennis/[[path]].js` | 2 | onRequest | 480 | open |
+| 486 | `ice-hockey/index.html` | 1 |  |  | open |
+| 487 | `sw-app.js` | 143 | mine, relPath, keyOf, timed, savedCopy, isHome, sameBytes, roomLeft and 15 more |  | open |
+| 488 | `tennis/index.html` | 1 |  |  | open |
 
 ## 23. Jobs and tools that run on GitHub
 
 | No. | File | Lines | What stands in it | Works with | Audit |
 |---|---|---|---|---|---|
-| 486 | `tools/audit.mjs` | 70 | files, links, paths, map, front, at, SUBJECTS, PATHS and 4 more | 492 | open |
-| 487 | `tools/autopause-sim.js` | 99 | cut, loadEdgeLab, bbEdgeLabModule, rng, checkOpt, oneRun, simulate, args and 2 more |  | open |
-| 488 | `tools/backtest-core.mjs` | 118 | under, appRules, getParam, normalizeLeagueKey, bbHistoricalCutoffActive, formBefore, addCells, replay and 10 more | 489, 500, 508, 510, 512, 516, 518, 523, 525, 532 | open |
-| 489 | `tools/backtest-job.mjs` | 140 | appLeagues, onDay, runFill, factsOf, runReplay, runCheck, arg, note and 5 more | 472, 488, 496, 499, 522, 525, 530, 541 | open |
-| 490 | `tools/book-check.mjs` | 43 | look, run, num, LINE_NO | 496, 522, 526, 540, 553 | open |
-| 491 | `tools/brain-open.mjs` | 44 | ROOT, odd, store, me, key, ssh, there, closed and 1 more | 522, 542, 544 | open |
-| 492 | `tools/build.mjs` | 38 | pieces, lost, where, ROOT, read, targets, bodyOf, build | 486, 541, 542, 544, 545, 546, 547, 548, 549, 550 | open |
-| 493 | `tools/cf-usage.py` | 139 |  | 543, 546, 552 | open |
-| 494 | `tools/clock.mjs` | 28 | late, main, HOUR, JOBS | 544, 552 | open |
-| 495 | `tools/every-ten.mjs` | 19 | loop, EVERY_S, nextAt, run | 552 | open |
-| 496 | `tools/evidence-job.js` | 368 | workerBase, engineUser, leagueThresholdTable, thresholdMap, getJson, listRecords, readRecords, sendGz and 30 more | 489, 490, 499, 522, 523, 525, 526, 538, 546 | open |
-| 497 | `tools/example-job.mjs` | 31 | judge, tell, TEAMS, KINDS | 464, 513, 522, 524, 530, 532, 541 | open |
-| 498 | `tools/games-core.mjs` | 150 | cloudbetGames, sportradarGames, espnGames, accepted, learnTeam, learn, publicNames, openRow and 21 more | 454, 499 | open |
-| 499 | `tools/games-job.mjs` | 79 | WRITE, now, espn, state, older, files, fresh, done and 13 more | 489, 496, 498, 522, 530, 544, 552 | open |
-| 500 | `tools/home-job.mjs` | 56 | withHome, learn, numbers, judge, round, run, WAYS, num and 5 more | 488, 512, 513, 522, 524, 530, 539, 541 | open |
-| 501 | `tools/honest-lab.js` | 66 | slope, winRate, lab, path, E, r3, FORMULA_CHANGE_MS, by and 1 more |  | open |
-| 502 | `tools/learner-sim.js` | 120 | useEngine, rng, game, history, freshRows, runOne, runRepeated, checkOpt and 6 more |  | open |
-| 503 | `tools/line-history-job.mjs` | 239 | fairLine, look, turn, turnBook, newStore, loadDay, gameAt, addLines and 23 more | 454, 470, 471, 526, 544, 547 | open |
-| 504 | `tools/line-recorder.mjs` | 95 | get, probe, names, shapes, market, CB_BASE, CB_MARKETS, HOUR and 4 more | 537, 548 | open |
-| 505 | `tools/lines-lab.mjs` | 29 | trust, measure, lg, fair, cell, tell | 512 | open |
-| 506 | `tools/lock-inputs.mjs` 🔒 | 30 | read, lockedFiles, unread, check, root, sha, skip |  | open |
-| 507 | `tools/locked-notes.mjs` | 62 | check, markdown, ROOT, at, load, bare, bareOf |  | open |
-| 508 | `tools/meetings-job.mjs` | 30 | compare, run, WAYS, join, line, rulesOf | 488, 522, 530, 541 | open |
-| 509 | `tools/money-core.mjs` | 44 | priceAt, moneyOf, priceRule, readDays, MONEY_DAYS, dayOf, paidFor, chanceOf and 2 more | 525 | open |
-| 510 | `tools/overtime-job.mjs` | 57 | overtimeOf, withOvertime, ruled, play, run, KEYS, add, cell and 3 more | 488, 512, 513, 522, 524, 530, 539, 541 | open |
-| 511 | `tools/past-lines-ask.mjs` | 7 | source | 512, 516, 537 | open |
-| 512 | `tools/past-lines-job.mjs` | 35 | games, run, LEAGUES, phi, track, betsAt, clean | 488, 500, 505, 510, 511, 513, 522, 524, 530, 532 | open |
-| 513 | `tools/past-lines.mjs` | 60 | side, rowOf, readLines, listed, readGames, joinGames, CORE, num and 8 more | 497, 500, 510, 512, 516, 518, 532, 537, 539 | open |
-| 514 | `tools/picks-job.mjs` | 40 | ruleOf, judge, run, need, bare, parts, sideOf | 453, 464, 522, 526, 535, 541 | open |
-| 515 | `tools/players-core.mjs` | 56 | squad, missing, absences, fit, judge, tonight, plays, marked and 6 more | 516 | open |
-| 516 | `tools/players-job.mjs` | 36 | run, r4, looksOf | 488, 511, 513, 515, 517, 518, 522, 541, 544 | open |
-| 517 | `tools/players-read.mjs` | 19 | minutes, readBox, readOut, readBoxes, SITE, column | 516, 518 | open |
-| 518 | `tools/players-sport.mjs` | 16 | misses, appRows, STEP, LEAGUES, readTeam | 488, 513, 516, 517, 524, 526, 530, 537 | open |
-| 519 | `tools/pooling-sim.js` | 94 | rng, gauss, league, truth, one, ci, meanCI, simulate and 6 more |  | open |
-| 520 | `tools/r2-cleanup.py` | 152 |  | 551 | open |
-| 521 | `tools/r2-sizes.py` | 28 |  | 543 | open |
-| 522 | `tools/r2-store.mjs` | 26 | openStore | 489, 490, 491, 496, 497, 499, 500, 508, 510, 512 | open |
-| 523 | `tools/ratings-bench.mjs` | 46 | bench, judge, run, text, ALONE, used, GROUPS, WAYS | 488, 496, 522, 524, 530, 541 | open |
-| 524 | `tools/ratings-core.mjs` | 81 | prepare, track, blend, trackParts, follow, TOTAL, LEVEL, RATING and 2 more | 497, 500, 510, 512, 518, 523, 525, 532, 536, 539 | open |
-| 525 | `tools/ratings-job.mjs` | 110 | pastMiss, rateSaved, rateNext, baseSums, basesOf, seasonsMissing, playedBets, addMoney and 5 more | 471, 488, 489, 496, 509, 522, 524, 530, 537, 541 | open |
-| 526 | `tools/ready-job.mjs` | 152 | newest, readyRow, openInputs, pack, unpack, stepsOf, readSlate, lineAt and 14 more | 453, 454, 471, 490, 496, 503, 514, 518, 522, 527 | open |
-| 527 | `tools/record-job.mjs` | 46 | balanced, middle, besideMain, besideSporty, wonAt, run, E, tell | 471, 522, 526, 547 | open |
-| 528 | `tools/record-pack.js` | 44 | finished, empty, read, add, keepOnly, wants, write, path and 3 more |  | open |
-| 529 | `tools/run-end.js` | 25 | runFault, endRun, watchOwn, FEW | 534 | open |
-| 530 | `tools/season-store.mjs` | 91 | packGame, packNext, source, readSeason, rivals, olderSeasons, fill, SS_PREFIX and 2 more | 489, 497, 499, 500, 508, 510, 512, 518, 523, 525 | open |
-| 531 | `tools/settings-core.mjs` | 160 | solve, fit, miss2, walk, row, sums, choose, holds and 29 more | 533 | open |
-| 532 | `tools/settings-job.mjs` | 23 | bring, add, PARTS, shares, load, plan | 488, 497, 512, 513, 524, 530, 533, 541 | open |
-| 533 | `tools/settings-run.mjs` | 24 | thread, main | 522, 531, 532 | open |
-| 534 | `tools/shadow-slate-job.js` | 275 | workerBaseUrl, withLock, serve, main, wkRoute, verifySnapshots, runOnce, fetch and 9 more | 529, 552 | open |
-| 535 | `tools/slate-report.mjs` | 38 | reasonOf, summary, run, few, top | 453, 514, 522, 526, 552, 553 | open |
-| 536 | `tools/specials-core.mjs` | 53 | bell, groupChances, backed, runsOf, walk, picksOf, settle, runLines and 8 more | 464, 524, 537 | open |
-| 537 | `tools/specials-job.mjs` | 49 | readRuns, runsFor, past, comingOf, keep, run, SPECIALS, sumUp | 488, 504, 511, 513, 518, 522, 525, 530, 536, 541 | open |
-| 538 | `tools/waiting-games.mjs` | 36 | store | 496, 522, 547 | open |
-| 539 | `tools/window-job.mjs` | 62 | formOk, meetOk, picks, view, play, tuned, run, FIVE and 6 more | 464, 488, 500, 510, 512, 513, 522, 524, 530, 541 | open |
-| 540 | `tools/worker-lock.js` | 31 | workerLockToken, fetch, NO_PIN | 490, 526 | open |
+| 489 | `tools/audit.mjs` | 70 | files, links, paths, map, front, at, SUBJECTS, PATHS and 4 more | 495 | open |
+| 490 | `tools/autopause-sim.js` | 99 | cut, loadEdgeLab, bbEdgeLabModule, rng, checkOpt, oneRun, simulate, args and 2 more |  | open |
+| 491 | `tools/backtest-core.mjs` | 118 | under, appRules, getParam, normalizeLeagueKey, bbHistoricalCutoffActive, formBefore, addCells, replay and 10 more | 492, 503, 511, 513, 515, 519, 521, 526, 528, 535 | open |
+| 492 | `tools/backtest-job.mjs` | 140 | appLeagues, onDay, runFill, factsOf, runReplay, runCheck, arg, note and 5 more | 473, 491, 499, 502, 525, 528, 533, 544 | open |
+| 493 | `tools/book-check.mjs` | 43 | look, run, num, LINE_NO | 499, 525, 529, 543, 556 | open |
+| 494 | `tools/brain-open.mjs` | 44 | ROOT, odd, store, me, key, ssh, there, closed and 1 more | 525, 545, 547 | open |
+| 495 | `tools/build.mjs` | 38 | pieces, lost, where, ROOT, read, targets, bodyOf, build | 489, 544, 545, 547, 548, 549, 550, 551, 552, 553 | open |
+| 496 | `tools/cf-usage.py` | 139 |  | 546, 549, 555 | open |
+| 497 | `tools/clock.mjs` | 28 | late, main, HOUR, JOBS | 547, 555 | open |
+| 498 | `tools/every-ten.mjs` | 19 | loop, EVERY_S, nextAt, run | 555 | open |
+| 499 | `tools/evidence-job.js` | 368 | workerBase, engineUser, leagueThresholdTable, thresholdMap, getJson, listRecords, readRecords, sendGz and 30 more | 492, 493, 502, 525, 526, 528, 529, 541, 549 | open |
+| 500 | `tools/example-job.mjs` | 31 | judge, tell, TEAMS, KINDS | 466, 516, 525, 527, 533, 535, 544 | open |
+| 501 | `tools/games-core.mjs` | 150 | cloudbetGames, sportradarGames, espnGames, accepted, learnTeam, learn, publicNames, openRow and 21 more | 456, 502 | open |
+| 502 | `tools/games-job.mjs` | 79 | WRITE, now, espn, state, older, files, fresh, done and 13 more | 492, 499, 501, 525, 533, 547, 555 | open |
+| 503 | `tools/home-job.mjs` | 56 | withHome, learn, numbers, judge, round, run, WAYS, num and 5 more | 491, 515, 516, 525, 527, 533, 542, 544 | open |
+| 504 | `tools/honest-lab.js` | 66 | slope, winRate, lab, path, E, r3, FORMULA_CHANGE_MS, by and 1 more |  | open |
+| 505 | `tools/learner-sim.js` | 120 | useEngine, rng, game, history, freshRows, runOne, runRepeated, checkOpt and 6 more |  | open |
+| 506 | `tools/line-history-job.mjs` | 240 | fairLine, look, turn, turnBook, newStore, loadDay, gameAt, addLines and 23 more | 456, 472, 475, 529, 547, 550 | open |
+| 507 | `tools/line-recorder.mjs` | 95 | get, probe, names, shapes, market, CB_BASE, CB_MARKETS, HOUR and 4 more | 540, 551 | open |
+| 508 | `tools/lines-lab.mjs` | 29 | trust, measure, lg, fair, cell, tell | 515 | open |
+| 509 | `tools/lock-inputs.mjs` 🔒 | 30 | read, lockedFiles, unread, check, root, sha, skip |  | open |
+| 510 | `tools/locked-notes.mjs` | 62 | check, markdown, ROOT, at, load, bare, bareOf |  | open |
+| 511 | `tools/meetings-job.mjs` | 30 | compare, run, WAYS, join, line, rulesOf | 491, 525, 533, 544 | open |
+| 512 | `tools/money-core.mjs` | 44 | priceAt, moneyOf, priceRule, readDays, MONEY_DAYS, dayOf, paidFor, chanceOf and 2 more | 528 | open |
+| 513 | `tools/overtime-job.mjs` | 57 | overtimeOf, withOvertime, ruled, play, run, KEYS, add, cell and 3 more | 491, 515, 516, 525, 527, 533, 542, 544 | open |
+| 514 | `tools/past-lines-ask.mjs` | 7 | source | 515, 519, 540 | open |
+| 515 | `tools/past-lines-job.mjs` | 35 | games, run, LEAGUES, phi, track, betsAt, clean | 491, 503, 508, 513, 514, 516, 525, 527, 533, 535 | open |
+| 516 | `tools/past-lines.mjs` | 60 | side, rowOf, readLines, listed, readGames, joinGames, CORE, num and 8 more | 500, 503, 513, 515, 519, 521, 535, 540, 542 | open |
+| 517 | `tools/picks-job.mjs` | 40 | ruleOf, judge, run, need, bare, parts, sideOf | 455, 466, 525, 529, 538, 544 | open |
+| 518 | `tools/players-core.mjs` | 56 | squad, missing, absences, fit, judge, tonight, plays, marked and 6 more | 519 | open |
+| 519 | `tools/players-job.mjs` | 36 | run, r4, looksOf | 491, 514, 516, 518, 520, 521, 525, 544, 547 | open |
+| 520 | `tools/players-read.mjs` | 19 | minutes, readBox, readOut, readBoxes, SITE, column | 519, 521 | open |
+| 521 | `tools/players-sport.mjs` | 16 | misses, appRows, STEP, LEAGUES, readTeam | 491, 516, 519, 520, 527, 529, 533, 540 | open |
+| 522 | `tools/pooling-sim.js` | 94 | rng, gauss, league, truth, one, ci, meanCI, simulate and 6 more |  | open |
+| 523 | `tools/r2-cleanup.py` | 152 |  | 554 | open |
+| 524 | `tools/r2-sizes.py` | 28 |  | 546 | open |
+| 525 | `tools/r2-store.mjs` | 26 | openStore | 492, 493, 494, 499, 500, 502, 503, 511, 513, 515 | open |
+| 526 | `tools/ratings-bench.mjs` | 46 | bench, judge, run, text, ALONE, used, GROUPS, WAYS | 491, 499, 525, 527, 533, 544 | open |
+| 527 | `tools/ratings-core.mjs` | 81 | prepare, track, blend, trackParts, follow, TOTAL, LEVEL, RATING and 2 more | 500, 503, 513, 515, 521, 526, 528, 535, 539, 542 | open |
+| 528 | `tools/ratings-job.mjs` | 110 | pastMiss, rateSaved, rateNext, baseSums, basesOf, seasonsMissing, playedBets, addMoney and 5 more | 472, 491, 492, 499, 512, 525, 527, 533, 540, 544 | open |
+| 529 | `tools/ready-job.mjs` | 152 | newest, readyRow, openInputs, pack, unpack, stepsOf, readSlate, lineAt and 14 more | 455, 456, 472, 493, 499, 506, 517, 521, 525, 530 | open |
+| 530 | `tools/record-job.mjs` | 46 | balanced, middle, besideMain, besideSporty, wonAt, run, E, tell | 472, 525, 529, 550 | open |
+| 531 | `tools/record-pack.js` | 44 | finished, empty, read, add, keepOnly, wants, write, path and 3 more |  | open |
+| 532 | `tools/run-end.js` | 25 | runFault, endRun, watchOwn, FEW | 537 | open |
+| 533 | `tools/season-store.mjs` | 91 | packGame, packNext, source, readSeason, rivals, olderSeasons, fill, SS_PREFIX and 2 more | 492, 500, 502, 503, 511, 513, 515, 521, 526, 528 | open |
+| 534 | `tools/settings-core.mjs` | 160 | solve, fit, miss2, walk, row, sums, choose, holds and 29 more | 536 | open |
+| 535 | `tools/settings-job.mjs` | 23 | bring, add, PARTS, shares, load, plan | 491, 500, 515, 516, 527, 533, 536, 544 | open |
+| 536 | `tools/settings-run.mjs` | 24 | thread, main | 525, 534, 535 | open |
+| 537 | `tools/shadow-slate-job.js` | 275 | workerBaseUrl, withLock, serve, main, wkRoute, verifySnapshots, runOnce, fetch and 9 more | 532, 555 | open |
+| 538 | `tools/slate-report.mjs` | 45 | reasonOf, priceCount, summary, run, few, top | 455, 517, 525, 529, 555, 556 | open |
+| 539 | `tools/specials-core.mjs` | 53 | bell, groupChances, backed, runsOf, walk, picksOf, settle, runLines and 8 more | 466, 527, 540 | open |
+| 540 | `tools/specials-job.mjs` | 49 | readRuns, runsFor, past, comingOf, keep, run, SPECIALS, sumUp | 491, 507, 514, 516, 521, 525, 528, 533, 539, 544 | open |
+| 541 | `tools/waiting-games.mjs` | 36 | store | 499, 525, 550 | open |
+| 542 | `tools/window-job.mjs` | 62 | formOk, meetOk, picks, view, play, tuned, run, FIVE and 6 more | 466, 491, 503, 513, 515, 516, 525, 527, 533, 544 | open |
+| 543 | `tools/worker-lock.js` | 31 | workerLockToken, fetch, NO_PIN | 493, 529 | open |
 
 ## 24. Timers on GitHub
 
 | No. | File | Lines | What stands in it | Works with | Audit |
 |---|---|---|---|---|---|
-| 541 | `.github/workflows/backtest.yml` | 80 |  | 488, 489, 492, 497, 500, 508, 510, 512, 514, 516 | open |
-| 542 | `.github/workflows/brain.yml` | 37 |  | 491, 492 | open |
-| 543 | `.github/workflows/cf-usage.yml` | 21 |  | 493, 521 | open |
-| 544 | `.github/workflows/clock.yml` | 102 |  | 491, 492, 494, 499, 503, 516, 526, 537 | open |
-| 545 | `.github/workflows/deploy-worker.yml` | 135 |  | 492 | open |
-| 546 | `.github/workflows/evidence-engine.yml` | 68 |  | 492, 493, 496 | open |
-| 547 | `.github/workflows/line-history.yml` | 39 |  | 492, 503, 527, 538 | open |
-| 548 | `.github/workflows/line-recorder.yml` | 35 |  | 492, 504 | open |
-| 549 | `.github/workflows/locked-inputs.yml` | 19 |  | 492 | open |
-| 550 | `.github/workflows/page-tests.yml` | 56 |  | 492 | open |
-| 551 | `.github/workflows/r2-cleanup.yml` | 36 |  | 520 | open |
-| 552 | `.github/workflows/shadow-slate.yml` | 164 |  | 492, 493, 494, 495, 499, 526, 534, 535 | open |
-| 553 | `.github/workflows/slate-report.yml` | 48 |  | 490, 492, 526, 535 | open |
+| 544 | `.github/workflows/backtest.yml` | 80 |  | 491, 492, 495, 500, 503, 511, 513, 515, 517, 519 | open |
+| 545 | `.github/workflows/brain.yml` | 37 |  | 494, 495 | open |
+| 546 | `.github/workflows/cf-usage.yml` | 21 |  | 496, 524 | open |
+| 547 | `.github/workflows/clock.yml` | 102 |  | 494, 495, 497, 502, 506, 519, 529, 540 | open |
+| 548 | `.github/workflows/deploy-worker.yml` | 135 |  | 495 | open |
+| 549 | `.github/workflows/evidence-engine.yml` | 68 |  | 495, 496, 499 | open |
+| 550 | `.github/workflows/line-history.yml` | 39 |  | 495, 506, 530, 541 | open |
+| 551 | `.github/workflows/line-recorder.yml` | 35 |  | 495, 507 | open |
+| 552 | `.github/workflows/locked-inputs.yml` | 19 |  | 495 | open |
+| 553 | `.github/workflows/page-tests.yml` | 56 |  | 495 | open |
+| 554 | `.github/workflows/r2-cleanup.yml` | 36 |  | 523 | open |
+| 555 | `.github/workflows/shadow-slate.yml` | 164 |  | 495, 496, 497, 498, 502, 529, 537, 538 | open |
+| 556 | `.github/workflows/slate-report.yml` | 48 |  | 493, 495, 529, 538 | open |
 
 ## The paths between the files
 

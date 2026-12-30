@@ -26,7 +26,7 @@ return o;
 /* Priced-rate measurement: counts receipts as recorded. Legacy paidAtPick counts
    as priced with book unknown; nothing is reconstructed for old picks. */
 function bbPriceReceiptSummary(picks) {
-const out = { total: 0, priced: 0, missing: 0, rate: null, byBook: {}, byReason: {}, byLeague: {}, closing: 0, closingSameBook: 0, closingEligible: 0, closingRate: null, lateByBook: {}, agesMs: [], ageMedianMs: null, ageP90Ms: null };
+const out = { total: 0, priced: 0, missing: 0, rate: null, byBook: {}, extra: 0, extraByBook: {}, extraByReason: {}, byReason: {}, byLeague: {}, closing: 0, closingSameBook: 0, closingEligible: 0, closingRate: null, lateByBook: {}, agesMs: [], ageMedianMs: null, ageP90Ms: null };
 (Array.isArray(picks) ? picks : []).forEach(p => {
 if (!p || typeof p !== "object") return;
 out.total++;
@@ -35,7 +35,7 @@ L.total++;
 const r = p.priceReceipt && typeof p.priceReceipt === "object" ? p.priceReceipt : null;
 const priced = r ? r.status === "PRICED" && Number(r.price) > 1 : Number(p.paidAtPick) > 1;
 if (priced) { out.priced++; L.priced++; const book = r && r.book ? String(r.book) : "unknown"; out.byBook[book] = (out.byBook[book] || 0) + 1; }
-else { out.missing++; L.missing++; const reason = r && r.reason ? String(r.reason) : "NO_RECEIPT_RECORDED"; out.byReason[reason] = (out.byReason[reason] || 0) + 1; }
+else { const x = p.shadowPrice && typeof p.shadowPrice === "object" ? p.shadowPrice : null; if (x && x.status === "PRICED" && Number(x.price) > 1) { out.extra++; out.extraByBook[String(x.book)] = (out.extraByBook[String(x.book)] || 0) + 1; } else if (x) out.extraByReason[String(x.reason)] = (out.extraByReason[String(x.reason)] || 0) + 1; out.missing++; L.missing++; const reason = r && r.reason ? String(r.reason) : "NO_RECEIPT_RECORDED"; out.byReason[reason] = (out.byReason[reason] || 0) + 1; }
 if (r && Number.isFinite(Number(r.snapshotAgeMs))) out.agesMs.push(Number(r.snapshotAgeMs));
 const ko = Date.parse(String(p.eventDate || "")), created = Date.parse(String(p.createdAt || ""));
 if (priced && Number.isFinite(ko) && ko <= Date.now()) out.closingEligible++;
@@ -60,6 +60,7 @@ const s = bbPriceReceiptSummary(picks), pct = (x) => x == null || !Number.isFini
 const lines = ["Shadow measurement (partial until a full day has run)",
 "Priced receipts: " + s.priced + "/" + s.total + " (" + pct(s.rate) + "); missing " + s.missing,
 "By book: " + (Object.entries(s.byBook).map(([k, v]) => k + " " + v).join(", ") || "none yet"),
+"Missing, but another bookmaker has the same line (shadow): " + s.extra + "/" + s.missing + " (" + (Object.entries(s.extraByBook).map(([k, v]) => k + " " + v).join(", ") || "none yet") + "); still none: " + (Object.entries(s.extraByReason).map(([k, v]) => k + " " + v).join(", ") || "none"),
 "Missing reasons: " + (Object.entries(s.byReason).map(([k, v]) => k + " " + v).join(", ") || "none"),
 "Snapshot age at pick: median " + (s.ageMedianMs == null ? "NaN" : Math.round(s.ageMedianMs / 1000) + "s") + ", p90 " + (s.ageP90Ms == null ? "NaN" : Math.round(s.ageP90Ms / 1000) + "s"),
 "Same-book closing: " + s.closingSameBook + "/" + s.closingEligible + " eligible (" + pct(s.closingRate) + "); closing captured " + s.closing,

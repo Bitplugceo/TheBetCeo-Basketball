@@ -14,6 +14,12 @@ export function reasonOf(m, b) {
   if (/VERIFIED L10/i.test(t)) { const s = /store read-back/i.test(t) ? "not stored" : /season (window|identity)/i.test(t) ? "season not sure" : /game IDs|record missing|state missing/i.test(t) ? "games not checked" : /period format/i.test(t) ? "periods unknown" : /stale|previous fetch|different fixture|does not match|belongs to/i.test(t) ? "from another game" : /\/10\)/.test(t) ? "fewer than ten" + few(t) : /mixed competition/i.test(t) ? "from several competitions" : /competition identity/i.test(t) ? "competition not sure" : /duplicate/i.test(t) ? "one game twice" : "other"; return ["last ten games: " + s, technical(t)]; }
   const g = t.replace(/[-+−]?\d+([.,]\d+)?%?/g, "#").replace(/\s+/g, " ").trim().slice(0, 100); return [g || "other", technical(t)];
 }
+/* how many markets with a line have a price of their own bookmaker, and for how many of the others another bookmaker lists the same line (shadow): counts only */
+export function priceCount(rows, now) {
+  const c = { lines: 0, own: 0, extra: 0, tried: 0, book: {}, why: {}, market: {} };
+  for (const b of rows) { if (!(Number(b.eventDateMs) > now)) continue; for (const m of b.markets || []) { if (!m || m.line == null || m.line === "" || !isFinite(Number(m.line))) continue; const x = m.shadowPrice, k = String(m.marketKey || "?"), M = c.market[k] || (c.market[k] = [0, 0, 0]); c.lines++; M[0]++; if (Number(m.paid) > 1) { c.own++; M[1]++; continue; } if (!x) continue; c.tried++; if (x.status === "PRICED" && Number(x.price) > 1) { c.extra++; M[2]++; c.book[x.book] = (c.book[x.book] || 0) + 1; } else c.why[x.reason] = (c.why[x.reason] || 0) + 1; } }
+  return c;
+}
 export function summary(rows, now) {
   const out = {}; for (const b of rows) {
     const at = Number(b.eventDateMs); if (!(at > now)) continue; const d = out[day(at)] || (out[day(at)] = { games: 0, line: 0, pick: 0, inputs: 0, rejected: 0, technical: 0, picks: 0, none: 0, why: {}, league: {}, made: {}, empty: {} }), ms = (b.markets || []).filter((m) => m && m.line != null && m.line !== "" && isFinite(Number(m.line)));
@@ -32,6 +38,7 @@ async function run() {
   for (const d of Object.keys(sum).sort()) { const x = sum[d]; games += x.line; tech += x.technical;
     console.log(d + " (still to start): " + x.games + " games ready, " + x.line + " with a line, " + x.pick + " with at least one pick; saved inputs usable for " + x.inputs + ", refused for " + x.rejected + ". Markets with a line: " + x.picks + " picks, " + x.none + " without.");
     console.log("  why no pick: " + (top(x.why, 22).map(([w, n]) => n + "x " + w).join(" | ") || "NaN")); if (x.technical) console.log("  games stopped by a technical reason: " + x.technical + ", made at " + top(x.made, 12).map(([h, n]) => h + " " + n).join(", ")); for (const [l] of top(x.league, 14)) if (x.empty[l] && !x.league[l][1]) console.log("  no pick at all in " + l + " (" + x.league[l][0] + " games): " + top(x.empty[l], 5).map(([w, n]) => n + "x " + w).join(" | ")); console.log("  leagues (games, with a pick): " + top(x.league, 14).map(([l, n]) => l + " " + n.join("/")).join(", ")); }
+  { const c = priceCount(games1, now), t = (o) => Object.entries(o).sort((a, b) => b[1] - a[1]).map(([k, n]) => k + " " + n).join(", ") || "none"; console.log("Prices (shadow): " + c.lines + " lines, " + c.own + " with a price of their own bookmaker; of " + c.tried + " looked up at the others " + c.extra + " have the same line (" + t(c.book) + "); not found: " + t(c.why) + ". Market (lines/own/other): " + Object.entries(c.market).map(([k, v]) => k + " " + v.join("/")).join(", ")); }
   if (!games) console.log("Nothing is ready."); if (bad.length) console.log("Records that could not be read: " + bad.length + " (" + bad[0] + ")");
   if (tech > 0.1 * games) { console.log("::error::" + tech + " of " + games + " ready games have markets without a pick for a technical reason."); process.exitCode = 1; }
 }
