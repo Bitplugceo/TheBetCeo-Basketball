@@ -118,7 +118,7 @@ index: index,
 row: row
 }); else if (byEvent.get(eventKey).signature !== signature) conflicts.add(eventKey);
 });
-const picked = Array.from(byEvent.values()).filter(r => !conflicts.has(r.eventKey)).sort((a, b) => b.ms - a.ms || a.index - b.index).slice(0, 10);
+const picked = Array.from(byEvent.values()).filter(r => !conflicts.has(r.eventKey)).sort((a, b) => b.ms - a.ms || a.index - b.index).slice(0, 5);
 const out = picked.map(r => r.value);
 out.__bbDates = picked.map(r => r.date);
 out.__bbEventIds = picked.map(r => r.id);
@@ -174,7 +174,7 @@ if (!Array.isArray(arr) || !arr.length || !Array.isArray(dates) || dates.length 
 const fallback = bbP3SelectCanonicalLedgerSeries(side, ctx, root, marketKey, metric, 10);
 return fallback.length ? fallback : [];
 }
-const values = arr.slice(0, 10), dateValues = dates.slice(0, 10), tags = bbTagsForSeries(ctx, values, dateValues, marketKey);
+const values = arr.slice(0, 5), dateValues = dates.slice(0, 5), tags = bbTagsForSeries(ctx, values, dateValues, marketKey);
 let out = bbP3SelectValidatedHistory(values, dateValues, tags, root, 10, marketKey, bbP3ResolveTeamId(root, side), bbP3ResolveCompetitionId(root, side));
 if (!out.length) {
 const ledger = bbP3SelectCanonicalLedgerSeries(side, ctx, root, marketKey, metric, 10);
@@ -198,7 +198,7 @@ function getManualAllowedSeries(side, marketKey, parsed, contextRoot = null, _le
 return getManualAllowedSeries_RAW(side, marketKey, parsed, contextRoot, limit);
 }
 function bbCleanManualSeries(a) {
-const v = (Array.isArray(a) ? a : []).slice(0, 10);
+const v = (Array.isArray(a) ? a : []).slice(0, 5);
 return v.every(x => bbStrictFinite(x) && Number.isInteger(Number(x)) && Number(x) >= 0 && Number(x) <= 300) ? v.map(Number) : [];
 }
 function getManualSeries_RAW(side, marketKey, parsed, contextRoot = null, limit = 5) {
@@ -221,8 +221,8 @@ out.__bbManualSource = true;
 return out;
 }
 const ctx = root?.[side] || {};
-if (marketKey === "ft") return (ctx.manualFTScored || ctx.overall?.ftScored5 || []).filter(bbStrictFinite).slice(0, 10).map(Number);
-if (marketKey === "h1") return (ctx.h1Scored || ctx.overall?.h1Scored5 || []).filter(bbStrictFinite).slice(0, 10).map(Number);
+if (marketKey === "ft") return (ctx.manualFTScored || ctx.overall?.ftScored5 || []).filter(bbStrictFinite).slice(0, 5).map(Number);
+if (marketKey === "h1") return (ctx.h1Scored || ctx.overall?.h1Scored5 || []).filter(bbStrictFinite).slice(0, 5).map(Number);
 return [];
 }
 function getManualAllowedSeries_RAW(side, marketKey, parsed, contextRoot = null, limit = 5) {
@@ -245,8 +245,8 @@ out.__bbManualSource = true;
 return out;
 }
 const ctx = root?.[side] || {};
-if (marketKey === "ft") return (ctx.overall?.ftAllowed5 || []).filter(bbStrictFinite).slice(0, 10).map(Number);
-if (marketKey === "h1") return (ctx.h1Allowed || ctx.overall?.h1Allowed5 || []).filter(bbStrictFinite).slice(0, 10).map(Number);
+if (marketKey === "ft") return (ctx.overall?.ftAllowed5 || []).filter(bbStrictFinite).slice(0, 5).map(Number);
+if (marketKey === "h1") return (ctx.h1Allowed || ctx.overall?.h1Allowed5 || []).filter(bbStrictFinite).slice(0, 5).map(Number);
 return [];
 }
 function getH2HSeries(side, marketKey, parsed, contextRoot = null) {

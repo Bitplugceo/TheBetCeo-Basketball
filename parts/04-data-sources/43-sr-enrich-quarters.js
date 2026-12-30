@@ -23,7 +23,7 @@ B: 0
 };
 played.filter(function(g) {
 return (g.home.code === A || g.away.code === A) && (g.home.code === B || g.away.code === B);
-}).slice(0, 10).forEach(function(g) {
+}).slice(0, 5).forEach(function(g) {
 want.set(String(g.id), g);
 });
 played.forEach(function(g) {

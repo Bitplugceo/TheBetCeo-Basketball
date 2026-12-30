@@ -146,7 +146,7 @@ if (!_valid(g) || !_sameComp(g)) return;
 if (String(g.home && g.home.code) === String(id)) counts.home++;
 else if (String(g.away && g.away.code) === String(id)) counts.away++;
 });
-if (counts.home < 10 || counts.away < 10) need.push({
+if (counts.home < 5 || counts.away < 5) need.push({
 side: side,
 id: id,
 counts: counts
@@ -261,8 +261,8 @@ return isTarget && Number.isInteger(h) && Number.isInteger(a) && h > 0 && a > 0;
 }).length;
 const needMore = [];
 /* the first question brings five games; when ten are not there, twenty are asked for */
-if (idA && countFor(idA) < 10) needMore.push([ "A", idA ]);
-if (idB && countFor(idB) < 10) needMore.push([ "B", idB ]);
+if (idA && countFor(idA) < 5) needMore.push([ "A", idA ]);
+if (idB && countFor(idB) < 5) needMore.push([ "B", idB ]);
 let _deepAdded = 0;
 if (needMore.length) {
 const deeper = await Promise.all(needMore.map(([side, id]) => srGet("stats_team_lastx/" + id + "/20", 36e5, _srGameEndFor(id)).then(d => ({

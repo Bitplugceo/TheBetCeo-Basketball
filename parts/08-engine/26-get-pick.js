@@ -51,7 +51,7 @@ const el = document.getElementById(id);
 if (!el) return;
 const q = stats?.inputIntegrity || null;
 const count = Math.max(0, Math.min(10, Math.floor(Number(q?.completeOverall) || 0)));
-if (q?.ok && count >= 10) {
+if (q?.ok && count >= 5) {
 el.style.display = "inline";
 el.style.color = "#2f8f4a";
 el.textContent = "· " + count + "/10 aligned";
@@ -72,7 +72,7 @@ if (isFetchedAuthoritative(side, root) && ctx) {
 const raw = ctx.ftScored5;
 const dates = ctx.ftScoredDates5;
 if (Array.isArray(raw) && raw.length && Array.isArray(dates) && dates.length === raw.length) {
-const values = raw.slice(0, 10), dateValues = dates.slice(0, 10), tags = bbTagsForSeries(ctx, values, dateValues, "ft");
+const values = raw.slice(0, 5), dateValues = dates.slice(0, 5), tags = bbTagsForSeries(ctx, values, dateValues, "ft");
 const selected = bbP3SelectValidatedHistory(values, dateValues, tags, root, 10, "ft", bbP3ResolveTeamId(root, side), bbP3ResolveCompetitionId(root, side));
 if (selected.length) return selected;
 }

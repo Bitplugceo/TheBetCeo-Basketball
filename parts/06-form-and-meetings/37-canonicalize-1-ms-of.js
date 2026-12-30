@@ -55,7 +55,7 @@ oppQ4: null
 }));
 });
 out.sort((a, b) => msOf(b.date) - msOf(a.date));
-return out.slice(0, 10);
+return out.slice(0, 5);
 };
 const homeFtRows = _unverifiedVenueFt([ "homeGameRows5", "homeGameRows", "overallGameRows5", "overallGameRows", "gameRows5" ], true);
 const awayFtRows = _unverifiedVenueFt([ "awayGameRows5", "awayGameRows", "overallGameRows5", "overallGameRows", "gameRows5" ], false);

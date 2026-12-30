@@ -277,7 +277,7 @@ const next = refs.slice(at, at + need);
 at += next.length;
 summaries = summaries.concat(await Promise.all(next.map(_h2hRead)));
 }
-const _h2hAll = summaries.filter(_h2hUsable).sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0)), _h2hKeep = new Set(_h2hAll.filter(_h2hOwn).slice(0, 10));
+const _h2hAll = summaries.filter(_h2hUsable).sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0)), _h2hKeep = new Set(_h2hAll.filter(_h2hOwn).slice(0, 5));
 for (const g of _h2hAll) if (_h2hKeep.size < 20) _h2hKeep.add(g);
 return _h2hFlag(_h2hAll.filter(g => _h2hKeep.has(g)));
 }

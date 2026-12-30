@@ -53,7 +53,7 @@ function seasons(file) {
   });
   return added;
 }
-function results(id) { var el = document.getElementById(id), t = String(el && el.value || "").split(/[\s,;]+/).filter(Boolean); return t.every(function (v) { return /^\d+$/.test(v) && Number(v) <= 300; }) ? t.map(Number).slice(0, 10) : []; }
+function results(id) { var el = document.getElementById(id), t = String(el && el.value || "").split(/[\s,;]+/).filter(Boolean); return t.every(function (v) { return /^\d+$/.test(v) && Number(v) <= 300; }) ? t.map(Number).slice(0, 5) : []; }
 /* the rating of the game that is being predicted, as seen from Team A, or null */
 function find(league, meta) { st.last = null; return st.last = where(st.file, league, meta); }
 /* the same search in any file of coming games of this shape */

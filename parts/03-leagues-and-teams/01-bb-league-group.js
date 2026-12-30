@@ -88,6 +88,6 @@ function bbOtAllowance(league, marketKey, margin) {
 return 0;
 }
 const BB_H2H_FROM_ISO = "2024-01-01";
-const BB_H2H_WINDOW = 10;
+const BB_H2H_WINDOW = 5;
 const BB_H2H_MIN_MEETINGS = 2;
 const BB_H2H_SUPPORT_SHARE = .6;

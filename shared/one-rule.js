@@ -1,13 +1,13 @@
 /* === ONE-RULE BEGIN === */
 /* Design: the rule of the engine, the same in all five (shared/one-rule.js, copied into the page as it is), by the owner's orders of 23 Dec 2026.
-   Hard: a pick stays only when the meetings (up to 10) AND the recent form (the last 10 games) stand behind it, on the same market, the same line and the same side, 60% each. One of them against
-   it: no play. Fewer than two meetings that decide: the form decides alone. A market of both teams (total, a half, a period, handicap, winner) asks the last ten of both; a market of one team only
+   Hard: a pick stays only when the meetings (up to 5) AND the recent form (the last 5 games) stand behind it, on the same market, the same line and the same side, 60% each. One of them against
+   it: no play. Fewer than two meetings that decide: the form decides alone. A market of both teams (total, a half, a period, handicap, winner) asks the last five of both; a market of one team only
    that team's own. A game that ended exactly on the line says nothing and is left out. A team with fewer than MIN games that decide is not known well enough, and there is no pick.
    Normal: both checks are shown, neither stops a pick. The page always starts in Hard, the choice is never saved, and the background run is always Hard.
    tag(): saved with a prediction, so one made in the other mode or under an older rule is not shown as if it were this one. */
 (function (root) {
   "use strict";
-  var MEETINGS = 10, FORM = 10, MIN = 5, ID = "meetings-form-1", mode = "hard";
+  var MEETINGS = 5, FORM = 5, MIN = 4, ID = "meetings-form-last5-1", mode = "hard";
   function num(v) { if (v && typeof v === "object" && !Array.isArray(v)) v = v.value; return typeof v === "number" && isFinite(v) ? v : typeof v === "string" && v.trim() !== "" && isFinite(Number(v)) ? Number(v) : NaN; }
   /* how many of n deciding games must stand behind the pick: 2 of 2, 2 of 3, 3 of 4, 3 of 5, 4 of 6, 5 of 7, 5 of 8, 6 of 9, 6 of 10 */
   function need(n) { n = Math.floor(Number(n)); return !(n >= 2) ? NaN : n > 5 ? Math.ceil(0.6 * n - 1e-9) : Math.min(Math.max(n - 1, 2), 3); }
@@ -18,7 +18,7 @@
     l.forEach(function (v) { if (Math.abs(v - line) < 1e-9) pushes++; else if ((v > line) === (side === "OVER")) hits++; });
     var decided = l.length - pushes; return { used: l.length, hits: hits, pushes: pushes, decided: decided, required: decided >= 2 ? need(decided) : null };
   }
-  /* the last ten games. teams: { A: values, B: values }, or only the one team of a team market. PASS when every one of them stands behind the pick, FAIL when one does not, UNAVAILABLE when one
+  /* the last five games. teams: { A: values, B: values }, or only the one team of a team market. PASS when every one of them stands behind the pick, FAIL when one does not, UNAVAILABLE when one
      has too few games */
   function form(teams, line, side) {
     line = num(line); side = String(side || "").toUpperCase(); var keys = Object.keys(teams || {}), out = { status: "UNAVAILABLE", A: null, B: null, text: "no line or side to check" };

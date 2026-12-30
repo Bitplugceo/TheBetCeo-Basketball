@@ -72,7 +72,7 @@ overall: usableIds(b.overall).length,
 home: usableIds(b.home).length,
 away: usableIds(b.away).length
 };
-if (historyCounts.overall < 10 || historyCounts.home < 5 || historyCounts.away < 5) {
+if (historyCounts.overall < 5 || historyCounts.home < 5 || historyCounts.away < 5) {
 good = false;
 try {
 engineDebug("Worker schedule cache skipped: L10 overall contract not met; using live schedule history", {

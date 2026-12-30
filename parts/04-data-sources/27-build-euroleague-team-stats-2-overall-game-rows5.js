@@ -151,14 +151,14 @@ oppQ4: Array.isArray(g.qo) && g.qo.length === 4 ? g.qo[3] : null
 });
 const _homeVenue = eligiblePool.filter(g => g.regulationVerified === true && Number(g.ms) > 0 && Number(g.os) > 0 && g.isHome === true).map(_mapEuroVenueRow);
 const _awayVenue = eligiblePool.filter(g => g.regulationVerified === true && Number(g.ms) > 0 && Number(g.os) > 0 && g.isHome === false).map(_mapEuroVenueRow);
-const homeGameRows5 = _homeVenue.slice(0, 10);
-const awayGameRows5 = _awayVenue.slice(0, 10);
-const homeH1GameRows5 = _homeVenue.filter(r => Number.isInteger(r.h1) && Number.isInteger(r.oh1)).slice(0, 10);
-const awayH1GameRows5 = _awayVenue.filter(r => Number.isInteger(r.h1) && Number.isInteger(r.oh1)).slice(0, 10);
-const homeH2GameRows5 = _homeVenue.filter(r => Number.isInteger(r.h2) && Number.isInteger(r.oh2)).slice(0, 10);
-const awayH2GameRows5 = _awayVenue.filter(r => Number.isInteger(r.h2) && Number.isInteger(r.oh2)).slice(0, 10);
-const homeQGameRows5 = _homeVenue.filter(r => [ r.q1, r.q2, r.q3, r.q4, r.oppQ1, r.oppQ2, r.oppQ3, r.oppQ4 ].every(Number.isInteger)).slice(0, 10);
-const awayQGameRows5 = _awayVenue.filter(r => [ r.q1, r.q2, r.q3, r.q4, r.oppQ1, r.oppQ2, r.oppQ3, r.oppQ4 ].every(Number.isInteger)).slice(0, 10);
+const homeGameRows5 = _homeVenue.slice(0, 5);
+const awayGameRows5 = _awayVenue.slice(0, 5);
+const homeH1GameRows5 = _homeVenue.filter(r => Number.isInteger(r.h1) && Number.isInteger(r.oh1)).slice(0, 5);
+const awayH1GameRows5 = _awayVenue.filter(r => Number.isInteger(r.h1) && Number.isInteger(r.oh1)).slice(0, 5);
+const homeH2GameRows5 = _homeVenue.filter(r => Number.isInteger(r.h2) && Number.isInteger(r.oh2)).slice(0, 5);
+const awayH2GameRows5 = _awayVenue.filter(r => Number.isInteger(r.h2) && Number.isInteger(r.oh2)).slice(0, 5);
+const homeQGameRows5 = _homeVenue.filter(r => [ r.q1, r.q2, r.q3, r.q4, r.oppQ1, r.oppQ2, r.oppQ3, r.oppQ4 ].every(Number.isInteger)).slice(0, 5);
+const awayQGameRows5 = _awayVenue.filter(r => [ r.q1, r.q2, r.q3, r.q4, r.oppQ1, r.oppQ2, r.oppQ3, r.oppQ4 ].every(Number.isInteger)).slice(0, 5);
 return {
 scored: scored.slice(0, 20),
 allowed: allowed.slice(0, 20),

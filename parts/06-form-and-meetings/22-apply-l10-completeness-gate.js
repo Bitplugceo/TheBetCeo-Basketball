@@ -26,7 +26,7 @@ let n = 0;
 for (let i = 0; i < parts.length; i++) { if (/^\d+(?:\.0+)?$/.test(parts[i].trim())) n++; }
 return n;
 };
-const required = 10;
+const required = 5;
 const missing = [];
 const _gateLeagueEl = _doc.getElementById("leagueSelect");
 const _gateLeague = _gateLeagueEl && _gateLeagueEl.value ? String(_gateLeagueEl.value) : "";

@@ -1,6 +1,6 @@
 /* PART of index.html. */
 function bbStrictL10Window(games, fixtureSeasonId) {
-const REQUIRED = 10;
+const REQUIRED = 5;
 const _bbSeen10 = new Set;
 const list = (Array.isArray(games) ? games : []).filter(g => {
 if (!g || g.eventId == null || !Number.isFinite(Number(g.ts)) || Number(g.ts) > Date.now()) return false;

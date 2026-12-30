@@ -65,7 +65,7 @@ add("handicap", "FT", "FTH2H");
 return out;
 }();
 const wholeSeries = str => String(str || "").split(/[\s,;]+/).filter(Boolean).every(v => /^\d+$/.test(v) && Number(v) <= 300) ? parseSeries(str) : [];
-const parseSeries = str => String(str || "").split(/[\s,;]+/).filter(Boolean).map(Number).filter(v => Number.isFinite(v) && v >= 0).slice(0, 10);
+const parseSeries = str => String(str || "").split(/[\s,;]+/).filter(Boolean).map(Number).filter(v => Number.isFinite(v) && v >= 0).slice(0, 5);
 function captureSeries() {
 const o = {};
 Object.keys(SID).forEach(mk => {

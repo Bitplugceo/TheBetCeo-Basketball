@@ -39,7 +39,7 @@ const _seasonOf = (bbL10State(d[1]) || {}).seasonId || "";
 const role = wantHome ? "home" : "away";
 const market = String(d[3] || "").toLowerCase();
 const venueProp = market === "ft" ? role + "GameRows5" : market === "1h" ? role + "H1GameRows5" : market === "2h" ? role + "H2GameRows5" : role + market.toUpperCase() + "GameRows5";
-const rows = bbPickFirstNonEmptyArray(ctx && ctx[venueProp], ctx && ctx[role + "GameRows5"], all.filter(r => r && r.isHome === wantHome)).filter(r => r && bbStrictFinite(r[d[4]]) && bbStrictFinite(r[d[5]]) && r.isHome === wantHome && (!_seasonOf || !r.seasonId || String(r.seasonId) === String(_seasonOf))).slice(0, 10);
+const rows = bbPickFirstNonEmptyArray(ctx && ctx[venueProp], ctx && ctx[role + "GameRows5"], all.filter(r => r && r.isHome === wantHome)).filter(r => r && bbStrictFinite(r[d[4]]) && bbStrictFinite(r[d[5]]) && r.isHome === wantHome && (!_seasonOf || !r.seasonId || String(r.seasonId) === String(_seasonOf))).slice(0, 5);
 const sv = rows.map(r => Number(r[d[4]]));
 const av = rows.map(r => Number(r[d[5]]));
 if (sEl) sEl.value = sv.length ? sv.join(",") : "";

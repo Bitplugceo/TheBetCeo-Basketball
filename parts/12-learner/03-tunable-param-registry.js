@@ -8,7 +8,7 @@ if (typeof injMult === "boolean") return 1;
 return 1 + Math.max(0, Math.min(.2, (1 - inj) * f));
 }
 /* Design: Every league uses the last 10 games everywhere live; H2H keeps its own window. */
-var BB_LIVE_FORM_WINDOW = 10;
+var BB_LIVE_FORM_WINDOW = 5;
 function resolveFtSeries(side, ctx, opts) {
 opts = opts || {};
 const limit = Number(opts.limit) > 0 ? Math.min(BB_LIVE_FORM_WINDOW, Math.floor(Number(opts.limit))) : BB_LIVE_FORM_WINDOW;

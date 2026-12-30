@@ -1,5 +1,5 @@
 /* PART of index.html. Inside fetchScheduleCore, piece 4 of 6. */
-const awayQRows5 = _awayVenue.filter(row => [ row.q1, row.q2, row.q3, row.q4, row.oppQ1, row.oppQ2, row.oppQ3, row.oppQ4 ].every(Number.isSafeInteger)).slice(0, 10);
+const awayQRows5 = _awayVenue.filter(row => [ row.q1, row.q2, row.q3, row.q4, row.oppQ1, row.oppQ2, row.oppQ3, row.oppQ4 ].every(Number.isSafeInteger)).slice(0, 5);
 const h1Scored5Dates = [];
 summaries.filter(Boolean).forEach(game => {
 if (!(bbStrictFinite(game.ms) && bbStrictFinite(game.os) && Number.isSafeInteger(game.ms) && Number.isSafeInteger(game.os) && game.ms > 0 && game.os > 0)) return;

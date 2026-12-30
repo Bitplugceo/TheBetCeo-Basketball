@@ -5,7 +5,7 @@ const _rw = typeof bbResolveRecencyWeights === "function" ? bbResolveRecencyWeig
 const _wmean = (vals, ws) => typeof bbRecencyWeightedMean === "function" ? bbRecencyWeightedMean(vals, ws || _rw) : bbArithmeticMean(vals);
 const root = contextData || (typeof AppState !== "undefined" ? AppState.context?.data : null) || {};
 const _blendEligible = (!Array.isArray(_rw) || _rw.every(w => Number(w) === 1));
-const _finalMean = vals => _blendEligible && typeof bbL10RecencyBlendMean === "function" ? bbL10RecencyBlendMean(vals.slice(0, 10), league, marketKey) : _wmean(vals);
+const _finalMean = vals => _blendEligible && typeof bbL10RecencyBlendMean === "function" ? bbL10RecencyBlendMean(vals.slice(0, 5), league, marketKey) : _wmean(vals);
 const sourceIsFetched = isFetchedAuthoritative(side, root, marketKey);
 if (sourceIsFetched && series?.__bbP3Eligible !== true) {
 if (typeof engineDebug === "function") engineDebug("P3 fetched-series mean refused: series lacks strict cutoff/competition/identity validation", {

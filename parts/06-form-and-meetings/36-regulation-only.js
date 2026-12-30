@@ -19,7 +19,7 @@ return !/FT/.test(String(id || "")) || value > 0;
 };
 const validFive = (value, id) => {
 const xs = parseFive(value);
-return xs.length === 10 && xs.every(x => validScoreValue(x, id));
+return xs.length === 5 && xs.every(x => validScoreValue(x, id));
 };
 function requiredSeriesIds(league) {
 const periods = typeof getLeagueRegulationPeriods === "function" ? getLeagueRegulationPeriods(league) : null;
@@ -151,10 +151,10 @@ if (metric.startsWith("1H") || metric.startsWith("2H")) rows = node && (node.per
 const latest = verifyOnce(metric, rows, teamId);
 if (!latest) return;
 const values = latest.map(r => r && r[spec.key]);
-const valuesOk = values.length === 10 && values.every(v => Number.isInteger(v) && v >= 0);
+const valuesOk = values.length === 5 && values.every(v => Number.isInteger(v) && v >= 0);
 if (!valuesOk) {
 const displayedManual = parseFive(($(id) || {}).value);
-if (!(displayedManual.length === 10 && displayedManual.every(v => validScoreValue(v, id)))) missing.push({
+if (!(displayedManual.length === 5 && displayedManual.every(v => validScoreValue(v, id)))) missing.push({
 id: id,
 label: "Team " + side + " " + metric.replace(/Scored|Allowed/, x => " " + x),
 validDisplayed: values.filter(v => Number.isInteger(v) && v >= 0).length
@@ -277,7 +277,7 @@ const sideName = pre === "a" ? "Team A" : "Team B";
 const el = document.getElementById(pre + mkt + kind + venue);
 if (!el) return;
 const n = String(el.value || "").split(/[,;\s]+/).filter(x => x.trim() !== "" && Number.isFinite(Number(x))).length;
-if (n > 0 && n < 10) venueLabels.push(sideName + " " + venue + " " + mkt + " " + kind + " " + n + "/10");
+if (n > 0 && n < 5) venueLabels.push(sideName + " " + venue + " " + mkt + " " + kind + " " + n + "/5");
 });
 });
 });

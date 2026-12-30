@@ -59,7 +59,7 @@ const own = Array.from((_bbKnownGames.get(league + "|" + id) || new Map).values(
 out[side] = own.concat(more).filter(g => !(start > 0) || g.t < start + 108e5).sort((x, y) => y.t - x.t);
 const sd = root[side]; if (!sd) return;
 const ov = sd.overall || {};
-(ov.overallGameRows5 || ov.overallGameRows || []).slice(0, 10).forEach(r => { const n = _bbKnownNames.get(league + "|" + r.opponentId); if (n) out.names[r.opponentId] = n; });
+(ov.overallGameRows5 || ov.overallGameRows || []).slice(0, 5).forEach(r => { const n = _bbKnownNames.get(league + "|" + r.opponentId); if (n) out.names[r.opponentId] = n; });
 /* LOCKED NOTE #22: chosen by the owner, see LOCKED-NOTES.md. */
 if (start > 0) sd.restDays = GamesUsed.rest(out[side].concat({ t: Date.parse(sd.lastGameDate || ""), done: true }), start, bbRestZone(league));
 sd.restVerified = !!(extra && extra.covered);

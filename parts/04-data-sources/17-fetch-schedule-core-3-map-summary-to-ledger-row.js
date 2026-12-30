@@ -16,13 +16,13 @@ let _homeCompleteCount = 0;
 let _awayCompleteCount = 0;
 const _VENUE_HISTORY_SCAN_CAP = 90;
 const _historyTargetReached = () => {
-if (_completeCount < 10) return false;
-const venueSamplesComplete = _homeCompleteCount >= 10 && _awayCompleteCount >= 10;
+if (_completeCount < 5) return false;
+const venueSamplesComplete = _homeCompleteCount >= 5 && _awayCompleteCount >= 5;
 const venueScanComplete = _poolCursor >= Math.min(_summaryPool.length, _VENUE_HISTORY_SCAN_CAP);
 return venueSamplesComplete || venueScanComplete;
 };
 while (_poolCursor < _summaryPool.length && !_historyTargetReached()) {
-const _batchSize = Math.max(1, Math.min(40, _summaryPool.length - _poolCursor, _completeCount >= 10 ? _VENUE_HISTORY_SCAN_CAP - _poolCursor : 40));
+const _batchSize = Math.max(1, Math.min(40, _summaryPool.length - _poolCursor, _completeCount >= 5 ? _VENUE_HISTORY_SCAN_CAP - _poolCursor : 40));
 const _batch = _summaryPool.slice(_poolCursor, _poolCursor + _batchSize);
 _poolCursor += _batch.length;
 const _batchOut = await Promise.all(_batch.map(_summarizeRef));
@@ -228,10 +228,10 @@ oppQ4: Array.isArray(game.qOpp) && game.qOpp.length === 4 ? game.qOpp[3] : null
 /* the final score of a game counts at home and away also when its quarters are missing; halves and quarters are looked for among all games */
 const _homeVenue = _validSummaries.slice().sort(_newestFirst).filter(g => _validFtGame(g) && g.isHome === true).map(_mapSummaryToLedgerRow);
 const _awayVenue = _validSummaries.slice().sort(_newestFirst).filter(g => _validFtGame(g) && g.isHome === false).map(_mapSummaryToLedgerRow);
-const homeGameRows5 = _homeVenue.slice(0, 10);
-const awayGameRows5 = _awayVenue.slice(0, 10);
-const homeH1GameRows5 = _homeVenue.filter(row => Number.isSafeInteger(row.h1) && Number.isSafeInteger(row.oh1)).slice(0, 10);
-const awayH1GameRows5 = _awayVenue.filter(row => Number.isSafeInteger(row.h1) && Number.isSafeInteger(row.oh1)).slice(0, 10);
-const homeH2GameRows5 = _homeVenue.filter(row => Number.isSafeInteger(row.h2) && Number.isSafeInteger(row.oh2)).slice(0, 10);
-const awayH2GameRows5 = _awayVenue.filter(row => Number.isSafeInteger(row.h2) && Number.isSafeInteger(row.oh2)).slice(0, 10);
-const homeQRows5 = _homeVenue.filter(row => [ row.q1, row.q2, row.q3, row.q4, row.oppQ1, row.oppQ2, row.oppQ3, row.oppQ4 ].every(Number.isSafeInteger)).slice(0, 10);
+const homeGameRows5 = _homeVenue.slice(0, 5);
+const awayGameRows5 = _awayVenue.slice(0, 5);
+const homeH1GameRows5 = _homeVenue.filter(row => Number.isSafeInteger(row.h1) && Number.isSafeInteger(row.oh1)).slice(0, 5);
+const awayH1GameRows5 = _awayVenue.filter(row => Number.isSafeInteger(row.h1) && Number.isSafeInteger(row.oh1)).slice(0, 5);
+const homeH2GameRows5 = _homeVenue.filter(row => Number.isSafeInteger(row.h2) && Number.isSafeInteger(row.oh2)).slice(0, 5);
+const awayH2GameRows5 = _awayVenue.filter(row => Number.isSafeInteger(row.h2) && Number.isSafeInteger(row.oh2)).slice(0, 5);
+const homeQRows5 = _homeVenue.filter(row => [ row.q1, row.q2, row.q3, row.q4, row.oppQ1, row.oppQ2, row.oppQ3, row.oppQ4 ].every(Number.isSafeInteger)).slice(0, 5);

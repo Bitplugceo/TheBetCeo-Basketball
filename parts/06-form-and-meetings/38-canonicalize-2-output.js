@@ -10,7 +10,7 @@ const eligible = candidates.filter(r => {
 const _settleMs = Number.isFinite(r.providerSettledAtMs) ? r.providerSettledAtMs : Number.isFinite(r.settledAtMs) ? r.settledAtMs : r.availabilityEstimateMs;
 return Number.isFinite(_settleMs) && _settleMs < cutoff && _settleMs <= Date.now() && r.timestamp <= Date.now();
 });
-const rows = eligible.slice(0, 10);
+const rows = eligible.slice(0, 5);
 const pick = key => rows.map(r => r[key]);
 const halfRows = rows.filter(r => [ r.h1, r.oh1, r.h2, r.oh2 ].every(Number.isSafeInteger));
 const quarterRows = rows.filter(r => [ r.q1, r.q2, r.q3, r.q4, r.oppQ1, r.oppQ2, r.oppQ3, r.oppQ4 ].every(Number.isSafeInteger));
@@ -55,13 +55,13 @@ opponentRegulationScore: opp
 }, Object.fromEntries([ "h1", "oh1", "h2", "oh2", "q1", "q2", "q3", "q4", "oppQ1", "oppQ2", "oppQ3", "oppQ4" ].filter(k => safeInt(r[k])).map(k => [ k, Number(r[k]) ]))));
 });
 out.sort((a, b) => msOf(b.date) - msOf(a.date));
-return out.slice(0, 10);
+return out.slice(0, 5);
 };
 const homeRows = _venueRowsFromStats([ "homeGameRows5", "homeGameRows" ], true, []);
 const awayRows = _venueRowsFromStats([ "awayGameRows5", "awayGameRows" ], false, []);
-const homeFallback = rows.filter(r => r.isHome === true).slice(0, 10), awayFallback = rows.filter(r => r.isHome === false).slice(0, 10);
+const homeFallback = rows.filter(r => r.isHome === true).slice(0, 5), awayFallback = rows.filter(r => r.isHome === false).slice(0, 5);
 [ [ homeRows, homeFallback ], [ awayRows, awayFallback ] ].forEach(([ list, more ]) => {
-more.forEach(r => { if (list.length < 10 && !list.some(x => String(x.eventId) === String(r.eventId))) list.push(r); });
+more.forEach(r => { if (list.length < 5 && !list.some(x => String(x.eventId) === String(r.eventId))) list.push(r); });
 list.sort((a, b) => msOf(b.date) - msOf(a.date));
 });
 const homeH1Rows = _venueRowsFromStats([ "homeH1GameRows5", "homeGameRows5", "homeGameRows" ], true, [ "h1", "oh1" ]);
@@ -83,7 +83,7 @@ seen.add(id);
 out.push(r);
 });
 out.sort((a, b) => msOf(b.date) - msOf(a.date));
-return out.slice(0, 10);
+return out.slice(0, 5);
 };
 const _homeQRowsFallback = [ 1, 2, 3, 4 ].map((q, i) => _mergeVenueFallback(homeQRows[i], homeRows, [ "q" + q, "oppQ" + q ]));
 const _awayQRowsFallback = [ 1, 2, 3, 4 ].map((q, i) => _mergeVenueFallback(awayQRows[i], awayRows, [ "q" + q, "oppQ" + q ]));
@@ -173,7 +173,7 @@ return r.availabilityEstimated;
 policy: "estimated_rows_are_conservative_proxies_not_settlement_proof"
 },
 inputIntegrity: {
-ok: rows.length === 10,
+ok: rows.length === 5,
 overallAligned: true,
 completeOverall: rows.length,
 completeH1: halfRows.length,
@@ -189,7 +189,7 @@ h2GameRows5: halfRows,
 qGameRows5: periods === 4 ? quarterRows : [],
 sameEventSample: true,
 periods: periods,
-reason: rows.length === 10 ? (periods === 4 ? quarterRows.length : halfRows.length) === 10 ? "all markets share the same 10 verified event IDs" : "full-game sample verified; period series cover " + (periods === 4 ? quarterRows.length : halfRows.length) + "/10 verified games" : "only " + rows.length + " complete same-event regulation records available"
+reason: rows.length === 5 ? (periods === 4 ? quarterRows.length : halfRows.length) === 5 ? "all markets share the same 5 verified event IDs" : "full-game sample verified; period series cover " + (periods === 4 ? quarterRows.length : halfRows.length) + "/10 verified games" : "only " + rows.length + " complete same-event regulation records available"
 },
 canonicalSampleEventIds: pick("eventId"),
 lastGameDate: rows[0] && rows[0].date || ""

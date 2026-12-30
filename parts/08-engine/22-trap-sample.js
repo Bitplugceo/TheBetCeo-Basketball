@@ -22,7 +22,7 @@ const s = bbStrictFinite(sc[i]) ? Number(sc[i]) : NaN, a2 = bbStrictFinite(al[i]
 const v = s + a2;
 if (Number.isFinite(v) && v >= 0) {
 vals.push(v);
-dts.push(_d ? String(_d[i]).slice(0, 10) + "|" + Math.min(s, a2) + "|" + Math.max(s, a2) : null);
+dts.push(_d ? String(_d[i]).slice(0, 5) + "|" + Math.min(s, a2) + "|" + Math.max(s, a2) : null);
 }
 }
 const _out = vals;
@@ -97,7 +97,7 @@ if (!Number.isFinite(f) || !Number.isFinite(h) || h > f) continue;
 const v = f - h;
 if (v < 0) continue;
 vals.push(v);
-dts.push(dates ? String(dates[i]).slice(0, 10) : null);
+dts.push(dates ? String(dates[i]).slice(0, 5) : null);
 }
 const out = vals;
 out.__bbDayKeys = dts;

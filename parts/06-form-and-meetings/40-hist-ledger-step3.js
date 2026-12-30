@@ -134,7 +134,7 @@
 
 (function (root) {
   "use strict";
-  var REQUIRED = 10;
+  var REQUIRED = 5;
   function updateLabels() {
     var doc = root.document; if (!doc || !doc.querySelectorAll) return 0;
     var nodes = doc.querySelectorAll(".last5-label-note[data-count-for]"), updated = 0;

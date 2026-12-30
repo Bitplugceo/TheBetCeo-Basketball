@@ -21,7 +21,7 @@ function lower(v) { return String(v == null ? "" : v).trim().toLowerCase(); }
 function killed() { try { return localStorage.getItem(KILL) === "1"; } catch (_e) { return false; } }
 /* the proven settings rest: switched off here, by the server, or not heard of for two days */
 function resting() { var at = Number(st.fetchedAtMs) || 0; return killed() || !!st.registry && (st.registry.killed === true || Date.now() - at >= 48 * 36e5); }
-function parseSeries(str) { if (!String(str || "").split(/[\s,;]+/).filter(Boolean).every(function (v) { return /^\d+$/.test(v) && Number(v) <= 300; })) return []; return String(str || "").split(/[\s,;]+/).filter(Boolean).map(Number).filter(function (v) { return isFinite(v) && v >= 0; }).slice(0, 10); }
+function parseSeries(str) { if (!String(str || "").split(/[\s,;]+/).filter(Boolean).every(function (v) { return /^\d+$/.test(v) && Number(v) <= 300; })) return []; return String(str || "").split(/[\s,;]+/).filter(Boolean).map(Number).filter(function (v) { return isFinite(v) && v >= 0; }).slice(0, 5); }
 function seriesFor(mk) {
   var ids = SID[mk];
   if (!ids || typeof document === "undefined") return null;

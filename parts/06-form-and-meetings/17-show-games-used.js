@@ -11,9 +11,9 @@ return v && v[side] && ls && ls.value && v.league === ls.value && Number(v.match
 function bbL10Note(side, name) {
 const s = bbL10State(side); if (!s) return "";
 /* LOCKED NOTE #18: chosen by the owner, see LOCKED-NOTES.md. */
-if (s.season != null && s.season < 10) return safeText(name) + ": " + s.season + "/10 games of this season so far ⚠ NO PLAY until 10/10";
+if (s.season != null && s.season < 5) return safeText(name) + ": " + s.season + "/5 games of this season so far ⚠ NO PLAY until 5/5";
 /* LOCKED NOTE #21: chosen by the owner, see LOCKED-NOTES.md. */
-if (s.whole != null && s.whole < 10) return safeText(name) + ": " + (10 - s.whole) + " of the last ten games " + (s.whole === 9 ? "has" : "have") + " no period scores yet ⚠ NO PLAY until complete";
+if (s.whole != null && s.whole < 5) return safeText(name) + ": " + (5 - s.whole) + " of the last five games " + (s.whole === 4 ? "has" : "have") + " no period scores yet ⚠ NO PLAY until complete";
 return "";
 }
 /* the small list of the games behind the numbers */
@@ -24,10 +24,10 @@ const under = document.getElementById("h2hSection"), root = AppState.context.dat
 if (!root || !known || !fx || !fx.value || known.event !== String(fx.value)) return void GamesUsed.show(under, null);
 const nameOf = id => known.names[id] || "", ms = r => Date.parse(String(r.date || "")), num = v => bbStrictFinite(v) ? Number(v) : null;
 const sides = [ "A", "B" ].map(side => {
-const sd = root[side] || {}, ov = sd.overall || {}, all = ov.overallGameRows5 || ov.overallGameRows || [], st = bbL10State(side), season = st && st.seasonId || "", used = new Set(all.slice(0, 10).map(r => String(r.eventId)));
-const rows = all.slice(0, 10).map(r => ({ t: ms(r), home: r.isHome === true ? true : r.isHome === false ? false : null, opp: nameOf(r.opponentId), my: num(r.myFT), their: num(r.oppFT), extra: r.overtime === true, old: !!season && !!r.seasonId && String(r.seasonId) !== season }));
+const sd = root[side] || {}, ov = sd.overall || {}, all = ov.overallGameRows5 || ov.overallGameRows || [], st = bbL10State(side), season = st && st.seasonId || "", used = new Set(all.slice(0, 5).map(r => String(r.eventId)));
+const rows = all.slice(0, 5).map(r => ({ t: ms(r), home: r.isHome === true ? true : r.isHome === false ? false : null, opp: nameOf(r.opponentId), my: num(r.myFT), their: num(r.oppFT), extra: r.overtime === true, old: !!season && !!r.seasonId && String(r.seasonId) !== season }));
 const oldest = rows.length ? rows[rows.length - 1].t : 0, games = known[side] || [], notes = [];
-if (st && st.season != null && st.season < 10) notes.push(st.season + " of 10 games of this season so far: NO PLAY until there are ten.");
+if (st && st.season != null && st.season < 5) notes.push(st.season + " of 5 games of this season so far: NO PLAY until there are five.");
 games.filter(g => g.done && !g.other && g.t > oldest && !used.has(g.id) && rows.length).forEach(g => notes.push("Not in the list: " + GamesUsed.day(g.t) + " v " + (g.opp || "unknown") + ", its period scores are not complete."));
 games.filter(g => g.done && g.other).slice(0, 5).forEach(g => notes.push("Other competition, only for the rest days: " + GamesUsed.day(g.t) + " v " + (g.opp || "unknown") + "."));
 if (bbStrictFinite(sd.restDays) && sd.restVerified !== true) notes.push("Rest days count this league only: other competitions could not be checked.");

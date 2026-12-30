@@ -28,4 +28,5 @@ ok("summary per league/market, same-book CLV only", s.total === 2 && s.disagree 
 const report = api.bbShadowMeasurementReport(picks, null);
 ok("report shows SHADOW window counts, no price", /SHADOW last5 vs last10/.test(report) && /disagree 2/.test(report) && !/1\.91/.test(report), report);
 ok("payload carries windowShadow", /windowShadow:/.test(page) && /bbWindowShadowForPick\(pickRow, snapshot\)/.test(page));
+ok("served windows stripped to last 5", /var BB_LIVE_FORM_WINDOW = 5;/.test(page) && /const BB_H2H_WINDOW = 5;/.test(page) && /MEETINGS = 5, FORM = 5/.test(page));
 console.log(`window shadow tests: ${pass} passed, ${fail} failed`); if (fail) process.exit(1);
