@@ -20,6 +20,12 @@ export function leagueTable(games, answers, now) {
   const mid = (l) => (l.length ? l.sort((a, b) => a - b)[l.length >> 1] : null);
   return [...by].sort((a, b) => b[1].n - a[1].n).map(([k, x]) => k + ": lines for " + x.got + " of " + x.n + " games" + (x.got ? ", boxes " + Math.min(...x.boxes) + "-" + Math.max(...x.boxes) + (x.shut ? " (" + x.shut + " closed)" : "") + ", from " + Object.entries(x.lead).map(([b, n]) => b + " " + n).join(", ") + ", read " + Math.max(0, Math.round(mid(x.age))) + " min ago in the middle; confirmed " + x.sure + ", within a point " + x.near + ", further apart " + x.apart + ", only one shows " + x.alone : ""));
 }
+/* a game the server does not answer for: which league, when it starts, and what the list has at that hour. No pick and no price */
+export function muteLine(b, list, now) {
+  const t = Number(b.eventDateMs), at = list.filter((e) => Math.abs(Number(e.estimateStartTime) - t) <= 36e5), words = (v) => new Set(String(v || "").toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 3)), mine = words(b.homeTeam + " " + b.awayTeam);
+  const like = at.find((e) => [...words(e.homeTeamName + " " + e.awayTeamName)].some((w) => mine.has(w))), id = num(b.eventId);
+  return "No answer for a game of " + (b.leagueName || b.league || b.leagueKey || "?") + " that starts in " + ((t - now) / 36e5).toFixed(1) + " hours, number " + (id ? id.length + " digits" : "missing") + ": the list has " + at.length + " games within an hour of it, " + (like ? "one with a team of the same name: " + [like.__tcat, like.__tn].filter(Boolean).join(" ") + (num(like.eventId) === id ? ", the same number" : ", another number") : "none with a team of the same name") + ".";
+}
 async function run() {
   const now = Date.now(), days = Math.max(1, Number(process.argv[2]) || 2), { rows } = await readSlate(openStore(), engineUser(), now, days);
   const games = newest(rows, now).filter((b) => Number(b.eventDateMs) > now && (b.markets || []).some((m) => /^(OVER|UNDER)\b/i.test(String(m && m.pick || ""))));
@@ -36,6 +42,7 @@ async function run() {
   /* the games the server does not answer for: do they stand in the list under another number? */
   const plain = (v) => String(v || "").toLowerCase().normalize("NFD").replace(/[^a-z0-9]/g, "");
   const find = (b) => { const h = plain(b.homeTeam), a = plain(b.awayTeam), off = (e) => Math.abs(Number(e.estimateStartTime) - Number(b.eventDateMs)); return h && a ? list.filter((e) => plain(e.homeTeamName) === h && plain(e.awayTeamName) === a && off(e) < 2 * 36e5).sort((x, y) => off(x) - off(y))[0] : undefined; }, again = mute.filter(find).length;
+  for (const b of mute.slice(0, 5)) console.log(muteLine(b, list, now));
   console.log(games.length + " games with a pick, " + T.picks + " picks. Answered by: " + JSON.stringify(T.from) + (mute.length ? " (of the ones without an answer " + again + " stand in the list under another number)" : "") + ". The line of the pick is there for " + T.line + " picks, and in SportyBet's own stored list for " + T.sporty + ".");
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await run().catch((e) => { console.log("::error::Booking check: " + (e && e.message || e)); process.exitCode = 1; });

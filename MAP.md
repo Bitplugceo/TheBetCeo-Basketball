@@ -618,7 +618,7 @@ The big files `index.html`, `new-worker.js`, `shared/bb-evidence-engine.js` are 
 | 491 | `tools/autopause-sim.js` | 99 | cut, loadEdgeLab, bbEdgeLabModule, rng, checkOpt, oneRun, simulate, args and 2 more |  | open |
 | 492 | `tools/backtest-core.mjs` | 118 | under, appRules, getParam, normalizeLeagueKey, bbHistoricalCutoffActive, formBefore, addCells, replay and 10 more | 493, 504, 511, 513, 515, 519, 521, 526, 528, 535 | open |
 | 493 | `tools/backtest-job.mjs` | 140 | appLeagues, onDay, runFill, factsOf, runReplay, runCheck, arg, note and 5 more | 473, 492, 500, 503, 525, 528, 533, 544 | open |
-| 494 | `tools/book-check.mjs` | 41 | look, boxesOf, leagueTable, run, num, LINE_NO | 500, 525, 529, 543, 555 | open |
+| 494 | `tools/book-check.mjs` | 48 | look, boxesOf, leagueTable, muteLine, run, num, LINE_NO | 500, 525, 529, 543, 555 | open |
 | 495 | `tools/brain-open.mjs` | 44 | ROOT, odd, store, me, key, ssh, there, closed and 1 more | 525, 545, 547 | open |
 | 496 | `tools/build.mjs` | 38 | pieces, lost, where, ROOT, read, targets, bodyOf, build | 490, 544, 545, 547, 548, 549, 550, 551, 552, 554 | open |
 | 497 | `tools/cf-usage.py` | 139 |  | 546, 549, 554 | open |
