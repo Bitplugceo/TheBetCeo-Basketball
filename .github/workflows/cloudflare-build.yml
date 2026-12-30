@@ -23,7 +23,9 @@ jobs:
         run: |
           cat > /tmp/look.mjs <<'JS'
           const E = process.env, names = ["basketball", "ice-hockey", "american-football", "tennis", "baseball", "football"].map((x) => "thebetceo-" + x); let k = 0;
-          for (const [t, a] of [[E.T1, E.A1], [E.T2, E.A2]]) { k++; if (!t || !a) { console.log("key " + k + ": not saved"); continue; }
+          const pairs = []; for (const [raw, a] of [[E.T1, E.A1], [E.T2, E.A2]]) { const t = String(raw || "").trim(); if (!t) { pairs.push(["", ""]); continue; } if (a) { pairs.push([t, a.trim()]); continue; }
+            const r = await fetch("https://api.cloudflare.com/client/v4/accounts?per_page=20", { headers: { Authorization: "Bearer " + t }, signal: AbortSignal.timeout(20000) }), j = await r.json().catch(() => ({})), l = Array.isArray(j.result) ? j.result : []; console.log("key without account: " + r.status + ", accounts " + l.length); l.forEach((x) => { console.log("::add-mask::" + x.id); pairs.push([t, x.id]); }); }
+          for (const [t, a] of pairs) { k++; if (!t || !a) { console.log("key " + k + ": not saved"); continue; }
             const get = async (u) => { const r = await fetch(`https://api.cloudflare.com/client/v4/accounts/${a}/pages/projects${u}`, { headers: { Authorization: "Bearer " + t }, signal: AbortSignal.timeout(20000) }), j = await r.json().catch(() => ({})); return { s: r.status, r: j.result, n: j.result_info?.total_count, codes: (j.errors || []).map((e) => e.code).join() }; };
             const all = await get("?per_page=10&page=1"), found = (Array.isArray(all.r) ? all.r : []).filter((p) => /thebetceo/i.test((p.source?.config?.repo_name || "") + " " + p.subdomain));
             console.log("key " + k + ": list " + all.s + " " + all.codes + ", projects " + (all.n ?? "?") + ", of the engines: " + found.map((p) => p.name + " (" + p.subdomain + ", " + (p.source?.config?.repo_name || "no repository") + ", command '" + (p.build_config?.build_command || "") + "')").join("; "));
