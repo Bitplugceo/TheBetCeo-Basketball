@@ -144,3 +144,34 @@ export function booksHealth(all, now) {
     const g = Object.values(m.games || {}).filter((x) => x && x.at > now), ago = (t) => (Number(t) > 0 ? Math.round((now - t) / MIN) + " min ago" : "never"), soon = g.filter((x) => x.at - now <= 3 * HOUR), age = soon.filter((x) => x.k).map((x) => (now - x.k) / MIN).sort((a, b) => a - b);
     return name + ": last answer " + ago(m.okAt) + ", " + (m.reads || 0) + " reads today, " + (m.failed || 0) + " failed, " + g.length + " games listed; of the " + soon.length + " that start within 3 h " + age.length + " were read" + (age.length ? ", middle age " + Math.round(age[age.length >> 1]) + " min, oldest " + Math.round(age[age.length - 1]) + " min" : "") + ", " + FULL + " or more boxes in " + soon.filter((x) => x.n >= FULL).length + (Number(m.pausedUntil) > now ? "; paused for " + Math.round((m.pausedUntil - now) / MIN) + " more min" : "") + (m.err ? "; last error " + m.err + " " + ago(m.errAt) : ""); });
 }
+/* Design (owner's order of 30 Dec 2026): a prediction that has no price of its own gets, for the shadow measurement only, the price of another bookmaker at exactly the same market, line and side,
+   with that bookmaker's name and the age of the price. It changes no line and no pick, and no page shows it. Nothing found is said with the reason, never filled in.
+   asks: { id: the game, at: when it was predicted, market, part (quarter, period, set), line: as the bookmaker writes it (a handicap from the home side), side: its place in MARKETS, home, away: names when known, put } */
+const SAVED_MS = 30 * MIN, words = (t) => new Set(String(t || "").normalize("NFKD").toLowerCase().replace(/[^a-z0-9 ]/g, "").split(" ").filter((w) => w.length > 2)), meet = (a, b) => { const x = words(a), y = words(b); return [...x].some((w) => y.has(w)); };
+/* the two teams stand the other way round at this bookmaker */
+const crossed = (k, q) => !!(q.home && q.away) && meet(q.home, k.away) && meet(q.away, k.home) && !(meet(q.home, k.home) && meet(q.away, k.away));
+export function shadowPrice(kept, q, now) {
+  const none = (reason) => ({ v: 1, status: "PRICE_MISSING", reason }), line = q.line === null || q.line === undefined || q.line === "" ? NaN : Number(q.line), set = MARKETS[q.market]; if (!set || !(q.side >= 0 && q.side < set[0].length)) return none("MARKET_NOT_LISTED");
+  if (set[1] && !Number.isFinite(line)) return none("NO_LINE"); if (!Array.isArray(kept) || !kept.length) return none("NO_OTHER_BOOK");
+  const key = q.market + (q.part ? ":" + q.part : "") + "|" + (set[1] ? line + 0 || 0 : ""), good = (x) => typeof x === "number" && x > 1 && x < 1000; let why = "LINE_NOT_LISTED";
+  for (const k of kept) {
+    if (!(now - k.at <= MAX_AGE_MS)) { why = "TOO_OLD"; continue; } if (crossed(k, q)) { why = "TEAM_ORDER_UNKNOWN"; continue; }
+    const row = Object.prototype.hasOwnProperty.call(k.p, key) ? k.p[key] : null; if (!Array.isArray(row) || !good(row[q.side])) continue;
+    return { v: 1, status: "PRICED", reason: null, book: k.book, market: key, line: set[1] ? line + 0 || 0 : null, price: row[q.side], oppositePrice: row.length === 2 && good(row[1 - q.side]) ? row[1 - q.side] : null, quoteAt: k.at, ageMs: Math.max(0, now - k.at) };
+  }
+  return none(why);
+}
+export async function shadowPrices(bucket, asks, now = Date.now()) {
+  try {
+    /* a prediction that is saved long after it was made would get a price of another moment: it gets none */
+    const late = (q) => !(q.at > 0) || Math.abs(now - q.at) > SAVED_MS, ids = [...new Set((asks || []).filter((q) => !late(q)).map((q) => String(q.id)))].slice(0, 60), kept = new Map();
+    for (let i = 0; i < ids.length; i += 10) await Promise.all(ids.slice(i, i + 10).map(async (id) => { kept.set(id, await booksRead({ BRAIN_BUCKET: bucket }, id, now)); }));
+    for (const q of asks || []) q.put(late(q) ? { v: 1, status: "PRICE_MISSING", reason: "SAVED_LATE" } : kept.has(String(q.id)) ? shadowPrice(kept.get(String(q.id)), q, now) : { v: 1, status: "PRICE_MISSING", reason: "NOT_LOOKED" });
+  } catch (_e) { /* saving the prediction comes first */ }
+}
+/* for the log: how many predictions had a price of their own, how many one of another bookmaker, and why the rest had none. Counts only. rows: { paid, shadowPrice } */
+export function shadowTell(rows) {
+  const L = (rows || []).filter((x) => x && (Number(x.paid) > 1 || x.shadowPrice)), own = L.filter((x) => Number(x.paid) > 1).length, by = {}, why = {}, ages = []; for (const x of L) { if (Number(x.paid) > 1) continue; const s = x.shadowPrice; if (s.status === "PRICED") { by[s.book] = (by[s.book] || 0) + 1; ages.push(s.ageMs / MIN); } else why[s.reason] = (why[s.reason] || 0) + 1; }
+  const n = ages.length, list = (o) => Object.entries(o).sort((a, b) => b[1] - a[1]).map(([k, v]) => k + " " + v).join(", ") || "none"; ages.sort((a, b) => a - b);
+  return "Prices (shadow): of " + L.length + " predictions " + own + " had their own bookmaker's price, " + n + " got one of another bookmaker at exactly the same line (" + list(by) + (n ? "; middle age " + Math.round(ages[n >> 1]) + " min, oldest " + Math.round(ages[n - 1]) + " min" : "") + "), " + (L.length - own - n) + " have none (" + list(why) + ").";
+}

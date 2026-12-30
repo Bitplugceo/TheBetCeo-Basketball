@@ -589,7 +589,7 @@ The big files `index.html`, `new-worker.js`, `shared/bb-evidence-engine.js` are 
 | 472 | `worker/bb-line-history.js` | 176 | lhRow, lhMarkets, lhPackSporty, lhPackCloudbet, lhPackScores, lhCloudbetPath, lhNext, lhTick and 13 more | 456, 473, 506, 528, 529, 530 | open |
 | 473 | `worker/bb-snapshot.js` 🔒 | 235 | bbsListPath, bbsBlocked, bbsMarket, bbsEvent, bbsRawCount, bbsMerge, bbsSoonFits, bbsMergeSoon and 25 more | 472, 492 | open |
 | 474 | `worker/books-sport.js` | 12 | OU, PREFIX, MARKETS, FULL, SUPER | 475 | open |
-| 475 | `worker/books.js` | 146 | keep, bangbetPrices, bangbetGames, superbetPrices, superbetGames, ask, nextGames, round and 17 more | 474, 506 | open |
+| 475 | `worker/books.js` | 177 | keep, bangbetPrices, bangbetGames, superbetPrices, superbetGames, ask, nextGames, round and 22 more | 474, 506 | open |
 | 476 | `worker/usage.js` | 28 | readUsage, usageRoute, USAGE_CACHE_S, FREE_DAILY |  | open |
 
 ## 22. App: service worker and small pages

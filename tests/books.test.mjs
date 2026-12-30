@@ -1,6 +1,6 @@
 /* LOCKED NOTE #108 (LOCKED #108): chosen by the owner, see LOCKED-NOTES.md. */
 /* The two extra bookmakers (Bangbet, Superbet): prices are read rightly, games are asked soonest first, a refusal is respected, nothing old is handed out. Made-up games only. */
-import * as K from "../worker/books.js";
+import * as K from "../worker/books.js"; import * as N from "../worker/books-sport.js";
 let pass = 0, fail = 0; const ok = (n, c, d) => { if (c) pass++; else { fail++; console.log("FAIL " + n + (d !== undefined ? " | " + JSON.stringify(d).slice(0, 500) : "")); } };
 const T0 = Date.UTC(2026, 11, 30, 18), M = 60e3, H = 36e5;
 const o = (id, odds, active = true) => ({ id, odds, active }), ou = (id, spec, a, b, more) => Object.assign({ id, specifiers: spec, active: true, outcomes: [o("12", a), o("13", b)] }, more);
@@ -64,5 +64,17 @@ for (const [name, status, wait] of [["429", 429, 15 * M], ["403", 403, 6 * H]]) 
   for (let t = 0; t < 40; t += 5) await K.booksTick(env, w, T0 + t * M); const g = () => Object.keys(JSON.parse(m.get(K.BOOKS_PREFIX + "meta.json")).bangbet.games).length;
   ok("a long list is read page by page", pages.join() === "1,2,3", pages); ok("every game of it is known", g() === 640, g());
   list = big.slice(0, 100); await K.booksTick(env, w, T0 + 41 * M); ok("games that are no longer listed go", g() === 100, g());
+}
+{ /* the price of another bookmaker at exactly the same market, line and side */
+  const ID = Object.keys(N.MARKETS), id = ID.find((x) => N.MARKETS[x][1] && !N.MARKETS[x][2]), kb = (over) => Object.assign({ v: 1, book: "bangbet", id: "7", at: T0 - 10 * M, start: T0 + H, home: "Red Lions", away: "Blue Tigers", p: { [id + "|2.5"]: [1.8, 2.05], [id + "|3.5"]: [2.4, 1] } }, over), q = { id: 7, at: T0, market: id, line: 2.5, side: 1, home: "Red Lions", away: "Blue Tigers" }, P = (l, o) => K.shadowPrice(l, Object.assign({}, q, o), T0);
+  const a = P([kb()]); ok("the price, its other side, the bookmaker and the age are noted", a.status === "PRICED" && a.price === 2.05 && a.oppositePrice === 1.8 && a.book === "bangbet" && a.line === 2.5 && a.quoteAt === T0 - 10 * M && a.ageMs === 10 * M, a);
+  ok("another line, a price of 1, no line, an unknown market or side give no price and say why", ["LINE_NOT_LISTED", "LINE_NOT_LISTED", "NO_LINE", "NO_LINE", "MARKET_NOT_LISTED", "MARKET_NOT_LISTED"].join() === [P([kb()], { line: 3 }), P([kb()], { line: 3.5 }), P([kb()], { line: null }), P([kb()], { line: "x" }), P([kb()], { market: "0" }), P([kb()], { side: 5 })].map((x) => (x.price ? "PRICE" : x.reason)).join());
+  ok("too old, teams the other way round, or no bookmaker: no price", P([kb({ at: T0 - 91 * M })]).reason === "TOO_OLD" && P([kb({ home: "Blue Tigers", away: "Red Lions" })]).reason === "TEAM_ORDER_UNKNOWN" && P([]).reason === "NO_OTHER_BOOK" && P(null).reason === "NO_OTHER_BOOK");
+  const second = P([kb({ p: {} }), kb({ book: "superbet", at: T0 - 20 * M })]); ok("the second bookmaker counts where the first has not this line", second.book === "superbet" && second.price === 2.05, second);
+  const { m, B } = store(), got = []; m.set(K.BOOKS_PREFIX + "bangbet/7.json", JSON.stringify(kb())); const w = web([]), put = (n) => (v) => { got[n] = v; };
+  await K.shadowPrices(B, [Object.assign({}, q, { put: put(0) }), Object.assign({}, q, { id: "sr:match:7", side: 0, put: put(1) }), Object.assign({}, q, { at: T0 - 31 * M, put: put(2) }), Object.assign({}, q, { id: 8, put: put(3) })], T0);
+  ok("read from the storage only; a prediction saved half an hour late gets no price of another moment", got[0].price === 2.05 && got[1].price === 1.8 && got[2].reason === "SAVED_LATE" && got[3].reason === "NO_OTHER_BOOK" && !w.calls.length, got);
+  let threw = false; try { await K.shadowPrices(null, [Object.assign({}, q, { put: () => { throw new Error("x"); } })], T0); } catch (_e) { threw = true; } ok("a fault here never stops the saving", !threw);
+  const t = K.shadowTell([{ paid: 1.9 }, { shadowPrice: got[0] }, { shadowPrice: got[2] }, { }, null]); ok("the report counts and shows no price", /of 3 predictions 1 had .*, 1 got one .*bangbet 1; middle age 10 min.*, 1 have none \(SAVED_LATE 1\)/.test(t) && !/2\.05|1\.8/.test(t), t);
 }
 console.log(`extra bookmaker tests (basketball): ${pass} passed, ${fail} failed`); if (fail) process.exit(1);
