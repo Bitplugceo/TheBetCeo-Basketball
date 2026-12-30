@@ -586,7 +586,7 @@ The big files `index.html`, `new-worker.js`, `shared/bb-evidence-engine.js` are 
 |---|---|---|---|---|---|
 | 470 | `worker/bb-books.js` | 128 | keep, bangbetPrices, bangbetGames, superbetPrices, superbetGames, ask, bbkNext, round and 18 more | 503 | open |
 | 471 | `worker/bb-line-history.js` | 176 | lhRow, lhMarkets, lhPackSporty, lhPackCloudbet, lhPackScores, lhCloudbetPath, lhNext, lhTick and 13 more | 454, 472, 503, 525, 526, 527 | open |
-| 472 | `worker/bb-snapshot.js` 🔒 | 231 | bbsListPath, bbsBlocked, bbsMarket, bbsEvent, bbsRawCount, bbsMerge, bbsSoonFits, bbsMergeSoon and 24 more | 471, 489 | open |
+| 472 | `worker/bb-snapshot.js` 🔒 | 235 | bbsListPath, bbsBlocked, bbsMarket, bbsEvent, bbsRawCount, bbsMerge, bbsSoonFits, bbsMergeSoon and 25 more | 471, 489 | open |
 | 473 | `worker/usage.js` | 28 | readUsage, usageRoute, USAGE_CACHE_S, FREE_DAILY |  | open |
 
 ## 22. App: service worker and small pages
