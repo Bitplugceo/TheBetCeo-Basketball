@@ -7,6 +7,7 @@
 @@ parts/19-server/07-sporty-booking-route.js
 @@ parts/19-server/09-game-numbers.js
 @@ parts/19-server/10-srm-team-score.js
+@@ parts/19-server/10a-sporty-menu.js
 @@ parts/19-server/11-book-translate.js
 @@ parts/19-server/12-book-games.js
 @@ parts/19-server/12-sporty-route.js

@@ -26,7 +26,10 @@ export function muteLine(b, list, now) {
   const like = at.find((e) => [...words(e.homeTeamName + " " + e.awayTeamName)].some((w) => mine.has(w))), id = num(b.eventId);
   return "No answer for a game of " + (b.leagueName || b.league || b.leagueKey || "?") + " that starts in " + ((t - now) / 36e5).toFixed(1) + " hours, number " + (id ? id.length + " digits" : "missing") + ": the list has " + at.length + " games within an hour of it, " + (like ? "one with a team of the same name: " + [like.__tcat, like.__tn].filter(Boolean).join(" ") + (num(like.eventId) === id ? ", the same number" : ", another number") : "none with a team of the same name") + ".";
 }
+/* the menu of SportyBet that was read once (parts/19-server/10a-sporty-menu.js): numbers and names, no line and no price */
+export function menuLines(menu) { if (!menu) return ["SportyBet's menu: not read yet."]; if (!menu.markets) return ["SportyBet's menu: tried " + menu.tries + " times, " + menu.error + "."]; const l = Object.entries(menu.markets); return ["SportyBet's menu (" + menu.league + "): " + l.length + " markets."].concat(l.map(([id, m]) => "  MENU " + id + " | " + m.name + " | " + m.spec + " | " + m.outcomes.map((o) => o.join("=")).join(", "))); }
 async function run() {
+  for (const t of menuLines(await openStore().json("bb-sb-snapshot/v1/menu.json").catch(() => null))) console.log(t);
   const now = Date.now(), days = Math.max(1, Number(process.argv[2]) || 2), { rows } = await readSlate(openStore(), engineUser(), now, days);
   const games = newest(rows, now).filter((b) => Number(b.eventDateMs) > now && (b.markets || []).some((m) => /^(OVER|UNDER)\b/i.test(String(m && m.pick || ""))));
   const need = createRequire(import.meta.url), base = need("./evidence-job.js").workerBase(), tk = await need("./worker-lock.js").workerLockToken(base), get = async (p) => { const r = await fetch(base + p, { headers: Object.assign({ Accept: "application/json" }, tk ? { "X-Engine-User": engineUser(), "X-Engine-Proxy-Token": tk.token } : {}) }); return r.ok ? r.json() : null; };

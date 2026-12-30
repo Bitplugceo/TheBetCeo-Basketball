@@ -26,7 +26,7 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 | 16 | **Debug** | [`parts/16-debug`](parts/16-debug) | 16 |
 | 17 | **Phone app: messages, storage, refresh, cloud copy** | [`parts/17-phone-app`](parts/17-phone-app) | 10 |
 | 18 | **Look: colours, sizes, places** | [`parts/18-look`](parts/18-look) | 12 |
-| 19 | **Server** | [`parts/19-server`](parts/19-server) | 26 |
+| 19 | **Server** | [`parts/19-server`](parts/19-server) | 27 |
 | 20 | **Files that all six engines share** | [`shared`](shared) | 18 |
 | 21 | **Server: its other files** | [`worker`](worker) | 6 |
 | 22 | **App: service worker and small pages** | [`american-football`](american-football), [`baseball`](baseball), [`football`](football), [`functions`](functions), [`functions/american-football`](functions/american-football), [`functions/baseball`](functions/baseball), [`functions/football`](functions/football), [`functions/ice-hockey`](functions/ice-hockey), [`functions/tennis`](functions/tennis), [`ice-hockey`](ice-hockey), [`tennis`](tennis) | 12 |
@@ -571,7 +571,7 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 </details>
 
 <details>
-<summary><b>19. Server</b> (26)</summary>
+<summary><b>19. Server</b> (27)</summary>
 
 - [parts/ORDER-new-worker.js](parts/ORDER-new-worker.js)
 - [parts/19-server/01-sb-settle-batch-candidate.js](parts/19-server/01-sb-settle-batch-candidate.js)
@@ -583,6 +583,7 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 - [parts/19-server/07-sporty-booking-route.js](parts/19-server/07-sporty-booking-route.js)
 - [parts/19-server/09-game-numbers.js](parts/19-server/09-game-numbers.js)
 - [parts/19-server/10-srm-team-score.js](parts/19-server/10-srm-team-score.js)
+- [parts/19-server/10a-sporty-menu.js](parts/19-server/10a-sporty-menu.js)
 - [parts/19-server/11-book-translate.js](parts/19-server/11-book-translate.js)
 - [parts/19-server/12-book-games.js](parts/19-server/12-book-games.js)
 - [parts/19-server/12-sporty-route.js](parts/19-server/12-sporty-route.js)

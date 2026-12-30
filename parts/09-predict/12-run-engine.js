@@ -55,7 +55,7 @@ old.forEach(o => { o.el.value = ""; delete o.el.dataset.bbAutoFill; });
 const out = await bbAutoFetchLines();
 if (Number(window.__bbMatchGen || 0) !== gen) return false;
 const clock = t => new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-if (out && out.ok) { setStatusHTML("Lines of " + clock(Date.now()) + ".", "ok"); return true; }
+if (out && out.ok) { if (/could not be read/.test(document.getElementById("fetchStatus")?.textContent || "") && window.bbFastRepredict) window.bbFastRepredict.tell(); return true; }
 old.forEach(o => { if (String(o.el.value || "").trim()) return; o.el.value = o.v; o.el.dataset.bbAutoFill = o.src; if (o.m) meta[o.el.id] = o.m; });
 setStatusHTML("The newest lines could not be read just now. This is on the lines of " + clock(at) + ".", "err");
 return true;

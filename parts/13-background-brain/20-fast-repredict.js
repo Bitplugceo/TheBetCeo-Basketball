@@ -241,10 +241,9 @@ function rowsOf(eventId) {
   var own = window.__bbALState && window.__bbALState.batches || [], more = window.bbReady && window.bbReady.extra ? window.bbReady.extra() : [];
   return !eventId ? [] : own.concat(more).filter(function (b) { return b && String(b.eventId || "") === String(eventId) && Array.isArray(b.markets) && b.markets.length; });
 }
-function clock(at) { return new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); }
-/* the same words as after a fetch: how many meetings there are, then of when the lines are */
-function meetings() { var el = document.getElementById("aFTH2H"), n = el ? String(el.value || "").split(",").filter(function (x) { return x.trim(); }).length : 0; return n ? "H2H: " + n + " 2024+ games ✅<br>" : ""; }
-function tell(at) { try { setStatusHTML(meetings() + (at ? "Lines of " + clock(at) + ". Run reads the newest ones." : ""), "ok"); } catch (_s) {} }
+/* the same words as after a fetch, and nothing more: how many meetings there are */
+function meetings() { var el = document.getElementById("aFTH2H"), n = el ? String(el.value || "").split(",").filter(function (x) { return x.trim(); }).length : 0; return n ? "H2H: " + n + " 2024+ games ✅" : ""; }
+function tell() { try { var m = meetings(); setStatusHTML(m ? '<div style="font-weight:bold;">' + m + "</div>" : "", "ok"); } catch (_s) {} }
 /* null = nothing saved, the stats are fetched as always; else a promise that ends when the inputs stand */
 function tryApplyForSelectedFixture() {
   try {
@@ -274,7 +273,7 @@ function tryApplyForSelectedFixture() {
         if (!ok) now();
         if (!ok) return await withErrorBoundary(fetchESPN, "fetchESPN_pickFixture")();
         var l = window.__bbAutoParlayRunning === true ? null : linesOf(snap, id);
-        if (l && fillLines(l)) { tell(l.at); lines({ ok: true, saved: l.at }); } else { tell(0); now(); }
+        if (l && fillLines(l)) { tell(); lines({ ok: true, saved: l.at }); } else { tell(); now(); }
         return { fast: true, snapshotAt: snap.at };
       } finally { lines(null); window.__bbFetchBusy = Math.max(0, (window.__bbFetchBusy || 1) - 1); if (same()) try { bbRunReleaseQueued(); } catch (_q) {} }
     })();
@@ -296,5 +295,5 @@ if (window.__bbShadowRun !== true) {
   setTimeout(pruneExpired, 150000);
   setInterval(pruneExpired, 30 * 60000);
 }
-window.bbFastRepredict = { VERSION: VERSION, holds: function (data) { return !!data && data === ctxOf; }, pruneExpired: pruneExpired, MAX_AGE_MS: MAX_AGE_MS, baseline: baseline, capture: capture, apply: apply, usable: usable, find: find, signature: signature, seal: seal, unseal: unseal, pin: pin, pinned: pinned, own: own, undo: undo, saved: saved, readyRow: readyRow, linesOf: linesOf, predicted: function (id) { return rowsOf(id).length > 0; }, tryApplyForSelectedFixture: tryApplyForSelectedFixture };
+window.bbFastRepredict = { VERSION: VERSION, tell: tell, holds: function (data) { return !!data && data === ctxOf; }, pruneExpired: pruneExpired, MAX_AGE_MS: MAX_AGE_MS, baseline: baseline, capture: capture, apply: apply, usable: usable, find: find, signature: signature, seal: seal, unseal: unseal, pin: pin, pinned: pinned, own: own, undo: undo, saved: saved, readyRow: readyRow, linesOf: linesOf, predicted: function (id) { return rowsOf(id).length > 0; }, tryApplyForSelectedFixture: tryApplyForSelectedFixture };
 })();
