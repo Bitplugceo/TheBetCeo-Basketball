@@ -1,0 +1,173 @@
+<!-- PART of index.html. -->
+<div class="market-history-block">
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:4px">
+<div><label for="bQ4Scored" id="bQ4ScoredLabel">Q4 Scored <span class="last5-label-note" data-count-for="bQ4Scored">(Last 10)</span></label><input id="bQ4Scored" placeholder="24,21,28,19,26,24,21,28,19,26, newest first" aria-label="Q4 Scored (Last 10)" /></div>
+<div><label for="bQ4Allowed">Q4 Allowed <span class="last5-label-note" data-count-for="bQ4Allowed">(Last 10)</span></label><input id="bQ4Allowed" placeholder="22,25,23,27,21,22,25,23,27,21, newest first" aria-label="Q4 Allowed (Last 10)" /></div>
+<div><label for="bQ4ScoredAway">Away Q4 Scored <span class="last5-label-note" data-count-for="bQ4ScoredAway">(Last 10)</span></label><input id="bQ4ScoredAway" placeholder="24,21,28,19,26,24,21,28,19,26, newest first" aria-label="Away Q4 Scored (Last 10)" readonly /></div>
+<div><label for="bQ4AllowedAway">Away Q4 Allowed <span class="last5-label-note" data-count-for="bQ4AllowedAway">(Last 10)</span></label><input id="bQ4AllowedAway" placeholder="22,25,23,27,21,22,25,23,27,21, newest first" aria-label="Away Q4 Allowed (Last 10)" readonly /></div>
+ 
+ 
+</div>
+</div>
+</div>
+</div>
+<div class="section" id="h2hSection">
+<h3>
+H2H
+<span class="autofill-indicator" id="h2hAutoTag"
+>✅ Auto-filled</span
+>
+</h3>
+<div class="market-history-block">
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:4px">
+<div><label id="useFTH2HLabel" for="aFTH2H">H2H FT Scored <span class="last5-label-note" data-count-for="aFTH2H" data-h2h="1" data-required="10">NaN</span></label><input id="aFTH2H" placeholder="Team A (home) points in H2H, newest first" aria-label="FT Scored in up to 10 H2H meetings" /></div>
+<div><label id="useFTH2HAllowedLabel" for="bFTH2H">H2H FT Allowed <span class="last5-label-note" data-count-for="bFTH2H" data-h2h="1" data-required="10">NaN</span></label><input id="bFTH2H" placeholder="Team B (away) points in H2H, newest first" aria-label="FT Allowed in up to 10 H2H meetings" /></div>
+</div>
+</div>
+<div id="h2h1HSection" style="display: none">
+<div class="market-history-block">
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:4px">
+<div><label id="use1HH2HLabel" for="a1HH2H">H2H 1H Scored <span class="last5-label-note" data-count-for="a1HH2H" data-h2h="1" data-required="10">NaN</span></label><input id="a1HH2H" placeholder="41,39,43,38,41,41,39,43,38,41, newest first" aria-label="1H Scored in up to 10 H2H meetings" /></div>
+<div><label for="b1HH2H">H2H 1H Allowed <span class="last5-label-note" data-count-for="b1HH2H" data-h2h="1" data-required="10">NaN</span></label><input id="b1HH2H" placeholder="39,41,38,42,39,39,41,38,42,39, newest first" aria-label="1H Allowed in up to 10 H2H meetings" /></div>
+</div>
+</div>
+</div>
+<div id="h2h2HSection">
+<div class="market-history-block">
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:4px">
+<div><label for="a2HH2H">H2H 2H Scored <span class="last5-label-note" data-count-for="a2HH2H" data-h2h="1" data-required="10">NaN</span></label><input id="a2HH2H" placeholder="42,38,45,40,41,42,38,45,40,41, newest first" aria-label="2H Scored in up to 10 H2H meetings" /></div>
+<div><label for="b2HH2H">H2H 2H Allowed <span class="last5-label-note" data-count-for="b2HH2H" data-h2h="1" data-required="10">NaN</span></label><input id="b2HH2H" placeholder="39,36,41,35,38,39,36,41,35,38, newest first" aria-label="2H Allowed in up to 10 H2H meetings" /></div>
+</div>
+</div>
+</div>
+<div id="h2hQxSection" style="display:none">
+<div class="market-history-block">
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:4px">
+<div><label id="h2hQxLabel" for="aQ1H2H">H2H Q1 Scored <span class="last5-label-note" data-count-for="aQ1H2H" data-h2h="1" data-required="10">NaN</span></label><input id="aQ1H2H" placeholder="24,21,28,19,26,24,21,28,19,26, newest first" aria-label="Q1 Scored in up to 10 H2H meetings" /></div>
+<div><label for="bQ1H2H">H2H Q1 Allowed <span class="last5-label-note" data-count-for="bQ1H2H" data-h2h="1" data-required="10">NaN</span></label><input id="bQ1H2H" placeholder="22,25,23,27,21,22,25,23,27,21, newest first" aria-label="Q1 Allowed in up to 10 H2H meetings" /></div>
+</div>
+</div>
+<div class="market-history-block">
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:4px">
+<div><label for="aQ2H2H">H2H Q2 Scored <span class="last5-label-note" data-count-for="aQ2H2H" data-h2h="1" data-required="10">NaN</span></label><input id="aQ2H2H" placeholder="24,21,28,19,26,24,21,28,19,26, newest first" aria-label="Q2 Scored in up to 10 H2H meetings" /></div>
+<div><label for="bQ2H2H">H2H Q2 Allowed <span class="last5-label-note" data-count-for="bQ2H2H" data-h2h="1" data-required="10">NaN</span></label><input id="bQ2H2H" placeholder="22,25,23,27,21,22,25,23,27,21, newest first" aria-label="Q2 Allowed in up to 10 H2H meetings" /></div>
+</div>
+</div>
+<div class="market-history-block">
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:4px">
+<div><label for="aQ3H2H">H2H Q3 Scored <span class="last5-label-note" data-count-for="aQ3H2H" data-h2h="1" data-required="10">NaN</span></label><input id="aQ3H2H" placeholder="24,21,28,19,26,24,21,28,19,26, newest first" aria-label="Q3 Scored in up to 10 H2H meetings" /></div>
+<div><label for="bQ3H2H">H2H Q3 Allowed <span class="last5-label-note" data-count-for="bQ3H2H" data-h2h="1" data-required="10">NaN</span></label><input id="bQ3H2H" placeholder="22,25,23,27,21,22,25,23,27,21, newest first" aria-label="Q3 Allowed in up to 10 H2H meetings" /></div>
+</div>
+</div>
+<div class="market-history-block">
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:4px">
+<div><label for="aQ4H2H">H2H Q4 Scored <span class="last5-label-note" data-count-for="aQ4H2H" data-h2h="1" data-required="10">NaN</span></label><input id="aQ4H2H" placeholder="24,21,28,19,26,24,21,28,19,26, newest first" aria-label="Q4 Scored in up to 10 H2H meetings" /></div>
+<div><label for="bQ4H2H">H2H Q4 Allowed <span class="last5-label-note" data-count-for="bQ4H2H" data-h2h="1" data-required="10">NaN</span></label><input id="bQ4H2H" placeholder="22,25,23,27,21,22,25,23,27,21, newest first" aria-label="Q4 Allowed in up to 10 H2H meetings" /></div>
+</div>
+</div>
+<div class="market-history-block">
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:4px">
+<div><label for="hqH2H">H2H Highest Qtr <span class="last5-label-note" data-count-for="hqH2H" data-h2h="1" data-required="10">NaN</span></label><input id="hqH2H" placeholder="69,56,65,65,59,69,56,65,65,59, newest first" aria-label="Highest quarter combined total in up to 10 H2H meetings" /></div>
+<div><label for="lqH2H">H2H Lowest Qtr <span class="last5-label-note" data-count-for="lqH2H" data-h2h="1" data-required="10">NaN</span></label><input id="lqH2H" placeholder="56,48,49,38,46,56,48,49,38,46, newest first" aria-label="Lowest quarter combined total in up to 10 H2H meetings" /></div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="actions">
+<button id="runBtn" type="button">Run</button>
+<button id="clearBtn" type="button">Clear</button>
+<button
+id="inputsCopyBtn" aria-label="Copy inputs"
+type="button"
+title="Copy Inputs &amp; Market Lines"
+style="
+background: #d4af37 !important;
+color: #111 !important;
+box-shadow: 0 2px 8px rgba(212, 175, 55, 0.35) !important;
+font-weight: 700 !important;
+border: none !important;
+padding: 5px 14px !important;
+font-size: 12px !important;
+cursor: pointer !important;
+width: auto !important;
+min-width: 0 !important;
+"
+>
+🗒️
+</button>
+</div>
+<div class="table-wrap">
+<table id="results" style="display: none">
+<tr>
+<th>Pick</th>
+<th>Projection</th>
+<th>Edge</th>
+<th>Model Grade</th>
+<th>Prediction</th>
+</tr>
+</table>
+</div>
+<div id="trackerModal" class="tracker-modal" role="dialog" aria-modal="true" aria-labelledby="trackerHeadTitle" aria-hidden="true">
+<div class="tracker-panel">
+<div class="tracker-head">
+<span id="trackerHeadTitle" role="button" tabindex="0" style="cursor:pointer">Tracked Picks</span>
+<span
+id="trackerStatusLabel"
+style="
+position: absolute;
+left: 50%;
+transform: translateX(-50%);
+font-size: 12px;
+font-weight: 900;
+pointer-events: none;
+white-space: nowrap;
+"
+></span>
+<div class="tracker-head-actions">
+<button
+type="button"
+id="trackerAutoParlayBtn"
+class="tracker-insights-btn"
+title="Auto Parlay: let the engine build a parlay for you"
+aria-label="Auto Parlay"
+>
+🎯
+</button>
+<button
+type="button"
+id="trackerMilitaryRaidBtn" aria-label="Military Raid"
+class="tracker-insights-btn"
+title="Single-click: Military Raid · Double-click: Toggle debug view"
+>
+🚨
+</button>
+<button
+type="button"
+id="trackerConfigBtn" aria-label="Self-learning engine"
+class="tracker-insights-btn"
+title="Self-learning engine (read-only)"
+>
+⚙️
+</button>
+<button
+type="button"
+id="trackerCopyDataBtn" aria-label="Copy tracker data"
+class="tracker-insights-btn"
+title="Copy tracker data to clipboard"
+>
+📑
+</button>
+<span
+class="engine-battery"
+id="engineHealthBatteryWrap"
+title="Rolling engine performance"
+>
+<span class="engine-battery-shell"
+><span class="engine-battery-fill" id="enginePerfFill" style="width: 0%"></span
+></span>
+<span class="engine-battery-pct" id="enginePerfPct">NaN</span>
+</span>
+<button type="button" id="trackerCloseBtn" aria-label="Close" class="tracker-close">✕</button>
+</div>
+</div>

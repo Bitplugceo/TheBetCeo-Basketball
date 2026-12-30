@@ -1,0 +1,131 @@
+<!-- PART of index.html. -->
+
+
+</div>
+<div class="section" id="espnSection" style="display: none">
+<h3>
+⚡ Auto-Fetch
+<span style="font-size: 11px; color: #aaa"
+>(Lines: Cloudbet fixture list, fetched when needed and at most 5 minutes old while Cloudbet answers — Stats: ESPN for NBA · WNBA · NCAA · G League · Summer; Incrowd for EuroLeague · EuroCup; KBL official feed; Sportradar for the other supported leagues)</span
+>
+</h3>
+<div id="fixtureToolbar" class="fixture-toolbar">
+<button type="button" class="fixture-day active" id="fixturesTodayBtn">Today</button>
+<button type="button" class="fixture-day" id="fixturesTomorrowBtn">Tomorrow</button>
+</div>
+<label id="fixtureSelectLabel" for="fixtureSelect" style="font-size: 12px">Select match</label>
+<select id="fixtureSelect" class="league-box">
+<option value="">- Select match -</option>
+</select>
+<label id="teamALabel" for="teamAName" style="font-size: 12px">Team A Name (Home)</label>
+<div class="autocomplete-wrap">
+<input
+id="teamAName"
+placeholder="e.g. Lakers"
+autocomplete="off"
+aria-label="Team A Name (Home)"
+/>
+<div class="autocomplete-list" id="dropA"></div>
+</div>
+<label id="teamBLabel" for="teamBName" style="font-size: 12px; margin-top: 6px">Team B Name (Away)</label>
+<div class="autocomplete-wrap">
+<input
+id="teamBName"
+placeholder="e.g. Celtics"
+autocomplete="off"
+aria-label="Team B Name (Away)"
+/>
+<div class="autocomplete-list" id="dropB"></div>
+</div>
+<button class="fetch-btn" id="fetchBtn" type="button">📡 Fetch Stats</button>
+<div id="fetchStatus"></div>
+<div id="last5SeriesAlert" role="alert"></div>
+</div>
+<div class="section" id="marketSection">
+<h3>Market Lines <span class="autofill-indicator" id="mAutoTag">✅ Auto-filled</span></h3>
+<div id="marketAutoStatus" style="font-size: 10px; min-height: 12px; margin: -4px 0 6px"></div>
+<div
+id="marketCoreGrid"
+style="display: grid; grid-template-columns: 1fr 1fr; grid-template-areas: &quot;ft hcp&quot; &quot;h1 h2&quot;; gap: 8px; margin-top: 0"
+>
+<div id="ftMarketCell" style="grid-area:ft">
+<label for="ftMarket" id="ftMarketLabel">FT Total</label
+><input id="ftMarket" placeholder="e.g. 218.5" aria-label="FT Total" inputmode="decimal" />
+</div>
+<div id="hcpMarketCell" style="grid-area:hcp">
+<label for="hcpMarket" id="hcpMarketLabel">FT Handicap (Team A)</label
+>
+<input id="hcpMarket" placeholder="e.g. -5.5" aria-label="FT Handicap line for Team A" inputmode="text" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" enterkeyhint="done" />
+</div>
+<div id="h1MarketSection" style="grid-area:h1">
+<label for="h1Market">1H Total</label><input id="h1Market" placeholder="e.g. 108.5" aria-label="1H Total" inputmode="decimal" />
+</div>
+<div id="h2MarketSection" style="grid-area:h2">
+<label for="h2Market">2H Total (regulation)</label><input id="h2Market" placeholder="e.g. 110.5" aria-label="2H Total" inputmode="decimal" />
+</div>
+<div id="teamAQ1MarketSection" style="grid-area:teamAQ1;display:grid;grid-template-columns:1fr 1fr;gap:6px">
+<div><label for="teamAQ1Market">Team A Q1</label><input id="teamAQ1Market" placeholder="e.g. 22.5" aria-label="Team A first-quarter total over/under line" inputmode="decimal" /></div>
+<div><label for="teamBQ1Market">Team B Q1</label><input id="teamBQ1Market" placeholder="e.g. 21.5" aria-label="Team B first-quarter total over/under line" inputmode="decimal" /></div>
+</div>
+</div>
+<div
+id="h1TeamMarketSection"
+style="display: none; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px"
+>
+<div>
+<label for="h1TeamAMarket">1H Team A</label><input id="h1TeamAMarket" placeholder="e.g. 54.5" aria-label="1H Team A Total" inputmode="decimal" />
+</div>
+<div>
+<label for="h1TeamBMarket">1H Team B</label><input id="h1TeamBMarket" placeholder="e.g. 53.5" aria-label="1H Team B Total" inputmode="decimal" />
+</div>
+</div>
+<div
+id="teamMarketSection"
+style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px"
+>
+<div>
+<label for="teamAMarket" id="teamAMarketLabel">Team A Total</label
+><input id="teamAMarket" placeholder="e.g. 109.5" aria-label="Team A Total" inputmode="decimal" />
+</div>
+<div>
+<label for="teamBMarket" id="teamBMarketLabel">Team B Total</label
+><input id="teamBMarket" placeholder="e.g. 108.5" aria-label="Team B Total" inputmode="decimal" />
+</div>
+</div>
+<div
+id="qxMarketSection"
+style="display: none; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px"
+>
+<div id="qxIndividualTotalLines" style="grid-column:1 / -1;display:grid;grid-template-columns:1fr 1fr;gap:8px">
+<div><label for="q1Market">Q1 Total O/U</label><input id="q1Market" placeholder="e.g. 44.5" aria-label="1st quarter total over/under line" inputmode="decimal" /></div>
+<div><label for="q2Market">Q2 Total O/U</label><input id="q2Market" placeholder="e.g. 44.5" aria-label="2nd quarter total over/under line" inputmode="decimal" /></div>
+<div><label for="q3Market">Q3 Total O/U</label><input id="q3Market" placeholder="e.g. 44.5" aria-label="3rd quarter total over/under line" inputmode="decimal" /></div>
+<div><label for="q4Market">Q4 Total O/U</label><input id="q4Market" placeholder="e.g. 44.5" aria-label="4th quarter total over/under line" inputmode="decimal" /></div>
+</div>
+<div>
+<label for="hqMarket" id="hqMarketLabel">Highest Qtr O/U</label
+><input id="hqMarket" placeholder="e.g. 51.5" aria-label="Highest scoring quarter over/under line" inputmode="decimal" />
+</div>
+<div>
+<label for="lqMarket" id="lqMarketLabel">Lowest Qtr O/U</label
+><input id="lqMarket" placeholder="e.g. 36.5" aria-label="Lowest scoring quarter over/under line" inputmode="decimal" />
+</div>
+</div>
+<div class="scope-note" style="font-size: 10px; color: var(--muted); padding: 6px 2px 0">History and projections are regulation only (overtime left out). The bookmaker FT line above may include overtime.</div>
+</div>
+<div class="section" id="teamASection">
+<h3>Team A - Overall <span class="autofill-indicator" id="aAutoTag">✅ Auto-filled</span><span class="autofill-indicator" id="aIntegrityTag" style="margin-left:4px"></span></h3>
+<div class="market-history-block">
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:4px">
+<div><label for="aFTScored" id="aFTScoredLabel">FT (regulation) Scored <span class="last5-label-note" data-count-for="aFTScored">(Last 10)</span></label><input id="aFTScored" placeholder="85,79,88,74,82,85,79,88,74,82, newest first" aria-label="FT Scored (Last 10)" /></div>
+<div><label for="aFTAllowed" id="aFTAllowedLabel">FT (regulation) Allowed <span class="last5-label-note" data-count-for="aFTAllowed">(Last 10)</span></label><input id="aFTAllowed" placeholder="80,76,84,72,79,80,76,84,72,79, newest first" aria-label="FT Allowed (Last 10)" /></div>
+<div><label for="aFTScoredHome">Home FT (regulation) Scored <span class="last5-label-note" data-count-for="aFTScoredHome">(Last 10)</span></label><input id="aFTScoredHome" placeholder="85,79,88,74,82,85,79,88,74,82, newest first" aria-label="Home FT Scored (Last 10)" readonly /></div>
+<div><label for="aFTAllowedHome">Home FT (regulation) Allowed <span class="last5-label-note" data-count-for="aFTAllowedHome">(Last 10)</span></label><input id="aFTAllowedHome" placeholder="80,76,84,72,79,80,76,84,72,79, newest first" aria-label="Home FT Allowed (Last 10)" readonly /></div>
+ 
+ 
+</div>
+</div>
+<div id="a1HSection" style="display:none">
+<div class="market-history-block">
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:4px">
+<div><label for="a1HScored" id="a1HScoredLabel">1H Scored <span class="last5-label-note" data-count-for="a1HScored">(Last 10)</span></label><input id="a1HScored" placeholder="42,38,45,40,41,42,38,45,40,41, newest first" aria-label="1H Scored (Last 10)" /></div>

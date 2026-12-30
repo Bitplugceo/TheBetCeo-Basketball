@@ -8,6 +8,8 @@ on:
     paths:
       - "index.html"
       - "new-worker.js"
+      - "parts/**"
+      - "MAP.md"
       - "wrangler.toml"
       - "worker/**"
       - "shared/**"

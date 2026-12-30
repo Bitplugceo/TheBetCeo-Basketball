@@ -26,4 +26,6 @@ if (JSON.stringify(here.slice().sort()) !== JSON.stringify(EXPECTED)) { bad++; c
 if (process.argv.includes("--show")) { here.forEach((f) => console.log(`  "${f}": "${print(f)}",`)); process.exit(0); }
 for (const f of here) if (print(f) !== SAME[f]) { bad++; console.error(`FAIL shared/${f} is not the text the other engines have: change it in all five, then this list in all five`); }
 const page = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8"); for (const f of here) if (!page.includes(fs.readFileSync(new URL(f, dir), "utf8").trim())) { bad++; console.error(`FAIL the page does not hold shared/${f} word for word`); }
+/* the tools that join, map and check are the same text too */
+{ const TOOLS = { "tools/build.mjs": "99f80e7c0ba179b4", "tools/audit.mjs": "f616f3450325b723", "tests/parts.test.mjs": "710cc3c15cc87b76", "tools/locked-notes.mjs": "f7b1915fb9f60359" }; for (const [f, p] of Object.entries(TOOLS)) if (createHash("sha256").update(fs.readFileSync(new URL("../" + f, import.meta.url))).digest("hex").slice(0, 16) !== p) { bad++; console.error(`FAIL ${f} is not the text the other engines have: change it in all six, then this line in all six`); } }
 console.log(`shared files: ${here.length} checked, ${bad} failed`); process.exit(bad ? 1 : 0);

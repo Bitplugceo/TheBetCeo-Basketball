@@ -1,0 +1,310 @@
+/* PART of index.html. */
+tr:has(td.pred-noplay) td {
+background: transparent !important;
+}
+td.pred-noplay {
+background: transparent !important;
+color: var(--muted) !important;
+font-weight: 700 !important;
+}
+
+.conf-a {
+background: #257a20 !important;
+color: #fff !important;
+font-weight: 800 !important;
+}
+.conf-b {
+background: #2e7d32 !important;
+color: #fff !important;
+font-weight: 800 !important;
+}
+.conf-c {
+background: #9c6200 !important;
+color: #fff !important;
+font-weight: 800 !important;
+}
+.conf-none {
+background: var(--panel-soft-2) !important;
+color: var(--muted) !important;
+font-weight: 700 !important;
+}
+/* Design: 4px is intentional (owner's order of 23 Dec 2026): the lock icon stays this small in all five engines. Do not make it bigger. */
+.lock {
+font-size: 4px !important;
+display: inline-block;
+vertical-align: middle;
+transform: translateY(-1px);
+margin-left: 4px;
+margin-right: 0;
+}
+.why-pick-details {
+display: block;
+margin-top: 0;
+font-size: 10px;
+font-weight: 600;
+white-space: normal;
+}
+.why-pick-details[open] {
+margin-top: 6px;
+}
+.why-pick-details summary {
+cursor: pointer;
+color: var(--muted);
+font-size: 10px;
+font-weight: 700;
+list-style: none;
+outline: none;
+display: none;
+}
+.why-pick-details summary::-webkit-details-marker {
+display: none;
+}
+.why-pick-details[open] summary {
+color: var(--text);
+}
+.why-pick-body {
+margin-top: 4px;
+padding: 6px 8px;
+background: var(--panel-soft);
+border: 1px solid var(--table-border);
+}
+.why-pick-list {
+margin: 0;
+padding-left: 14px;
+display: grid;
+gap: 4px;
+}
+.why-pick-list li {
+color: var(--text);
+font-size: 10px;
+line-height: 1.35;
+font-weight: 600;
+}
+.why-pick-note {
+color: var(--muted);
+font-size: 10px;
+font-weight: 600;
+}
+.track-pending {
+background: #eceff3 !important;
+color: #2a2f38 !important;
+font-weight: 800 !important;
+}
+body.dark-mode .track-pending {
+background: #f0f0f0 !important;
+color: #111111 !important;
+font-weight: 800 !important;
+}
+#trackedPicksTable {
+font-size: 12px !important;
+background: var(--panel) !important;
+}
+#trackedPicksTable th {
+background: var(--table-head) !important;
+color: #fff !important;
+font-weight: 700 !important;
+font-size: 12px !important;
+padding: 10px 8px !important;
+}
+#trackedPicksTable td {
+background: var(--panel) !important;
+color: var(--text) !important;
+font-weight: 600 !important;
+font-size: 12px !important;
+padding: 10px 8px !important;
+border-color: var(--table-border) !important;
+}
+body.dark-mode #trackedPicksTable td {
+background: #161616 !important;
+color: #f2f2f2 !important;
+}
+body.dark-mode #trackedPicksTable th {
+background: #1a1a1a !important;
+color: #ffffff !important;
+}
+#trackedPicksTable td.track-win,
+body.dark-mode #trackedPicksTable td.track-win {
+background: #257a20 !important;
+color: #fff !important;
+}
+#trackedPicksTable td.track-loss,
+body.dark-mode #trackedPicksTable td.track-loss {
+background: #c91920 !important;
+color: #fff !important;
+}
+#trackedPicksTable td.track-push,
+body.dark-mode #trackedPicksTable td.track-push {
+background: #3a404c !important;
+color: #fff !important;
+}
+#trackedPicksTable td.track-pending,
+body.dark-mode #trackedPicksTable td.track-pending {
+background: #eceff3 !important;
+color: #2a2f38 !important;
+}
+body.dark-mode .conf-a { background: #257a20 !important; color: #fff !important; }
+body.dark-mode .conf-b { background: #2e7d32 !important; color: #fff !important; }
+body.dark-mode .conf-c { background: #9c6200 !important; color: #fff !important; }
+body.dark-mode .conf-none { background: #0f0f0f !important; color: #9a9a9a !important; }
+#results.bb-run-pending td:nth-child(4) { background: var(--panel) !important; }
+.tracker-head {
+font-size: 13px !important;
+font-weight: 800 !important;
+}
+.track-win {
+background: #257a20 !important;
+color: #fff !important;
+font-weight: 800 !important;
+}
+.track-loss {
+background: #c91920 !important;
+color: #fff !important;
+font-weight: 800 !important;
+}
+.track-push {
+background: #3a404c !important;
+color: #fff !important;
+font-weight: 800 !important;
+}
+.tracker-status-stack {
+display: grid;
+gap: 4px;
+justify-items: center;
+}
+.tracker-manual-btn {
+background: #eceff3 !important;
+color: #2a2f38 !important;
+border: 1px solid #d7dbe1 !important;
+box-shadow: none !important;
+padding: 3px 6px !important;
+margin: 0 !important;
+min-width: 26px !important;
+font-size: 10px !important;
+font-weight: 800 !important;
+line-height: 1 !important;
+}
+body.dark-mode .tracker-manual-btn {
+background: #1a1a1a !important;
+color: #ffffff !important;
+border-color: #2a2a2a !important;
+}
+#manualSettleOverlay, #manualSettleOverlay * { box-sizing: border-box; }
+.manual-settle-overlay {
+display: none;
+position: fixed;
+inset: 0;
+width: 100%;
+height: 100vh;
+height: 100dvh;
+z-index: 10050;
+background: rgba(0, 0, 0, .56);
+align-items: center;
+justify-content: center;
+padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  overscroll-behavior: contain; touch-action: none; /* the page behind stays where it is */
+-webkit-text-size-adjust: 100%;
+text-size-adjust: 100%;
+}
+.manual-settle-overlay.open { display: flex; }
+.manual-settle-card {
+width: 100%;
+max-width: 640px;
+max-height: calc(100vh - 24px);
+max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 24px);
+overflow-y: auto;
+overscroll-behavior: contain;
+background: #ffffff;
+color: #171717;
+border: 1px solid #c8cdd4;
+border-top: 2px solid #d4d7dc;
+border-radius: 0;
+box-shadow: 0 12px 36px rgba(0,0,0,.28);
+padding: 18px 16px 14px;
+-webkit-text-size-adjust: 100%;
+text-size-adjust: 100%;
+}
+.manual-settle-title { font-size: 18px; line-height: 1.35; font-weight: 900; color: #171717; margin: 0 0 8px; }
+.manual-settle-match { font-size: 16px; font-weight: 850; color: #171717; margin: 0 0 4px; overflow-wrap: anywhere; }
+.manual-settle-market { display: block; font-size: 13px; font-weight: 700; color: #666a70; margin: 0 0 12px; overflow-wrap: anywhere; }
+.manual-settle-card input,
+#manualSettleOverlay .manual-settle-card input,
+#manualSettleInputA, #manualSettleInputB, #manualSettleInput {
+display: block;
+width: 100%;
+min-width: 0;
+max-width: 100%;
+min-height: 44px;
+margin: 0 0 12px;
+font-family: inherit;
+font-size: 16px !important;
+line-height: 1.4;
+padding: 10px 8px;
+background: #ffffff;
+color: #171717;
+border: 1px solid #858b94 !important; /* an edge one can see: 3 to 1 against white */
+border-radius: 0;
+outline: none;
+box-shadow: none !important;
+-webkit-appearance: none;
+appearance: none;
+-webkit-text-size-adjust: 100%;
+text-size-adjust: 100%;
+touch-action: manipulation;
+transform: none;
+}
+.manual-settle-card input:focus,
+#manualSettleOverlay .manual-settle-card input:focus {
+outline: 1px solid #73777e !important;
+outline-offset: 0;
+border-color: #73777e !important;
+box-shadow: none !important;
+}
+.manual-settle-card button { border-radius: 0 !important; box-shadow: none !important; font-size: 14px; }
+.manual-settle-teams { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.manual-settle-teams label { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; font-size: 12px; font-weight: 800; color: #30343a; overflow-wrap: anywhere; }
+.manual-settle-teams label span { display: block; margin: 0 0 5px; overflow-wrap: anywhere; white-space: normal; color: #242424; line-height: 1.35; }
+.manual-settle-actions { display: flex; justify-content: center; align-items: center; gap: 10px; flex-wrap: wrap; margin: 8px auto 0; width: 100%; }
+.manual-settle-actions button { margin: 0; min-width: 92px; min-height: 44px; padding: 9px 16px; border: 1px solid #303030; border-radius: 0; font-weight: 850; }
+.manual-settle-actions #manualSettleCancelBtn { background: #222222; color: #ffffff; border-color: #222222; }
+.manual-settle-actions #manualSettleOkBtn { background: #c83b35; color: #ffffff; border-color: #c83b35; }
+@media (max-width: 480px) {
+.manual-settle-card { padding: 16px 12px 12px; }
+.manual-settle-teams { gap: 8px; }
+.manual-settle-teams label { font-size: 12px; }
+.manual-settle-actions button { min-width: 90px; }
+}
+.tracker-debug-log {
+margin: 0;
+padding: 0;
+list-style: none;
+display: grid;
+gap: 5px;
+}
+.tracker-debug-log li {
+border: 1px solid var(--table-border);
+background: var(--panel);
+color: var(--text);
+padding: 7px 8px;
+font-size: 10px;
+line-height: 1.35;
+font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+white-space: pre-wrap;
+word-break: break-word;
+}
+.debug-ok {
+border-left: 3px solid #2f8f4a !important;
+}
+.debug-warn {
+border-left: 3px solid #d98a00 !important;
+color: #8a5a00 !important;
+background: rgba(217, 138, 0, 0.08) !important;
+}
+.debug-critical {
+border: 2px solid #ff0000 !important;
+border-left: 10px solid #ff0000 !important;
+background: #000000 !important;
+color: #ff0000 !important;
+font-weight: 900 !important;
+text-transform: uppercase;
+animation: pulse-red 1s infinite;
+}

@@ -1,0 +1,27 @@
+/* PART of index.html. */
+/* Owner's choice of 27 Dec 2026: the small buttons keep their look, but a bigger area around them reacts to the finger. Every layer ends before the next button. The lock icon stays as ordered. */
+/* LOCKED NOTE #27: chosen by the owner, see LOCKED-NOTES.md. */
+:where(#headerErrorBtn,#trackerToggleBtn,#afdbBtn,#runBtn,#clearBtn,#inputsCopyBtn,[id$=LeaguePickBtn],#trackerHeadTitle,#trackerResultsBtn,#trackerAutoParlayBtn,#trackerMilitaryRaidBtn,#trackerCloseBtn,#bbAutoFilterBar>button,#appNotifyBtn,#apClose,.apMini,#engineMode,.apSeg button,.apLegsBox button,#apMultiX,.apTool,[class*=info-btn]){position:relative}
+#apSortTime,#rvOverlay .rv-head button,#rvOverlay .rv-lgtop button,#rvOverlay .rv-seg button{position:relative}
+#headerErrorBtn::after,#trackerToggleBtn::after,#afdbBtn::after,#runBtn::after,#clearBtn::after,#inputsCopyBtn::after,[id$=LeaguePickBtn]::after,#trackerHeadTitle::after,#trackerResultsBtn::after,#trackerAutoParlayBtn::after,#trackerMilitaryRaidBtn::after,#trackerCloseBtn::after,#bbAutoFilterBar>button::after,#appNotifyBtn::after,#apClose::after,.apMini::after,#engineMode::after,#apSortTime::after,.apSeg button::after,.apLegsBox button::after,#apMultiX::after,.apTool::after,[class*=info-btn]::after,#rvOverlay .rv-head button::after,#rvOverlay .rv-lgtop button::after,#rvOverlay .rv-seg button::after{content:"";position:absolute;inset:-4px -3px}
+#headerErrorBtn::after{inset:-11px -7px -11px -14px}
+#trackerToggleBtn::after{inset:-14px -4px -14px -21px}
+#afdbBtn::after{inset:-14px -4px}
+#runBtn::after,#clearBtn::after,#inputsCopyBtn::after{inset:-8px}
+[id$=LeaguePickBtn]::after{inset:-6px 0}
+#trackerHeadTitle::after{inset:-12px -8px}
+#trackerResultsBtn::after{inset:-13px -4px -13px -17px}
+#trackerAutoParlayBtn::after,#trackerMilitaryRaidBtn::after{inset:-11px -4px}
+#trackerCloseBtn::after{inset:-11px -16px -11px -5px}
+#bbAutoFilterBar>button::after{inset:-9px}
+#appNotifyBtn::after{inset:-11px -7px}
+.apMini::after{inset:-9px -3px}
+#engineMode::after{inset:-7px -3px -11px}
+#apSortTime::after{inset:-6px -3px -11px}
+#apBar{pointer-events:none}
+#apMultiX::after{inset:-8px}
+.apLegsBox{overflow:visible}
+.apSectionTitle .apTool::after{inset:-8px -3px}
+[class*=info-btn]::after{inset:-11px}
+#rvOverlay .rv-head button::after,#rvOverlay .rv-lgtop button::after{inset:-7px -4px}
+#rvOverlay .rv-seg{overflow:visible}#rvOverlay .rv-seg button:first-child{border-radius:9px 0 0 9px}#rvOverlay .rv-seg button:last-child{border-radius:0 9px 9px 0}#rvOverlay .rv-seg button::after{inset:-5px 0}

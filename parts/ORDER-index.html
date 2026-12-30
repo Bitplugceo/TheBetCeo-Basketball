@@ -1,0 +1,667 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta name="bb-engine-diagnostics" content="v2-grouped-current-session-only">
+<meta charset="UTF-8" />
+<script id="time-limit-v1">/* phones whose browser does not know AbortSignal.timeout yet */ if (typeof AbortSignal !== "undefined" && typeof AbortController === "function" && !AbortSignal.timeout) AbortSignal.timeout = function (ms) { var c = new AbortController(); setTimeout(function () { c.abort(); }, ms); return c.signal; };</script>
+<script id="engine-one-rule-v1">@@ shared/one-rule.js
+window.DATA_QUALITY_CFG = { full: "5 or more for each", thin: "few" };
+@@ shared/data-quality.js
+@@ shared/table-view.js
+@@ shared/games-used.js
+@@ shared/price-rule.js
+@@ shared/match-open.js
+@@ shared/decided.js
+</script>
+ <script id="bb-shadow-slate-guard-v1">
+@@- parts/13-background-brain/01-shadow-slate-guard.js
+</script>
+ <script id="bb-rate-429-v1">@@- parts/01-start/01-rate-429.js
+</script>
+<!-- LOCKED NOTE #50: chosen by the owner, see LOCKED-NOTES.md. -->
+ <style id="bb-retired-individual-period-market-inputs">#teamAQ1MarketSection { display: none !important; }</style> 
+ <script>@@- parts/01-start/02-addresses-and-first-safety.js
+</script>
+<script>
+@@ parts/16-debug/01-cloudflare-count.js
+</script>
+ 
+ <script>@@ parts/17-phone-app/01-durable-storage-1-open-db.js
+@@ parts/17-phone-app/02-durable-storage-2-merge-stores.js
+@@ parts/17-phone-app/03-durable-storage-3-sync-ledger.js
+@@ parts/17-phone-app/04-durable-storage-4-drain-main-ledger.js
+@@- parts/17-phone-app/05-durable-storage-5-restore-from-input.js
+</script> 
+<meta name="generator" content="bb-engine-omega-v33-pricefree-collapsegate-20261029" />
+<meta
+name="viewport"
+content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+/>
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=20261219" />
+<link rel="icon" type="image/png" sizes="192x192" href="icons/app-192.png?v=20261219" />
+
+ <!-- Design: A tap or double tap never zooms and the text keeps its size; only a pinch zooms. -->
+ <style id="bb-no-tap-zoom-v1">
+input, select, textarea, button, label, a, [role="button"], .section, summary { touch-action: manipulation; }
+</style>
+ <script id="bb-ios-no-focus-zoom-v1">@@- parts/01-start/03-ios-no-focus-zoom.js
+</script>
+ <style>html, body { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+button, [role="button"], summary, label, select, a, input[type="checkbox"], input[type="radio"], input[type="button"], input[type="submit"] { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+button:not(:disabled):active, [role="button"]:active, summary:active, input[type="button"]:active, input[type="submit"]:active { transition: none !important; filter: brightness(1.35); }</style> 
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="TheBetCeo 🏀" />
+<meta name="theme-color" content="#e41827" />
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#e41827" />
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#e41827" />
+<style id="look-css">
+@@ shared/look.css
+</style>
+<script id="look-js" data-engine="bb">
+/* LOCKED NOTE #89: chosen by the owner, see LOCKED-NOTES.md. */
+/* LOCKED NOTE #90: chosen by the owner, see LOCKED-NOTES.md. */
+/* LOCKED NOTE #91: chosen by the owner, see LOCKED-NOTES.md. */
+/* LOCKED NOTE #92: chosen by the owner, see LOCKED-NOTES.md. */
+/* LOCKED NOTE #93: chosen by the owner, see LOCKED-NOTES.md. */
+/* LOCKED NOTE #94: chosen by the owner, see LOCKED-NOTES.md. */
+/* LOCKED NOTE #95: chosen by the owner, see LOCKED-NOTES.md. */
+/* LOCKED NOTE #96: chosen by the owner, see LOCKED-NOTES.md. */
+/* LOCKED NOTE #97: chosen by the owner, see LOCKED-NOTES.md. */
+/* LOCKED NOTE #98: chosen by the owner, see LOCKED-NOTES.md. */
+@@ shared/look.js
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Nunito:ital,wght@1,800;1,900&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
+<link rel="manifest" href="manifest.json?v=v31_jpg_icon_20261201" />
+<link rel="shortcut icon" type="image/jpeg" href="A7358954-0D25-46A3-BF5E-EE0894AA056F.JPG?v=v31_jpg_icon_20261201" />
+<meta name="mobile-web-app-capable" content="yes" />
+<title>TheBetCeo 🏀</title>
+<!-- LOCKED NOTE #9: home-screen name is TheBetCeo 🏀 -->
+<script>@@- parts/12-learner/01-learners-are-fully-automatic.js
+</script>
+ <script>@@- parts/16-debug/02-early-debug.js
+</script> 
+ <script>@@- parts/08-engine/01-wnba-family-and-math.js
+</script> 
+ <script>@@ parts/08-engine/02-signal-model-params.js
+@@ parts/12-learner/02-get-market-calibration-correction.js
+@@ parts/03-leagues-and-teams/01-bb-league-group.js
+@@ parts/08-engine/03-710-cutoff-ms.js
+@@ parts/06-form-and-meetings/01-710-h2h-team-ids.js
+@@ parts/05-games-and-lines/01-710-fixture-series.js
+@@ parts/06-form-and-meetings/02-710-series.js
+@@ parts/08-engine/04-710-gate-rows-from-games.js
+@@ parts/06-form-and-meetings/03-710-h2h.js
+@@ parts/08-engine/05-710-box-fallback.js
+@@ parts/06-form-and-meetings/04-710-h2h-margins.js
+@@ parts/16-debug/03-710-build-form-window-diagnostics.js
+@@ parts/06-form-and-meetings/05-710-h2h-qualification.js
+@@ parts/08-engine/06-710-margin-qualification.js
+@@ parts/13-background-brain/02-710-shadow-log-veto.js
+@@ parts/08-engine/07-710-apply-gate.js
+@@ parts/06-form-and-meetings/06-bb-h2h-final-evaluate.js
+@@ parts/08-engine/08-eval-for-pick.js
+@@ parts/01-start/04-free-storage.js
+@@ parts/08-engine/09-per-val.js
+@@ parts/06-form-and-meetings/07-build-opponent-period-context.js
+@@ parts/05-games-and-lines/02-sporty-phrases.js
+@@ parts/05-games-and-lines/03-sporty-match-event.js
+@@ parts/05-games-and-lines/04-sporty-main-line.js
+@@ parts/05-games-and-lines/05-sporty-desc-match.js
+@@ parts/05-games-and-lines/06-sporty-resolve-handicap-line.js
+@@ parts/16-debug/04-classify-engine-diagnostic.js
+@@ parts/08-engine/10-fixture-start-ms.js
+@@ parts/05-games-and-lines/07-sporty-flatten-events.js
+</script> 
+ <script>@@ parts/06-form-and-meetings/08-qx-league-sample.js
+@@ parts/06-form-and-meetings/09-qx-team-scoring-shape.js
+@@ parts/06-form-and-meetings/10-qx-model.js
+@@ parts/08-engine/11-unified-sim-joint-wou.js
+@@ parts/08-engine/12-build-unified-full-market-simulation-1-samples.js
+@@ parts/08-engine/13-build-unified-full-market-simulation-2-forecast-error-market-inputs.js
+@@ parts/08-engine/14-build-unified-full-market-simulation-3-meta.js
+@@ parts/08-engine/15-apply-unified-simulation-to-pick.js
+@@ parts/06-form-and-meetings/11-qx-store-save.js
+@@ parts/06-form-and-meetings/12-qx-reg-only-record.js
+@@ parts/06-form-and-meetings/13-qx-ingest-rows.js
+@@ parts/06-form-and-meetings/14-qx-index-build.js
+@@ parts/03-leagues-and-teams/02-loose-team-name-match.js
+@@ parts/06-form-and-meetings/15-qx-team-ids.js
+@@ parts/08-engine/16-unified-sim-sync-margin-pick-projection.js
+</script> 
+ <style id="bb-critical-lock">
+body:has(#engineLockOverlay:not(.hidden)) .app-header,
+body:has(#engineLockOverlay:not(.hidden)) .wrapper{visibility:hidden}</style> 
+ <style id="bb-engine-css">@@ parts/18-look/01-engine-1-dark-mode-section.css
+@@ parts/18-look/02-engine-2-autocomplete-list-fetch-status.css
+@@ parts/18-look/03-engine-3-tracked-picks-table-dark-mode.css
+@@ parts/18-look/04-engine-4-engine-alert-tracker-kpi-card.css
+@@ parts/18-look/05-engine-5-tracker-analytics-table-tracker-gods-eye.css
+@@- parts/18-look/06-engine-6-bb-edge-lab-tracked-picks-table.css
+</style> 
+ <script>@@- parts/18-look/07-theme.js
+</script> 
+ <style>.last5-label-note{font-size:10px;color:#777;font-weight:600;margin-left:3px;white-space:nowrap;}.l10-count-short{color:#e02020;}</style> 
+</head>
+<body>
+<div id="engineLockOverlay">
+<div class="engine-lock-card">
+<div class="engine-lock-title">🔒 TheBetCeo ⚡</div>
+<div class="engine-lock-sub">Enter PIN to unlock</div>
+<div class="engine-lock-sub" style="font-size:10px;margin-top:6px;">Checked by the server: without your PIN the engine's data and feeds stay closed. One unlock lasts 12 hours on this device.</div>
+<input type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" maxlength="8" id="engineLockInput" class="engine-lock-input" placeholder="••••" aria-label="Engine access PIN">
+<button type="button" class="engine-lock-btn" id="engineLockBtn">Unlock</button>
+<div class="engine-lock-error" id="engineLockError" role="alert"></div>
+</div>
+</div>
+<script>
+/* LOCKED NOTE #84: chosen by the owner, see LOCKED-NOTES.md. */
+/* Owner's order (29 Dec 2026): the page opens only when the server has said that the unlock of this device counts. Until then, and while the server can not be reached, the PIN screen stands over it; the unlock itself is kept. */
+(function () { try { var t = JSON.parse(localStorage.getItem("BB_LOCK_TOKEN_V2") || "null"); if (t && t.token && Number(t.exp) > Date.now() + 30000) document.querySelector("#engineLockOverlay .engine-lock-sub").textContent = "Checking your unlock…"; } catch (_e) {} })();</script>
+<header class="app-header">
+<span class="brand-name">TheBetCeo ⚡️</span>
+<span class="header-center">
+<button
+class="header-error-btn"
+type="button"
+id="headerErrorBtn"
+title="Open debug page — engine errors"
+aria-label="Show fetch and input issues"
+onclick="if (window.AFDB && AFDB.open) AFDB.open();"
+>
+⚠️
+</button>
+</span>
+<span class="brand-right">
+<button class="header-icon-btn" type="button" id="trackerToggleBtn" title="Open tracked picks" aria-label="Open tracked picks">
+📊
+</button>
+<button
+class="header-icon-btn"
+type="button"
+id="afdbBtn"
+title="Auto-Fetch Debugger"
+aria-label="Open Auto-Fetch Debugger"
+onclick="if (typeof AFDB !== 'undefined' && AFDB.open) AFDB.open();"
+>
+🔬
+</button>
+<button
+class="header-icon-btn"
+type="button"
+id="engineRelockBtn"
+aria-label="PREDICTIONS, lock the engine now"
+title="Lock the engine now (PIN needed to open it again)"
+onclick="if (typeof window.bbEngineRelock === 'function') window.bbEngineRelock();"
+>
+PREDICTIONS
+</button>
+</span>
+</header>
+<script>window.Look && Look.paint();</script>@@ parts/09-predict/01-page-league-section.html
+<script id="bb-retired-no-history-leagues-v1">
+@@ parts/03-leagues-and-teams/03-retired-no-history-leagues.js
+</script>@@ parts/09-predict/02-page-espn-section.html
+@@ parts/09-predict/03-page-a-2-h-section.html
+@@ parts/09-predict/04-page-h2h-section.html
+@@ parts/10-tracked-picks/01-page-tracker-analytics-panel.html
+ <script>@@- parts/02-pin-lock/01-pin-lock.js
+</script> 
+ <script>@@- parts/01-start/05-boot-errors.js
+</script> 
+ <script>@@ parts/04-data-sources/01-ss-sofa-normalize-event.js
+@@ parts/06-form-and-meetings/16-persist-provider-l10-window.js
+@@ parts/08-engine/17-other-competition-games.js
+@@ parts/06-form-and-meetings/17-show-games-used.js
+@@ parts/04-data-sources/02-sofa-league-match.js
+@@ parts/12-learner/03-tunable-param-registry.js
+@@ parts/12-learner/04-set-tunable-param.js
+@@ parts/12-learner/05-mark-tuner-proposal-freshness.js
+@@ parts/12-learner/06-apply-tuner-proposal.js
+@@ parts/08-engine/18-apply-grade-gate.js
+</script> 
+ <script>@@ parts/12-learner/07-refresh-all-market-ece-from-tracker.js
+@@ parts/16-debug/05-loss-forensics.js
+@@ parts/06-form-and-meetings/18-period-collapse.js
+@@ parts/12-learner/08-edge-mining.js
+@@ parts/07-injuries-and-rest/01-rest-fatigue.js
+@@ parts/12-learner/09-start-finish-tendency.js
+@@ parts/12-learner/10-evaluate-pick-with-params.js
+@@ parts/12-learner/11-run-coordinate-ascent-tuner.js
+@@ parts/03-leagues-and-teams/04-edge-points-of-leagues-1-australia-nbl1-wildcard.js
+@@ parts/03-leagues-and-teams/05-edge-points-of-leagues-2-belgium-beker-van-belgie.js
+@@ parts/03-leagues-and-teams/06-edge-points-of-leagues-3-brazil-paulista-divisao-especial-a-1.js
+@@ parts/03-leagues-and-teams/07-edge-points-of-leagues-4-czech-republic-cesky-pohar.js
+@@ parts/03-leagues-and-teams/08-edge-points-of-leagues-5-fiba-intercontinental-cup.js
+@@ parts/03-leagues-and-teams/09-edge-points-of-leagues-6-germany-bbl-pokal-26-27.js
+@@ parts/03-leagues-and-teams/10-edge-points-of-leagues-7-international-asia-cup-qualification.js
+@@ parts/03-leagues-and-teams/11-edge-points-of-leagues-8-international-european-north-basketball-league.js
+@@ parts/03-leagues-and-teams/12-edge-points-of-leagues-9-international-u18-next-generation-tournament.js
+@@ parts/03-leagues-and-teams/13-edge-points-of-leagues-10-international-u20-central-american-and-caribbean.js
+@@ parts/03-leagues-and-teams/14-edge-points-of-leagues-11-japan-b-league-one.js
+@@ parts/03-leagues-and-teams/15-edge-points-of-leagues-12-netherlands-basketball-netherlands-super-cup.js
+@@ parts/03-leagues-and-teams/16-edge-points-of-leagues-13-netherlands-bnxt-dutch-league.js
+@@ parts/03-leagues-and-teams/17-edge-points-of-leagues-14-republic-of-korea-kbl-cup.js
+@@ parts/03-leagues-and-teams/18-edge-points-of-leagues-15-spain-copa-del-rey-2026.js
+@@ parts/03-leagues-and-teams/19-edge-points-of-leagues-16-switzerland-swiss-cup.js
+@@ parts/03-leagues-and-teams/20-edge-points-of-leagues-17-usa-college-basketball-crown.js
+@@ parts/03-leagues-and-teams/21-edge-points-of-leagues-18-usa-ncaa-division-i-national-championship.js
+@@ parts/08-engine/19-bb-protected-edge-policy.js
+@@ parts/12-learner/12-observed-league-margin-threshold.js
+@@- parts/03-leagues-and-teams/22-league-bases.js
+</script> 
+ <script>@@ parts/03-leagues-and-teams/23-league-regulation-minutes.js
+@@ parts/04-data-sources/03-espn-league-aliases.js
+@@ parts/06-form-and-meetings/19-resolve-history-provider.js
+@@ parts/03-leagues-and-teams/24-update-league-vol-cache.js
+@@ parts/03-leagues-and-teams/25-league-fetch-rules.js
+@@ parts/03-leagues-and-teams/26-league-formats-1-brazil-paulista-divisao-especial-a-1.js
+@@ parts/03-leagues-and-teams/27-league-formats-2-international-european-north-basketball-league.js
+@@ parts/03-leagues-and-teams/28-league-formats-3-international-u20-central-american-and-caribbean.js
+@@ parts/03-leagues-and-teams/29-league-formats-4-usa-ncaa-division-i-national-championship.js
+@@ parts/03-leagues-and-teams/30-ncaa-team-map.js
+@@ parts/04-data-sources/04-default-massacre-fetch-context.js
+@@ parts/01-start/06-write-async-storage.js
+@@ parts/10-tracked-picks/02-get-tracker-state-local-score.js
+@@ parts/10-tracked-picks/03-load-tracker-state-from-local.js
+@@ parts/10-tracked-picks/04-default-tracker-derived-state.js
+@@ parts/12-learner/13-get-live-config-fingerprint.js
+@@ parts/10-tracked-picks/05-tracker-ledger-entry-for.js
+@@ parts/10-tracked-picks/06-resolve-tracked-pick-core.js
+@@ parts/12-learner/14-get-bucket-reliability-score.js
+@@ parts/10-tracked-picks/07-rd-build-tracker-derived-state-from.js
+@@ parts/16-debug/06-tracker-debug.js
+@@ parts/01-start/07-app-state.js
+@@ parts/16-debug/07-debug-panel.js
+@@ parts/16-debug/08-trigger-tracker-military-raid.js
+@@- parts/16-debug/09-copy-tracker-data.js
+</script> 
+ <script>@@ parts/16-debug/10-render-header-error-state.js
+@@ parts/16-debug/11-build-fetch-audit-issues.js
+@@ parts/09-predict/05-validate-fetch-section.js
+@@ parts/04-data-sources/05-read-box-stat.js
+@@ parts/06-form-and-meetings/20-extract-team-box-stat-map-from.js
+@@ parts/08-engine/20-calculate-advanced-metrics.js
+@@ parts/16-debug/12-pace-audit-read-inputs.js
+@@ parts/04-data-sources/06-espn-reconstruct-period-boxscores-from-plays.js
+@@ parts/16-debug/13-build-pace-audit-observation.js
+@@ parts/04-data-sources/07-build-compact-fetch-status.js
+@@ parts/05-games-and-lines/08-parse-market-range-meta.js
+@@ parts/08-engine/21-apply-sibling-market-contradiction-gate.js
+@@ parts/06-form-and-meetings/21-bb-h2h-evidence.js
+@@ parts/08-engine/22-trap-sample.js
+@@ parts/11-settle-picks/01-shadow-settle-from-competition.js
+@@ parts/06-form-and-meetings/22-apply-l10-completeness-gate.js
+@@ parts/08-engine/23-apply-bb-market-gate.js
+@@ parts/06-form-and-meetings/23-validate-last5-series-inputs.js
+@@ parts/04-data-sources/08-p3-resolve-competition-id.js
+@@ parts/06-form-and-meetings/24-p3-select-validated-history.js
+@@ parts/08-engine/24-p3-legacy-equal-weight-average.js
+@@ parts/10-tracked-picks/08-ensure-tracked-pick-keys.js
+@@ parts/10-tracked-picks/09-normalize-tracker-state.js
+@@ parts/10-tracked-picks/10-push-tracker-state-to-server.js
+@@ parts/10-tracked-picks/11-tk3-cache-read.js
+@@ parts/10-tracked-picks/12-tk3-load-missing-snapshots.js
+@@ parts/10-tracked-picks/13-refresh-tracker-in-background.js
+@@ parts/10-tracked-picks/14-poll-live-game-clocks-impl.js
+@@ parts/10-tracked-picks/15-hydrate-tracked-picks.js
+@@ parts/10-tracked-picks/16-reconcile-tracker-bucket-conflicts.js
+@@ parts/10-tracked-picks/17-tracker-repair-sweep.js
+</script> 
+ <script>@@ parts/10-tracked-picks/18-sort-tracked-picks-by-status-and.js
+@@ parts/05-games-and-lines/09-get-current-fixture-meta.js
+@@ parts/10-tracked-picks/19-render-tracked-picks.js
+@@ parts/16-debug/14-render-health-dashboard-panel.js
+@@ parts/10-tracked-picks/20-tracker-look.js
+@@ parts/10-tracked-picks/21-render-tracker-analytics-1-market-label.js
+@@ parts/10-tracked-picks/22-render-tracker-analytics-2-report-body-html.js
+@@ parts/10-tracked-picks/23-refresh-tracker-signal-snapshot.js
+</script> 
+ <script>@@ parts/11-settle-picks/02-validate-manual-settlement-score.js
+@@ parts/11-settle-picks/03-apply-manual-settlement-to-tracked-pick.js
+@@ parts/10-tracked-picks/24-handle-tracked-picks-action-click.js
+@@ parts/11-settle-picks/04-is-pick-period-complete.js
+@@ parts/11-settle-picks/05-apply-auto-settle-status.js
+@@ parts/10-tracked-picks/25-competition-matches-tracked-pick.js
+@@ parts/11-settle-picks/06-settle-pending-picks-from-competition.js
+@@ parts/11-settle-picks/07-settle-gate.js
+@@ parts/11-settle-picks/08-settle-tracked-pick-from-competition-core.js
+@@ parts/11-settle-picks/09-record-settled-results-now.js
+@@ parts/11-settle-picks/10-refresh-tracked-pick-results.js
+@@ parts/10-tracked-picks/26-archive-pull.js
+@@ parts/10-tracked-picks/27-archive-flush-samples.js
+@@ parts/10-tracked-picks/28-add-tracked-picks.js
+@@ parts/04-data-sources/09-get-current-competition-identity.js
+@@ parts/06-form-and-meetings/25-bb-h2h-target-pair.js
+@@ parts/04-data-sources/10-bb-h2h-verify-incrowd-euro-feed.js
+@@ parts/06-form-and-meetings/26-select-auto-h2h-window.js
+@@ parts/06-form-and-meetings/27-get-period-advanced-series.js
+@@ parts/08-engine/25-resolve-q1-team-total-projection.js
+@@ parts/16-debug/15-pace-audit-self-derived-period-reconciliation.js
+@@ parts/06-form-and-meetings/28-compute-pace-adjusted-matchup-projection.js
+@@ parts/08-engine/26-get-pick.js
+@@ parts/05-games-and-lines/10-get-line-move-against-side.js
+@@- parts/08-engine/27-select-lock.js
+</script> 
+ <script>@@- parts/08-engine/28-get-confidence-grade-raw.js
+</script> 
+ <script>
+@@ parts/04-data-sources/11-fetch-t.js
+@@ parts/05-games-and-lines/11-sporty-json.js
+@@ parts/05-games-and-lines/12-sporty-get-list.js
+@@ parts/05-games-and-lines/13-sporty-fetch-event.js
+@@ parts/04-data-sources/12-rd-proxy-fetch-net.js
+@@ parts/10-tracked-picks/29-tk3-fetch-server-state-inner.js
+@@ parts/10-tracked-picks/30-tk3-push-delta-inner.js
+@@ parts/10-tracked-picks/31-live-fetch-json.js
+@@ parts/03-leagues-and-teams/31-search-team-from-api.js
+@@ parts/03-leagues-and-teams/32-classify-injury-status.js
+@@ parts/07-injuries-and-rest/02-fetch-injury-meta.js
+@@ parts/05-games-and-lines/14-fetch-nba-summer-game-refs-via.js
+@@ parts/06-form-and-meetings/29-select-ncaa-season-pool.js
+@@ parts/04-data-sources/13-prime-from-worker.js
+@@ parts/04-data-sources/14-pack-ingest.js
+@@ parts/13-background-brain/03-resolve-team-venue-is-home.js
+@@ parts/04-data-sources/15-fetch-schedule-core-1-unique-all.js
+@@ parts/04-data-sources/16-fetch-schedule-core-2-summarize-ref.js
+@@ parts/04-data-sources/17-fetch-schedule-core-3-map-summary-to-ledger-row.js
+@@ parts/04-data-sources/18-fetch-schedule-core-4-ft-ledger-aligned.js
+@@ parts/04-data-sources/19-fetch-schedule-core-5-season-ledger.js
+@@ parts/04-data-sources/20-fetch-schedule-core-6-order-check.js
+@@ parts/06-form-and-meetings/30-ensure-h2h-loaded.js
+@@ parts/04-data-sources/21-fetch-h2h-core.js
+@@ parts/04-data-sources/22-incrowd-game-to-espn-competition.js
+@@ parts/04-data-sources/23-euro-extract-game-stats.js
+@@ parts/04-data-sources/24-euro-apply-history-boxscore.js
+@@ parts/04-data-sources/25-poll-incrowd-euro-live-for-league.js
+@@ parts/04-data-sources/26-build-euroleague-team-stats-1-played.js
+@@ parts/04-data-sources/27-build-euroleague-team-stats-2-overall-game-rows5.js
+@@ parts/04-data-sources/28-load-fixtures-euroleague.js
+@@ parts/04-data-sources/29-euro-build-target-fixture-meta.js
+@@ parts/04-data-sources/30-fetch-euroleague-core.js
+@@ parts/04-data-sources/31-kbl-game-to-espn-competition.js
+@@ parts/04-data-sources/32-enrich-kbl-games-with-details.js
+@@ parts/04-data-sources/33-build-kbl-team-stats.js
+@@ parts/04-data-sources/34-build-kbl-h2h.js
+@@ parts/04-data-sources/35-fetch-kbl-core.js
+@@ parts/04-data-sources/36-fetch-sportradar-core.js
+@@ parts/04-data-sources/37-sr-leagues-1-international-u20-central-american-and-caribbean.js
+@@ parts/04-data-sources/38-sr-leagues-2-usa-ncaa-division-i-national-championship.js
+@@ parts/04-data-sources/39-sr-leagues-3-taipei-tpbl.js
+@@ parts/04-data-sources/40-sr-match-to-espn-competition.js
+@@ parts/04-data-sources/41-sr-normalize-match.js
+@@ parts/04-data-sources/42-sr-season-matches.js
+@@ parts/04-data-sources/43-sr-enrich-quarters.js
+@@ parts/04-data-sources/44-sr-load-games-for-stats.js
+@@ parts/04-data-sources/45-sr-build-h2h.js
+@@ parts/05-games-and-lines/15-append-cloudbet-fixtures.js
+@@ parts/04-data-sources/46-load-fixtures-espn.js
+@@ parts/07-injuries-and-rest/03-label-restore.js
+@@ parts/09-predict/06-wipe-match-state.js
+@@ parts/05-games-and-lines/16-auto-resolve-sporty-event.js
+@@ parts/05-games-and-lines/17-apply-main-lines.js
+@@ parts/05-games-and-lines/18-auto-apply-event.js
+@@ parts/05-games-and-lines/19-auto-parse-diag.js
+@@ parts/05-games-and-lines/20-auto-fetch-lines.js
+@@ parts/04-data-sources/47-fetch-espn-core.js
+@@ parts/05-games-and-lines/21-resolve-auto-fetch-event-meta.js
+@@ parts/04-data-sources/48-persist-l10-window-espn.js
+@@ parts/04-data-sources/49-fetch-espn-core-1-h2h-early-p.js
+@@ parts/04-data-sources/50-fetch-espn-core-2-app-state-context-data.js
+@@ parts/04-data-sources/51-fetch-espn-core-3-bind-p3-side-identity.js
+</script> 
+ <script>@@ parts/05-games-and-lines/22-get-fixture-side-role.js
+@@ parts/06-form-and-meetings/31-p3-select-canonical-ledger-series.js
+@@ parts/09-predict/07-get-pick-explanation-factors.js
+@@ parts/09-predict/08-validate-required-prediction-data.js
+@@ parts/04-data-sources/52-tm-backfill-game-scores.js
+@@ parts/07-injuries-and-rest/04-home-court-side-adjustment.js
+@@ parts/08-engine/29-compute-ft-projection.js
+@@ parts/08-engine/30-compute-1-h-projection.js
+@@ parts/06-form-and-meetings/32-get-massacre-h2h-series.js
+@@ parts/06-form-and-meetings/33-ncaa-second-half-series-for-side.js
+@@ parts/08-engine/31-compute-second-half-projection.js
+</script> 
+ <script>@@ parts/12-learner/15-collapse-picks-to-event-observations.js
+@@ parts/16-debug/16-compute-model-health-from-picks.js
+@@ parts/10-tracked-picks/32-build-tracked-pick-payload-1-snapshot.js
+@@ parts/10-tracked-picks/33-build-tracked-pick-payload-2-payload.js
+@@ parts/03-leagues-and-teams/33-resolve-market-line-for-display.js
+@@ parts/07-injuries-and-rest/05-refresh-home-venue-readouts.js
+@@ parts/09-predict/09-build-result-rows.js
+@@ parts/08-engine/32-enforce-grade-nan.js
+@@ parts/09-predict/10-extract-inputs.js
+@@ parts/06-form-and-meetings/34-ledger-feed-scope-matches-league.js
+@@ parts/09-predict/11-validate-input-integrity-for-run.js
+@@ parts/04-data-sources/53-ctx-carry-pack.js
+@@ parts/09-predict/12-run-engine.js
+@@ parts/09-predict/13-run-engine-1-typo.js
+@@ parts/09-predict/14-run-engine-1-policy-no-play-reason.js
+@@ parts/09-predict/15-run-engine-2.js
+@@ parts/09-predict/16-run-engine-3-qx-row.js
+@@ parts/09-predict/17-run-engine-4-q1-team-market.js
+@@ parts/09-predict/18-run-engine-5-p10-push.js
+@@ parts/09-predict/19-run-engine-6-refresh-final-pick.js
+@@ parts/09-predict/20-run-engine-7-q1-team-grade.js
+@@ parts/09-predict/21-run-engine-8-picks.js
+@@ parts/09-predict/22-run-engine-9-final-picks-for-display.js
+@@ parts/09-predict/23-run-engine-10-validate-final-prediction-integrity.js
+@@ parts/09-predict/24-run-engine-11-lock-idx.js
+@@ parts/09-predict/25-run-engine-12-tracked-to-save.js
+@@ parts/09-predict/26-run-engine-13-actionable-picks.js
+@@- parts/09-predict/27-run-engine-14.js
+</script> 
+ <script>@@ parts/09-predict/28-clear-all.js
+@@ parts/03-leagues-and-teams/34-on-league-change.js
+@@- parts/01-start/08-page-is-ready.js
+</script> 
+ 
+ <style id="bbLeaguePickerCss">@@- parts/18-look/08-league-picker.css
+</style> 
+ <script>@@- parts/03-leagues-and-teams/35-league-picker.js
+</script> 
+ <style id="bbAutoParlayCss">@@- parts/18-look/09-auto-parlay.css
+</style>@@ parts/14-auto-parlay/01-page-ap-modal.html
+ <script>@@ parts/14-auto-parlay/02-load.js
+@@ parts/14-auto-parlay/03-ap-attach-sporty-book.js
+@@ parts/14-auto-parlay/04-ap-resolve-sporty-book-async.js
+@@ parts/14-auto-parlay/05-select-parlay-ex.js
+@@ parts/14-auto-parlay/06-draw-leagues-all.js
+@@ parts/14-auto-parlay/07-predict-one-now.js
+@@ parts/14-auto-parlay/08-ap-tracked-picks-for.js
+@@ parts/14-auto-parlay/09-ap-shadow-slate-picks-for.js
+@@ parts/14-auto-parlay/10-run-loop.js
+@@ parts/14-auto-parlay/11-render-all-games.js
+@@ parts/14-auto-parlay/12-sporty-validate-live-selection.js
+@@ parts/14-auto-parlay/13-book-slip-now.js
+@@ parts/14-auto-parlay/14-run-split.js
+@@ parts/14-auto-parlay/15-bind.js
+@@- parts/14-auto-parlay/16-bb-auto-parlay.js
+</script> 
+ <script>@@- parts/06-form-and-meetings/35-qx-fill-quarter-inputs.js
+</script> 
+ <script>@@ parts/12-learner/16-line-score.js
+</script>
+ <script>@@ parts/12-learner/17-learner-1-al-safe-clone.js
+@@ parts/12-learner/18-learner-2-al-vault-flush-run.js
+@@ parts/12-learner/19-learner-3-al-vault-restore.js
+@@ parts/12-learner/20-learner-4-al-seal-original-prediction-snapshot.js
+@@ parts/12-learner/21-learner-5-al-put-batch.js
+@@ parts/12-learner/22-learner-6-ir-repair-market.js
+@@ parts/12-learner/23-learner-7-input-repair-run.js
+@@ parts/12-learner/24-learner-8-al-purge-unsettled-records.js
+@@ parts/12-learner/25-learner-9-al-init.js
+@@ parts/12-learner/26-learner-10-al-legacy-actual-value.js
+@@ parts/12-learner/27-learner-11-al-capture-prediction-batch.js
+@@ parts/12-learner/28-learner-12-al-competition-scores.js
+@@ parts/12-learner/29-learner-13-al-settle-from-competition.js
+@@ parts/12-learner/30-learner-14-al-settle-from-qx-store.js
+@@ parts/12-learner/31-learner-15-al-forecast-error-profile.js
+@@ parts/12-learner/32-learner-16-al-analyze-threshold-bucket.js
+@@ parts/12-learner/33-learner-17-al-fit-bias-with-validation.js
+@@ parts/12-learner/34-learner-18-al-train-all.js
+@@ parts/12-learner/35-learner-19-al-import-file.js
+@@ parts/12-learner/36-al-render-page-1-recent-html.js
+@@ parts/12-learner/37-al-render-page-2.js
+@@ parts/12-learner/38-learner-23-bbo-snapshot-estimator.js
+@@ parts/12-learner/39-learner-24-bbo-backtest.js
+@@ parts/12-learner/40-learner-25-br-run.js
+@@- parts/12-learner/41-learner-26-br-render.js
+</script> 
+ <script>@@ parts/12-learner/42-omega-1-boot-ci.js
+@@ parts/12-learner/43-omega-2-hist-event-row.js
+@@ parts/12-learner/44-omega-3-recover-historical-ledger.js
+@@ parts/12-learner/45-omega-4-load-facts.js
+@@ parts/12-learner/46-omega-5-build-facts.js
+@@ parts/12-learner/47-omega-6-mem-predict.js
+@@ parts/12-learner/48-omega-7-run-lab.js
+@@ parts/12-learner/49-omega-8-core-proj.js
+@@ parts/12-learner/50-omega-9-run-core-lab.js
+@@ parts/12-learner/51-omega-10-core-canary.js
+@@ parts/12-learner/52-omega-11-catch-up-settle.js
+@@ parts/12-learner/53-omega-12-settle-pull.js
+@@ parts/12-learner/54-omega-13-watchdog.js
+@@ parts/12-learner/55-omega-14-learner-change-report.js
+@@ parts/12-learner/56-omega-15-css.js
+@@ parts/12-learner/57-omega-16-info.js
+@@ parts/12-learner/58-omega-17-learning-hub-html.js
+@@ parts/12-learner/59-omega-18-render.js
+@@- parts/12-learner/60-omega-19.js
+</script> 
+ <script>@@- parts/12-learner/61-learner-copy.js
+</script> 
+ <script>@@- parts/12-learner/62-learner-mode-at-start.js
+</script> 
+ <script>@@ parts/12-learner/63-edge-lab-1-ledger-rows.js
+@@ parts/12-learner/64-edge-lab-2-replay-scope.js
+@@ parts/12-learner/65-edge-lab-3-calibration.js
+@@ parts/12-learner/66-edge-lab-4-render-pause.js
+@@- parts/12-learner/67-edge-lab-5.js
+</script> 
+ <script>@@ parts/12-learner/68-edge-lab-two-1-w.js
+@@ parts/12-learner/69-edge-lab-two-2-line-watch-tick.js
+@@- parts/12-learner/70-edge-lab-two-3-render-tools.js
+</script> 
+ <script>
+@@ parts/08-engine/33-mm-wou-pick.js
+</script> 
+ <script id="bb-shadow-veto-lab">@@- parts/13-background-brain/04-shadow-veto-lab.js
+</script> 
+ <script id="bb-teams-v1">@@- shared/bb-teams.js
+</script>
+ <script id="bb-compact-v1">@@- shared/bb-compact.js
+</script>
+ <script id="bb-evidence-engine-v1">@@ parts/13-background-brain/05-point-in-time-window.js
+@@ parts/13-background-brain/06-flatten.js
+@@ parts/13-background-brain/07-coverage-matrix.js
+@@ parts/13-background-brain/08-complete-games.js
+@@ parts/13-background-brain/09-projection-experiment.js
+@@ parts/13-background-brain/10-threshold-experiment.js
+@@ parts/13-background-brain/11-canary-monitor.js
+@@ parts/13-background-brain/12-advance-promotions.js
+@@ parts/13-background-brain/13-honest-walk.js
+@@ parts/13-background-brain/14-rated-report.js
+@@- parts/13-background-brain/15-run-all.js
+</script>
+<script id="bb-evidence-runner-v1">@@ parts/13-background-brain/16-evidence-runner-1-live-changes-html.js
+@@- parts/13-background-brain/17-evidence-runner-2-card-html.js
+</script>
+ <script id="bb-evidence-promotion-v1">@@- parts/13-background-brain/18-evidence-promotion.js
+</script>
+ <script id="bb-team-ratings-v1">@@- parts/08-engine/34-team-ratings.js
+</script>
+<script id="bb-specials-v1">
+@@- parts/13-background-brain/19-specials.js
+</script>
+ <script id="bb-fast-repredict-v1">
+@@ parts/13-background-brain/20-fast-repredict.js
+</script>
+ <script id="bb-learn-tidy-v1">
+@@ parts/12-learner/71-learn-tidy.js
+</script>
+ <script id="line-watch-v1">
+@@ shared/line-watch.js
+</script>
+<script id="slip-book-v1">
+@@ shared/slip-book.js
+</script>
+ <script id="bb-one-pick-v1">
+@@ parts/08-engine/35-one-pick.js
+</script>
+ <script id="bb-auto-picks-v1">
+@@ parts/10-tracked-picks/34-auto-picks.js
+</script>
+ <script id="bb-ready-v1">
+@@ parts/13-background-brain/21-ready.js
+</script>
+ <script id="bb-shadow-slate-v1">@@ parts/13-background-brain/22-shadow-slate-1-cloudbet-plan.js
+@@- parts/13-background-brain/23-shadow-slate-2-main.js
+</script>
+
+
+ <script>@@ parts/17-phone-app/06-continuity-1-compact-ncaa-pair.js
+@@ parts/17-phone-app/07-continuity-2-collect-runtime.js
+@@- parts/17-phone-app/08-continuity-3-restore-runtime.js
+</script> 
+ 
+ <script>@@- parts/06-form-and-meetings/36-regulation-only.js
+</script> 
+ <script>@@ parts/06-form-and-meetings/37-canonicalize-1-ms-of.js
+@@ parts/06-form-and-meetings/38-canonicalize-2-output.js
+@@- parts/06-form-and-meetings/39-canonical-history-4-10-canonicalize-side.js
+</script>
+<script id="bbHistLedgerStep3">
+@@ parts/06-form-and-meetings/40-hist-ledger-step3.js
+</script>
+<script id="copy-confirm-v1">@@ parts/18-look/10-copy-confirm.js
+</script>
+<script>
+@@ parts/02-pin-lock/02-lock-message-stays.js
+</script>
+<script id="bb-ticket-book-v1">
+@@ parts/14-auto-parlay/17-ticket-book.js
+</script>
+<style id="ap-ticket-fit-v1">
+@media (max-width:440px){#apToolbar{gap:6px;padding:10px 8px}#apToolbar .apTool{padding:8px 8px}#apToolbar .apLegsBox button{width:28px}}
+@media (max-width:380px){#apToolbar .apTool{padding:7px 6px;font-size:11px;gap:4px}#apToolbar{gap:5px}}
+</style>
+<script id="lock-rank-v1">
+@@ parts/14-auto-parlay/18-lock-rank.js
+</script>
+<script id="bb-refresh-fab-v2">@@ parts/17-phone-app/09-refresh-fab.js
+</script>
+<style id="tracker-fullscreen-v4">@@ parts/18-look/11-tracker-fullscreen.css
+</style>
+<script id="tracker-fullscreen-v4-js">@@- parts/10-tracked-picks/35-tracker-fullscreen.js
+</script>
+<script id="app-notify-v2">@@ parts/17-phone-app/10-app-notify.js
+</script>
+<style id="app-fullbleed-v1">html.app-ov-open,html.app-ov-open body{background:var(--app-ov-bg)!important;background-image:none!important}</style>
+<script id="app-fullbleed-v1-js">@@ parts/17-phone-app/11-app-fullbleed.js
+</script>
+<script>
+@@ parts/15-results-and-reports/01-results-by-match.js
+</script>
+
+
+
+
+
+
+<script id="engine-raid-v1">@@ shared/raid.js
+</script>
+<script id="absences-v1">window.ABSENCES_CFG = { base: function () { return BB_WORKER_BASE_URL; }, path: "/evidence/v1/ratings" };
+@@ shared/absences.js
+</script>
+<script id="brain-watch-v1">window.BRAIN_WATCH_CFG = { base: function () { return BB_WORKER_BASE_URL; }, path: "/evidence/v1/ratings" };
+@@ shared/brain-watch.js
+</script>
+<script>
+@@ parts/17-phone-app/12-refresh-on-open.js
+</script>
+<style id="touch-area-v1">@@ parts/18-look/12-touch-area.css
+</style>
+</body>
+</html>

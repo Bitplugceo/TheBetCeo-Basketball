@@ -1,0 +1,85 @@
+<!-- PART of index.html. -->
+ 
+<div id="apModal" aria-hidden="true" role="dialog" aria-modal="true" aria-label="Auto Parlay">
+<div id="apHead"><span>🎯 AUTO PARLAY</span><button type="button" id="apClose" aria-label="Close">✕</button></div>
+<div id="apToolbar">
+<div class="apLegsBox" title="Parlay legs">
+<button type="button" id="apLegsMinus" aria-label="One leg less">−</button>
+<input id="apLegs" type="text" inputmode="numeric" maxlength="2" autocomplete="off" aria-label="Parlay legs">
+<button type="button" id="apLegsPlus" aria-label="One leg more">+</button>
+</div>
+<div id="apDayWrap">
+<button type="button" class="apTool" id="apDayBtn" aria-haspopup="menu" aria-expanded="false">Tomorrow ▾</button>
+<div id="apDayMenu" role="menu">
+<button type="button" data-d="0">Today</button>
+<button type="button" data-d="1">Tomorrow</button>
+</div>
+</div>
+<button type="button" class="apTool" id="apLeaguesBtn">Leagues</button>
+<button type="button" class="apTool pri" id="apStart">Build my slip</button>
+<button type="button" class="apTool" id="apPause">⏸ Pause</button>
+<button type="button" class="apTool warn" id="apClear">🗑 Clear</button>
+<button type="button" class="apTool" id="apSettingsBtn" aria-controls="apSettings" aria-expanded="false">⚙ Settings</button>
+</div>
+<div id="apStatusRow">
+<div id="apStatus" role="status">Choose leagues and tap Build my slip.</div>
+<button type="button" id="engineMode">Hard</button>
+<button type="button" id="apSortTime" title="Sort by kickoff time" aria-label="Sort tables by kickoff time" aria-pressed="false">⏰</button>
+</div>
+<div id="apBar"><i></i></div>
+<div id="apSettings">
+<div class="apSetRow"><label id="apGradeName">Min grade</label>
+<div class="apSeg" id="apGradeSeg" role="group" aria-labelledby="apGradeName">
+<button type="button" data-g="C">C</button>
+<button type="button" data-g="B">B</button>
+<button type="button" data-g="A">A</button>
+</div>
+</div>
+<div class="apSetRow"><b class="apSetName" id="apRankLabel">Rank by</b>
+<div class="apSeg" id="apRankSeg" role="group" aria-labelledby="apRankLabel">
+<button type="button" data-r="WIN">Strongest</button>
+<button type="button" data-r="TIME">Kickoff</button>
+</div>
+</div>
+</div>
+<div id="apBody">
+<div id="apAllWrap"></div>
+<div id="apSpecials"></div>
+<div class="apFooter">
+<div id="apBookSum"></div>
+<div id="apMultiPanel" style="display:none">
+<div class="apMultiHead"><b id="apMultiTitle">✂️ Split into codes</b><button type="button" id="apMultiX" aria-label="Close">✕</button></div>
+<div class="apMultiRow">
+<span id="apMultiLbl">Games per code</span>
+<div class="apLegsBox" title="Games per code">
+<button type="button" id="apMultiMinus" aria-label="One game less per code">−</button>
+<input id="apMultiN" type="text" inputmode="numeric" maxlength="2" autocomplete="off" aria-label="Games per code" value="8">
+<button type="button" id="apMultiPlus" aria-label="One game more per code">+</button>
+</div>
+<button type="button" class="apTool pri" id="apMultiGo">✂️ Split &amp; book</button>
+</div>
+<div id="apMultiHint" class="apMuted"></div>
+</div>
+<div id="apToolsRight">
+<button type="button" class="apMini" id="apSplitBtn" title="Split the slip into several codes" aria-label="Split the slip into several codes" aria-pressed="false">✂️</button>
+<button type="button" class="apMini" id="apShuffleBtn" title="Random picks" aria-label="Random picks" aria-pressed="false">🔀</button>
+</div>
+<div class="apFooterRow">
+<div id="apBookBar"></div>
+<button type="button" class="apFooterBtn" id="apForget">Forget all predictions</button>
+</div>
+<div id="apBookOut"></div>
+<div id="apSplitOut"></div>
+<div id="apBookingsWrap"></div>
+<div id="apRandWrap"></div>
+</div>
+</div>
+</div>
+<div id="apLeagueModal" aria-hidden="true" role="dialog" aria-modal="true" aria-label="Choose leagues">
+<div id="apLeagueSheet">
+<div id="apLeagueHead"><input id="apLeagueSearch" aria-label="Search leagues" type="search" placeholder="Search league or country" autocomplete="off"><button type="button" id="apLeagueDone">Done</button></div>
+<div id="apLeagueTools"><button type="button" id="apLeagueAll">Select all shown</button><button type="button" id="apLeagueNone">Clear all</button><span id="apLeagueCount" class="apMuted" style="align-self:center"></span></div>
+<div id="apLeagueBody"><div id="apLeagueList"></div><div id="apLeagueAZ" aria-label="Jump to league letter"></div></div>
+</div>
+</div>
+<div id="apPill" role="button" tabindex="0" aria-label="Open Auto Parlay"></div>
