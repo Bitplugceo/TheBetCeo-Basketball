@@ -61,7 +61,7 @@ Behaviour test: `tests/refresh-on-open.test.mjs`
 
 **#11 The PIN screen fills the whole phone and never zooms**  
 Before: A small card, later a page with a white strip under it on an iPhone.  
-Now: Owner's order of 30 December 2026: the PIN screen reaches from the top of the glass to its bottom edge, also when an iPhone gives the app a page that is a status bar too short. A tap never zooms.  
+Now: Owner's order of 30 December 2026: the PIN screen reaches from the top of the glass to its bottom edge, also when an iPhone gives the app a page that is a status bar too short. A tap never zooms. The page of the app is always a little longer than the glass, because an iPhone cuts only a shorter one: so the tabs stand on the bottom edge too.  
 Where: `index.html`  
 Behaviour test: `tests/look-page.test.mjs`
 
@@ -462,7 +462,7 @@ Behaviour test: `tests/no-pin-shut.test.mjs`
 
 **#84 Owner's order of 29 December 2026: the app opens only when the server has said that the unlock counts**  
 Before: A phone that held any saved unlock, also a made-up one, opened the app at once, also without the server. Somebody with the open phone in the hand could see what is saved on it.  
-Now: At each start the PIN screen stands over the app with "Checking your unlock…" until the server has said yes, usually well under a second. While the server can not be reached the app stays shut, the unlock is kept, and it is asked again by itself (after 3, 6, 12, 24, then every 30 seconds, and as soon as the phone is online). An unlock from another tab is asked for too. A server without a PIN opens nothing. The owner knows and accepts that the app does not open while the server is down. All six engines the same.  
+Now: At each start the app is covered by the ball, the name and "Checking your unlock…" until the server has said yes, usually well under a second. By the owner's words of 30 December 2026 no PIN keys are shown meanwhile: they come only when a PIN is needed. While the server can not be reached the app stays shut, the unlock is kept, and it is asked again by itself (after 3, 6, 12, 24, then every 30 seconds, and as soon as the phone is online). An unlock from another tab is asked for too. A server without a PIN opens nothing. The owner knows and accepts that the app does not open while the server is down. All six engines the same.  
 Where: `index.html`  
 Behaviour test: `tests/lock-check-page.test.mjs`
 
@@ -498,7 +498,7 @@ Behaviour test: `tests/look-page.test.mjs`
 
 **#90 Home is the engine's own first page**  
 Before: The first page showed the games of the day as cards.  
-Now: Owner's order of 30 December 2026: the old Home is back: League Tier, the lines, both teams, H2H, and the buttons under them. The tabs at the bottom stay. The header has the new colours up to the top of the glass, the ball with the arrow, the warning sign exactly in the middle, the debug button and the refresh button. The same text in all six engines (shared/look.js and shared/look.css).  
+Now: Owner's order of 30 December 2026: the old Home is back: League Tier, the lines, both teams, H2H, and the buttons under them. The tabs at the bottom stay. The header, as on all pages, is a straight red band without round corners, up to the top of the glass (owner's words of 30 December 2026: "Header still round"), with the ball with the arrow, the warning sign exactly in the middle, the debug button and the refresh button. The same text in all six engines (shared/look.js and shared/look.css).  
 Where: `index.html`  
 Behaviour test: `tests/look-page.test.mjs`
 

@@ -38,6 +38,7 @@
   function typing() {
     try {
       var a = document.activeElement;
+      if (a && a.tagName === "INPUT" && !a.value && a.closest && a.closest("#engineLockOverlay")) return false; /* an empty PIN box is not typing: the PIN screen would stay on the old version, with the button for the new one hidden under it */
       return !!(a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA" || a.tagName === "SELECT" || a.isContentEditable));
     } catch (_e) { return false; }
   }

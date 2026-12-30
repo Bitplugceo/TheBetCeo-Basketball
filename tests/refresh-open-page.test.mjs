@@ -24,5 +24,9 @@ for (const mode of [false, true]) { tagged = mode; extra = ""; const w = mode ? 
   await p.click("#tbcUpdateBtn", { force: true }).catch(() => undefined); await p.waitForTimeout(2500); ok("the button brings the new version" + w, await p.evaluate(() => !window.__here && !document.getElementById("tbcUpdateBtn") && window.__v === 1));
   /* nothing chosen: the new version comes by itself, once */
   extra += "\n<script>window.__v = 2;</script>"; await p.evaluate(() => { sessionStorage.removeItem("tbc-auto-reload-at"); window.__here = 1; const D = Date.now, t = D() + 60000; Date.now = () => t; window.__refreshOnOpen.check("test"); Date.now = D; }); await p.waitForTimeout(4000);
-  ok("nothing chosen: the new version comes by itself" + w, await p.evaluate(() => !window.__here && window.__v === 2).catch(() => false)); await c.close(); }
+  ok("nothing chosen: the new version comes by itself" + w, await p.evaluate(() => !window.__here && window.__v === 2).catch(() => false)); 
+  /* found on 30 Dec 2026: on the PIN screen the empty PIN box counted as typing, so the old version stayed, with the button for the new one hidden under the PIN screen */
+  const atPin = (v) => p.evaluate((v) => { sessionStorage.removeItem("tbc-auto-reload-at"); window.__here = 1; const o = document.getElementById("engineLockOverlay"), i = document.getElementById("engineLockInput"); o.classList.remove("hidden"); i.value = v; i.focus(); const has = document.activeElement === i; window.__refreshOnOpen.reloadOnce(); return has; }, v);
+  const half = await atPin("12"); await p.waitForTimeout(1500); const stayed = await p.evaluate(() => window.__here === 1); const none = await atPin(""); await p.waitForTimeout(2500);
+  ok("at the PIN screen the new version comes too, but never while a PIN is being typed" + w, half && stayed && none && await p.evaluate(() => !window.__here).catch(() => false), [half, stayed, none]); await c.close(); }
 await b.close(); s.close(); console.log("refresh on open, real page: " + pass + " passed, " + fail + " failed"); process.exit(fail ? 1 : 0);

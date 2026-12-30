@@ -58,7 +58,7 @@
   }
 
   if (robot) { root.Look = { robot: true, paint: function () {}, go: function () {}, all: ALL, addressOf: addressOf }; return; }
-  mark(); html.classList.add("lk"); html.setAttribute("data-lk", "home");
+  mark(); html.classList.add("lk"); if (root.navigator.standalone === true) html.classList.add("lk-app"); html.setAttribute("data-lk", "home");
 
   var S = function (d, w) { return '<svg viewBox="0 0 24 24" width="' + (w || 23) + '" height="' + (w || 23) + '" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + "</svg>"; };
   var I = { home: S('<path d="M4 11.2 12 4l8 7.2V20h-5.4v-5.2H9.4V20H4z"/>'), parlay: S('<circle cx="12" cy="12" r="8.2"/><circle cx="12" cy="12" r="4.2"/><circle cx="12" cy="12" r=".8" fill="currentColor"/>'), picks: S('<path d="M8.5 6H20M8.5 12H20M8.5 18H20"/><path d="m3.4 6 .9.9L6 5.2M3.4 12l.9.9L6 11.2M3.4 18l.9.9L6 17.2"/>'),
@@ -162,6 +162,9 @@
     var d = doc.createElement("div"); d.className = "lk-pin"; d.innerHTML = '<div class="lk-ball">' + ME[2] + '</div><div class="lk-logo">TheBetCeo</div><div class="lk-ask">Enter your PIN</div><div class="lk-dots" aria-hidden="true"></div>'; c.insertBefore(d, c.firstChild);
     var k = doc.createElement("div"); k.className = "lk-keys"; k.innerHTML = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "⌫", "0", "✓"].map(function (x) { return '<button type="button" data-lk-key="' + x + '" aria-label="' + (x === "⌫" ? "Delete" : x === "✓" ? "Unlock" : x) + '"' + (x === "✓" ? ' class="ok"' : x === "⌫" ? ' class="del"' : "") + ">" + x + "</button>"; }).join(""); c.appendChild(k);
     var dots = function () { var n = Math.max(6, box.value.length), h = ""; for (var i = 0; i < n; i++) h += '<i class="' + (i < box.value.length ? "on" : "") + '"></i>'; d.lastChild.innerHTML = h; }; dots(); box.addEventListener("input", dots); var typedPin = "", was = false, first = d.querySelector(".lk-ask"), line = c.querySelector(".engine-lock-sub");
+    /* the keys come only when a PIN is really needed: not while the server is asked about an unlock that this phone still holds. After ten seconds they come in any case */
+    var since = Date.now(), wait = function () { c.classList.toggle("lk-wait", !!line && /^checking your unlock/i.test(line.textContent.trim()) && Date.now() - since < 1e4); if (line && c.classList.contains("lk-wait")) first.textContent = line.textContent.trim(); };
+    wait(); if (line && root.MutationObserver) new MutationObserver(wait).observe(line, { childList: true, characterData: true, subtree: true }); root.setTimeout(wait, 10050);
     root.setInterval(function () {
       var on = !!c.offsetParent || c.getClientRects().length > 0, t = line ? line.textContent.trim() : ""; if (/^enter pin to unlock$/i.test(t) || !t) t = "Enter your PIN"; if (on && first.textContent !== t) first.textContent = t; if (on && d.lastChild.querySelectorAll(".on").length !== box.value.length) dots();
       if (was && !on && typedPin && held(ME)) openRest(typedPin); if (!on) typedPin = ""; was = on;
