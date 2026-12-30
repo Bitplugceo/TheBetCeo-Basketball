@@ -1,6 +1,6 @@
 /* PART of index.html. */
 /* Design: A tracked pick keeps what the tracker, reports and settlement show; working data of the prediction is dropped once it is settled. */
-const BB_TRACKER_SETTLED_DROP = new Set([ "windowIdentities", "resolvedConfig", "h2hCompetition", "phase1Qualification", "adjustmentDependence", "marketIntegrity", "edgeVsMarket", "evPerUnit", "noVigProb", "oppositePrice", "marketPrice", "priceFetchedAt", "closingPrice", "closingPriceCapturedAt", "closingLineCapturedAt", "priceClvPct", "closingUnder", "closingOver", "closingNoVigProb", "closingSidePrice", "closingOppPrice", "clvNoVig", "engineBuild", "smartLineApplied", "smartLineMeta", "latestSeenLine", "latestSeenAt", "lineMoveProxy", "massacre", "intelligence" ]);
+const BB_TRACKER_SETTLED_DROP = new Set([ "windowIdentities", "resolvedConfig", "h2hCompetition", "phase1Qualification", "adjustmentDependence", "marketIntegrity", "edgeVsMarket", "evPerUnit", "noVigProb", "closingNoVigProb", "clvNoVig", "engineBuild", "smartLineApplied", "smartLineMeta", "latestSeenLine", "latestSeenAt", "lineMoveProxy", "massacre", "intelligence" ]);
 const BB_TRACKER_UPLOAD_DROP = new Set([ "windowIdentities", "resolvedConfig" ]);
 const BB_TRACKER_SNAPSHOT_KEEP_MS = 3 * 864e5;
 const g_bbSlimPicks = new WeakSet;
@@ -22,6 +22,58 @@ o[k] = p[k];
 }
 if (settled && o.godsEyeMemory) o.godsEyeMemory = bbTrackerSlimMemory(o);
 return o;
+}
+/* Priced-rate measurement: counts receipts as recorded. Legacy paidAtPick counts
+   as priced with book unknown; nothing is reconstructed for old picks. */
+function bbPriceReceiptSummary(picks) {
+const out = { total: 0, priced: 0, missing: 0, rate: null, byBook: {}, byReason: {}, byLeague: {}, closing: 0, closingSameBook: 0, closingEligible: 0, closingRate: null, lateByBook: {}, agesMs: [], ageMedianMs: null, ageP90Ms: null };
+(Array.isArray(picks) ? picks : []).forEach(p => {
+if (!p || typeof p !== "object") return;
+out.total++;
+const league = String(p.league || p.competition || "unknown"), L = out.byLeague[league] || (out.byLeague[league] = { total: 0, priced: 0, missing: 0, rate: null, closing: 0, closingSameBook: 0 });
+L.total++;
+const r = p.priceReceipt && typeof p.priceReceipt === "object" ? p.priceReceipt : null;
+const priced = r ? r.status === "PRICED" && Number(r.price) > 1 : Number(p.paidAtPick) > 1;
+if (priced) { out.priced++; L.priced++; const book = r && r.book ? String(r.book) : "unknown"; out.byBook[book] = (out.byBook[book] || 0) + 1; }
+else { out.missing++; L.missing++; const reason = r && r.reason ? String(r.reason) : "NO_RECEIPT_RECORDED"; out.byReason[reason] = (out.byReason[reason] || 0) + 1; }
+if (r && Number.isFinite(Number(r.snapshotAgeMs))) out.agesMs.push(Number(r.snapshotAgeMs));
+const ko = Date.parse(String(p.eventDate || "")), created = Date.parse(String(p.createdAt || ""));
+if (priced && Number.isFinite(ko) && ko <= Date.now()) out.closingEligible++;
+const c = p.closingReceipt && typeof p.closingReceipt === "object" ? p.closingReceipt : null;
+const cmp = p.closingComparisonReceipt && typeof p.closingComparisonReceipt === "object" ? p.closingComparisonReceipt : null;
+[c, cmp].forEach(x => { if (x && (x.status === "PRICED" || x.status === "BOOK_MISMATCH") && Number(p.closingMinsToTip) <= 45) out.lateByBook[String(x.book || "unknown")] = (out.lateByBook[String(x.book || "unknown")] || 0) + 1; });
+if (c && c.status === "PRICED") { out.closing++; L.closing++; if (r && c.book && r.book === c.book) { out.closingSameBook++; L.closingSameBook++; } }
+});
+out.rate = out.total ? out.priced / out.total : null;
+Object.values(out.byLeague).forEach(L => { L.rate = L.total ? L.priced / L.total : null; });
+out.closingRate = out.closingEligible ? out.closingSameBook / out.closingEligible : null;
+out.agesMs.sort((a, b) => a - b);
+if (out.agesMs.length) { out.ageMedianMs = out.agesMs[out.agesMs.length >> 1]; out.ageP90Ms = out.agesMs[Math.min(out.agesMs.length - 1, Math.floor(out.agesMs.length * 0.9))]; }
+delete out.agesMs;
+return out;
+}
+/* Shadow measurement report (owner's order of 30 Dec 2026): counts only, no
+   price is shown (locked #46). Snapshot log entries are the Worker's own
+   record of SportyBet answers/refusals; reading them asks SportyBet nothing. */
+function bbShadowMeasurementReport(picks, snapshot) {
+const s = bbPriceReceiptSummary(picks), pct = (x) => x == null || !Number.isFinite(x) ? "NaN" : (x * 100).toFixed(1) + "%";
+const lines = ["Shadow measurement (partial until a full day has run)",
+"Priced receipts: " + s.priced + "/" + s.total + " (" + pct(s.rate) + "); missing " + s.missing,
+"By book: " + (Object.entries(s.byBook).map(([k, v]) => k + " " + v).join(", ") || "none yet"),
+"Missing reasons: " + (Object.entries(s.byReason).map(([k, v]) => k + " " + v).join(", ") || "none"),
+"Snapshot age at pick: median " + (s.ageMedianMs == null ? "NaN" : Math.round(s.ageMedianMs / 1000) + "s") + ", p90 " + (s.ageP90Ms == null ? "NaN" : Math.round(s.ageP90Ms / 1000) + "s"),
+"Same-book closing: " + s.closingSameBook + "/" + s.closingEligible + " eligible (" + pct(s.closingRate) + "); closing captured " + s.closing,
+"Late closing evidence by book: " + (Object.entries(s.lateByBook).map(([k, v]) => k + " " + v).join(", ") || "none yet")];
+const leagues = Object.entries(s.byLeague).sort((a, b) => b[1].total - a[1].total).slice(0, 12);
+if (leagues.length) lines.push("Leagues: " + leagues.map(([k, v]) => k + " " + v.priced + "/" + v.total + " (" + pct(v.rate) + ")").join("; "));
+const log = snapshot && Array.isArray(snapshot.log) ? snapshot.log : [];
+if (log.length) {
+const byHour = {};
+log.forEach(x => { const h = new Date(Number(x.at)).getUTCHours(), b = byHour[h] || (byHour[h] = { n: 0, refused: 0 }); b.n++; if (x.limited || x.error) b.refused++; });
+lines.push("SportyBet snapshot reads in log: " + log.length + ", refused/failed " + log.filter(x => x.limited || x.error).length + " (" + pct(log.filter(x => x.limited || x.error).length / log.length) + "); today " + (snapshot.today == null ? "NaN" : snapshot.today) + "/" + (snapshot.dailyCap == null ? "NaN" : snapshot.dailyCap));
+lines.push("Refusals by UTC hour: " + Object.entries(byHour).sort((a, b) => a[0] - b[0]).map(([h, v]) => h + ":00 " + v.refused + "/" + v.n).join(", "));
+} else lines.push("SportyBet snapshot log: NaN (not read yet)");
+return lines.join("\n");
 }
 function ensureTrackedPickKeys(pick = {}) {
 const next = g_bbSlimPicks.has(pick) ? { ...pick } : bbTrackerSlimPick(pick);
@@ -46,6 +98,14 @@ next.projection = bbStrictFinite(next.projection) ? Number(next.projection) : bb
 next.lineAtPick = bbStrictFinite(next.lineAtPick) ? Number(next.lineAtPick) : bbStrictFinite(next.line) ? Number(next.line) : null;
 next.closingLine = next.closingLine !== undefined && next.closingLine !== null && bbStrictFinite(next.closingLine) ? Number(next.closingLine) : null;
 next.clv = typeof computeClv === "function" ? computeClv(bbClvSide(next), bbPublishedLine(next), next.closingLine) : null;
+next.priceReceipt = next.priceReceipt && typeof next.priceReceipt === "object" ? next.priceReceipt : null;
+next.closingReceipt = next.closingReceipt && typeof next.closingReceipt === "object" ? next.closingReceipt : null;
+if (next.closingReceipt && next.closingReceipt.status === "PRICED") {
+next.closingPrice = Number(next.closingReceipt.price) > 1 ? Number(next.closingReceipt.price) : null;
+next.closingOppPrice = Number(next.closingReceipt.oppositePrice) > 1 ? Number(next.closingReceipt.oppositePrice) : null;
+next.closingPriceCapturedAt = Number(next.closingReceipt.capturedAt) || null;
+}
+next.priceClvPct = next.priceReceipt && next.closingReceipt && next.priceReceipt.book && next.priceReceipt.book === next.closingReceipt.book && Number(next.priceReceipt.price) > 1 && Number(next.closingReceipt.price) > 1 ? (Number(next.priceReceipt.price) / Number(next.closingReceipt.price) - 1) * 100 : null;
 next.edge = bbStrictFinite(next.edge) ? Number(next.edge) : null;
 /* a handicap line is no size of anything: its edge is told in points, never in percent */
 if (String(next.marketKey || "").toLowerCase() === "handicap") {

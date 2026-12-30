@@ -1,0 +1,37 @@
+import "./no-pin-open.mjs";
+/* Every pick keeps a price receipt, or says honestly why it has none.
+   The receipt is engine-only (locked #46): no page shows the price. */
+import fs from "node:fs"; import path from "node:path"; import { createRequire } from "node:module"; import { fileURLToPath } from "node:url";
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), ".."), page = fs.readFileSync(path.join(root, "index.html"), "utf8");
+let pass = 0, fail = 0; const ok = (n, c, d) => { if (c) pass++; else { fail++; console.log("FAIL " + n + (d ? " | " + JSON.stringify(d).slice(0, 400) : "")); } };
+const PriceRule = createRequire(import.meta.url)("../shared/price-rule.js");
+const src = page.slice(page.indexOf("function bbPricePass("), page.indexOf("/* LOCKED INPUT bbAutoApplyEvent:"));
+const market = { id: "225", specifier: "total=160.5", status: 0, outcomes: [{ id: "12", isActive: 1, odds: 1.91 }, { id: "13", isActive: 1, odds: 1.89 }] };
+const at = Date.now() - 42000;
+const window = { __bbSportyVerifiedEvent: { eventId: "9", fixture: "f", league: "nba" }, __bbLineStash: { a: { at, eventId: "9", fixture: "f", provider: "cloudbet", lines: { ftMarket: { line: 160.5, marketId: "225", specifier: "total=160.5", ladder: [{ line: 160.5, specifier: "total=160.5" }, { line: 161.5, specifier: "total=161.5" }] } }, prices: PriceRule.list([market]), hcp: { line: -4.5, a: 1.87, b: 1.93 } } } };
+const run = new Function("window", "PriceRule", "document", "BB_BUFFER_MARKETS", "bbStrictFinite", src + ";return bbPricePass;")(window, PriceRule, { getElementById: () => ({ value: "f" }) }, { ft: "ftMarket" }, (v) => v !== null && v !== undefined && v !== "" && Number.isFinite(Number(v)));
+const picks = [
+  { marketKey: "ft", line: 160.5, winProbability: 0.6, pushProbability: 0, pick: "OVER 160.5" },
+  { marketKey: "ft", line: 161.5, winProbability: 0.6, pushProbability: 0, pick: "OVER 161.5" },
+  { marketKey: "handicap", line: -4.5, winProbability: 0.6, pushProbability: 0, pick: "TEAM A -4.5" }
+];
+run(picks, "nba");
+const r = picks[0].priceReceipt || {};
+ok("a priced pick keeps book, market, line, both prices and time", r.status === "PRICED" && r.book === "cloudbet" && r.marketId === "225" && r.specifier === "total=160.5" && r.outcomeId === "12" && r.side === "over" && r.line === 160.5 && r.price === 1.91 && r.oppositePrice === 1.89 && r.mainLine === true && r.quoteAt === at && r.capturedAt >= at && r.snapshotAgeMs >= 42000 && r.sourceRoute === "cloudbet", r);
+ok("a line with no price says PRICE_MISSING, and the pick is still made", picks[1].pick === "OVER 161.5" && picks[1].paid === null && picks[1].priceReceipt && picks[1].priceReceipt.status === "PRICE_MISSING" && !!picks[1].priceReceipt.reason, picks[1]);
+const h = picks[2].priceReceipt || {};
+ok("a handicap receipt keeps both side prices", h.status === "PRICED" && h.price === 1.87 && h.oppositePrice === 1.93 && h.side === "home" && h.line === -4.5, h);
+/* the receipt survives settlement slimming; working data still drops */
+const cut = (a, b) => { const i = page.indexOf(a), j = page.indexOf(b, i); if (i < 0 || j < 0) throw new Error("page part missing: " + a); return page.slice(i, j); };
+const slim = new Function(cut("const BB_TRACKER_SETTLED_DROP", "function ensureTrackedPickKeys") + "\nreturn bbTrackerSlimPick;")();
+const settled = slim({ resultStatus: "win", createdAt: new Date().toISOString(), eventDate: new Date().toISOString(), priceReceipt: r, closingReceipt: { status: "PRICED", book: "cloudbet", price: 1.8 }, closingPrice: 1.8, priceClvPct: 6.1, evPerUnit: 0.1, windowIdentities: { a: 1 } }, Date.now());
+ok("settled picks keep receipt and closing evidence", settled.priceReceipt && settled.priceReceipt.price === 1.91 && settled.closingReceipt && settled.closingPrice === 1.8 && settled.priceClvPct === 6.1 && !("evPerUnit" in settled) && !("windowIdentities" in settled), settled);
+/* priced-rate summary counts receipts and legacy paid prices, never invents */
+const summarySrc = cut("function bbPriceReceiptSummary", "function ensureTrackedPickKeys");
+const summary = new Function(summarySrc + "\nreturn bbPriceReceiptSummary;")();
+const s = summary([{ priceReceipt: r }, { priceReceipt: picks[1].priceReceipt }, { paidAtPick: 1.9 }, {}]);
+ok("priced rate is measured from receipts", s.total === 4 && s.priced === 2 && s.missing === 2 && s.rate === 0.5 && s.byBook.cloudbet === 1, s);
+const reportSrc = cut("function bbShadowMeasurementReport", "function ensureTrackedPickKeys");
+const report = new Function(summarySrc + reportSrc + "\nreturn bbShadowMeasurementReport;")()([{ league: "nba", priceReceipt: r }], { today: 3, dailyCap: 400, log: [{ at: Date.UTC(2026, 11, 30, 10), limited: true }, { at: Date.UTC(2026, 11, 30, 10, 10), rows: 100 }] });
+ok("shadow report counts without showing a price", /Priced receipts: 1\/1/.test(report) && /refused\/failed 1 /.test(report) && !/1\.91/.test(report), report);
+console.log(`price receipt tests: ${pass} passed, ${fail} failed`); if (fail) process.exit(1);

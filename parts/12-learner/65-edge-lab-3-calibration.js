@@ -186,11 +186,11 @@ ev = await loadEvent(first, g.ko);
 } catch (e) {
 ev = null;
 }
-if (!ev) continue;
+if (!ev) { g.picks.forEach(function(p) { if (!p.closingReceipt) p.closingReceipt = { v: 1, status: "PRICE_MISSING", reason: "EVENT_REFUSED_OR_MISSING", book: "unknown", marketKey: lc(p.marketKey), capturedAt: Date.now(), sourceRoute: "closing-capture" }; }); continue; }
 var parsed = parseLines(ev.data, first.league), stamp = Date.now();
 g.picks.forEach(function(p) {
 var mk2 = lc(p.marketKey), lp = num(bbPublishedLine(p));
-var closeLine = null, side = "";
+var closeLine = null, side = "", closePrice = null, closeOpp = null, closeMarketId = null, closeSpecifier = null, closeOutcomeId = null, closeMain = null;
 if (lp == null) return;
 if (mk2 === "handicap") {
 side = sideDir(p);
@@ -203,6 +203,9 @@ var bal = lad.reduce(function(a, c) {
 return c.score < a.score ? c : a;
 }, lad[0]);
 closeLine = ev.swapped ? -Number(bal.line) : Number(bal.line);
+closePrice = side === "home" ? (ev.swapped ? bal.awayPrice : bal.homePrice) : (ev.swapped ? bal.homePrice : bal.awayPrice);
+closeOpp = side === "home" ? (ev.swapped ? bal.homePrice : bal.awayPrice) : (ev.swapped ? bal.awayPrice : bal.homePrice);
+closeMarketId = bal.mid || "223"; closeSpecifier = bal.specifier || null; closeOutcomeId = bal.hids ? bal.hids[ev.swapped ? (side === "home" ? "away" : "home") : side] : null; closeMain = true;
 } else {
 var fid = CLV_FIELD[mk2];
 if (ev.swapped && CLV_SWAP[fid]) fid = CLV_SWAP[fid];
@@ -210,12 +213,31 @@ var r = parsed[fid];
 if (!r || num(r.line) == null) return;
 side = pickSide(p);
 closeLine = Number(r.line);
+closePrice = side === "OVER" ? r.over : r.under;
+closeOpp = side === "OVER" ? r.under : r.over;
+closeMarketId = r.mid || null; closeSpecifier = r.specifier || null; closeOutcomeId = r.oids ? r.oids[side.toLowerCase()] : (side === "OVER" ? "12" : "13"); closeMain = true;
+}
+var closeBook = typeof bbReceiptBook === "function" ? bbReceiptBook(ev.data && ev.data._bbProvider) : "unknown";
+var closeReceipt = typeof bbMakePriceReceipt === "function" ? bbMakePriceReceipt({ book: closeBook, marketKey: mk2, marketId: closeMarketId, specifier: closeSpecifier, outcomeId: closeOutcomeId, side: String(side || "").toLowerCase(), line: closeLine, price: closePrice, oppositePrice: closeOpp, mainLine: closeMain, quoteAt: Number(ev.data && ev.data._bbFetchedAt) || stamp, sourceRoute: String(ev.data && ev.data._bbProvider || "closing-capture"), eventId: String(p.eventId || ""), reason: "CLOSING_PRICE_NOT_PUBLISHED" }) : null;
+var minsToTip = Math.max(0, Math.round((g.ko - stamp) / 6e4));
+if (closeReceipt) closeReceipt.validity = minsToTip <= CLV_FRESH_MIN ? "FRESH" : minsToTip <= CLV_WINDOW_MIN ? "WINDOW" : "STALE";
+var receiptBook = p.priceReceipt && p.priceReceipt.status === "PRICED" ? String(p.priceReceipt.book || "") : "";
+if (receiptBook && receiptBook !== "unknown" && closeBook !== "unknown" && receiptBook !== closeBook) {
+if (closeReceipt) { closeReceipt.status = "BOOK_MISMATCH"; closeReceipt.reason = "CLOSING_BOOK_DIFFERS_FROM_RECEIPT_BOOK"; }
+p.closingComparisonReceipt = closeReceipt;
+return;
 }
 p.closingLine = closeLine;
 p.clv = typeof computeClv === "function" ? computeClv(side, lp, closeLine) : null;
 p.closingAt = stamp;
-p.closingMinsToTip = Math.max(0, Math.round((g.ko - stamp) / 6e4));
+p.closingMinsToTip = minsToTip;
 p.closingSource = "auto";
+p.closingReceipt = closeReceipt;
+p.closingBook = closeBook;
+p.closingPrice = closeReceipt && closeReceipt.status === "PRICED" ? closeReceipt.price : null;
+p.closingOppPrice = closeReceipt ? closeReceipt.oppositePrice : null;
+p.closingPriceCapturedAt = stamp;
+p.priceClvPct = p.priceReceipt && closeReceipt && p.priceReceipt.book === closeReceipt.book && Number(p.priceReceipt.price) > 1 && Number(closeReceipt.price) > 1 ? (Number(p.priceReceipt.price) / Number(closeReceipt.price) - 1) * 100 : null;
 captured++;
 });
 await new Promise(function(res) {

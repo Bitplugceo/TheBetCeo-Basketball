@@ -58,7 +58,7 @@ Promise.resolve(flushTrackerSave()).catch(() => {});
 let g_bbLookMemo = null;
 function bbTrackerLook() {
 const st = AppState.tracker.state || {}, parts = [];
-[ st.activePicks, st.archivedPicks ].forEach(list => { parts.push("#"); (Array.isArray(list) ? list : []).forEach(p => { if (p) parts.push(p.resultStatus + "|" + p.engineResultStatus + "|" + p.actualScore + "|" + p.updatedAt + "|" + p.settledAt + "|" + p.manualSettledAt + "|" + p.manualReopenedAt + "|" + p.movedAt + "|" + p.nowOff + "|" + (p.settlementConflict ? 1 : 0) + "|" + p.league + "|" + p.eventId + "|" + p.eventDate + "|" + p.createdAt + "|" + p.homeTeam + "|" + p.awayTeam + "|" + p.marketKey + "|" + p.side + "|" + p.line + "|" + p.openLine + "|" + p.pickId + "|" + p.signature); }); });
+[ st.activePicks, st.archivedPicks ].forEach(list => { parts.push("#"); (Array.isArray(list) ? list : []).forEach(p => { if (p) parts.push(p.resultStatus + "|" + p.engineResultStatus + "|" + p.actualScore + "|" + p.updatedAt + "|" + p.settledAt + "|" + p.manualSettledAt + "|" + p.manualReopenedAt + "|" + p.movedAt + "|" + p.nowOff + "|" + (p.settlementConflict ? 1 : 0) + "|" + p.league + "|" + p.eventId + "|" + p.eventDate + "|" + p.createdAt + "|" + p.homeTeam + "|" + p.awayTeam + "|" + p.marketKey + "|" + p.side + "|" + p.line + "|" + p.openLine + "|" + p.pickId + "|" + p.signature + "|" + (p.priceReceipt && p.priceReceipt.status) + "|" + (p.priceReceipt && p.priceReceipt.book) + "|" + (p.closingReceipt && p.closingReceipt.status)); }); });
 const deleted = Array.isArray(st.deletedSignatures) ? st.deletedSignatures : [];
 const look = bbTrackerHash53(parts.join("\n")) + ":" + parts.length + ":" + deleted.length + ":" + (g_deletedSigLock ? g_deletedSigLock.size : 0) + ":" + (g_bbTk3ServerTomb ? g_bbTk3ServerTomb.size : 0);
 if (!g_bbLookMemo || g_bbLookMemo.look !== look || g_bbLookMemo.day !== Math.floor(Date.now() / 3e5)) g_bbLookMemo = { look: look, day: Math.floor(Date.now() / 3e5) };
@@ -84,9 +84,9 @@ const k = bbTrackerStatusCategory(p);
 if (k === "no_play_settled") buckets.noPlay++; else if (buckets[k] != null) buckets[k]++;
 if (k === "pending") open.push(p);
 });
-kept.sum = { rec: bbTrackerRecord(pool), buckets: buckets, open: open, total: pool.length };
+kept.sum = { rec: bbTrackerRecord(pool), buckets: buckets, open: open, total: pool.length, priceReceipts: typeof bbPriceReceiptSummary === "function" ? bbPriceReceiptSummary(pool) : null };
 }
-const { rec, buckets, open, total } = kept.sum;
+const { rec, buckets, open, total, priceReceipts } = kept.sum;
 const live = open.filter(p => p?.eventId && typeof g_liveGameStatus !== "undefined" && g_liveGameStatus && g_liveGameStatus.has(p.eventId)).length;
 const _bbNowPw = Date.now();
 const pendingOnPage = open.filter(p => bbTrackerPickOnPage(p, _bbNowPw)).length;
@@ -98,7 +98,8 @@ settled: buckets.win + buckets.loss + buckets.push,
 pending: buckets.pending,
 pendingOnPage: pendingOnPage,
 awaitingResult: Math.max(0, buckets.pending - pendingOnPage),
-live: live
+live: live,
+priceReceipts: priceReceipts || null
 };
 }
 TableView.asking(() => { bbRenderTrackerSummaryHeader(); if (window.__rvRepaint) window.__rvRepaint(); });
@@ -112,7 +113,7 @@ summaryEl.innerHTML = '<span id="trackerSummaryCounts"></span>';
 el = document.getElementById("trackerSummaryCounts");
 }
 const s = bbTrackerSummarySnapshot();
-el.textContent = TableView.counts({ live: s.live, pending: s.pendingOnPage, wins: s.wins, losses: s.losses, pushes: s.pushes, voids: s.voids, waiting: s.awaitingResult }) + (s.invalid || s.unknown ? ` • ${s.invalid + s.unknown} data/status issues` : "");
+el.textContent = TableView.counts({ live: s.live, pending: s.pendingOnPage, wins: s.wins, losses: s.losses, pushes: s.pushes, voids: s.voids, waiting: s.awaitingResult }) + (s.priceReceipts && s.priceReceipts.total ? ` • priced receipts ${s.priceReceipts.priced}/${s.priceReceipts.total}` : "") + (s.invalid || s.unknown ? ` • ${s.invalid + s.unknown} data/status issues` : "");
 return s;
 } catch (_eHdr) {
 return null;

@@ -228,19 +228,36 @@ return { line: swapped ? 0 - h.line : Number(h.line), a: PriceRule.price(swapped
 /* the price of each pick at its own line, when the bookmaker shows one; a pick it can not pay is NO PLAY (shared/price-rule.js). The chance is the one the pick is played on */
 function bbPricePass(picks, league) {
 var stash = window.__bbLineStash, v = window.__bbSportyVerifiedEvent, fs = document.getElementById("fixtureSelect"), fv = String(fs && fs.value || ""), e = null, n = 0;
-if (!stash || !v || !fv || !Array.isArray(picks) || String(v.fixture) !== fv || String(v.league) !== String(league || "")) return 0;
+if (!Array.isArray(picks)) return 0;
+if (!stash || !v || !fv || String(v.fixture) !== fv || String(v.league) !== String(league || "")) { picks.forEach(function(p) { bbAttachMissingReceipt(p, "NO_VERIFIED_LINE_STASH"); }); return 0; }
 Object.keys(stash).forEach(function(k) { var x = stash[k]; if (x && x.lines && String(x.eventId) === String(v.eventId) && String(x.fixture) === fv && (!e || Number(x.at) > Number(e.at))) e = x; });
-if (!e) return 0;
+if (!e) { picks.forEach(function(p) { bbAttachMissingReceipt(p, "EVENT_NOT_IN_LINE_STASH"); }); return 0; }
 picks.forEach(function(p) {
 if (!p || typeof p !== "object") return;
 var mk = String(p.marketKey || "").toLowerCase(), play = !/^(NO PLAY|NAN|—|)$/i.test(String(p.pick || p.displayPick || "").trim()), text = String(play ? p.pick || p.displayPick : p.blockedPick || "").toUpperCase();
-var ln = Number(p.displayLineUsed != null && p.displayLineUsed !== "" ? p.displayLineUsed : p.line), paid = null; if (!Number.isFinite(ln) || p.line == null) return;
-if (mk === "handicap") { var a = /\bTEAM A\b/.test(text), b = /\bTEAM B\b/.test(text); if (e.hcp && a !== b && Math.abs(Math.abs(ln) - Math.abs(e.hcp.line)) < 1e-6) paid = a ? e.hcp.a : e.hcp.b; }
-else {
+var ln = Number(p.displayLineUsed != null && p.displayLineUsed !== "" ? p.displayLineUsed : p.line), paid = null, opposite = null, receiptSide = "", outcomeId = null, marketId = null, specifier = null, mainLine = null, reason = "PRICE_NOT_PUBLISHED";
+if (!Number.isFinite(ln) || p.line == null) { bbAttachMissingReceipt(p, "LINE_MISSING"); return; }
+if (mk === "handicap") {
+var a = /\bTEAM A\b/.test(text), b = /\bTEAM B\b/.test(text);
+receiptSide = a && !b ? "home" : b && !a ? "away" : "";
+if (!receiptSide) reason = "SIDE_UNKNOWN";
+else if (!e.hcp) reason = "HANDICAP_NOT_IN_STASH";
+else if (Math.abs(Math.abs(ln) - Math.abs(e.hcp.line)) >= 1e-6) reason = "LINE_NOT_IN_LADDER";
+else { paid = a ? e.hcp.a : e.hcp.b; opposite = a ? e.hcp.b : e.hcp.a; marketId = "223"; specifier = "hcp=" + e.hcp.line; mainLine = true; }
+} else {
 var rec = e.lines[BB_BUFFER_MARKETS[mk]], row = rec && (Math.abs(Number(rec.line) - ln) < 1e-6 ? rec : (rec.ladder || []).filter(function(x) { return Math.abs(Number(x.line) - ln) < 1e-6; })[0]), side = /\bOVER\b/.test(text) ? "12" : /\bUNDER\b/.test(text) ? "13" : "";
-if (row && side) paid = PriceRule.of(e.prices, rec.marketId, row.specifier, side);
+receiptSide = side === "12" ? "over" : side === "13" ? "under" : "";
+if (!rec) reason = "MARKET_NOT_IN_STASH";
+else if (!row) reason = "LINE_NOT_IN_LADDER";
+else if (!side) reason = "SIDE_UNKNOWN";
+else {
+paid = PriceRule.of(e.prices, rec.marketId, row.specifier, side);
+opposite = PriceRule.of(e.prices, rec.marketId, row.specifier, side === "12" ? "13" : "12");
+marketId = String(rec.marketId == null ? "" : rec.marketId); specifier = String(row.specifier || ""); outcomeId = side; mainLine = row === rec;
+}
 }
 p.paid = paid;
+p.priceReceipt = bbMakePriceReceipt({ book: bbReceiptBook(e.provider), marketKey: mk, marketId: marketId, specifier: specifier, outcomeId: outcomeId, side: receiptSide, line: ln, price: paid, oppositePrice: opposite, mainLine: mainLine, quoteAt: Number(e.at) || null, sourceRoute: String(e.provider || "line-stash"), eventId: String(e.eventId || ""), reason: reason });
 var push = Number(p.pushProbability) || 0, own = bbStrictFinite(p.bbEvOldWin) ? Number(p.bbEvOldWin) : bbStrictFinite(p.winProbability) ? Number(p.winProbability) / Math.max(1e-9, 1 - push) : NaN;
 if (!play || PriceRule.keeps(own, paid)) return;
 p.blockedPick = p.pick; p.pick = "NO PLAY"; p.displayPick = "NO PLAY"; p.bufferedPickText = "NO PLAY"; p.predictionText = "NO PLAY"; p.noPlayReason = PriceRule.WHY; p.whyPick = PriceRule.WHY;
@@ -249,4 +266,55 @@ if (typeof bbSetFinalConfidenceGrade === "function") bbSetFinalConfidenceGrade(p
 n++;
 });
 return n;
+}
+/* Price receipt (owner's order of 30 Dec 2026): every pick keeps the book, market,
+   line, both prices and quote time it was made against, or PRICE_MISSING with the
+   reason. Engine-only: no page shows it (locked #46). A missing price stops no
+   pick until the owner rules otherwise. */
+function bbReceiptBook(provider) {
+var p = String(provider || "").toLowerCase();
+if (p.indexOf("cloudbet") >= 0) return "cloudbet";
+if (p.indexOf("sporty") >= 0) return "sportybet";
+return p || "unknown";
+}
+function bbReceiptScope(marketKey) {
+var mk = String(marketKey || "").toLowerCase();
+if (mk === "ft" || mk === "handicap" || mk === "w_ou") return "full_game";
+if (mk === "h1" || mk.indexOf("h1_") === 0) return "first_half";
+if (mk === "h2") return "second_half";
+var q = /^q([1-4])/.exec(mk); if (q) return "quarter_" + q[1];
+if (mk === "hq") return "highest_quarter";
+if (mk === "lq") return "lowest_quarter";
+return mk || "unknown";
+}
+function bbMakePriceReceipt(x) {
+var now = Date.now(), quoteAt = Number(x && x.quoteAt) > 0 ? Number(x.quoteAt) : null;
+var price = PriceRule.price(x && x.price), opposite = PriceRule.price(x && x.oppositePrice);
+return {
+v: 1,
+status: price !== null ? "PRICED" : "PRICE_MISSING",
+reason: price !== null ? null : String(x && x.reason || "PRICE_NOT_PUBLISHED"),
+book: String(x && x.book || "unknown"),
+marketKey: String(x && x.marketKey || ""),
+scope: bbReceiptScope(x && x.marketKey),
+marketId: x && x.marketId != null && String(x.marketId) !== "" ? String(x.marketId) : null,
+specifier: x && x.specifier ? String(x.specifier) : null,
+outcomeId: x && x.outcomeId != null ? String(x.outcomeId) : null,
+side: String(x && x.side || ""),
+line: Number.isFinite(Number(x && x.line)) && x && x.line != null ? Number(x.line) : null,
+price: price,
+oppositePrice: opposite,
+mainLine: x && typeof x.mainLine === "boolean" ? x.mainLine : null,
+quoteAt: quoteAt,
+capturedAt: now,
+snapshotAgeMs: quoteAt ? Math.max(0, now - quoteAt) : null,
+sourceRoute: String(x && x.sourceRoute || "unknown"),
+eventId: String(x && x.eventId || "")
+};
+}
+function bbAttachMissingReceipt(p, reason) {
+if (!p || typeof p !== "object") return;
+if (p.priceReceipt && p.priceReceipt.status === "PRICED") return;
+var text = String(p.pick || p.displayPick || "").toUpperCase();
+p.priceReceipt = bbMakePriceReceipt({ book: "unknown", marketKey: p.marketKey, side: /\bOVER\b/.test(text) ? "over" : /\bUNDER\b/.test(text) ? "under" : /\bTEAM A\b/.test(text) ? "home" : /\bTEAM B\b/.test(text) ? "away" : "", line: p.displayLineUsed != null ? p.displayLineUsed : p.line, price: null, oppositePrice: null, quoteAt: null, sourceRoute: "none", reason: reason });
 }
