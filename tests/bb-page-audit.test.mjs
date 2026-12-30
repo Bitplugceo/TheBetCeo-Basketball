@@ -1,4 +1,3 @@
-/* LOCKED NOTES of the second round: LOCKED #1487 (issue 782) */
 /* Browser regression for the points of the audit of 24 Dec 2026: each check stands for one fault that was there. Made-up data, nothing leaves the page. */
 import { createRequire } from "module"; import fs from "node:fs"; const { chromium } = createRequire(import.meta.url)("playwright");
 let pass = 0, fail = 0; const ok = (n, c, x) => { if (c) pass++; else { fail++; console.log("  FAIL " + n + (x === undefined ? "" : " — " + JSON.stringify(x).slice(0, 700))); } }, eq = (n, a, b) => ok(n, JSON.stringify(a) === JSON.stringify(b), a);
@@ -200,7 +199,7 @@ r = await run("winner and total", () => { const at = (t, side, role, h, a) => { 
 /* saved picks with the teams the other way round stay out of Auto Parlay; the screen comes back whole after a reload */
 ok("turned teams stay out of Auto Parlay (words of the code only)", src.includes("homeAwayReversedWarning === true || h && a && tn(p.homeTeam) === a && tn(p.awayTeam) === h) return;"));
 ok("the league and the check of the ten games are kept with the screen", !src.includes('if (String(el.id || "") === "leagueSelect") return false;') && src.includes('"__bbL10Verified", "__bbL10StoreState" ]'));
-/* 106, 107: after a reload the league, the table and the check of the ten games are back */
+/* after a reload the league, the table and the check of the ten games are back */
 { await page.evaluate(() => { const l = document.getElementById("leagueSelect"); l.value = "euroleague"; l.dispatchEvent(new Event("change", { bubbles: true })); }); await page.waitForTimeout(800);
   const before = await page.evaluate(() => { document.getElementById("teamAName").value = "Alpha"; document.getElementById("teamAName").dispatchEvent(new Event("input", { bubbles: true })); return document.getElementById("leagueSelect").value; }); await page.waitForTimeout(300); eq("the league was really chosen before the reload", before, "euroleague");
   await page.evaluate(() => { const b = document.querySelector("#results tbody") || document.getElementById("results"); b.innerHTML = "<tr><td>FULL TIME</td><td>OVER 150.5</td></tr>"; window.__bbL10Verified = { A: true, B: true, at: 5 }; }); await page.waitForTimeout(9500);

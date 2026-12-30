@@ -1,4 +1,3 @@
-/* LOCKED NOTES of the second round: LOCKED #1562 (issue 1078) */
 /* Basketball page against a mocked worker that serves the SportyBet snapshot (test data only, never stored).
    Checks: the main-page league selector always shows the full registry regardless of the fixture day; Auto Parley owns its separate day-filtered league list; a match's lines fill from
    the snapshot even when it is 25 min old; the page never calls SportyBet or Cloudbet routes itself. */

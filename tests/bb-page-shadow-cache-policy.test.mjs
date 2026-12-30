@@ -1,4 +1,3 @@
-/* LOCKED NOTES of the second round: LOCKED #1523 (issue 818) */
 import fs from "node:fs";
 const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
 let pass = 0, fail = 0;

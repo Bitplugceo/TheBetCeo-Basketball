@@ -1,4 +1,3 @@
-/* LOCKED NOTES of the second round: LOCKED #1522 (issue 825) */
 /* The page itself: a pick is graded by the tracker, imported into the learner and must carry the number of its market, whether
    Team A plays at home or away; records saved without it get it back from the saved score. Made-up games; network aborted. */
 import { createRequire } from "module"; const require = createRequire(import.meta.url); const { chromium } = require("playwright");

@@ -1,4 +1,3 @@
-/* LOCKED NOTES of the second round: LOCKED #1537 (issue 1056) */
 /* BB-LEARNER-COMPLETION-V3 regression tests (Operation Godfather, post-repair completion, 21 Dec 2026).
    Each block guards one defect confirmed after the v2 repair (docs/learner-completion-2026-12-21.md). Synthetic, seeded
    records only; nothing is fetched. Run: node tests/bb-learner-completion.test.mjs */

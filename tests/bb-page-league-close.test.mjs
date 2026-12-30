@@ -1,5 +1,4 @@
-/* LOCKED NOTES of the second round: LOCKED #1500 (issue 802) */
-/* Browser regression: the word Close in the league list can be read (it was white on light grey). LOCKED #766. No network, no real data. */
+/* Browser regression: the word Close in the league list can be read (it was white on light grey). . No network, no real data. */
 import { createRequire } from "module"; import fs from "node:fs"; import path from "node:path"; import { fileURLToPath } from "node:url";
 const { chromium } = createRequire(import.meta.url)("playwright"), html = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "index.html"), "utf8");
 let pass = 0, fail = 0; const ok = (n, c, x) => { if (c) pass++; else { fail++; console.log("  FAIL " + n + " " + JSON.stringify(x)); } };

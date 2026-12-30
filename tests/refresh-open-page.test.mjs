@@ -1,5 +1,5 @@
 import { serverSaysUnlocked } from "./page-unlocked.mjs";
-/* The app on a real page with its real background program: opening it loads it once, and a chosen league stays. LOCKED #769 LOCKED NOTE #769. The same test in every engine. */
+/* The app on a real page with its real background program: opening it loads it once, and a chosen league stays. . The same test in every engine. */
 import { createRequire } from "module"; import http from "http"; import fs from "fs"; import path from "path"; const need = createRequire(import.meta.url);
 let pw = null; for (const m of ["playwright", "/opt/node22/lib/node_modules/playwright"]) { try { pw = need(m); break; } catch (_e) {} }
 if (!pw) { console.log("FAIL: refresh on open, no playwright here, so nothing was checked"); process.exit(1); }

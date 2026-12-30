@@ -10,7 +10,6 @@ export const JOBS = {
 };
 /* runs: the job's latest runs as GitHub lists them. A run that waits or runs now counts as started, a cancelled one does not. */
 export function late(job, runs, now) {
-  /* LOCKED NOTE #1067: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   const own = runs.filter((r) => r && (!job.title || job.title.test(r.display_title || "")) && Date.parse(r.created_at) - now < 5 * 60e3); /* a run without a time, or from tomorrow, holds nothing back */ if (own.some((r) => r.status !== "completed" && now - Date.parse(r.created_at) < DAY)) return false;
   const last = Math.max(0, ...own.filter((r) => r.conclusion !== "cancelled" && r.conclusion !== "skipped").map((r) => Date.parse(r.created_at)));
   if (job.every) return now - last >= job.every;
@@ -20,7 +19,6 @@ async function main() {
   const base = (process.env.GITHUB_API_URL || "https://api.github.com") + "/repos/" + process.env.GITHUB_REPOSITORY + "/actions/workflows/", names = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(JOBS).filter((n) => n !== "clock.yml"); let bad = 0;
   const call = (url, opt) => fetch(base + url, Object.assign({ signal: AbortSignal.timeout(30000) }, opt, { headers: { Authorization: "Bearer " + process.env.GH_TOKEN, Accept: "application/vnd.github+json" } }));
   for (const n of names) try {
-    /* LOCKED NOTE #1000: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     const r = await call(n + "/runs?per_page=100"); if (!r.ok) throw new Error("GitHub answered " + r.status); const runs = (await r.json()).workflow_runs || [];
     if (!late(JOBS[n], runs, Date.now())) { console.log(n + ": on time"); continue; }
     const s = await call(n + "/dispatches", { method: "POST", body: JSON.stringify({ ref: "main", inputs: JOBS[n].inputs || {} }) }); if (!s.ok) throw new Error("GitHub answered " + s.status + " to the start"); console.log(n + ": was late, started");

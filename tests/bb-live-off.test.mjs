@@ -1,5 +1,4 @@
 import "./no-pin-open.mjs";
-/* LOCKED NOTES of the second round: LOCKED #1541 (issue 1060) */
 /* BB-SB-LIVE-OFF-V1: /sporty/live answers without sending anything to SportyBet (test data only). */
 import W from "../new-worker.js";
 let pass = 0, fail = 0; const ok = (n, c, x) => { if (c) pass++; else { fail++; console.log("  FAIL " + n + (x ? " — " + x : "")); } };

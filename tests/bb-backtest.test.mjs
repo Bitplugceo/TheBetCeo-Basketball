@@ -1,4 +1,3 @@
-/* LOCKED NOTES of the second round: LOCKED #2341 (issue 1054) */
 /* The replay of past games: a game is worked out only from games that had ended before it began, with the app's own formula and rules, and
    the average miss of every setting is added up right. Made-up leagues only. Run: node tests/bb-backtest.test.mjs */
 import fs from "fs"; import { createRequire } from "module"; const require = createRequire(import.meta.url), E = require("../shared/bb-evidence-engine.js");
@@ -30,7 +29,6 @@ const file = league(7), one = run(file), hand = (g) => {
 const some = file.games.filter((g) => one.seen.has(g[0])).filter((_, i) => i % 9 === 0), near = (x, y) => Math.abs(x - y) < 1e-6;
 ok("most made-up games can be judged", one.r.judged > 600 && one.seen.size === one.r.judged && some.length > 60, [one.r.judged, some.length]);
 ok("averages, league level and rest are those of the games that had ended", some.every((g) => { const x = hand(g), f = one.seen.get(g[0]).form.ft; return f.v.every((v, i) => near(v, x.v[i])) && near(f.b, x.b) && (x.tired[0] || x.tired[1] ? f.x && near(f.x[0], x.tired[0]) && near(f.x[1], x.tired[1]) : !f.x); }), some.filter((g) => !near(one.seen.get(g[0]).form.ft.b, hand(g).b)).length);
-/* LOCKED NOTE #2341: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 ok("games against each other count from two on", some.some((g) => hand(g).met >= 2) && some.every((g) => { const x = hand(g), f = one.seen.get(g[0]).form.ft; return x.met >= 2 ? !!f.h && near(f.h[0], x.hw) : !f.h; }));
 ok("the number is the one formula's own", some.every((g) => { const x = one.seen.get(g[0]), o = under({ form: x.form, series: {} }, LIVE), p = E.teamPoints(x.form.ft, LIVE); return near(o.A + o.B, x.a + x.b) && near(p.a + p.b, x.a + x.b); }));
 
@@ -63,7 +61,6 @@ ok("the learner reads the stored result: every market, the league's own games, t
 const S = stored.summary.ft, chosen = all.findIndex((c) => E.cfgId(c) === E.cfgId(S.cfg)), A0 = readCells(R3.cells, [0], all).ft, A1 = readCells(R3.cells, [1], all).ft;
 ok("the short result: the best setting of the older seasons, judged on the later ones", S.cfg.f === 2 && A0.set.every((q, i) => all[i].f !== 2 || q.d >= A0.set[chosen].d - 1e-3) && Math.abs(S.d2 - A1.set[chosen].d) < 6e-4 && S.n1 === A0.n && S.n2 === A1.n && S.n1 + S.n2 === S.n, S);
 ok("the learner knows every market the backtest judges", MARKETS.filter((m) => m !== "winner").every((m) => E.TOTAL_MARKETS.includes(m)) && E.TOTAL_MARKETS.every((m) => MARKETS.includes(m)), [MARKETS, E.TOTAL_MARKETS]);
-/* LOCKED NOTE #730 (LOCKED #730): the meetings weighed by date or by place in the list (audit issue 101): the comparison against a second way of working it out, where the app's own rule itself is swapped */
 { const J = await import("../tools/meetings-job.mjs"), file = league(11), got = J.compare(file, rules), real = (t, m) => t.real[MARKETS.indexOf(m)], miss = (r) => { const o = {}; replay(file, r, (t) => { if (t.met.length >= 2) for (const m of J.SHOWN) (o[m] = o[m] || []).push(Math.abs(E.marketNumber(t.live, t.s, m) - real(t, m))); }, [LIVE]); return o; };
   const swap = (d) => Object.assign({}, rules, { age: (rows, at) => { const x = rules.age(rows, at); return Object.assign({}, x, { weights: x.weights.map((_w, i) => d ** i) }); } }), now = miss(rules), bad = [];
   J.WAYS.forEach(([, d], c) => { const o = d === null ? now : miss(swap(d)); for (const m of J.SHOWN) { const g = got[m + "|all"], want = sum(o[m]) - sum(now[m]); if (g.n !== o[m].length || Math.abs(g.miss - sum(now[m])) > 1e-6 || Math.abs(g.d[c] - want) > 1e-6 || got[m + "|before"].n + got[m + "|since"].n !== g.n) bad.push([m, c, g.d[c], want]); } });

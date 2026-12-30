@@ -1,4 +1,3 @@
-/* LOCKED NOTES of the second round: LOCKED #1511 (issue 813) */
 /* "Predict" after "Forget all predictions": the owner saw ready picks turn into NO PLAY (24 Dec 2026). The lines of a game come beside its statistics; when the saved statistics did not come, the
    fetch that followed emptied the boxes with the lines again, the game was worked out without one line and was called "no play", and its ready prediction did not come back.
    Synthetic EuroLeague games on the real page; no real network. PAGE=<file> runs it against another version. */

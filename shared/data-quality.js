@@ -11,7 +11,6 @@
   function count(games, met, full) { return make(games >= (full || 8) ? "full" : games >= 5 ? "thin" : "insufficient", met); }
   /* what a pick carries, in any of the forms the engines keep it */
   function pack(p) {
-    /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     if (!p) return null; var d = Array.isArray(p.dq) ? make(p.dq[0], p.dq[1]) : null; if (d) return d; /* a note that can not be read hides no good one behind it */
     var q = p.dataQuality; if (q && q.tier && (d = make(q.tier, q.h2h))) return d;
     var x = p.diagnostics || {}, half = /^(h1|q1|q2)/.test(low(p.marketKey)), g = p.godsEyeMemory || {};

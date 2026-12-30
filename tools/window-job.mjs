@@ -4,7 +4,7 @@
    form is counted over ten games (6 of 10) or over five (3 of 5): how many picks stay and how many of them win. The lines are the bookmakers' own where they are stored (NBA, WNBA, college men), and for all
    competitions a stand-in, what the team ratings said before the game, set on a half. A stand-in is no bookmaker: it only shows which of the two is better, not what would have been earned.
    It only reads, stores nothing and changes no prediction; the log shows totals.  CF_TOKEN=... CF_ACC=... node tools/window-job.mjs */
-/* LOCKED NOTE #1427: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* LOCKED NOTE #28: chosen by the owner, see LOCKED-NOTES.md. */
 import fs from "fs"; import { Worker, isMainThread, parentPort, workerData } from "worker_threads"; import { fileURLToPath } from "url"; import { createRequire } from "module"; const require = createRequire(import.meta.url), E = require("../shared/bb-evidence-engine.js");
 import { openStore } from "./r2-store.mjs"; import { SS_PREFIX } from "./season-store.mjs"; import { appRules, replay, readCells, newCells, addCells, under, LIVE, SETTINGS, MARKETS, LATER_FROM } from "./backtest-core.mjs"; import { prepare, follow } from "./ratings-core.mjs"; import { joinGames, flipped } from "./past-lines.mjs"; import { LEAGUES, clean } from "./past-lines-job.mjs";
 new Function(fs.readFileSync(new URL("../shared/one-rule.js", import.meta.url), "utf8"))(); const R = globalThis.engineRule;
@@ -19,7 +19,6 @@ export function meetOk(list, line, side, size = R.MEETINGS) { const c = R.count(
 /* what each way does with one game at one line: 1 a pick on `side`, by our numbers from ten and from five games. lists: a side -> the teams' games seen from it; met: the meetings the same way; at: the line seen from it */
 export function picks(n10, n5, line, see) {
   const one = (n) => { const side = n > line ? 1 : -1, v = see(side), m = meetOk(v.met, v.line, v.word), m5 = meetOk(v.met, v.line, v.word, 5), a = formOk(v.teams, v.line, v.word, 10), b = formOk(v.teams, v.line, v.word, 5); return { side, gap: Math.abs(n - line), m, m5, a, b }; }, x = one(n10), y = one(n5);
-  /* LOCKED NOTE #1745: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   return [[x, x.m && x.a], [x, x.m && x.b], [y, y.m && y.a], [y, y.m && y.b], [x, x.m], [y, y.m], [x, x.m && x.a && !x.b], [x, x.m && x.b && !x.a], [x, x.m5 && x.a]].map(([w, yes]) => [w, yes && w.gap > 0]);
 }
 /* how one market of a game looks from one side. A handicap is seen from the picked team, so it is always OVER */
@@ -48,7 +47,6 @@ export function tuned(cells, market, w) { const a = readCells(cells, [0], SETS)[
 const sg = (x) => (x > 0 ? "+" : "") + x.toFixed(3), pc = (o) => (o && o[0] ? o[0] + " picks, " + (100 * o[1] / o[0]).toFixed(1) + "% won" : "none"), rulesOf = () => appRules(fs.readFileSync(new URL("../index.html", import.meta.url), "utf8"));
 async function run() {
   const store = openStore(), index = await store.json(SS_PREFIX + "index.json"); if (!index) throw new Error("no past seasons are stored yet"); const list = Object.entries(index.leagues).filter((x) => x[1].games >= 30).sort((x, y) => y[1].games - x[1].games).map((x) => x[0]), N = 4, all = newCells(SETS.length), tally = {}, by = {}, bad = [], unjudged = []; let games = 0, first = 1e12, last = 0;
-  /* LOCKED NOTE #2319: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   await Promise.all(Array.from({ length: N }, (_, i) => new Promise((done, stop) => { const w = new Worker(fileURLToPath(import.meta.url), { workerData: { windows: list.filter((_x, k) => k % N === i) } }); w.on("message", (m) => { if (m.why) { bad.push(m.ut + ": " + m.why); return; } if (!m.r) { bad.push(m.ut + ": stored file missing"); return; } if (!m.r.judged) { unjudged.push(m.ut); return; } addCells(all, m.r.cells); joinTally(tally, m.r.tally); by[m.ut] = m.r; games += m.r.judged; first = Math.min(first, m.r.first); last = Math.max(last, m.r.last); }); w.on("error", stop); w.on("exit", (c) => (c ? stop(new Error("a part stopped")) : done())); })));
   if (bad.length) throw new Error("not played again: " + bad.slice(0, 5).join(", ")); const day = (t) => new Date(t * 1000).toISOString().slice(0, 10);
   console.log("Last 5 or last 10: " + games + " past games of " + Object.keys(by).length + " competitions, " + day(first) + " to " + day(last) + "." + (unjudged.length ? " " + unjudged.length + " competitions had no game old enough to judge (" + unjudged.join(", ") + ")." : ""));

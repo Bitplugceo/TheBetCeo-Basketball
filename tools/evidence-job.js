@@ -1,6 +1,5 @@
 "use strict";
 /* no request may wait without end */
-/* LOCKED NOTE #823: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 const fetch = (url, opt) => globalThis.fetch(url, Object.assign({ signal: AbortSignal.timeout(120000) }, opt));
 const fs = require("fs");
 const zlib = require("zlib");
@@ -87,7 +86,6 @@ async function listRecords(base, user) {
 /* Design: A page the server cannot answer is asked for again in halves, so one record that is too heavy never stops the
    others. Five single records in a row without an answer mean the server is down, and the run ends there. */
 async function readRecords(base, user, ids, onRow) {
-  /* LOCKED NOTE #2300: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   const out = { unread: [], missing: [] }; let inARow = 0;
   const read = async page => {
     try {
@@ -202,7 +200,6 @@ async function ratedGames(env) {
 function dryRunSummary(report, promotionsIn, rows) {
   const out = { engine: report.engine, records: report.source && report.source.batchesUsed, coverage: report.coverage.totals, experiments: report.summary, validated: [], promising: [], wouldChange: report.promotionChanges || [], live: [], windows: {}, pooling: { used: 0, notUsed: 0 } };
   report.experiments.forEach(e => {
-    /* LOCKED NOTE #2301: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     if (e.status === "VALIDATED") out.validated.push({ id: e.experimentId, scope: e.scope, kind: e.kind, events: e.events, candidate: e.candidate ?? e.chosenThreshold ?? e.chosenW, note: e.promotionNote || null });
     if (e.status === "PROMISING") out.promising.push({ scope: e.scope, kind: e.kind, events: e.events, why: (e.reasons || []).slice(-1)[0], past: e.past ? e.past.why : undefined });
     if (e.windowEvidence) { out.windows.last10Events = (out.windows.last10Events || 0) + e.windowEvidence.last10Events; out.windows.last5OnlyEvents = (out.windows.last5OnlyEvents || 0) + e.windowEvidence.last5OnlyEvents; }
@@ -280,7 +277,6 @@ async function main() {
     console.log("VERIFY records: " + same + " identical, " + differ + " different" + (ex.length ? " (e.g. " + ex.join(", ") + ")" : "") + ", " + missingInBase + " missing from the base");
     const nowMs = Date.now(), thr = thresholdMap(leagueThresholdTable(), BBEvidence.flatten(ordered(fresh)));
     const strip = r => { const c = JSON.parse(JSON.stringify(r)); delete c.generatedAtMs; delete c.runtimeMs; delete c.source; return JSON.stringify(c); };
-    /* LOCKED NOTE #2302: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     const extra = Object.keys(saved.batches).filter(id => !fresh[id]).length;
     const onlyListed = {}; Object.keys(fresh).forEach(id => { if (saved.batches[id]) onlyListed[id] = saved.batches[id]; });
     const a = strip(BBEvidence.runAll(ordered(fresh), { currentThreshold: thr, promotions: null, advancePromotions: false, nowMs }));

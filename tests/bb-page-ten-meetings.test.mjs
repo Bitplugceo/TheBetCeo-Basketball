@@ -1,4 +1,3 @@
-/* LOCKED NOTES of the second round: LOCKED #1559 (issue 1081) */
 /* Browser regression: the rule counts the very meetings that stand in the boxes, up to ten, in every league (owner's order of 24 Dec 2026: "why using 5 while we have 10 h2h there?").
    The numbers are the public results of the game the owner asked about: five of the ten meetings passed (4 of 5, 3 of 5), all ten do not (4 of 10, 3 of 10). Nothing leaves the page. */
 import { createRequire } from "module"; import path from "node:path"; import { fileURLToPath } from "node:url";

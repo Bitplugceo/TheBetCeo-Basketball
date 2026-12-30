@@ -1,4 +1,3 @@
-/* LOCKED NOTES of the second round: LOCKED #1524 (issue 826) */
 /* The clock: which jobs are late, and that every workflow it starts exists and takes the inputs it sends. */
 import fs from "fs"; import { late, JOBS } from "../tools/clock.mjs";
 let pass = 0, fail = 0; const ok = (name, good) => { if (good) pass++; else { fail++; console.log("FAIL " + name); } }, H = 3600e3, now = Date.UTC(2026, 11, 22, 11, 30), run = (hoursAgo, x) => Object.assign({ created_at: new Date(now - hoursAgo * H).toISOString(), status: "completed", conclusion: "success", display_title: "" }, x);

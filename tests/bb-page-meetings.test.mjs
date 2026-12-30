@@ -1,4 +1,3 @@
-/* LOCKED NOTES of the second round: LOCKED #1507 (issue 809), LOCKED #1508 (issue 810) */
 /* Browser regression: in Hard, in every market, a pick stays only when the meetings AND the last ten games back it (owner's order of 23 Dec 2026); without two meetings the form decides alone; Normal only shows both.
    Synthetic data only, nothing leaves the page. */
 import { createRequire } from "module"; import path from "node:path"; import { fileURLToPath } from "node:url";

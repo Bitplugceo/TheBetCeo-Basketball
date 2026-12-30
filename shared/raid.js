@@ -22,7 +22,6 @@
   }
   /* no question to a server lasts for ever: one without its own limit is given up after 45 seconds, so that a sync that hangs never blocks the next one. While the PIN screen stands the time does not count */
   (function () {
-    /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     if (window.__fetchLimit || typeof window.fetch !== "function" || typeof AbortController !== "function") return; window.__fetchLimit = 45000; var open = window.fetch;
     window.fetch = function (url, init) {
       if (init && init.signal || url && typeof url === "object" && url.signal) return open.apply(this, arguments);
@@ -51,7 +50,6 @@
       catch (e) { var why = String(e && e.message || e); rep.errors.push({ stage: one[0], error: why }); cfg.log("stage_failed", { stage: one[0], error: why }); }
       rep.ms[one[0]] = Date.now() - at;
     };
-    /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     var line = Promise.resolve(), finish = async function () { for (var i = 0; i < cfg.last.length; i++) { let open = true, one = cfg.last[i]; line = line.then(function () { return step(one); }); /* one after the other, also when one is slow: only the waiting ends */ await Promise.race([line.then(function () { open = false; }), wait(SAVE_LIMIT)]); if (open && rep.late.indexOf(one[0]) < 0) rep.late.push(one[0]); } };
     try {
       say("RAID IN PROGRESS ⚡️", "#ffcf73"); cfg.log("raid_start", {}); await wait(20);
@@ -61,7 +59,6 @@
       await Promise.race([all, wait(LIMIT)]); rep.late = open.slice(); if (early) cfg.first.some(function (f) { return rep.ms[f[0]] === undefined && rep.late.unshift(f[0]); }); var late = rep.late.length > 0; if (late) cfg.log("stage_timeout", { stages: rep.late.slice() });
       var done = finish(); if (late) { tail = Promise.all([all, firsts]).then(function () { return done; }).then(finish).then(function () { cfg.log("late_stages_done", { stages: rep.late, ms: Date.now() - t0 }); }, function () {}); }
       await done; var now = new Set(cfg.open()); rep.settled = before.filter(function (k) { return !now.has(k); }).length; rep.open = now.size; rep.net = { ok: n.ok, bad: n.bad }; rep.took = Date.now() - t0;
-      /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
       var dead = !n.ok && (navigator.onLine === false || n.bad > 0 || rep.late.length > 0); /* an answer that came counts, whatever the phone thinks of its connection */
       cfg.log(dead ? "raid_failed" : "raid_complete", Object.assign({ summary: (dead ? "Military Raid failed: the network did not answer" : "Military Raid complete") + ". " + rep.settled + " pick(s) settled, " + rep.open + " still open, " + rep.took + " ms" + (rep.late.length ? ", still running: " + rep.late.join(", ") : "") + "." }, rep));
       if (dead) say("RAID FAILED ⚠️", "#ff6b6b"); else if (rep.errors.length || rep.late.length) say("RAID DONE (warnings) ⚡️", "#ffcf73"); else say("RAID COMPLETE ⚡️", "#4ade80");
@@ -70,8 +67,6 @@
     } catch (fatal) { cfg.log("raid_fatal", { error: String(fatal && fatal.message || fatal) }); say("RAID FAILED ⚠️", "#ff6b6b"); return null; }
     finally {
       /* a part that still runs keeps the raid busy, so a second one cannot start on top of it; one that hangs lets go after a minute */
-      /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-      /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
       if (tail || early && firsts) Promise.race([tail || firsts, wait(60000)]).then(function () { busy = false; }); else busy = false;
       net = null; clear = setTimeout(function () { say("", ""); }, SHOW); }
   }

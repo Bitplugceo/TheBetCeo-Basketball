@@ -1,4 +1,3 @@
-/* LOCKED NOTES of the second round: LOCKED #1498 (issue 795), LOCKED #1548 (issue 1068) */
 /* Three guards of the page are really run: a part of the tracker that arrives with an error, a permanent copy that comes back different, and the age of a ready prediction. */
 import { createRequire } from "module"; const require = createRequire(import.meta.url); const { chromium } = require("playwright");
 import fs from "fs"; import path from "path"; import { fileURLToPath } from "url";

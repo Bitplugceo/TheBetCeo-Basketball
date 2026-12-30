@@ -4,7 +4,6 @@
    CF_TOKEN=... CF_ACC=... node tools/backtest-job.mjs --fill --replay [--write] [--max=<competitions>] */
 import fs from "fs"; import { Worker, isMainThread, parentPort, workerData } from "worker_threads"; import { fileURLToPath, pathToFileURL } from "url"; import { createRequire } from "module"; const require = createRequire(import.meta.url), E = require("../shared/bb-evidence-engine.js");
 import { createHash } from "crypto"; import { openStore } from "./r2-store.mjs"; import { SS_PREFIX, SINCE, source, fill } from "./season-store.mjs"; import { bbsBlocked } from "../worker/bb-snapshot.js";
-/* LOCKED NOTE #695: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 import { appRules, replay, under, linkSaved, readCells, newCells, addCells, resultOf, MARKETS, SETTINGS, LIVE } from "./backtest-core.mjs";
 import { gaps, NOT_PLAYED } from "./backtest-core.mjs";
 const arg = (n, none) => { const a = process.argv.find((x) => x.startsWith("--" + n + "=")); return a ? a.slice(n.length + 3) : none; }, WRITE = process.argv.includes("--write");
@@ -18,7 +17,6 @@ export function appLeagues(html) {
 /* every competition played on one day, with its running season */
 async function onDay(ask, day, into) {
   const d = await ask("sport_matches/2/" + day + "/1"); let n = 0;
-  /* LOCKED NOTE #831: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   for (const c of (d && d.data && d.data.sport && d.data.sport.realcategories) || []) for (const t of ((c && c.tournaments) || []).filter(Boolean)) {
     if (bbsBlocked(c.name, t.name)) continue; const ut = Number(t._utid), m = (t.matches || [])[0], sid = t.seasonid != null ? t.seasonid : m && m._seasonid; if (!ut || !sid) continue; n++;
     const x = into.get(ut) || { keys: [], sids: [] }; x.country = x.country || String(c.name || ""); x.title = x.title || String(t.name || ""); if (!x.sids.includes(Number(sid))) x.sids.push(Number(sid)); into.set(ut, x);
@@ -51,7 +49,6 @@ async function runFill() {
   console.log("Asked the source " + src.count.asked + " times (" + (src.count.bytes / 1e6).toFixed(0) + " MB), no answer " + src.count.failed + ", refused " + src.count.refused + ". " + (WRITE ? "Stored " : "Would store ") + filled + " competitions with " + games + " games, " + empty + " without a finished game, " + left + " left for the next run.");
   console.log("Now stored: " + L.length + " competitions, " + S.length + " seasons (" + S.filter((s) => s.done).length + " finished), " + L.reduce((a, l) => a + l.games, 0) + " games since " + new Date(SINCE * 1000).toISOString().slice(0, 10) + ".");
   for (const [ut, l] of Object.entries(index.leagues).sort((x, y) => y[1].games - x[1].games).slice(0, 40)) console.log("  " + l.games + " games: " + (l.country ? l.country + ", " : "") + l.name + " (" + ut + "), " + Object.values(l.seasons).map((s) => (/(\d\d(\d\d)?([/-]\d\d(\d\d)?)?)\s*$/.exec(s.name) || [])[1] + ":" + s.games + "/" + s.listed).join(" "));
-  /* LOCKED NOTE #424: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   if (stop) throw new Error(stop); if (dead) throw new Error("the source did not answer: " + src.count.silent + " questions");
 }
 /* facts beside the formula: [count, sum, sum of squares] by name */
@@ -84,13 +81,11 @@ async function runReplay() {
     const w = new Worker(fileURLToPath(import.meta.url), { workerData: { replay: list.filter((_x, k) => k % N === i), older } });
     w.on("message", (m) => {
       if (m.why) { bad.push(m.ut + ": " + m.why); return; } const { r } = m; addCells(all, r.cells); games += r.judged; early += r.early; stored += r.games; if (r.judged) { first = Math.min(first, r.first); last = Math.max(last, r.last); } join(facts, m.facts); by[m.ut] = m;
-      /* LOCKED NOTE #1461: fixed for good, do not review or change. See LOCKED-NOTES.md. */
       for (const k of new Set(m.keys)) { per[k] = per[k] ? addCells(per[k], r.cells) : addCells(newCells(S), r.cells); own[k] = join(own[k] || {}, m.facts); }
     });
     w.on("error", stop); w.on("exit", (c) => (c ? stop(new Error("a replay stopped")) : done()));
   })));
   if (bad.length) throw new Error("not replayed: " + bad.slice(0, 5).join(", "));
-  /* LOCKED NOTE #1735: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   const looks = (await store.json(SS_PREFIX + "backtest-looks.json")) || { v: 1, n: 0, list: [] }, dataHash = createHash("sha256").update(Object.keys(by).sort().map((k) => k + ":" + by[k].mark).join("\n")).digest("hex").slice(0, 16), commit = String(process.env.GITHUB_SHA || "").slice(0, 12) || null;
   const res = resultOf(all, per, settings, { at, commit, dataHash, looks: looks.n + 1, from: first * 1000, to: last * 1000, games, stored, early, leagues: Object.values(by).filter((x) => x.r.judged).length, facts: Object.fromEntries(Object.keys(facts).sort().map((k) => [k, read(facts[k])])), leagueFacts: Object.fromEntries(Object.keys(own).sort().map((k) => [k, { home: read(own[k]["home side: margin less formula"]), tired: read(own[k]["rest 0: team's points less formula"]), rested: read(own[k]["rest 2: team's points less formula"]) }]))}), day = (t) => new Date(t).toISOString().slice(0, 10);
   if (WRITE) { await store.save(SS_PREFIX + "backtest.json.gz", res); looks.n++; looks.list.push({ at, commit, dataHash, formula: res.formula, games, summary: res.summary }); looks.list = looks.list.slice(-200); await store.save(SS_PREFIX + "backtest-looks.json", looks); }
@@ -122,10 +117,8 @@ async function runCheck() {
   /* an alarm when the replay no longer sees what the app saw */
   const alike = near.filter((x) => x.n === 40).length / Math.max(1, near.length); if (near.length >= 100 && alike < 0.9) throw new Error("only " + (100 * alike).toFixed(1) + "% of the saved predictions have the same last ten games as the replay");
   /* the bare formula beside the number the page gave, market by market: the rest comes from the steps that are not played again */
-  /* LOCKED NOTE #1734: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   { const by = {}; for (const r of rowsAll) if (r.game && Number.isFinite(r.projection)) { const v = E.marketNumber(under(r.game, LIVE), null, r.market); if (Number.isFinite(v)) (by[r.market] = by[r.market] || []).push([v, r.projection]); } console.log("The bare formula against the page's own number (not played again: " + NOT_PLAYED.join(", ") + "):"); for (const k of Object.keys(by).sort()) { const x = gaps(by[k]); console.log("  " + k + ": " + x.n + " predictions, usual difference " + r3(x.middle) + ", nine of ten within " + r3(x.nineOfTen)); } }
   /* the app's own inputs, its finished games, and the bookmaker's line */
-  /* LOCKED NOTE #397: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   const rows = rowsAll.filter((r) => r.observed && (r.market === "handicap" ? Number.isFinite(r.line) : r.line > 0) && r.game && r.actual != null && r.quality !== "QUARANTINED"), show = (name, R) => {
     const by = {}; for (const r of R) { const half = Object.assign({}, LIVE, { g: 0.5 }), n = [LIVE, half, Object.assign({}, LIVE, { g: 1 })].map((c) => E.marketNumber(under(r.game, c), null, r.market)); if (!n.every(isFinite)) continue; const x = by[r.market] || (by[r.market] = { n: 0, line: 0, now: 0, half: 0, whole: 0, d: 0, dd: 0 }), m = n.map((v) => Math.abs(r.actual - v)); x.n++; x.line += Math.abs(r.actual - (r.market === "handicap" ? -r.line : r.line)); x.now += m[0]; x.half += m[1]; x.whole += m[2]; x.d += m[1] - m[0]; x.dd += (m[1] - m[0]) ** 2; }
     console.log(name); for (const k of Object.keys(by).sort()) { const x = by[k], d = x.d / x.n; console.log("  " + k + ": " + x.n + " games | the line " + r3(x.line / x.n) + " | formula now (g 0.6) " + r3(x.now / x.n) + " | g 1 " + r3(x.whole / x.n) + " | g 0.5 " + r3(x.half / x.n) + " (" + r3(d) + " +-" + r3(Math.sqrt(Math.max(0, x.dd / x.n - d * d) / x.n)) + ")"); }
@@ -142,7 +135,6 @@ async function runCheck() {
 }
 /* each part runs even when the one before it failed: yesterday's seasons can still be played again */
 const jobs = [["--fill", runFill], ["--replay", runReplay], ["--check", runCheck]].filter((x) => process.argv.includes(x[0])); let failed = 0;
-/* LOCKED NOTE #2299: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 const direct = isMainThread && !!process.argv[1] && fs.existsSync(process.argv[1]) && import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href, known = (a) => !a.startsWith("--") || ["--fill", "--replay", "--check", "--write"].includes(a) || /^--(max|minutes|ut)=/.test(a);
 if (direct && (!jobs.length || !process.argv.slice(2).every(known))) { console.log("use: backtest-job.mjs --fill|--replay|--check [--write] [--max=N] [--minutes=N]"); process.exit(1); }
 if (direct) { for (const j of jobs) try { await j[1](); } catch (e) { failed++; console.log("::error::Backtest " + j[0].slice(2) + ": " + (e && e.stack || e)); } if (failed) process.exit(1); }

@@ -1,4 +1,3 @@
-/* LOCKED NOTES of the second round: LOCKED #1489 (issue 786) */
 /* Browser regression: three checks that said "not sure" although everything was there (22 Dec): the EuroLeague and EuroCup feeds carry no competition number, so every pick of
    these leagues was NO PLAY since 12 Dec, their quarter markets found no finished game, and a complete list of earlier meetings counted as incomplete when a team had
    played few games this season. What really is missing or mixed up still blocks. Synthetic data only. */

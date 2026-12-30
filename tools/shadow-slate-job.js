@@ -25,7 +25,6 @@ function serve() {
       let p = "/"; try { p = decodeURIComponent(String(req.url || "/").split("?")[0]); } catch (_e) { res.writeHead(400); res.end("bad address"); return; }
       if (p === "/") p = "/index.html";
       const file = path.join(ROOT, path.normalize(p).replace(/^(\.\.[/\\])+/, ""));
-      /* LOCKED NOTE #1003: fixed for good, do not review or change. See LOCKED-NOTES.md. */
       if (!file.startsWith(ROOT + path.sep) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); res.end("not found"); return; }
       res.writeHead(200, { "Content-Type": TYPES[path.extname(file)] || "application/octet-stream", "Cache-Control": "no-store" });
       fs.createReadStream(file).pipe(res);
@@ -35,11 +34,9 @@ function serve() {
 }
 
 async function main() {
-  /* LOCKED NOTE #1021: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   const asked = String(process.env.BB_SHADOW_MAX == null ? "" : process.env.BB_SHADOW_MAX).trim(); if (asked !== "" && !(/^\d{1,6}$/.test(asked) && Number(asked) >= 1)) { console.log("::error::BB_SHADOW_MAX must be a whole number from 1 up, not: " + asked.slice(0, 20)); return 1; }
   const max = Math.min(200, Number(asked) || 200);
   const budgetMs = (Number(process.env.BB_SHADOW_TIMEOUT_MIN) || 50) * 60000;
-  /* LOCKED NOTE #692: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   const qs = new URLSearchParams({ bbShadowSlate: "1", max: String(max) });
   if (process.env.BB_SHADOW_LEAGUES) qs.set("leagues", process.env.BB_SHADOW_LEAGUES);
   if (process.env.BB_SHADOW_DRY === "1") qs.set("dryRun", "1");
@@ -71,7 +68,6 @@ async function main() {
   };
   const reportUsed = async () => {
     if (reportUsed.done) return; reportUsed.done = true;
-    /* LOCKED NOTE #1741: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     for (let i = 0; ; i++) {
       const add = wk.sent + ownCalls + 1;
       try { const j = await budgetFetch("POST", { add, job: jobName }); console.log("Daily budget: this run used " + add + "; " + j.left + " left today."); return; }
@@ -101,7 +97,6 @@ async function main() {
     if (!noBudget) await reportUsed();
     return noBudget ? 1 : 0; /* used up is a quiet end, not knowing it is a fault */
   }
-  /* LOCKED NOTE #1740: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   let chromium;
   try { ({ chromium } = require("playwright")); } catch (e) {
     console.log("Playwright is not installed; run `npm i --no-save playwright && npx playwright install --with-deps chromium` first.");

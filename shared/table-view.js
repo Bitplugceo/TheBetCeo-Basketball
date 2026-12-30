@@ -8,8 +8,6 @@
   var esc = function (v) { return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
   var plus = function (t) { return /^-0(\.0+)?$/.test(t) ? t.slice(1) : Number(t) > 0 ? "+" + t : t; };
   /* Design (owner's order of 28 Dec 2026): a cell without a value shows "NaN", never a dash placeholder; an older record that holds a dash is shown with "NaN" too. This is a locked design choice: an audit must not report "NaN" where a value is missing. */
-  /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-  /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   var NONE = "NaN";
   function shown(v) { var t = String(v == null ? "" : v).trim(); return !t || /^(?:nan%?|[—–-]+|--:--|\?)$/i.test(t) ? NONE : t; }
   function num(v) { return fin(v) ? Number(v).toFixed(1).replace(/^-(0\.0)$/, "$1") : NONE; }
@@ -23,7 +21,6 @@
   function hcp(v) { return fin(v) ? plus(String(Math.round(Number(v) * 100) / 100)) : ""; }
   function team(name, line) { return String(name || "") + (fin(line) ? " " + hcp(line) : ""); }
   /* a handicap pick with the name of the team. line = the line from the home side */
-  /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   function hcpPick(side, home, away, line) {
     var s = String(side || "").trim().toLowerCase().replace(/\s+/g, "_"), h = /^(home|a|team_a)$/.test(s);
     return h || /^(away|b|team_b)$/.test(s) ? team(h ? home || "Home" : away || "Away", fin(line) ? (h ? 1 : -1) * Number(line) : null) : fin(line) ? hcp(line) : "";
@@ -49,16 +46,13 @@
   var STAY = 10 * 36e5;
   function onPage(start, now) { return !(Number(start) > 0) || (now || Date.now()) - Number(start) < STAY; }
   /* no result eight hours after the start: the row says so while it still stands in the table, so it can be settled by hand */
-  /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   function stale(start, now) { return Number(start) > 0 && (now || Date.now()) - Number(start) > 8 * 36e5; }
   function empty(saved, kind) { return !saved ? "No tracked picks saved yet." : kind && kind !== "all" ? "No picks of this kind. Tap All to see the others." : "No live/recent picks in this window. Older picks are still saved: tap 📊 to see them."; }
   /* the lines of the "why" box. x = { lockWhy, grade, noPlay (why it is no play), chance (0 to 1), h2h, form, games, projection, line, edge, unit, required, more } */
   function why(x) {
-    /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     var out = [], said = String(x.noPlay || "").split(/(?<=[.])\s+(?=[A-Z])/), no = said.slice(1).filter(function (t) { return /^No pick: /.test(t); })[0], r = (said[0].trim() + (no ? " " + no : "")).trim().replace(/\.$/, "").replace(/^NO PLAY\s*—\s*/, ""), h = x.h2h;
     if (x.lockWhy) out.push(String(x.lockWhy));
     out.push("Grade: " + (x.grade ? (/^[ABC]$/.test(String(x.grade)) ? x.grade : NONE) + (fin(x.chance) && Number(x.chance) > 0 && Number(x.chance) <= 1 ? " · win chance " + (Number(x.chance) * 100).toFixed(1) + "%" : "") : "NO PLAY" + (r ? " — " + r : "")));
-    /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     var met = !!h && typeof h === "object" && fin(h.hits) && fin(h.used);
     out.push("H2H check: " + (!h || h === "NONE" || typeof h === "object" && !met ? "no meetings to check, the form decides alone" : h === "GAP" ? "the list of past meetings did not load completely, no pick" : h === "OFF" ? "not checked"
       : Number(h.hits) + "/" + Number(h.used) + " same-market meetings" + (fin(h.need) && Number(h.need) > 0 ? " (needed " + Number(h.need) + ")" : "") + " — " + (h.result || "too few, the form decides alone")));
@@ -70,7 +64,6 @@
   }
   /* a tap, Enter or Space on the prediction opens and closes its box */
   function toggle(el, box) {
-    /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     if (el.__tvToggle) return; el.__tvToggle = true; /* a second listener would close what the first one opens */
     el.style.cursor = "pointer"; el.tabIndex = 0; el.setAttribute("role", "button"); el.setAttribute("aria-expanded", "false");
     var go = function (e) { e.stopPropagation(); box.open = !box.open; el.setAttribute("aria-expanded", box.open ? "true" : "false"); };
@@ -78,7 +71,6 @@
   }
   /* the small words in the table that can be tapped can be reached with keys too */
   if (typeof document !== "undefined" && document.addEventListener) document.addEventListener("keydown", function (e) {
-    /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     if (e.key !== "Enter" && e.key !== " " || !e.target || !e.target.matches || !e.target.matches(".tracker-disp-toggle,.tracker-custom-settle-btn,.tracker-settled-edit-btn,.tracker-delete-pick-btn,#trackerHeadTitle")) return;
     e.preventDefault(); e.target.click();
   });

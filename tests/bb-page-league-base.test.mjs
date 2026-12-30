@@ -1,4 +1,3 @@
-/* LOCKED NOTES of the second round: LOCKED #1499 (issue 801), LOCKED #2337 (issue 800) */
 /* One league average and one spread for every device. Two phones that have loaded different games must give one game the same numbers; a saved prediction
    brings the average it was made with; a league the server does not know, and a look back, go on as before. Also the job's own sums. Test data only; no
    real network. Run: node tests/bb-page-league-base.test.mjs */
@@ -13,7 +12,6 @@ const NOW = Date.now(), DAY = 86400, s = (days) => Math.floor(NOW / 1000 - days 
   const all = [row(900, s(160), 1, 2, [90, 90, 90, 90], [90, 90, 90, 90]), ...games, row(901, s(0.02), 1, 2, [90, 90, 90, 90], [90, 90, 90, 90])], b = baseSums({ games: all }, NOW), one = basesOf([[["x", "x"], b]]).x;
   ok("average of a team in regular time and in both halves; the overtime points, an old game and one still running do not count", one[0] === 60 && near(one[1], (94 + 70) / 2) && near(one[2], (42 + 35) / 2) && near(one[3], (52 + 35) / 2), one);
   ok("the spread is that of each team around its own average", near(one[4], Math.sqrt(60 * 16 / (59 + 59)), 0.01), [one[4], Math.sqrt(60 * 16 / 118)]);
-  /* LOCKED NOTE #2337: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   const second = Array.from({ length: 20 }, (_, i) => row(100 + i, s(50 - i), 1, 2, [30, 30, 30, 30], [25, 25, 25, 25])), two = basesOf([[["x"], b], [["x", "y"], baseSums({ games: second }, NOW)]]); ok("two competitions under one league are put together; a league with few games gives only their number", two.x[0] === 80 && near(two.x[1], 89) && near(two.x[2], 42.63, 0.01) && near(two.x[3], 46.38, 0.01) && near(two.x[4], 2.48, 0.01) && two.y.length === 1 && two.y[0] === 20, two);
   const half = basesOf([[["z"], baseSums({ games: games.map((g) => [g[0], g[1], g[2], g[3], [40, 50], [35, 35], 0, 0, 0, 1]) }, NOW)]]).z; ok("a league that plays two halves", near(half[1], 80) && near(half[2], 37.5) && near(half[3], 42.5), half);
 }

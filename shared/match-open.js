@@ -31,14 +31,12 @@
     try {
       for (var i = 0; i < 100 && conf.busy && conf.busy(); i++) await wait(200);
       if (my !== going) return false;
-      /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
       if (conf.busy && conf.busy()) { say("The engine is still working on another match. Try " + name(x) + " again in a moment." + tail); untold = false; return false; }
       var ok = false, days = [dayOf(x.start), 0, 1].filter(function (d, n, all) { return d >= 0 && all.indexOf(d) === n; }), last = null;
       for (var k = 0; k < days.length && !ok; k++) { try { await conf.load(x, days[k]); ok = choose(root.document.getElementById("fixtureSelect"), x); } catch (e) { last = e; } if (my !== going) return false; }
       if (!ok) { say(name(x) + " is not in the match list right now. Try again in a minute." + (last ? " (" + String(last && last.message || last).slice(0, 80) + ")" : "") + tail); untold = false; return false; }
       await conf.run(); if (my !== going) return false;
       var t = root.document.getElementById("results"); for (var w = 0; w < 200 && t && !(t.offsetHeight && t.rows && t.rows.length > 1) && my === going; w++) await wait(200);
-      /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
       if (my !== going) return false; if (paused && t && !(t.offsetHeight && t.rows && t.rows.length > 1)) { say("The prediction is not ready yet. Tap Run." + tail); untold = false; return false; }
       if (t && !(t.offsetHeight && t.rows && t.rows.length > 1)) { say("The prediction is not ready yet. Tap Run."); return false; } say(paused ? PAUSED : ""); untold = false; if (t && t.scrollIntoView) t.scrollIntoView({ block: "center", behavior: "smooth" });
       return true;
@@ -51,7 +49,6 @@
     /* the same two can meet again a day later: by names only a match of about the same time is taken */
     var ms = function (v) { return Number(v) > 0 ? Number(v) : Date.parse(String(v || "")) || 0; }, near = function (a, b) { a = ms(a); b = ms(b); return !a || !b || Math.abs(a - b) < 12 * 36e5; };
     var same = conf && conf.same || function (h, a) { return low(h) === low(x.home) && low(a) === low(x.away); };
-    /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     var hit = all.filter(function (f) { return x.id && f.ids.map(bare).indexOf(bare(x.id)) >= 0; })[0] || all.filter(function (f) { return f.home && f.away && same(f.home, f.away, x) && near(f.start, x.start); })[0];
     if (!hit) return false; sel.value = hit.o.value; if (sel.value !== hit.o.value) return false;
     sel.dispatchEvent(new Event("change", { bubbles: true })); return true;

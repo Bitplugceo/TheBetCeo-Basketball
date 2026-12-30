@@ -1,6 +1,5 @@
 import "./no-pin-open.mjs";
 import { serverSaysUnlocked } from "./page-unlocked.mjs";
-/* LOCKED NOTES of the second round: LOCKED #1509 (issue 811), LOCKED #1510 (issue 812) */
 /* Short team names in the real page, with the real server code in between: Cloudbet's "BKN Nets" and ESPN's "Brooklyn Nets" are one game in the match list, under the number its
    final score is found under; earlier meetings count; and games already saved under Cloudbet's number settle, in the tracker and in the learner.
    Made-up scores; the network is blocked. Run: node tests/bb-page-names.test.mjs */

@@ -1,4 +1,3 @@
-/* LOCKED NOTES of the second round: LOCKED #1542 (issue 1061) */
 /* BB-ADV-V1 (page side): every full-game / first-half candidate records its advanced projection; a promoted
    "advanced" blend moves the projection by w x (advanced - current) on its canary arm only; the pick carries the
    fields the learner record keeps. Synthetic values only; the network is blocked. */

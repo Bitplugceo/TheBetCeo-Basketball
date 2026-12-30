@@ -20,7 +20,6 @@ export function appRules(html) {
   const fn = (n) => cut("\nfunction " + n + "(", "\n}\n"), line = (n) => cut("\nconst " + n + " =", ";\n"), block = (n, word) => cut("\n" + word + " " + n + " = {", "};");
   const text = "var window = {}; function getParam(k) { return TUNABLE_PARAM_REGISTRY[k] ? TUNABLE_PARAM_REGISTRY[k].value : undefined; } var getTunableParam = getParam; function normalizeLeagueKey(k) { return k; } function bbHistoricalCutoffActive() { return true; }" +
     ["BB_TEAM_SCORING_CORRELATION", "BB_TOTAL_SD_FACTOR", "BB_H2H_FROM_ISO", "BB_H2H_WINDOW", "BB_H2H_MIN_MEETINGS", "BB_H2H_SUPPORT_SHARE", "BB_H2H_TIME_DECAY_HALF_LIFE_DAYS", "VOL_CACHE_MIN_LIMIT", "VOL_CACHE_MAX_LIMIT", "BB_H1_VOL_SCALE_PRIOR", "BB_H2_VOL_SCALE_PRIOR"].map(line).join("") +
-    /* LOCKED NOTE #2296: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     cut("\nvar BB_LIVE_FORM_WINDOW =", ";\n") + cut("\nconst FIXED_BLEND =", ";\n") + cut("\nconst BB_PROTECTED_EDGE_POLICY =", ";\n") + block("TUNABLE_PARAM_REGISTRY", "const") + block("LEAGUE_BASES", "let") + block("LEAGUE_VOL_LIMITS", "const") +
     ["bbStrictFinite", "clampNumber", "cleanSeries", "stdDev", "bbH2HRampShare", "bbH2HWeightInputs", "getCombinedOffDefVolatilityRatio", "bbCombineCorrelatedTotalVolatilityRatio", "getLeagueVolLimit", "getMarketVolLimit", "bbH2HTemporalDecayProfile"].map(fn).join("") +
     "return { blend: FIXED_BLEND, policy: BB_PROTECTED_EDGE_POLICY, base: function (lg) { return LEAGUE_BASES[lg] || LEAGUE_BASES.unknown; }, spread: getMarketVolLimit, ratio: function (s, limit) { return bbCombineCorrelatedTotalVolatilityRatio(getCombinedOffDefVolatilityRatio(s.aS, s.bA, limit), getCombinedOffDefVolatilityRatio(s.bS, s.aA, limit)); }, h2h: bbH2HWeightInputs, age: bbH2HTemporalDecayProfile, param: getParam, meetings: BB_H2H_WINDOW, metFrom: Date.parse(BB_H2H_FROM_ISO) };";
@@ -50,7 +49,6 @@ const lists = (game, met, market) => { const p = /^q/.test(market) ? -1 : /^h1/.
 
 /* one competition, game by game in order of time. each() is called for every judged game; settings: the live formula first, then what is held against it */
 export function replay(file, rules, each, settings = SETTINGS) {
-  /* LOCKED NOTE #2297: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   const rows = [...file.games].sort((a, b) => a[1] - b[1] || a[0] - b[0]), league = (file.keys && file.keys[0]) || "unknown", S = settings.length, cells = newCells(S), out = { cells, judged: 0, early: 0, games: rows.length, first: 0, last: 0 }; if (!rows.length) return out;
   /* a list that gives only the day of a game says midnight for all of them; then a game counts from the next day on */
   const wait = rows.filter((g) => g[1] % DAY === 0).length > 0.6 * rows.length ? DAY : 3.5 * 3600, teams = new Map(), pairs = new Map(), level = { n: 0, sum: [0, 0, 0], q: [0, 0, 0, 0] }; let known = 0, gone = 0, week = -1, group = null;
@@ -86,7 +84,6 @@ export function linkSaved(file, rules, saved) {
   const best = new Map(), list = (L, k) => L.slice(0, FULL).map((g) => g[k][0]), same = (x, y) => { let n = 0; for (let i = 0; i < FULL; i++) if (x[i] === y[i]) n++; return n; };
   replay(file, rules, (t) => {
     for (const b of saved) {
-      /* LOCKED NOTE #2298: fixed for good, do not review or change. See LOCKED-NOTES.md. */
       const s = b && b.omegaCtx && b.omegaCtx.series && b.omegaCtx.series.ft; if (!s || !Number.isFinite(b.eventDateMs) || Math.abs(b.eventDateMs - t.g[1] * 1000) > 20 * 36e5 || ![s.aS, s.bA, s.bS, s.aA].every((x) => Array.isArray(x) && x.length >= FULL && x.slice(0, FULL).every(Number.isFinite))) continue;
       const A = [list(t.A, "s"), list(t.B, "a"), list(t.B, "s"), list(t.A, "a")], one = same(s.aS, A[0]) + same(s.bA, A[1]) + same(s.bS, A[2]) + same(s.aA, A[3]), two = same(s.aS, A[2]) + same(s.bA, A[3]) + same(s.bS, A[0]) + same(s.aA, A[1]), n = Math.max(one, two), old = best.get(b);
       if (!old || n > old.n) best.set(b, { n, id: t.g[0], flip: two > one, live: t.live.A + t.live.B });
@@ -113,7 +110,6 @@ export function gaps(pairs) { const d = pairs.map(([a, b]) => Math.abs(a - b)).f
 /* what is stored for the learner: for every market and setting how much nearer (minus) or further off it was than the live formula, with its uncertainty,
    over all games and for each league of its own. summary: the setting that was best on the older seasons and what it did on the later ones */
 export function resultOf(all, per, settings, meta) {
-  /* LOCKED NOTE #2295: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   /* k: the games each setting judged, only when it is not the same number for all */
   const r3 = (x) => (x === null ? null : Math.round(x * 1000) / 1000), table = (cells, blocks) => { const t = readCells(cells, blocks, settings), out = {}; for (const m of Object.keys(t)) out[m] = { n: t[m].n, miss: r3(t[m].miss), d: t[m].set.map((x) => r3(x.d)), se: t[m].set.map((x) => r3(x.se)), ...(t[m].set.some((x) => x.n !== t[m].n) ? { k: t[m].set.map((x) => x.n) } : {}) }; return out; };
   const older = table(all, [0]), later = table(all, [1]), whole = table(all), own = {}, summary = {}; for (const k of Object.keys(per)) { const t = table(per[k]); if (t.ft && t.ft.n >= 200) own[k] = t; }

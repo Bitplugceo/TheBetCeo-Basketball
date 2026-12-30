@@ -1,5 +1,4 @@
 import "./no-pin-open.mjs";
-/* LOCKED NOTES of the second round: LOCKED #1490 (issue 787), LOCKED #1491 (issue 788), LOCKED #2331 (issue 774) */
 /* Audit point 229: features that other tests only looked up by their words are really run here, on the real page and
    against the real server code with a storage in memory. Also: settling by hand, and a PIN asked for again. */
 import { createRequire } from "module"; const require = createRequire(import.meta.url); const { chromium } = require("playwright");
@@ -49,7 +48,6 @@ await page.evaluate(async () => {
   window.__waiting = () => Object.keys(bbArchiveLoadQueue().records).filter((s) => /^sig-/.test(s));
 });
 const files = (part) => [...store.keys()].filter((k) => k.includes(part)).length;
-/* LOCKED NOTE #230: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 const a1 = await page.evaluate(async () => { await __put(__mk(1), __mk(2)); const n = __waiting().length, r = await bbArchiveFlushSamples(); return { n, r, left: __waiting() }; });
 ok("two picks are stored and checked", a1.n === 2 && a1.r.ok === true && a1.r.verified === 2 && a1.left.length === 0, a1);
 ok("the storage holds both picks and their two index entries", files("/records/pick/") === 2 && files("/records-index/pick/") === 2, [...store.keys()]);
@@ -101,7 +99,6 @@ const f = await page.evaluate(async () => {
   return { r, old, opts: [...sel.options].slice(1).map((x) => ({ v: x.value, h: x.dataset.home, sporty: x.dataset.sbEventId || null, c: x.dataset.cloudbetEventId, comp: x.dataset.competitionId })) };
 });
 ok("the game both sides know gets Cloudbet's number, the new game is added once, others stay out", f.r.added === 1 && f.r.available === 2 && f.opts.length === 2 && f.opts.find((o) => o.v === "555").c === "cb1" && f.opts.find((o) => o.h === "Baskonia").comp === "264", f);
-/* LOCKED NOTE #2331: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 ok("a partial list says so, and only a game with a number of SportyBet carries one", f.r.partial === true && f.opts.find((o) => o.v === "555").sporty === "sr:match:555" && !f.opts.find((o) => o.h === "Baskonia").sporty, f);
 ok("the answer for a league that is no longer chosen adds nothing", f.old.added === 0, f.old);
 

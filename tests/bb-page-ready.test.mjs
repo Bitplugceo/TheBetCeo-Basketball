@@ -1,4 +1,3 @@
-/* LOCKED NOTES of the second round: LOCKED #1512 (issue 814), LOCKED #1551 (issue 1071) */
 /* Browser: the ready predictions of the background run stand in the app without a tap (22 Dec: they lay on the server and never reached the phone). Auto Parlay, the league window,
    a single match and the tracker; newer ones, faults, forgotten ones, and a start without a connection. Synthetic data only. */
 import { createRequire } from "module"; import fs from "node:fs"; import path from "node:path"; import { fileURLToPath } from "node:url"; import { readyRow, pack, stepsOf, tagOf } from "../tools/ready-job.mjs";

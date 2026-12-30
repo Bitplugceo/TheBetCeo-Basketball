@@ -30,9 +30,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           echo "T0=$(date +%s)" >> "$GITHUB_ENV"
-          # LOCKED NOTE #871: fixed for good, do not review or change. See LOCKED-NOTES.md.
           # asked three times: one bad answer never starts a second clock
-          # LOCKED NOTE #1095: fixed for good, do not review or change. See LOCKED-NOTES.md.
           N=""; for i in 1 2 3; do N=$(gh api "repos/${{ github.repository }}/actions/workflows/clock.yml/runs?per_page=5" --jq '[.workflow_runs[] | select(.id != ${{ github.run_id }}) | select(.head_branch == "main") | select(.status != "completed" or .conclusion == "success") | select((now - (.created_at | fromdate)) < 3000)] | length') && [ -n "$N" ] && break; N=""; [ "$i" = 3 ] || sleep 10; done; N="${N:-0}"
           if [ "${{ github.event_name }}" = "schedule" ] && [ "$N" != "0" ]; then echo "skip=1" >> "$GITHUB_OUTPUT"; fi
       - uses: actions/checkout@v4
@@ -96,7 +94,6 @@ jobs:
           W=$(( ${T0:-0} + 3600 - $(date +%s) )); if [ "$W" -gt 0 ]; then sleep "$W"; fi
           gh workflow run clock.yml -R "$GITHUB_REPOSITORY" --ref main || echo "could not start the next hour (the background predictor will)"
       - name: Show a part that failed
-        # LOCKED NOTE #850: fixed for good, do not review or change. See LOCKED-NOTES.md.
         if: steps.late.outcome == 'failure' || steps.names.outcome == 'failure' || steps.lines.outcome == 'failure' || steps.ready.outcome == 'failure' || steps.brain.outcome == 'failure' || steps.players.outcome == 'failure' || steps.specials.outcome == 'failure'
         run: |
           echo "late jobs: ${{ steps.late.outcome }}, names and scores: ${{ steps.names.outcome }}, ready predictions: ${{ steps.ready.outcome }}, lines: ${{ steps.lines.outcome }}, brain: ${{ steps.brain.outcome }}, missing players: ${{ steps.players.outcome }}, stand-alone markets: ${{ steps.specials.outcome }}"; exit 1

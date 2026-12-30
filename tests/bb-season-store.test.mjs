@@ -1,4 +1,3 @@
-/* LOCKED NOTES of the second round: LOCKED #1560 (issue 1082) */
 /* Past seasons: which games are kept, how older seasons are found, and that a finished season is read only once. Test data only, no network.
    Run: node tests/bb-season-store.test.mjs */
 import { packGame, readSeason, fill, source, rivals, SINCE } from "../tools/season-store.mjs"; import { appLeagues } from "../tools/backtest-job.mjs"; import fs from "fs";

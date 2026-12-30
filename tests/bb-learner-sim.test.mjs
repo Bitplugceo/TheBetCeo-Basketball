@@ -1,4 +1,3 @@
-/* LOCKED NOTES of the second round: LOCKED #1485 (issue 779) */
 /* BB-LEARNER-REPAIR-V2 (brief §18): a small, seeded run of tools/learner-sim.js, the whole path from experiment to
    champion on synthetic games with a known truth. Guards both errors: promoting what is not better, and never
    promoting what clearly is. Synthetic data only; nothing is fetched. Full run: node tools/learner-sim.js */

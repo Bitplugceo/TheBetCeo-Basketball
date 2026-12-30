@@ -20,7 +20,6 @@ const tri = (i, j) => (i <= j ? j * (j + 1) / 2 + i : i * (i + 1) / 2 + j);
 export function solve(m, b) { const n = b.length, A = m.map((r, i) => [...r, b[i]]); for (let i = 0; i < n; i++) A[i][i] += 1e-9 * (Math.abs(A[i][i]) + 1); for (let i = 0; i < n; i++) { let p = i; for (let r = i + 1; r < n; r++) if (Math.abs(A[r][i]) > Math.abs(A[p][i])) p = r; [A[i], A[p]] = [A[p], A[i]]; if (Math.abs(A[i][i]) < 1e-12) continue; for (let r = 0; r < n; r++) if (r !== i) { const f = A[r][i] / A[i][i]; if (f) for (let c = i; c <= n; c++) A[r][c] -= f * A[i][c]; } } return A.map((r, i) => (Math.abs(r[i]) < 1e-12 ? 0 : r[n] / r[i])); }
 /* the best weights for a set of inputs; hold: { l: games, S: sums over all leagues, w: their weights } holds them to those of all leagues */
 export function fit(c, o, set, hold, mixed) { const y = o + TRI + (mixed ? NF : 0), k = hold ? hold.l / Math.max(1, hold.c[hold.o + CELL - 1]) : 0, h = (i, j) => (hold ? k * hold.c[hold.o + tri(set[i], set[j])] : 0); return solve(set.map((_, i) => set.map((__, j) => c[o + tri(set[i], set[j])] + h(i, j))), set.map((x, i) => c[y + x] + (hold ? set.reduce((s, _, j) => s + h(i, j) * hold.w[j], 0) : 0))); }
-/* LOCKED NOTE #870: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 /* mixed: measured against the mixed-up results, without their own squares, which are the same for every way */
 export function miss2(c, o, set, w, mixed) { let s = mixed ? 0 : c[o + CELL - 2]; const y = o + TRI + (mixed ? NF : 0); for (let i = 0; i < set.length; i++) { s -= 2 * w[i] * c[y + set[i]]; for (let j = 0; j < set.length; j++) s += w[i] * w[j] * c[o + tri(set[i], set[j])]; } return s; }
 
@@ -28,16 +27,13 @@ export function miss2(c, o, set, w, mixed) { let s = mixed ? 0 : c[o + CELL - 2]
 export function walk(comp, parts, each, need = CFG.map((_, i) => i)) {
   const G = comp.games, late = G.slice().sort((x, y) => x.known - y.known), teams = new Map(), pairs = new Map(), P = parts.length, get = (m, k) => m.get(k) || (m.set(k, []), m.get(k)), pair = (a, b) => (a < b ? a + "/" + b : b + "/" + a), lev = { n: 0, home: 0, T: new Float64Array(P), D: new Float64Array(P) }, year = { n: 0, T: new Float64Array(P) }; let known = 0, gone = 0, goneY = 0;
   /* in the order of play: the oldest leave the league average first, also when a score came in late */
-  /* LOCKED NOTE #869: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   const played = G.slice().sort((x, y) => x.t - y.t), place = new Map(played.map((g, i) => [g, i]));
   const count = (g, k) => { lev.n += k; for (let p = 0; p < P; p++) lev.T[p] += k * g.y[p][0]; if (!g.neutral) { lev.home += k; for (let p = 0; p < P; p++) lev.D[p] += k * g.y[p][1]; } }, mean = (l, n, f) => { let s = 0; for (let i = 0; i < n; i++) s += f(l[i]); return s / n; };
   const learn = (g) => {
-    /* LOCKED NOTE #883: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     const A = get(teams, g.a), B = get(teams, g.b), half = g.y.map((y) => [(y[0] + y[1]) / 2, (y[0] - y[1]) / 2]), L = Array.from(lev.T, (x) => (lev.n ? x / lev.n / 2 : 0)), before = (l) => (l.length && l[0].t >= g.t ? l.filter((x) => x.t < g.t) : l), usual = (l, k, p) => { const n = Math.min(10, l.length); return n < 3 ? 0 : (mean(l, n, (x) => x[k][p]) - L[p]) * n / (n + 4); };
     /* what a team usually scores and lets in, before this game: the score is also kept as measured against that */
     const one = (o, i, home) => ({ t: g.t, home, s: half.map((h) => h[i]), c: half.map((h) => h[1 - i]), S: half.map((h, p) => h[i] - usual(o, "c", p)), C: half.map((h, p) => h[1 - i] - usual(o, "s", p)) }), a = one(before(B), 0, !g.neutral), b = one(before(A), 1, false); if (g.neutral) a.home = b.home = null;
     for (const [l, x] of [[A, a], [B, b]]) { l.unshift(x); for (let i = 1; i < l.length && l[i - 1].t < l[i].t; i++) [l[i - 1], l[i]] = [l[i], l[i - 1]]; if (l.length > 60) l.pop(); }
-    /* LOCKED NOTE #867: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     const m = get(pairs, pair(g.a, g.b)); m.unshift({ t: g.t, a: g.a, y: g.y }); for (let i = 1; i < m.length && m[i - 1].t < m[i].t; i++) [m[i - 1], m[i]] = [m[i], m[i - 1]]; /* an old one learnt late takes its own place */ if (m.length > 10) m.pop();
     const at = place.get(g); if (at >= gone) count(g, 1); if (at >= goneY) { year.n++; for (let p = 0; p < P; p++) year.T[p] += g.y[p][0]; }
   };
@@ -67,14 +63,11 @@ export function row(x, p, stat, c, out) {
 const phi = (x) => { const t = 1 / (1 + 0.2316419 * Math.abs(x)), d = Math.exp(-x * x / 2) / 2.5066282746, p = d * t * (0.31938153 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429)))); return x > 0 ? 1 - p : p; };
 const blockOf = (t, T) => (t < T.valid ? 0 : t < T.later ? 1 : 2), at = (p, stat, c, b) => (((p * 2 + stat) * CFG.length + c) * 3 + b) * CELL;
 /* the sums stand twice: over all games, and behind them over the games that had a rating. The sets with the ratings learn from those alone; a game without a rating is no game of average teams */
-/* LOCKED NOTE #884: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 const HALF = (parts) => at(parts - 1, 1, CFG.length - 1, 2) + CELL, seat = (C, p, s, c, b, kind) => at(p, s, c, b) + (kind === "rated" && [0, 1].every((x) => C[C.length / 2 + at(p, s, 0, x) + CELL - 1] > 0) ? C.length / 2 : 0);
 /* first round: the sums of one competition */
 export function sums(comp, parts, T) {
-  /* LOCKED NOTE #1048: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   const H = HALF(parts.length), C = new Float64Array(2 * H), f = new Float64Array(NF); let n = 0, seed = 7; const rnd = () => (seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff) / 2147483648, old = [[], [], []];
   walk(comp, parts, (x) => {
-    /* LOCKED NOTE #1049: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     const b = blockOf(x.g.t, T), pool = old[b], from = pool.length ? pool : old[b - 1] || [], mix = from.length ? from[Math.floor(rnd() * from.length)] : null; /* the first game of a piece takes one of the piece before; only the very first of a league has none */ n++; const Y = parts.map((_, p) => [x.g.y[p][0] - x.L[p][0], x.g.y[p][1] - x.L[p][1]]); pool.push(Y); if (pool.length > 400) pool.shift();
     for (let p = 0; p < parts.length; p++) for (let s = 0; s < 2; s++) { const y = Y[p][s], z = mix ? mix[p][s] : 0; if (!Number.isFinite(y)) continue; const R = x.g.rate && x.g.rate[p], to = R && Number.isFinite(R[s]) ? H : 0; for (let c = 0; c < CFG.length; c++) { row(x, p, s, c, f); const o = to + at(p, s, c, b); let k = o; for (let j = 0; j < NF; j++) { const v = f[j]; for (let i = 0; i <= j; i++) C[k++] += f[i] * v; } for (let i = 0; i < NF; i++) { C[k++] += f[i] * y; } for (let i = 0; i < NF; i++) C[k++] += f[i] * z; C[k++] += y * y; C[k]++; } }
   });
@@ -84,7 +77,6 @@ const both = (C, o) => { const out = new Float64Array(CELL); for (let i = 0; i <
 /* the choice of all leagues together: for every number the way and the set that were nearest on the second piece, with weights of the first */
 export function choose(C, parts, mixed) {
   const out = []; for (let p = 0; p < parts.length; p++) for (let s = 0; s < 2; s++) for (const [kind, sets] of [["form", FORM], ["rated", RATED]]) {
-    /* LOCKED NOTE #1017: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     let best = null; const all = []; for (const name of sets) for (let c = 0; c < CFG.length; c++) { if (name === "ratings alone" && c) continue; const o = seat(C, p, s, c, 0, kind), set = SETS[name]; if (!C[o + CELL - 1] || !C[o + 2 * CELL - 1]) continue; /* without games of the second piece nothing can be chosen */ const w = fit(C, o, set, null, mixed), m = miss2(C, o + CELL, set, w, mixed) / Math.max(1, C[o + 2 * CELL - 1]); all.push([name, c, m]); if (!best || m < best[2]) best = [name, c, m]; } if (!best) continue;
     const o = seat(C, p, s, best[1], 0, kind), B = both(C, o); out.push({ p, s, kind, name: best[0], c: best[1], w0: fit(C, o, SETS[best[0]], null, mixed), w: fit(B, 0, SETS[best[0]], null, mixed), all });
   } return out;
@@ -100,7 +92,6 @@ export function own(C, glob, picks, l) {
   });
 }
 /* the rule on the games against each other as the apps have it (2 of 2, 2 of 3, 3 of 4, 3 of 5, then 60% of up to 10), and the ones on the last ten games */
-/* LOCKED NOTE #212: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 export const needOf = (n) => (n < 2 ? NaN : n > 5 ? Math.ceil(0.6 * n - 1e-9) : Math.min(Math.max(n - 1, 2), 3));
 const sideCount = (v, line, side) => { let hit = 0, n = 0; for (const x of v) if (x !== line) { n++; if ((x - line) * side > 0) hit++; } return [hit, n]; };
 export const RULES = ["meetings: the rule holds (3 of 5, 6 of 10)", "meetings: the rule does not hold", "meetings: 80% or more of 5 to 10", "meetings: 20% or less of 5 to 10", "last ten, both teams 6 or more", "last ten, both teams 7 or more", "last ten, both teams 4 or fewer", "meetings and last ten both for it"];
@@ -121,22 +112,16 @@ export function prove(comp, parts, T, picks, mine, mixed, scale) {
   walk(comp, parts, (x) => {
     const g = x.g, b = blockOf(g.t, T); if (!g.now || !g.rate) return; const week = Math.floor(g.t / (7 * DAY));
     for (let p = 0; p < parts.length; p++) for (let s = 0; s < 2; s++) {
-      /* LOCKED NOTE #1013: fixed for good, do not review or change. See LOCKED-NOTES.md. */
       const y = g.y[p][s]; if (!Number.isFinite(y) || !g.now[p] || !g.rate[p] || !Number.isFinite(g.now[p][s]) || !Number.isFinite(g.rate[p][s])) continue; const F = find(picks, p, s, "form"), R = find(picks, p, s, "rated"), f1 = find(mine, p, s, "form"), r1 = find(mine, p, s, "rated"), Z = find(mixed, p, s, "form"); if (!F || !R || !f1 || !r1 || !Z) continue; /* nothing was chosen for it */ const v = [g.now[p][s], x.L[p][s], g.rate[p][s], num(x, p, s, F, F.w), num(x, p, s, F, f1.w), num(x, p, s, f1, f1.wo), num(x, p, s, R, R.w), num(x, p, s, R, r1.w), num(x, p, s, r1, r1.wo), num(x, p, s, Z, Z.w), g.old && g.old[p] && Number.isFinite(g.old[p][s]) ? g.old[p][s] : g.now[p][s] /* counted apart, in o */];
-      /* LOCKED NOTE #1011: fixed for good, do not review or change. See LOCKED-NOTES.md. */
       if (b === 2) { const key = p + "|" + s, t = out.tally[key] || (out.tally[key] = newTally()); let k = wk.get(key); if (!k || k.w !== week) { if (k) shut(t, k); wk.set(key, (k = { w: week, d: new Float64Array(W) })); } t.n++; if (g.old && g.old[p] && Number.isFinite(g.old[p][s])) t.o++; for (let i = 0; i < W; i++) { const e = Math.abs(y - v[i]); t.m[i] += e; t.q[i] += (y - v[i]) ** 2; k.d[i] += e; } k.n = (k.n || 0) + 1; }
       if (p) continue; const era = b === 2 ? 1 : 0;
       /* what the rules on past games know that the numbers do not: at a line beside our best number each side wins as often as the distance and the spread of
          this league's results so far say */
       const O = off[s]; if (O.n >= 40) { const line = Math.floor(v[6] + O.m) + 0.5, up = phi((v[6] + O.m - line) / Math.sqrt(O.v / O.n)); if (y !== line) for (const side of [1, -1]) { const won = (y - line) * side > 0 ? 1 : 0; rules(x, s, line, side).forEach((ok, i) => { if (ok) tick(out.rule, s + "|our line|" + era, i, won, side > 0 ? up : 1 - up); }); } }
-      /* LOCKED NOTE #1058: fixed for good, do not review or change. See LOCKED-NOTES.md. */
       { const e = y - v[6], d = e - O.m; O.n++; O.m += d / O.n; O.v += d * (e - O.m); }
       const L = g.line && g.line[s ? "d" : "t"]; if (!L) continue; L.forEach((line, when) => {
         const z = g.final ? g.final[s] : y, more = g.extra ? g.extra[s] : 0; if (line === null || !Number.isFinite(line) || z === line) return; const word = when ? "last line" : "first line"; for (const side of [1, -1]) { const won = (z - line) * side > 0 ? 1 : 0; rules(x, s, line, side).forEach((ok, i) => { if (ok) tick(out.rule, s + "|" + word + "|" + era, i, won); }); }
         /* our side at the real line, by how far we stand from it, for the app today, the ratings and the best settings with ratings; then only where the rules agree */
-        /* LOCKED NOTE #702: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-        /* LOCKED NOTE #1012: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-        /* LOCKED NOTE #1057: fixed for good, do not review or change. See LOCKED-NOTES.md. */
         for (const [name, i] of [["the app today", 0], ["ratings", 2], ["ratings + settings, league's own weights", 7]]) { const d = v[i] + more - line; if (!d) continue; /* on the line itself there is no side */ const side = d > 0 ? 1 : -1, won = (z - line) * side > 0 ? 1 : 0, r = rules(x, s, line, side), agree = rules.both, lone = r.met < 2; /* meetings that decide, as in the app */ EDGE.forEach((e, j) => { if (Math.abs(d) >= e * scale) { const k = s + "|" + word + "|" + name + "|" + era; tick(out.bet, k + "|Normal", j, won); if (r[0] || lone) tick(out.bet, k + "|Hard", j, won); BOTH.forEach((m, i) => { if (agree[i]) tick(out.bet, k + "|" + m, j, won); }); } }); }
       });
     }
@@ -157,7 +142,6 @@ export function tellSettings(C, parts, say = console.log) {
     const base = [10, 1, 0, 0], ix = (c) => CFG.findIndex((x) => x.every((v, i) => v === c[i])), AD = SETS["attack and defence"], line = (t, l) => say("  " + t + ": " + l.map(([k, v]) => k + " " + v.toFixed(3)).join(" | "));
     line("last games (plain)", WIN.map((w) => [w, best(ix([w, 1, 0, 0]), AD)])); line("last games (each measured against that opponent)", WIN.map((w) => [w, best(ix([w, 1, 0, 1]), AD)])); line("older games count less, last 20", FADE.map((f) => ["x" + f, best(ix([20, f, 0, 0]), AD)])); line("best and worst game, last 10", TRIM.map((_, i) => [TRIM[i], best(ix([10, 1, i, 0]), AD)]));
     /* attack against defence, and form against meetings, as shares: only the pull to the average is learnt */
-    /* LOCKED NOTE #1460: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     const c0 = ix(base), B = C.subarray(at(p, s, c0, 0), at(p, s, c0, 0) + CELL), curve = (dir, set) => { const vec = set.map((_, i) => dir[i]), rows = [0, 1], q = (M, o, i, j) => { const V = [set.map((x) => (x === 0 ? 1 : 0)), vec]; let r = 0; for (let a = 0; a < set.length; a++) for (let b = 0; b < set.length; b++) r += V[i][a] * V[j][b] * M[o + tri(set[a], set[b])]; return r; }, t = (M, o, i) => set.reduce((r, x, a) => r + (i ? vec[a] : x === 0 ? 1 : 0) * M[o + TRI + x], 0), w = solve(rows.map((i) => rows.map((j) => q(B, 0, i, j))), rows.map((i) => t(B, 0, i))); return [late(c0, set, set.map((x, a) => (x === 0 ? w[0] : 0) + w[1] * vec[a])), w[1]]; };
     line("attack / defence", [0, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 1].map((a) => [Math.round(100 * a) + "/" + Math.round(100 - 100 * a), curve([0, a, 1 - a], AD)[0]])); line("last games / meetings (where they met twice or more)", [0, 0.1, 0.2, 0.35, 0.5, 0.7].map((h) => [Math.round(100 - 100 * h) + "/" + Math.round(100 * h), curve([0, 0.5, 0.5, h], SETS["+ meetings, last 5"])[0]])); say("  how much of a team's own difference is real, last 10 games: " + curve([0, 0.5, 0.5], AD)[1].toFixed(2) + " (today's formulas carry their own number)");
     line("one more input beside attack and defence, last 10", Object.keys(SETS).map((k) => [k, best(c0, SETS[k])]));
@@ -171,7 +155,6 @@ export function tellProof(title, r, parts, say = console.log, only = null) {
 }
 export function tellRules(r, say = console.log) {
   for (const s of [0, 1]) for (const w of ["our line", "first line", "last line"]) { const a = r.rule[s + "|" + w + "|0"], b = r.rule[s + "|" + w + "|1"]; if (!a && !b) continue; say("  " + (s ? "margin" : "total") + ", " + w + " (before | since): " + RULES.map((n, i) => n + " " + pc(a && a[i]) + " | " + pc(b && b[i])).join("; ")); }
-  /* LOCKED NOTE #1018: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   for (const k of [...new Set(Object.keys(r.bet).filter((x) => x.endsWith("|Normal")).map((x) => x.replace(/\|1\|Normal$/, "|0|Normal")))].sort()) for (const mode of ["Normal", "Hard", ...BOTH]) { const [s, w, n] = k.split("|"), q = (e) => r.bet[[s, w, n, e, mode].join("|")] || []; say("  " + (s === "1" ? "margin" : "total") + ", " + w + ", " + n + ", " + mode + ", from a difference of " + EDGE.map((e, i) => e + ": " + pc(q(0)[i]) + " | " + pc(q(1)[i])).join("; ")); }
 }
 export { LAMBDA };

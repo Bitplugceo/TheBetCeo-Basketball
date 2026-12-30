@@ -12,17 +12,14 @@
   function last(list, start) { return (list || []).reduce(function (m, g) { return g && g.done && Number(g.t) > 0 && Number(g.t) < start - HOUR && Number(g.t) > m ? Number(g.t) : m; }, 0); }
   /* full days between that game and this one: 0 = it was yesterday. null = not known, or more than two weeks ago */
   /* zone: the time zone whose calendar counts, "" = by hours */
-  /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   function apart(l, start, zone) { var n = (start - l) / DAY; if (zone) try { var at = function (t) { return Date.parse(new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(t)) + "T00:00:00Z"); }; n = (at(start) - at(l)) / DAY; } catch (_e) {} return Math.max(0, Math.round(n) - 1); }
   function rest(list, start, zone) { var l = start > 0 ? last(list, start) : 0; if (!l) return null; var d = apart(l, start, zone); return d <= 14 ? d : null; }
   /* has one of these games, still to play when the numbers were saved, ended since? long = how long a game takes */
-  /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   function playedSince(list, savedAt, now, start, long) { long = long || 2.25 * HOUR; return (list || []).some(function (g) { var t = Number(g && g.t), end = t + long; return !!g && !g.done && !g.other && t > 0 && end > savedAt && end <= now && !(start > 0 && t >= start - HOUR); }); }
   /* Design: after 75 days without a game a new season has begun. Marks the games of the seasons before it, and says how many of the list belong to this one. rows: the newest first */
   function season(rows, start, gap) { var t = Number(start) || Date.now(), n = 0, now = true; (rows || []).forEach(function (g) { if (now && t - Number(g.t) > (gap || 75) * DAY) now = false; if (now) n++; else g.old = true; t = Number(g.t); }); return n; }
   /* Design (owner's order of 29 Dec 2026): the recent form counts games of this season and of the last one, nothing older. A game of the last twelve months always counts, one of more than two
      years never; between them the breaks of more than 75 days are counted back from this match: after the second one the season before last begins. at(row) = its start in ms; year: seasons are calendar years, as in tennis */
-  /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   function recent(rows, start, at, year) {
     var end = Number(start) || Date.now(), t = end, back = 0, when = at || function (g) { return Number(g.t); }, keep = [];
     (rows || []).slice().sort(function (a, b) { return when(b) - when(a); }).forEach(function (g) {
@@ -46,7 +43,6 @@
   function html(x) {
     return "<summary>Games used</summary>" + (x.about ? '<div class="gamesUsedNote">' + esc(x.about) + "</div>" : "") + x.sides.map(function (s) { return part(s.name, s.rows || [], s.notes, s.rest == null ? "" : s.rest === 0 ? "Played the day before." : "Rest: " + s.rest + (s.rest === 1 ? " day." : " days.")); }).join("") + (x.h2h ? part("Meetings", x.h2h.rows || [], x.h2h.notes) : "");
   }
-  /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   /* Design choice of the owner: no list "Games used" on the page, in no engine. What stood in it is kept here for the engine; null forgets it */
   function show(under, x) { MARKS = x && x.marks || null; LAST = under && x ? x : null; var el = root.document && root.document.getElementById("gamesUsed"); if (el) el.remove(); return null; }
   function known() { return LAST ? html(LAST) : ""; }

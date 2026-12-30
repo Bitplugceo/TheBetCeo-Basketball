@@ -38,7 +38,6 @@ export function unpack(gz) { const l = zlib.gunzipSync(gz).toString("utf8").spli
 /* the storage gives every file its MD5 sum as its tag */
 export const tagOf = (buf) => crypto.createHash("md5").update(buf).digest("hex");
 /* hist: [{ tag, at, sums }], the files phones may still hold. Returns the way from each of them to the new one, and the list with the new one in it */
-/* LOCKED NOTE #2320: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 export function stepsOf(hist, small, gz, now) {
   const tag = tagOf(gz), lines = small.map((r) => JSON.stringify(r)), sums = Object.fromEntries(small.map((r, i) => [r.id, tagOf(lines[i]).slice(0, 12)])), steps = {}, keep = (Array.isArray(hist) ? hist : []).filter((v) => v && v.sums && typeof v.sums === "object" && !Array.isArray(v.sums) && v.tag !== tag && now >= v.at && now - v.at < 3 * HOUR);
   for (const v of keep) {
@@ -54,7 +53,6 @@ export async function readSlate(store, user, now, days, seen = new Map()) {
   const base = "learn/" + user + "/", dead = await store.json(base + "tombstones.json"), old = await store.json(base + "retired.json"), list = (v) => (Array.isArray(v) ? v : v && Array.isArray(v.ids) ? v.ids : []);
   const gone = new Set(list(dead).concat(list(old)).map(String)), ids = new Map(), rows = [], bad = [];
   for (let i = 0; i < days; i++) for (const o of await store.list(base + "shadow-index/" + day(now + i * DAY) + "/", true)) { const id = decodeURIComponent(o.key.split("/").pop().replace(/\.json$/, "")); if (id !== "_backfill" && !gone.has(id)) ids.set(id, Math.max(ids.get(id) || 0, o.at)); }
-  /* LOCKED NOTE #208: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   const all = [...ids.keys()]; let next = 0; await Promise.all(Array.from({ length: 10 }, async () => { while (next < all.length) { const id = all[next++], had = seen.get(id); if (had && had.at === ids.get(id)) { rows.push(had.row); continue; } try { const b = await store.json(base + "b/" + id); if (b) { rows.push(b); seen.set(id, { at: ids.get(id), row: b }); } else bad.push("a listed record is not there"); } catch (e) { bad.push(String(e && e.message || e)); } } }));
   return { rows, bad, listed: all };
 }
@@ -78,7 +76,6 @@ export function lineBook(files, play) {
   for (const g of games) if (g.r) for (const t of [g.hi, g.ai]) if (t) lastEnd.set(t, Math.max(lastEnd.get(t) || 0, g.t + 2.5 * HOUR));
   const lists = ["cb", "sb"].map((k) => games.filter((g) => g[k]).map((g) => ({ g, t: g.t, h: names(g.hn, g.h), a: names(g.an, g.a), ha: g.hn && g.hn[3], aa: g.an && g.an[3], w: WOMEN.test(g.l || "") })));
   return (b) => {
-    /* LOCKED NOTE #2317: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     const at = Number(b.eventDateMs), made = Number(b.capturedAtMs), eid = String(b.eventId || ""), num = (/^(?:sr:match:)?(\d+)$/.exec(eid) || [])[1], own = byId.get(eid) || (num && byId.get(num)), x = { t: at, h: b.homeTeam, a: b.awayTeam, w: WOMEN.test(b.league || "") };
     const found = new Set(lists.map((l) => T.findGame(l.filter((g) => Math.abs(g.t - at) < 3 * HOUR), x, {})).filter(Boolean).map((hit) => hit.g.g)); if (own && Math.abs(own.t - at) < 12 * HOUR) found.add(own);
     const books = [...found].flatMap((g) => [g.cb, g.sb]).filter(Boolean); if (!books.length) return null;
@@ -110,7 +107,6 @@ export async function once(store, write, user = engineUser(), seen, status) {
   const { rows, bad, listed } = await readSlate(store, user, now, 4, seen), base = "learn/" + user + "/ready/", have = new Set(rows.map((b) => String(b.id))), lost = new Set(bad.length ? listed.filter((id) => !have.has(String(id))) : []);
   /* a listed record the storage does not give: its row of the last file stays */
   const kept = lost.size ? (await (store.get ? store.get(base + "all.json.gz") : Promise.resolve(null)).then((b) => b ? unpack(b).rows : [], () => [])).filter((r) => lost.has(String(r.id)) && Number(r.eventDateMs) > now - DAY) : [];
-  /* LOCKED NOTE #633: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   const games = newest(rows, now), small = games.map((b) => readyRow(b, now)).concat(kept), gz = pack(small, now);
   const inputs = games.filter((b) => b.fastInputs && b.fastInputs.verified === true), perDay = {}; let step = []; games.forEach((b) => { const d = day(Number(b.eventDateMs)); perDay[d] = (perDay[d] || 0) + 1; });
   /* a storage that answers with nothing is a fault, not an empty slate: the file that stands there stays */

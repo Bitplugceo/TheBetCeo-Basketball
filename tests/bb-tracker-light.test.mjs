@@ -1,5 +1,4 @@
 import "./no-pin-open.mjs";
-/* LOCKED NOTES of the second round: LOCKED #1521 (issue 824) */
 /* The tracker stays small, asks only for games that can be over, and removed picks never return. */
 import fs from "node:fs"; import path from "node:path"; import { fileURLToPath } from "node:url";
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), ".."), html = fs.readFileSync(path.join(root, "index.html"), "utf8");

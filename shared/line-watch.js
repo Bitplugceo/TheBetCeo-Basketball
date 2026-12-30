@@ -54,7 +54,6 @@
     if (s.play) return moved ? "The line moved " + way + " and is still playable" : "";
     if (w.state === "hold") return "The line moved " + way + ", a big move against the pick: NO PLAY now";
     if (w.rule === false && moved) return "The line moved " + way + ", and the meetings and the last ten games do not back it there: NO PLAY now";
-    /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     if (w.rule === false) return "The meetings and the last ten games do not back it any more: NO PLAY now";
     return moved ? "The line moved " + way + " and is not playable any more: NO PLAY now" : "The newest check does not play it any more: NO PLAY now";
   }
@@ -84,7 +83,6 @@
     /* Design (owner's order of 23 Dec 2026): every game with a pick has ONE lock, on every screen. The lock the engine gave stays while its pick plays. When that pick is NO PLAY, deleted or
        never came into the tracker, the strongest pick of the game carries it; the winner market only when there is no other. Nothing is written into a pick for it: it is worked out from what
        is there, so two devices never argue about it and the record of the engine's own choice stays as it was. */
-    /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     function winOf(p) { var v = [p.winProbability, p.probAdj, p.pAdj, p.prob, p.pSide].map(num).filter(function (x) { return x !== null && x > 0 && x <= 1; })[0]; return v === undefined ? -1 : v; } /* a chance above 1 is none */
     function strongest(list) {
       var own = list.filter(function (p) { return p.isLock === true; }), rest = own.length ? own : list, main = rest.filter(function (p) { return !/^(winner|win|ml|moneyline|w)$/.test(low(c.market(p))); });
@@ -97,7 +95,6 @@
       if (locks) return locks; var games = [], of = {}, set = new Set(); twins = new Set();
       (c.all ? c.all() : c.picks() || []).forEach(function (p) {
         if (!p || p.lean || p.isShadow === true || isOff(p) || low(p.resultStatus) === "superseded") return; var id = c.ids(p).map(bare).filter(Boolean), had = id.map(function (i) { return of[i]; }).filter(Boolean), g = had[0];
-        /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
         had.forEach(function (x) { if (x === g || !x.length) return; x.forEach(function (o) { g.push(o); }); x.length = 0; Object.keys(of).forEach(function (i) { if (of[i] === x) of[i] = g; }); });
         if (!id.length) return; if (!g) games.push(g = []); g.push(p); id.forEach(function (i) { of[i] = g; });
       });
@@ -105,8 +102,6 @@
       locks = set; Promise.resolve().then(function () { locks = null; }); return set;
     }
     /* does this tracked pick carry the lock of its game? */
-    /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-    /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     function locked(p) { return !!p && !p.lean && p.isShadow !== true && low(p.resultStatus) !== "superseded" && !isOff(p) && (lockSet().has(sameKey(p)) && !twins.has(p) || p.isLock === true && !c.ids(p).map(bare).some(Boolean)); }
     /* n: the newest answer when the caller has it (a run of just now), null = there is none, undefined = look it up */
     function watch(p, n) {
@@ -119,11 +114,9 @@
         if (q && num(q.line) !== null && (!n || q.at > n.at && Math.abs(q.line - n.line) > EPS)) n = { at: q.at, line: q.line, plays: null, ref: n };
         else if (q && n && q.at > n.at && Math.abs(q.line - n.line) <= EPS) n = Object.assign({}, n, { at: q.at, said: n.at });
       }
-      /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
       n = whole(n); if (n && c.same && !c.same(p, n)) n = Object.assign({}, n, { plays: false }); if (n && num(n.at) !== null && n.at > 0 && c.at(p) > 0 && n.at + 6e4 < c.at(p)) n = null;
       /* an answer older than the one that moved the pick does not move it back, and an older one about the same line does not overrule a newer NO PLAY */
       var seen = c.seen ? num(c.seen(p)) || 0 : 0;
-      /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
       if (n && n.at > 0 && (n.at < seen && Math.abs(num(n.line) - first) > EPS || isOff(p) && (n.at < seen || n.said < seen && Math.abs(num(n.line) - num(c.shown(p))) < EPS))) n = null;
       /* no newer word: a pick that is NO PLAY stays it, at the line it was taken off at */
       if (!n && isOff(p) && num(c.shown(p)) !== null) n = { at: seen, line: num(c.shown(p)), plays: false };

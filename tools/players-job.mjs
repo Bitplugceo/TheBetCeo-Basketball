@@ -12,7 +12,6 @@ export async function run(store = openStore(), src = source(), now = Date.now(),
   const out = { v: 1, at: now, leagues: {} }, play = { v: 1, at: now, proven: {}, games: [] }, before = (await store.json(NOW)) || {}, played = (await store.json(PLAY)) || {}; let bad = "";
   for (const L of LEAGUES) {
     const file = await store.json(L.file), had = L.list ? await store.json(L.list) : { list: file && file.games.map((g) => [g[0], g[1], g[2], g[3], g[6], g[7]]) }; if (!file || !had || !had.list) { console.log(L.name + ": no past games are stored."); continue; }
-    /* LOCKED NOTE #214: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     if (L.list && !ONLY) { const a = await readGames(src.ask, L.espn, had, (had.upTo || now / 1000) - 90 * 86400, now); if (WRITE) await store.save(L.list, had); if (a.stop) bad = a.stop; }
     /* every hour: last night's games, so that the usual line-up is the one of the last ten games */
     if (L.list && ONLY) { const a = await readGames(src.ask, L.espn, had, now / 1000 - 2 * 86400, now); if (WRITE && !a.stop) await store.save(L.list, had); if (a.stop) bad = a.stop; }

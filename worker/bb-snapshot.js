@@ -5,7 +5,6 @@
 export const BBS_SPORT = "sr:sport:2";
 export const BBS_MARKETS = ["219", "223", "225", "68", "90", "227", "228", "69", "70", "236"];
 export const BBS_PAGE = 100;
-/* LOCKED NOTE #2372: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 /* Design (owner's order of 29 Dec 2026): every page is read again after 30 minutes. One page is asked for at a time, 10 minutes apart, so three pages are new within 30 minutes and, with a refusal in between, within the hour. A page stays until its next turn, also after a refusal; after refusals in a row the wait is 30 minutes at most. */
 export const BBS_GAP_MS = 10 * 60e3, BBS_RENEW_MS = 30 * 60e3;
 export const BBS_PAUSE0_MS = 10 * 60e3, BBS_PAUSE_MAX_MS = 30 * 60e3;
@@ -28,7 +27,6 @@ const num = (x) => { const n = Number(x); return Number.isFinite(n) ? n : null; 
 export function bbsMarket(m) {
   if (!m || m.id == null) return null;
   const id = String(m.id); if (!BBS_MARKETS.includes(id)) return null;
-  /* LOCKED NOTE #1411: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   const outs = (Array.isArray(m.outcomes) ? m.outcomes : []).filter((o) => o && o.id != null).map((o) => ({ id: String(o.id), desc: String(o.desc || ""), odds: num(o.odds) != null ? String(o.odds) : null, isActive: Number(o.isActive) === 1 ? 1 : 0 }));
   const said = m.status == null || String(m.status).trim() === "" ? NaN : Number(m.status), open = said === 0;
   const live = outs.filter((o) => o.isActive === 1 && Number(o.odds) > 1).length;
@@ -79,7 +77,6 @@ export function bbsMerge(prev, body, pageNum, at, size) {
 }
 
 /* Design: The next page is the one whose last try is the longest ago. A page SportyBet refuses goes to the back and never keeps the others waiting. */
-/* LOCKED NOTE #2371: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 export function bbsNextPage(snap, meta) {
   const tried = {}; (Array.isArray(meta && meta.log) ? meta.log : []).forEach((x) => { if (x && x.page) tried[x.page] = x.at; });
   let best = 1; for (let p = 2; p <= ((snap && snap.nPages) || 1); p++) if ((tried[p] || 0) < (tried[best] || 0)) best = p;
@@ -91,7 +88,6 @@ export function bbsDue(snap, meta, now) {
   if (Number(meta.pausedUntil) > now) return { due: false, why: "paused" };
   if (Number(meta.lastAt) && now - Number(meta.lastAt) < BBS_GAP_MS - 30e3) return { due: false, why: "gap" };
   if (!snap || !snap.pageAt || snap.partial) return { due: true, page: bbsNextPage(snap, meta) };
-/* LOCKED NOTE #2368: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   const times = Object.values(snap.pageAt).map((v) => (v == null || v === "" || typeof v === "boolean" ? NaN : Number(v)));
   if (times.length < (snap.nPages || 1) || times.some((v) => !Number.isFinite(v))) return { due: true, page: bbsNextPage(snap, meta) };
   return now - Math.min(...times) >= BBS_RENEW_MS - 30e3 ? { due: true, page: bbsNextPage(snap, meta) } : { due: false, why: "fresh" };
@@ -114,7 +110,6 @@ export function bbsFiles(snap, now) {
   return files;
 }
 
-/* LOCKED NOTE #2369: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 /* why an answer that calls itself good is not to be kept: its list is no list, or it says there are games and carries none */
 export function bbsBadBody(body) {
   const d = body && body.data, tours = Array.isArray(d) ? d : d && typeof d === "object" ? d.tournaments : null;
@@ -163,7 +158,6 @@ export async function bbsRefresh(env, deps, now) {
   merged = bbsMerge(snap, body, page, now, size);
   meta.log.push({ at: now, page, status: out.status, rows: bbsRawCount(body), n: merged.n, nPages: merged.nPages, headers });
   const files = bbsFiles(merged, now);
-/* LOCKED NOTE #2370: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   /* the lists are written beside the ones in use, and the index, which says which ones count, comes last: a reader never sees half of a run */
   const was = await get("index.json", null), gen = was && was.gen === "a/" ? "b/" : "a/", index = Object.assign(files["index.json"], { gen });
   await Promise.all(Object.keys(files).filter((k) => k !== "index.json").map((k) => put(gen + k, files[k])));

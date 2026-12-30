@@ -33,7 +33,7 @@ L = runJob(1000, 94000, "30000");
   ok("job: account has 30,000 left -> half (15,000) spread over the hours left in the UTC day: " + want, new RegExp(hl + " h left in the UTC day; this run's share: " + want + " page").test(L), L.slice(0, 400)); }
 L = runJob(39900, 55100, "");
 ok("job: Cloudflare usage not readable -> blind 40,000 allowance applies (100 left -> stops)", /blind allowance: 100 of 40000/.test(L) && /this run stops here/.test(L), L.slice(0, 300));
-/* LOCKED NOTE #1739 and #1740 (round 2, issues 765 and 1046): no browser is needed to stop, and each question to the server is counted */
+/* no browser is needed to stop, and each question to the server is counted */
 fs.writeFileSync(pre, `const T = setTimeout; globalThis.setTimeout = (f) => T(f, 1); let n = 0, posts = 0; const M = require("module"), R = M._load; M._load = function (id, ...a) { if (id === "playwright") throw new Error("no browser here"); return R.call(this, id, ...a); };
   globalThis.fetch = async (u, o) => { n++; const s = String(u); if (s.endsWith("/lock/v1/unlock")) return n < 2 ? new Response("", { status: 502 }) : new Response(JSON.stringify({ ok: true, token: "t", exp: Date.now() + 9e5 }), { status: 200 });
   if (o && o.method === "POST") { posts++; if (posts === 1) return new Response("", { status: 500 }); console.log("told " + JSON.parse(o.body).add + " of " + n); } return new Response(JSON.stringify({ ok: true, used: 94900, cap: 95000, left: 100 }), { status: 200 }); };`);

@@ -1,4 +1,3 @@
-/* LOCKED NOTES of the second round: LOCKED #1503 (issue 805) */
 /* The engine works from market lines alone: grades come from the win chance, a saved record holds no bookmaker price,
    the learners score plays x (win rate - minimum win rate) / minimum win rate, and a suspended market still gives the buffer its lines.
    Synthetic data only; every network request is blocked. */

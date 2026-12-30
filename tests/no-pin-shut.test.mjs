@@ -1,4 +1,4 @@
-/* LOCKED NOTE #2513 (LOCKED #2513). Fixed for good, see LOCKED-NOTES.md. */
+/* Holds the owner's choices: LOCKED #83. */
 /* A server without a PIN locks itself (owner's order of 29 Dec 2026). The same test in every engine. It must never load tests/no-pin-open.mjs. */
 import fs from "fs"; import path from "path"; import { fileURLToPath, pathToFileURL } from "url";
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), ".."), file = ["worker/af-worker.js", "worker/bz-worker.js", "worker/fb-worker.js", "worker/tennis-worker.js", "new-worker.js"].find((f) => fs.existsSync(path.join(root, f))), W = (await import(pathToFileURL(path.join(root, file)).href)).default;

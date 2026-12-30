@@ -1,4 +1,3 @@
-/* LOCKED NOTES of the second round: LOCKED #1554 (issue 1074) */
 /* A record that can never settle is not stored, one that stayed open past the settle window is removed, graded work is
    kept, and a device with a partial learner copy never clears a waiting result. Synthetic data; network aborted. */
 import { createRequire } from "module"; const require = createRequire(import.meta.url); const { chromium } = require("playwright");

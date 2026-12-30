@@ -12,9 +12,7 @@ export const betsAt = (l, w, own, T, D, h, a) => { if (!l) return []; const out 
   if (tot > 50) out.push({ k: "total", w, po: phi((tt - tot) / T.sd), pb: fair(over, under), o1: over, o2: under, won: won(h + a, tot) }); if (hcp !== null) out.push({ k: "handicap", w, po: phi((dd + hcp) / D.sd), pb: fair(hh, ha), o1: hh, o2: ha, won: won(h - a, -hcp) }); if (ph && pa) out.push({ k: "winner", w, po: phi(dd / D.sd), pb: fair(ph, pa), o1: ph, o2: pa, won: h > a ? 1 : 0 }); return out; };
 /* a first line that no bookmaker would offer (a wrong entry of the source) counts for nothing: a total or handicap far from the last one; and prices that
    leave the bookmaker no share, or more than 15% */
-/* LOCKED NOTE #2315: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 export const clean = (first, last) => { if (!first) return first; const f = first.slice(), wrong = (v) => v !== null && v !== undefined && !(v > 1), sum = (a, b) => (wrong(f[a]) || wrong(f[b]) ? -1 : f[a] > 1 && f[b] > 1 ? 1 / f[a] + 1 / f[b] : 0); if (last && f[1] !== null && last[1] !== null && Math.abs(last[1] - f[1]) > 20) f[1] = f[6] = f[7] = null; if (last && f[0] !== null && last[0] !== null && Math.abs(last[0] - f[0]) > 12) f[0] = f[4] = f[5] = null;
-  /* LOCKED NOTE #2316: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   const turned = f[0] !== null && f[2] > 1 && f[3] > 1 && (f[0] < 0) !== (f[2] < f[3]); if (turned && (Math.abs(f[0]) >= 2 || (last && last[0] !== null && Math.abs(last[0]) >= 4 && Math.abs(f[0] + last[0]) <= 1))) f[0] = f[4] = f[5] = null;
   for (const [a, b] of [[2, 3], [4, 5], [6, 7]]) { const x = sum(a, b); if (x && (x < 1 || x > 1.15)) f[a] = f[b] = null; } return f; };
 export function games(file, had, least = 10) {

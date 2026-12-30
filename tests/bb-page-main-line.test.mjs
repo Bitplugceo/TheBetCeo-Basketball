@@ -1,4 +1,3 @@
-/* LOCKED NOTES of the second round: LOCKED #1505 (issue 807) */
 /* The main line is where OVER and UNDER are closest to 50/50, never the middle of the listed lines (owner's order of 23 Dec 2026: "the perfect one according to SportyBet, not an overpriced one").
    Part one: made-up lists. Part two: tests/data/cloudbet-lines.json, a real answer of Cloudbet, through the worker's own mapping and the page. */
 import { createRequire } from "module"; const require = createRequire(import.meta.url); const { chromium } = require("playwright");

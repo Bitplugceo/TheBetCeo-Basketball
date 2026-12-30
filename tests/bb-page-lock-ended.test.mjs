@@ -1,4 +1,3 @@
-/* LOCKED NOTES of the second round: LOCKED #1504 (issue 806), LOCKED #1550 (issue 1070) */
 /* The unlock ends while the app stands open: the PIN screen comes up by itself, a request that waits goes out after the PIN, a PIN of eight digits fits, and nothing shows
    while the unlock is good. The server is made up; every other request is aborted. */
 import http from "node:http"; import fs from "node:fs"; import path from "node:path"; import { createRequire } from "node:module"; import { fileURLToPath } from "node:url";

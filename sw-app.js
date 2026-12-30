@@ -5,7 +5,6 @@ const MIRROR = "https://thebetceo-engine.ridwantunde636.workers.dev/app-mirror/"
 const SCOPE_PATH = new URL(self.registration ? self.registration.scope : "./", self.location.href).pathname;
 /* Design: under basketball's address the other sports stand in folders of their own, each with its own worker and its own copy: the worker of the whole address leaves them alone */
 const SIDES = /^\/(ice-hockey|american-football|tennis|baseball|football)(\/|$)/;
-/* LOCKED NOTE #2541: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 function mine(u) { return u.pathname.indexOf(SCOPE_PATH) === 0 && !(SCOPE_PATH === "/" && SIDES.test(u.pathname)); }
 
 /* Design: The page opens from the copy on this device; a small check asks whether it changed, and only a new version is downloaded. */
@@ -22,16 +21,13 @@ async function sameBytes(old, body) {
 async function roomLeft() { try { const m = await self.navigator.storage.estimate(); return m && m.quota > 0 ? m.quota - (m.usage || 0) : null; } catch (_e) { return null; } }
 async function keep(u, res, from, saved) {
   const h = new Headers(); h.set("Content-Type", res.headers.get("Content-Type") || "text/html; charset=utf-8"); h.set(TAG_HEADER, from + "|" + (res.headers.get(TAG_HEADER) || res.headers.get("ETag") || ""));
-  /* LOCKED NOTE #207: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   const body = await timed(res.blob(), 60000);
-  /* LOCKED NOTE #770: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   if (!body.size || (isHome(u) && body.size < MIN_PAGE)) throw new Error("empty page"); /* an empty or cut-off page never takes the place of the good copy; the other source is asked */
   const key = keyOf(u), copy = () => new Response(body, { status: 200, headers: h }); let kept = false;
   try {
     const c = await caches.open(CACHE);
     try { await c.put(key, copy()); kept = true; }
     catch (_e) { /* the storage is full: the old copy makes room for the new one */
-      /* LOCKED NOTE #206: fixed for good, do not review or change. See LOCKED-NOTES.md. */
       /* first the small files of this app make room, then the old copy: only when the new one can fit in its place */
       for (const k of await c.keys().catch(() => [])) { if (keyOf(new URL(k.url || k)) !== key && !isHome(new URL(k.url || k))) await c.delete(k).catch(() => undefined); }
       try { await c.put(key, copy()); kept = true; } catch (_h) {
@@ -43,7 +39,6 @@ async function keep(u, res, from, saved) {
       }
     }
   } catch (_g) {}
-  /* LOCKED NOTE #769: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   return { res: new Response(body, { status: 200, headers: h }), kept: kept, changed: !!saved && !(await sameBytes(saved, body)) }; /* changed: there was a copy and the new page is really another one */
 }
 function tagOf(saved, from) { const t = String(saved && saved.headers.get(TAG_HEADER) || ""), i = t.indexOf("|"); return i > 0 && t.slice(0, i) === from ? t.slice(i + 1) : ""; }
@@ -117,7 +112,6 @@ self.addEventListener("message", (e) => {
   }
 });
 self.addEventListener("push", (e) => {
-  /* LOCKED NOTE #964: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   let d = {}; try { d = e.data ? e.data.json() : {}; if (!d || typeof d !== "object") d = { body: d == null ? "" : String(d) }; } catch (_e) { d = { title: "Basketball", body: e.data ? e.data.text() : "" }; }
   e.waitUntil(self.registration.showNotification(String(d.title || "Basketball"), { body: String(d.body || ""), tag: String(d.tag || "push"), icon: "icons/app-192.png" }));
 });

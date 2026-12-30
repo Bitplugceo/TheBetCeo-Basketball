@@ -19,7 +19,6 @@
 
   var MIN_PRACTICAL = { projection: 0.10, advanced: 0.10, threshold: 0.02, thrmult: 0.02 };
   var LOOK_POLICY = Object.freeze({ minNewShare: 0.2, minNewEvents: 30 });
-/* LOCKED NOTE #2478: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   var CANARY_POLICY = Object.freeze({ minEvents: 40, passLooks: Object.freeze([40, 80, 150, 300, 600]), harmTargetEvents: 100, harmAlpha: 0.05, maxEvents: 600, maxDays: 120 });
   function spendAlpha(k) { return ALPHA * 6 / (Math.PI * Math.PI * Math.max(1, k) * Math.max(1, k)); }
 
@@ -67,7 +66,6 @@
   ];
 
   function num(v) {
-    /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     if (v === null || v === undefined || typeof v === "boolean" || typeof v === "object" || typeof v === "string" && !v.trim()) return null;
     var n = Number(v);
     return isFinite(n) ? n : null;
@@ -146,7 +144,6 @@
     return z >= 0 ? 0.5 * (1 + y) : 0.5 * (1 - y);
   }
 
-  /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   /* the t curve with df degrees of freedom: chance of a value of t or less */
   function tCdf(t, df) {
     if (!isFinite(t) || !(df > 0)) return NaN;
@@ -230,7 +227,6 @@
     eligible.sort(function (a, b) { return b.orderMs - a.orderMs || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0); });
     var seen = {}, out = [];
     for (var i = 0; i < eligible.length && out.length < n; i++) {
-      /* LOCKED NOTE #928: fixed for good, do not review or change. See LOCKED-NOTES.md. */
       if (eligible[i].id && seen[eligible[i].id]) continue;
       seen[eligible[i].id] = true;
       out.push(eligible[i]);
@@ -255,7 +251,6 @@
     var lg = lower(b && b.league) || "unknown";
     var id = b && (b.eventIdVerified && b.eventId ? b.eventId : b.eventKey || b.eventId || b.id);
     if (id != null && String(id).trim() !== "") return lg + "|" + String(id);
-    /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     var a = normName(b && b.teamAName), c = normName(b && b.teamBName), t = num(b && b.eventDateMs);
     return a && c && isMs(t) && t < 8e15 ? lg + "|" + a + "~" + c + "|" + new Date(t).toISOString().slice(0, 10) : "";
   }
@@ -316,7 +311,6 @@
   function seriesOf(b, mk) {
     var s = b && b.omegaCtx && b.omegaCtx.series && b.omegaCtx.series[mk];
     if (!s || typeof s !== "object") return null;
-    /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     var a = pairClean(s.aS, s.aA), b2 = pairClean(s.bS, s.bA), h = pairClean(s.aH, s.bH);
     return { aS: a[0], aA: a[1], bS: b2[0], bA: b2[1], aH: h[0], bH: h[1] };
   }
@@ -341,11 +335,9 @@
       var expect = act === line ? "PUSH" : ((side === "OVER") === (act > line) ? "WIN" : "LOSS");
       if (expect !== res) hard.push("grading_mismatch");
     }
-    /* LOCKED NOTE #820: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     if (!isMs(ev)) partial.push("event_date_missing");
     if (!(b && b.eventIdentityVerified === true)) partial.push("event_identity_unverified");
     if (!competitionOf(b)) partial.push("competition_id_missing");
-    /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     if (res && act !== null && side !== "OVER" && side !== "UNDER" && mk !== "w_ou" && String(m.decision || "").toUpperCase() !== "NO PLAY") { var fits = gradeOf(mk, side, line, act); if (fits && fits !== res) hard.push("grading_mismatch"); }
     if (line === null && mk !== "winner") partial.push("no_market_line");
     var s = seriesOf(b, mk), depth = seriesDepth(s);
@@ -409,9 +401,7 @@
         var cap = num(b.capturedAtMs) || 0, ev = num(b.eventDateMs);
         var pre = isMs(ev) && cap > 0 && cap < ev ? 1 : 0;
         var ser = b.omegaCtx && b.omegaCtx.series && b.omegaCtx.series[mk] ? (b.omegaCtx.venue ? 2 : 1) : 0;
-        /* LOCKED NOTE #925: fixed for good, do not review or change. See LOCKED-NOTES.md. */
         var done = m.result && m.actualValue != null ? 1 : 0; /* of two equal copies the one with the result counts */
-        /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
         if (resultOf(m) && num(m.actualValue) !== null && (!settled[key] || cap >= settled[key].cap)) settled[key] = { m: m, cap: cap };
         var cur = latest[key];
         if (!cur || pre > cur.pre || (pre === cur.pre && (ser > cur.ser || (ser === cur.ser && (cap > cur.cap || cap === cur.cap && done > cur.done))))) latest[key] = { b: b, m: m, cap: cap, pre: pre, ser: ser, done: done };
@@ -501,7 +491,6 @@
       var by = groups[pair], sets = [], evs = Object.keys(by).sort(function (a, b) { return by[a][0].eventMs - by[b][0].eventMs || (a < b ? -1 : 1); });
       delete groups[pair];
       evs.forEach(function (k) {
-        /* LOCKED NOTE #350: fixed for good, do not review or change. See LOCKED-NOTES.md. */
         var at = sets.filter(function (s) { return s.some(function (o) { var gap = by[k][0].eventMs - by[o][0].eventMs; return gap <= 8 * 36e5 || gap <= 36 * 36e5 && sameFinals(by[k], by[o]); }) && (by[k][0].eventMs - by[s[0]][0].eventMs <= 8 * 36e5 || sameFinals(by[k], by[s[0]])); })[0];
         if (at) at.push(k); else sets.push([k]);
       });
@@ -516,11 +505,9 @@
       var canon = evs[0], cRows = groups[gid][canon];
       evs.slice(1).forEach(function (k) {
         var oRows = groups[gid][k], sameLeague = oRows[0].league === cRows[0].league;
-        /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
         /* numbers of two sources can not be compared; another name of the same league carries the same number */
         var ca = String(oRows[0].competitionId || ""), cb = String(cRows[0].competitionId || ""), from = function (v) { return v.slice(0, v.lastIndexOf(":") + 1); };
         if (ca !== cb && ca && cb && from(ca) === from(cb) || !sameLeague && (!ca || ca !== cb)) return;
-        /* LOCKED NOTE #569: fixed for good, do not review or change. See LOCKED-NOTES.md. */
         if (sameLeague && !otherFinals(oRows, cRows) || sameFinals(oRows, cRows)) rekey[k] = canon;
       });
     });
@@ -562,7 +549,6 @@
     }
     var reasonTotals = {};
     rows.forEach(function (r) {
-      /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
       [["league", r.league + "|*|" + r.market, r.league, null]].concat(r.competitionId == null || r.competitionId === "" ? [] : [["comp", r.league + "|" + r.competitionId + "|" + r.market, r.league, r.competitionId]]).forEach(function (lv) {
         var s = bucket(lv[1], lv[2], lv[3], r.market);
         s.rows++;
@@ -649,7 +635,6 @@
       B = (1 - share) * B + share * mean(series.bH.slice(0, Math.min(10, hn)));
     }
     var mk = lower(market);
-    /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     if (/^(h1_|q1_)?team_a$/.test(mk)) return A;
     if (/^(h1_|q1_)?team_b$/.test(mk)) return B;
     if (mk === "winner" || mk === "handicap") return A - B;
@@ -665,7 +650,6 @@
        i: [A's part left, B's part left, how much the other team gains].
      A setting: g = how much of a team's distance from the league average counts, wOff = own attack against the other
      defence, hCap = largest weight of the games against each other, lam = how much newer games count, window = games. */
-  /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   /* c stops damaged numbers, it is no limit for uneven games: with g = 0.6 it only comes into play when the total is more than 150 points (whole game) or 75 points (one half) away from twice the league's average team */
   var LIVE_BASELINE = Object.freeze({ f: 2, window: 10, wOff: 0.5, hCap: 0.35, lam: 0.8, g: 0.6 });
   var OLD_BASELINE = Object.freeze({ window: 10, wOff: 0.5, hCap: 0.35, lam: 0.8 });
@@ -676,7 +660,6 @@
     if (fin(h[7]) && gap > h[7]) w *= 1 - h[8];
     return Math.max(0, Math.min(h[2], w));
   }
-  /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   /* the inputs of one period without an injury part that can not be right */
   function soundInputs(q) {
     var i = q && q.i; if (!i) return q;
@@ -852,7 +835,6 @@
      learnt is lost now, and any change of them from now on makes a new version. */
   function plus(id, more, known) { var c = codeId(more); return c === known ? id : id + "." + c; }
   var FORMULA_NO = 4, FORMULA_ID = FORMULA_NO + "." + codeId([LIVE_BASELINE, teamPoints, h2hWeight, fitGame, withShift, marketNumber, recencyBlendMean]);
-  /* LOCKED NOTE #837: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   FORMULA_ID = plus(FORMULA_ID, [rawNumbers, withAverages, gameUnder, settingShift, replayWith, MAX_SHIFT], "kqweap");
   var OLD_FORMULA = Object.freeze(Object.assign({}, LIVE_BASELINE, { g: 0.5 })), SECOND_FORMULA = Object.freeze(Object.assign({}, LIVE_BASELINE, { g: 1 })), OLD_UNTIL_MS = Date.UTC(2026, 11, 16, 20, 26), LIVE_FROM_MS = Date.UTC(2026, 11, 16, 20, 29);
   /* the pick's number is the average of 6,000 simulated games, so luck alone moves it by up to about 0.6 */
@@ -1001,7 +983,6 @@
   }
 
 
-  /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   /* frozen: the dates of the parts from an earlier look at the same question; they hold until there are twice as many games */
   function chronoSplit(rows, frozen) {
     var evMs = {};
@@ -1010,7 +991,6 @@
     var n = events.length, c1 = Math.floor(n * SPLIT.train), c2 = Math.floor(n * (SPLIT.train + SPLIT.validation));
     var part = {}, held = !!frozen && frozen.trainEndMs > 0 && frozen.validationEndMs > frozen.trainEndMs && n < 2 * frozen.events;
     /* games that began at the same moment stay together: nobody knew the one result before the other game */
-    /* LOCKED NOTE #926: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     events.forEach(function (e, i) { part[e] = i && evMs[e] === evMs[events[i - 1]] ? part[events[i - 1]] : i < c1 ? "train" : i < c2 ? "validation" : "forward"; });
     if (held) events.forEach(function (e) { part[e] = evMs[e] <= frozen.trainEndMs ? "train" : evMs[e] <= frozen.validationEndMs ? "validation" : "forward"; });
     var lastOf = function (names) { var m = null; events.forEach(function (e) { if (names.indexOf(part[e]) >= 0) m = evMs[e]; }); return m; };
@@ -1055,7 +1035,6 @@
   function parentLeagues(parentRows, localLeague, cutoffMs, localMeanActual, keep) {
     var by = {}, excluded = {};
     (parentRows || []).forEach(function (r) {
-      /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
       if (r.league === localLeague || !(r.eventMs < cutoffMs) || !keep(r)) return;
       (by[r.league] || (by[r.league] = [])).push(r);
     });
@@ -1141,7 +1120,6 @@
       if (!r.gateOk) { ex.add("hard_gate:" + (r.gateFailures[0] || "unknown"), r); return false; }
       if (!(r.series && r.seriesDepth >= 5 && r.baseProjection !== null)) { ex.add("no_captured_input_series", r); return false; }
       if (!r.replayable) { ex.add("formula_does_not_give_its_number", r); return false; }
-      /* LOCKED NOTE #351: fixed for good, do not review or change. See LOCKED-NOTES.md. */
       if (!windowOk(r, champion)) { ex.add("form_window_not_full", r); return false; }
       return true;
     });
@@ -1225,7 +1203,6 @@
 
   function sideOutcome(r) {
     if (r.line === null || r.actual === null || r.edge === null || r.edge === 0) return null;
-/* LOCKED NOTE #2479: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     if (r.market === "handicap") { var both = r.actual + r.line; return Math.abs(both) < 1e-9 ? "PUSH" : (r.edge > 0) === (both > 0) ? "WIN" : "LOSS"; }
     if (TOTAL_MARKETS.indexOf(r.market) < 0) return null;
     if (r.actual === r.line) return "PUSH";
@@ -1462,7 +1439,6 @@
       var dec = 1 - (r.pushProbability || 0), q = dec > 0 ? Math.min(1, r.winProbability / dec) : r.winProbability, p = clamp(q, 1e-6, 1 - 1e-6), y = rowWin(r);
       b += (p - y) * (p - y);
       ll += -(y * Math.log(p) + (1 - y) * Math.log(1 - p));
-      /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
       var k = Math.min(9, Math.floor(q * 10));
       bins[k].n++; bins[k].sumP += q; bins[k].wins += y;
     });
@@ -1476,7 +1452,6 @@
     res.logLoss = round(ll / plays.length, 5);
     res.ece = round(ece, 4);
     var byGrade = {};
-    /* LOCKED NOTE #927: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     plays.forEach(function (r) { /* the same picks as in the numbers above */
       var g = byGrade[r.confidence] || (byGrade[r.confidence] = { w: 0, n: 0 });
       g.n++; g.w += rowWin(r);
@@ -1870,7 +1845,6 @@
         [e.champion, e.challenger].forEach(function (s, i) {
           if (s == null) return;
           if (!(s.version > 0) || typeof s.fingerprint !== "string") errors.push(k + ": " + (i ? "challenger" : "champion") + " without version/fingerprint");
-          /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
           if (e.kind === "projection" ? !(s.cfg && typeof s.cfg === "object" && !Array.isArray(s.cfg)) : !fin(s.value)) errors.push(k + ": " + (i ? "challenger" : "champion") + " without a setting");
         });
       }
@@ -1880,7 +1854,6 @@
   }
 
   function migrateRegistry(prev, nowMs) {
-    /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     if (!prev || typeof prev !== "object" || !prev.entries || typeof prev.entries !== "object" || Array.isArray(prev.entries) || prev.v !== 1 && prev.v !== REGISTRY_VERSION) return { v: REGISTRY_VERSION, entries: {}, tests: {} };
     var reg = JSON.parse(JSON.stringify(prev));
     reg.tests = reg.tests && typeof reg.tests === "object" ? reg.tests : {};
@@ -1929,7 +1902,6 @@
     if (past.formula !== FORMULA_ID) return { ok: false, wait: true, why: "the past seasons have not been played again with formula " + FORMULA_ID + " yet" };
     var i = past.settings.indexOf(candidateId), j = past.settings.indexOf(currentId);
     if (i < 0 || j < 0) return { ok: false, wait: true, why: "the past seasons have not been played again with this setting yet" };
-    /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     function at(t, k) { return t && fin(t.n) && t.n > 0 && Array.isArray(t.d) && Array.isArray(t.se) && fin(t.d[k]) && fin(t.se[k]) && t.se[k] >= 0 ? { n: Array.isArray(t.k) ? fin(t.k[k]) ? t.k[k] : 0 : t.n, d: t.d[k], se: t.se[k] } : null; }
     function proven(x, min) { return !!x && x.n >= min && x.d + PAST_POLICY.z * x.se < 0; }
     var own = lg !== "ALL" && past.per && past.per[lg] ? past.per[lg][mk] : null;
@@ -2011,7 +1983,6 @@
       var key = kind + ":" + ex.scope;
       var e = reg.entries[key] || newEntry(key, kind, ex.scope);
       var cand = kind === "projection" ? { cfg: ex.candidateCfg } : { value: kind === "advanced" ? ex.chosenW : ex.chosenThreshold };
-      /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
       if (kind === "projection" ? !cand.cfg : !fin(cand.value)) return;
       if (e.challenger) { ex.promotionNote = "a canary (v" + e.challenger.version + ") is already running in this scope"; return; }
       if (e.champion && sameSetting(kind, e.champion, cand)) { ex.promotionNote = "the candidate is the current champion"; return; }
@@ -2030,7 +2001,6 @@
         ? { events: ex.events, validationN: ex.validation && ex.validation.n, validationHitRate: ex.validation && ex.validation.hitRate, gainPerEvent: ex.validation && ex.validation.gainPerEvent, gainCI: ex.validation && ex.validation.gainCI, p: ex.test && ex.test.p, pRunHolm: ex.test && ex.test.pRunHolm, look: ex.test && ex.test.look, forwardN: ex.forward && ex.forward.n, forwardHitRate: ex.forward && ex.forward.hitRate, forwardGain: ex.forward && ex.forward.gainPerEvent }
         : { events: ex.events, valN: best.valN, valDelta: best.valDelta, valCI: best.valCI, pHolm: best.pHolm, pRunHolm: ex.test && ex.test.pRunHolm, look: ex.test && ex.test.look, forwardN: ex.forward && ex.forward.n, forwardDelta: ex.forward && ex.forward.delta, gain: ex.forward && ex.forward.delta != null ? -ex.forward.delta : null, gainBasis: "forward games, not used for the choice; valDelta is the number it was chosen by" };
       if (pv) evidence.past = { n: pv.n, d: pv.d, se: pv.se, league: pv.league };
-      /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
       var version = [e.champion].concat(e.championHistory || [], e.rejected || []).reduce(function (n, x) { return Math.max(n, (Number(x && x.version) || 0) + 1); }, e.nextVersion || 1);
       e.nextVersion = version + 1;
       var prevVal = inc.setting ? (kind === "projection" ? inc.setting.cfg : inc.setting.value) : null;
@@ -2056,7 +2026,6 @@
   function livePromotionFor(registry, league, market, eventKey, kind) {
     if (!registry || !registry.entries) return null;
     var k = kind || "projection";
-    /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     var le = registry.entries[k + ":" + league + "|" + market], ae = registry.entries[k + ":ALL|" + market];
     if (registry.v !== REGISTRY_VERSION) return legacyLive(le, k, eventKey) || legacyLive(ae, k, eventKey);
     function live(x) { return x && (x.challenger || x.champion) ? x : null; }
@@ -2128,7 +2097,6 @@
      bookmaker's own chance of the same line, and "main", the honest chance on the main line. */
   function honestChance(par, q) {
     var sd1 = par && par.spread && par.spread[q.market], side = q.side > 0 ? 1 : q.side < 0 ? -1 : 0;
-    /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     if (!(sd1 > 0) || !side || !par.trust || typeof par.trust !== "object" || !fin(honestTrust(par, q.league, q.market)) || ![q.main, q.line, q.edge].every(function (v) { return typeof v === "number" && isFinite(v); })) return null;
     var room = side * (q.market === "handicap" ? q.line - q.main : q.main - q.line), t = honestTrust(par, q.league, q.market);
     var add = side * t * honestShape(q.edge - (par.lean && par.lean[q.market] || 0), HONEST_SPREAD[q.market], par.cap);
@@ -2271,7 +2239,6 @@
     }
     if (state !== from) history = history.concat([{ atMs: nowMs, from: from, to: state, why: why || (same ? "" : "first run of " + HONEST_VERSION) }]).slice(-20);
     function tidy(o, d) { var r = {}; Object.keys(o).forEach(function (k) { r[k] = round(o[k], d); }); return r; }
-/* LOCKED NOTE #2480: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     var par = { v: HONEST_VERSION, atMs: nowMs, trust: tidy(w.params.trust, 3), lean: tidy(w.params.lean, 2), spread: tidy(w.params.spread, 2), cap: w.params.cap }; par.fp = fingerprintOf([par.trust, par.lean, par.spread, par.cap]);
     var bars = HONEST_BARS.map(function (b) { var l = plays.filter(function (it) { return it.main >= b && it.row.wonMain !== null; }), s0 = honestMean(l, function (it) { return it.row.wonMain; }); return { bar: b, n: s0.n, games: s0.games, won: round(s0.mean, 4), wonSe: round(s0.se, 4), called: round(mean(l.map(function (it) { return it.main; })), 4) }; });
     return { v: HONEST_VERSION, state: state, sinceMs: since, liveSinceMs: liveSince, needs: need, rule: { games: P.passGames, gap: P.passGap }, test: test, before: before, everyLine: honestScore(w.judged), bars: bars, drift: drift, learntFrom: { games: w.games, rows: w.rows, picks: plays.length }, params: par, history: history, changed: state !== from ? { key: "honest:chance", from: from || "NEW", to: state, why: why || "first run of " + HONEST_VERSION } : null };
@@ -2284,7 +2251,6 @@
      markets: a clear favourite makes games higher (d squared), overtime adds half a point in the middle of all games, and a team's own first halves
      count for a fifth. Every constant was read from the seasons before July 2025 and held on the 61,875 games since. */
   var RATED = Object.freeze({ overtime: 0.5, big: 0.2, h1: -0.27, h1Big: 0.19, regular: -0.25, regularBig: 0.3, ownHalf: 0.2, h1Margin: 0.54, h1MarginGame: 0.46, h1MarginOwn: 0.13, q: [-0.04, 0, -0.08, 0.1], qBig: [0.085, 0.075, 0.09, 0.015], q1Margin: 0.285 });
-  /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   /* the numbers of one game as the rule below may read them, or null */
   function soundRate(x) {
     if (!x || !fin(x.t) || !fin(x.d) || !fin(x.h)) return null;
@@ -2403,7 +2369,6 @@
       : function () { return null; };
     var prevReg = opts.promotions && opts.promotions.entries ? migrateRegistry(opts.promotions, nowMs) : null;
     function inc(kind, scope) { return incumbentOf(prevReg, kind, scope); }
-    /* LOCKED NOTE #352: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     /* the limit a league really plays with today: a factor proven for all leagues is on it */
     function liveThreshold(lg, mk) { var t = thresholdOf(lg, mk), m = inc("thrmult", "ALL|" + mk); return t > 0 && m.source === "champion" ? Math.round(t * m.setting.value * 100) / 100 : t; }
     var seen = prevReg && prevReg.tests || null;
@@ -2462,7 +2427,6 @@
     coverage.totals.duplicateRowsDropped = rows.duplicateRowsDropped || 0;
     var report = {
       engine: VERSION,
-      /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
       generatedAtMs: nowMs,
       runtimeMs: null,
       hardGates: HARD_GATES,

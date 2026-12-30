@@ -442,7 +442,7 @@ const _winnerBase = Number(getLeagueVolLimit("nba"));
 const _winnerExpected = _winnerBase * Math.sqrt((1 - BB_TEAM_SCORING_CORRELATION) / (1 + BB_TEAM_SCORING_CORRELATION));
 assert(Number.isFinite(getMarketVolLimit("nba", "winner")) && Math.abs(getMarketVolLimit("nba", "winner") - _winnerExpected) < 1e-10, "#294 winner volatility limit is on the margin-SD basis");
 } catch (_volFixErr) {
-fails.push("#294 margin volatility regression threw: " + String(_volFixErr && _volFixErr.message || _volFixErr));
+fails.push("margin volatility regression threw: " + String(_volFixErr && _volFixErr.message || _volFixErr));
 }
 assert(Math.abs(bbCombineCorrelatedTotalVolatilityRatio(1, 2, .36) - Math.sqrt(6.44)) < 1e-10, "1 Nov 2026 2H variance includes cross-team covariance");
 assert(Math.abs(getMarketVolLimit("nba", "h2") - Number(getLeagueVolLimit("nba")) * BB_H2_VOL_SCALE_PRIOR) < 1e-10, "2H volatility uses its explicit neutral prior rather than H1 empirical calibration");
@@ -1926,7 +1926,6 @@ window.__bbSrFetchDiag = null;
 } catch (_diagErr) {
 fails.push("Sportradar diagnosis regression threw: " + String(_diagErr && _diagErr.message || _diagErr));
 }
-/* LOCKED NOTE #33: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 if (shadowBefore === null) localStorage.removeItem("BB_SHADOW_BLOCKED"); else localStorage.setItem("BB_SHADOW_BLOCKED", shadowBefore);
 const report = {
 ok: fails.length === 0,
@@ -3871,15 +3870,15 @@ __tcat: "USA"
 var _bbAm1 = bbSportyMatchEvent([ _bbAmk(2, _bbAH, _bbAA, 9e6, "NCAA Women"), _bbAmk(1, _bbAH, _bbAA, 0) ], _bbAH, _bbAA, _bbAK, {
 league: "ncaa"
 });
-t("#420 NCAA men's fixture is chosen over the labelled women's fixture", !!_bbAm1 && _bbAm1.event.eventId === "sr:match:1" && !_bbAm1.ambiguous);
-t("#420 a 'Team W' listing is never accepted for a selected men's fixture", bbSportyMatchEvent([ _bbAmk(4, _bbAH + " W", _bbAA + " W", 18e5) ], _bbAH, _bbAA, _bbAK, {
+t("NCAA men's fixture is chosen over the labelled women's fixture", !!_bbAm1 && _bbAm1.event.eventId === "sr:match:1" && !_bbAm1.ambiguous);
+t("a 'Team W' listing is never accepted for a selected men's fixture", bbSportyMatchEvent([ _bbAmk(4, _bbAH + " W", _bbAA + " W", 18e5) ], _bbAH, _bbAA, _bbAK, {
 league: "ncaa"
 }) === null);
 var _bbAm3 = bbSportyMatchEvent([ _bbAmk(6, _bbAH + " W", _bbAA + " W", 18e5), _bbAmk(1, _bbAH, _bbAA, 0) ], _bbAH, _bbAA, _bbAK, {
 league: "ncaa"
 });
-t("#420 men's fixture wins without ambiguity when a 'Team W' listing is also present", !!_bbAm3 && _bbAm3.event.eventId === "sr:match:1" && !_bbAm3.ambiguous);
-t("#4 an event without a kickoff timestamp is not accepted when the fixture has a kickoff", bbSportyMatchEvent([ _bbAmk(5, _bbAH, _bbAA, -_bbAK) ], _bbAH, _bbAA, _bbAK, {
+t("men's fixture wins without ambiguity when a 'Team W' listing is also present", !!_bbAm3 && _bbAm3.event.eventId === "sr:match:1" && !_bbAm3.ambiguous);
+t("an event without a kickoff timestamp is not accepted when the fixture has a kickoff", bbSportyMatchEvent([ _bbAmk(5, _bbAH, _bbAA, -_bbAK) ], _bbAH, _bbAA, _bbAK, {
 league: "ncaa"
 }) === null);
 var _bbAlow = {
@@ -3891,15 +3890,14 @@ excludedOtherCompetitionCount: 0
 var _bbAmsgM = bbH2HStatusMessage(_bbAlow);
 if (_bbAsel) _bbAsel.value = "ncaaw";
 var _bbAmsgW = bbH2HStatusMessage(_bbAlow);
-t("#422 low-sample H2H note is hidden for every league (no recent H2H stays silent)", _bbAmsgM === "" && _bbAmsgW === "");
-t("#422 the green H2H success message is unchanged", /✅/.test(bbH2HStatusMessage({
+t("low-sample H2H note is hidden for every league (no recent H2H stays silent)", _bbAmsgM === "" && _bbAmsgW === "");
+t("the green H2H success message is unchanged", /✅/.test(bbH2HStatusMessage({
 n: 3,
 era: "auto",
 sameCompetitionCount: 3
 })));
 var _bbAvp = document.querySelector('meta[name="viewport"]');
-/* LOCKED NOTE #794 (LOCKED #794): the page does not zoom on a tap. */
-t("#424 viewport meta keeps the page from zooming on a tap", !!_bbAvp && /maximum-scale\s*=\s*1\b/i.test(_bbAvp.getAttribute("content") || ""));
+t("viewport meta keeps the page from zooming on a tap", !!_bbAvp && /maximum-scale\s*=\s*1\b/i.test(_bbAvp.getAttribute("content") || ""));
 } catch (_bbAe) {
 t("#420-#424 regression probes threw", false, String(_bbAe && _bbAe.message || _bbAe));
 } finally {

@@ -1,4 +1,3 @@
-/* LOCKED NOTES of the second round: LOCKED #1492 (issue 789), LOCKED #1493 (issue 790), LOCKED #1494 (issue 791), LOCKED #1544 (issue 1065), LOCKED #1545 (issue 1064) */
 /* One formula in the real page: whole predictions on made-up games, saved with their inputs and version, and worked out
    again by the learner. Also: a proven setting adds what the learner judged, and the Learning page tells it. Test data
    only; the network is blocked. Run: node tests/bb-page-formula.test.mjs [folder for screenshots] */

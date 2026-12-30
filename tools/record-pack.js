@@ -3,7 +3,6 @@
    that one file and asks only for the records that are open, new or written again since. One line per record. */
 const path = require("path"), zlib = require("zlib");
 const BBCompact = require(path.join(__dirname, "..", "shared", "bb-compact.js"));
-/* LOCKED NOTE #2327: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 const LINE = /^\{"id":("(?:[^"\\]|\\.)+"),"up":(\d+),"row":/;
 
 /* the settle pass looks once more at these three markets when they were closed without a result; it needs the full record */

@@ -12,14 +12,12 @@ const dayOf = (ms) => new Date(ms).toISOString().slice(0, 10), r2 = (x) => Math.
 
 /* the line where the bookmaker sees 50%, read between the two lines around it */
 export function fairLine(rows) {
-  /* LOCKED NOTE #1009: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   const s = rows.filter((r) => r[1] !== null).sort((a, b) => a[0] - b[0]), even = s.find((r) => r[1] === 5000); if (even) return r2(even[0]); /* the line itself */
   for (let i = 1; i < s.length; i++) { const a = s[i - 1], b = s[i]; if (a[1] !== b[1] && (a[1] - 5000) * (b[1] - 5000) <= 0) return r2(a[0] + (b[0] - a[0]) * (a[1] - 5000) / (a[1] - b[1])); }
   return null;
 }
 /* one look at one market: [time, main line, its chance, fair line, state: 0 open, 1 closed, 2 shown without a price] */
 export function look(at, rows) {
-  /* LOCKED NOTE #2304: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   if (!Array.isArray(rows) || !rows.length) return [at, null, null, null, 1];
   const open = rows.filter((r) => !(r[2] & (LH_CLOSED | LH_NO_PRICE))), bare = rows.filter((r) => (r[2] & (LH_CLOSED | LH_NO_PRICE)) === LH_NO_PRICE), use = open.length ? open : bare.length ? bare : rows;
   const off = (r) => (r[1] === null ? 5000 : Math.abs(r[1] - 5000)), main = use.find((r) => r[2] & LH_MAIN) || use.reduce((a, b) => (off(b) < off(a) ? b : a));
@@ -74,17 +72,14 @@ function addLines(book, at, m) {
 const FINAL = new Set([100, 110, 120]);
 export function foldPiece(st, piece) {
   /* a piece that is older than what the game holds, or read a second time, changes nothing: not its name, not its day */
-  /* LOCKED NOTE #824: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   const old = (id, src) => { const day = st.at.get(id), g = day && st.days.get(day)[id]; return !!(g && g[src] && piece.at <= (g[src].seen || 0)); };
   let used = 0;
   for (const g of piece.g || []) {
-    /* LOCKED NOTE #825: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     if (!g || !(g.t > 0)) continue;
     if (piece.src === "sr") {
       const id = String(g.i), x = gameAt(st, id, g.t), final = !!g.r && (FINAL.has(g.s) || g.ms === "result");
       x.t = g.t; if (g.h[0]) { x.hn = g.h; x.an = g.a; } if (!x.h) { x.h = g.h[0]; x.a = g.a[0]; x.l = g.l; x.c = g.c; x.li = g.li; }
       for (const k of ["hi", "ai", "si", "w", "ng"]) if (g[k] != null) x[k] = g[k];
-      /* LOCKED NOTE #889: fixed for good, do not review or change. See LOCKED-NOTES.md. */
       if (final) x.r = { s: g.s, r: g.r, p: g.p, px: g.px, ot: g.ot, at: piece.at }; else { if (g.t > piece.at) delete x.r; /* planned again for later: it is no longer over */ if (!x.r) x.st = [g.s, g.ms || null, piece.at]; }
       used++; continue;
     }
@@ -114,8 +109,6 @@ export function joinCloudbet(st, known = {}) {
     const g = games[own], num = String((known[own.slice(2)] || [])[0] || ""), sure = num && st.at.has(num) ? num : "", pool = sure ? list(st.at.get(sure)).filter((x) => x.id === sure) : [dayOf(g.t - 3 * HOUR), day, dayOf(g.t + 3 * HOUR)].filter((d, k, a) => a.indexOf(d) === k).flatMap(list);
     const hit = T.findGame(pool, { t: g.t, h: g.h, a: g.a, w: WOMEN.test(g.li || g.l || "") }, { sameLeague: !!sure }); if (!hit) { open++; continue; }
     const id = hit.g.id, to = st.days.get(st.at.get(id))[id], book = hit.swapped ? turnBook(g.cb) : g.cb;
-    /* LOCKED NOTE #818: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-    /* LOCKED NOTE #865: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     if (to.cb && firstLook(book) > (to.cb.seen || 0)) to.cb = goOn(to.cb, book); else if (to.cb && (book.seen || 0) && firstLook(to.cb) > book.seen) to.cb = goOn(book, to.cb); /* the older half may come second */ else if (!to.cb) to.cb = book; else { const big = (to.cb.n || 0) < (book.n || 0) ? book : to.cb, small = big === book ? to.cb : book; /* the lines only the smaller record has are kept */ for (const k of Object.keys(small.m || {})) if (!(big.m = big.m || {})[k]) big.m[k] = small.m[k]; to.cb = big; }
     st.alias.set(own, id); st.changed.add(st.at.get(id)); st.changed.add(day); st.at.delete(own); delete games[own]; joined++;
   }
@@ -126,7 +119,6 @@ export function joinCloudbet(st, known = {}) {
 const firstLook = (b) => ((b.s || [])[0] || 0) * 60e3;
 function goOn(a, b) {
   const m = Object.assign({}, a.m), end = (a.s || []).reduce((x, y) => x + y, 0);
-  /* LOCKED NOTE #1156: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   for (const k of Object.keys(b.m || {})) { const x = m[k], y = b.m[k]; m[k] = x ? { p: x.p || y.p, o: x.p || !y.p ? x.o || y.o : y.o, c: y.p || !x.p ? y.c || x.c : x.c, mv: x.mv.concat(y.mv.slice(y.mv.length && !moved(x.mv[x.mv.length - 1], y.mv[0]) ? 1 : 0)) /* the same line under the new number is no move */ } : y; }
   return Object.assign({}, a, b, { m, rev: b.rev, first: a.first || b.first, last: b.last || a.last, n: (a.n || 0) + (b.n || 0), s: (a.s || []).concat(b.s[0] - end, b.s.slice(1)) });
 }
@@ -135,9 +127,7 @@ function goOn(a, b) {
 export function coverage(games, now) {
   const over = Object.values(games).filter((g) => g.t < now - 3 * HOUR), all = over.filter((g) => g.sb || g.cb), pct = (n, of) => (of ? Math.round(1000 * n / of) / 10 : null);
   const book = (k) => { const b = all.filter((g) => g[k]), left = b.filter((g) => g[k].last).map((g) => (g.t - g[k].last) / 60e3).sort((x, y) => x - y);
-    /* LOCKED NOTE #866: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     return { games: b.length, first: pct(b.filter((g) => g[k].first && g.t - g[k].first >= OPEN_BEFORE_MS).length, b.length), last: pct(b.filter((g) => g[k].last && g.t >= g[k].last && g.t - g[k].last <= CLOSE_WITHIN_MS).length, b.length), lastMin: left.length ? Math.round(left[left.length >> 1]) : null }; };
-  /* LOCKED NOTE #868: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   return { games: all.length, of: over.length, both: all.filter((g) => g.sb && g.cb).length, sb: book("sb"), cb: book("cb"), score: pct(over.filter((g) => g.r).length, over.length) /* of every finished game, with lines or not */ };
 }
 
@@ -178,7 +168,6 @@ export function countPiece(all, piece) {
   for (const g of piece.g || []) { if (!g) continue; c.looks++; c.ids.add(g.i); if (piece.src !== "sr" && g.m && g.m["225"] && g.m["225"].length) c[["open", "shut", "bare"][look(0, g.m["225"])[4]]]++; }
 }
 
-/* LOCKED NOTE #2330: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 /* only one job folds at a time: a mark that is younger than 45 minutes belongs to a job at work. It is read again after two seconds, so of two that start together one goes on */
 export async function takeFoldLock(get, put, me, sleep = (ms) => new Promise((r) => setTimeout(r, ms))) {
   const b = await get().catch(() => null), age = Date.now() - Number(b && b.at);
@@ -235,7 +224,6 @@ async function fold() {
   const cov = {}; let old = {}; { const r = await call(obj(LH_PREFIX + "coverage.json")); if (r.ok) { try { old = (await r.json()).days || {}; } catch (_e) { old = {}; } } }
   for (const [day, games] of st.days) if (day < dayOf(now) && Object.keys(games).length) cov[day] = coverage(games, now);
   for (const day of Object.keys(cov).sort()) { const c = cov[day]; if (c.games) console.log(day + ": " + c.games + " of " + c.of + " games with lines, final score " + c.score + "% | SportyBet " + c.sb.games + ": first line " + c.sb.first + "%, last line " + c.sb.last + "% (" + c.sb.lastMin + " min before the start) | Cloudbet " + c.cb.games + ": first line " + c.cb.first + "%, last line " + c.cb.last + "% (" + c.cb.lastMin + " min) | both " + c.both); }
-/* LOCKED NOTE #2511: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   const w = whoFirst([...st.days.values()]); console.log("Who moves the total first: " + w.moved + " of " + w.games + " games with both bookmakers moved 1.5 points or more; SportyBet first " + w.sb + ", Cloudbet first " + w.cb + ", too close to tell " + w.open + "; Cloudbet later by " + w.late + " minutes in the middle game.");
   console.log((WRITE ? "Stored " : "Would store ") + changed.length + " day files, " + (bytes / 1e6).toFixed(2) + " MB packed.");
   if (!WRITE) return;

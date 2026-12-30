@@ -3,13 +3,11 @@
      CF_TOKEN=... CF_ACC=... BB_ENGINE_PIN=... node tools/book-check.mjs [days, 2] */
 import { createRequire } from "module"; import path from "path"; import { fileURLToPath } from "url"; import { openStore } from "./r2-store.mjs"; import { engineUser, newest, readSlate } from "./ready-job.mjs";
 const num = (v) => (/(\d{1,12})$/.exec(String(v == null ? "" : v)) || [])[1] || "", add = (o, k, n = 1) => { o[k] = (o[k] || 0) + n; };
-/* LOCKED NOTE #389: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 /* the number each market has with SportyBet: the line must stand in the market of the pick */
 const LINE_NO = { ft: "225", h1: "68", h2: "90", team_a: "227", team_b: "228", h1_team_a: "69", h1_team_b: "70", q1: "236", q2: "236", q3: "236", q4: "236" };
 /* what the answer for one game says about the picks of that game */
 export function look(row, answer, viaNumber) {
   const d = answer && (answer.data || answer), picks = (row.markets || []).filter((m) => m && /^(OVER|UNDER)\b/i.test(String(m.pick || ""))), out = { picks: picks.length, line: 0, from: !d || !Array.isArray(d.markets) ? "no answer" : /snapshot/i.test(String(answer.provider || d.provider || "")) ? "SportyBet" : "Cloudbet", viaNumber };
-  /* LOCKED NOTE #640: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   if (out.from !== "no answer") for (const m of picks) if (LINE_NO[m.marketKey] && m.line != null && m.line !== "" && d.markets.some((x) => (String(x.id) === LINE_NO[m.marketKey]) && (!/^q[1-4]$/.test(m.marketKey) || (/(?:^|[|&])quarternr=(\d)/.exec(String(x.specifier || "")) || [])[1] === m.marketKey[1]) && Number((/(?:^|[|&])total=([\d.]+)(?=[|&]|$)/.exec(String(x.specifier || "")) || [])[1]) === Number(m.line))) out.line++;
   return out;
 }
@@ -30,8 +28,6 @@ async function run() {
   const mute = games.filter((b) => look(b, own[num(b.eventId)]).from === "no answer"), W = { n: mute.length, cloudbetNumber: 0, cloudbetWorks: 0, cloudbetWithNumber: 0, kind: {}, now: {}, oldNumber: {}, snap: {}, inList: 0, made: {}, start: {} };
   const cb = await ask(mute.map((b) => num((b.fixtureMeta || {}).cloudbetEventId)).filter(Boolean)), st = await get("/sporty/snapshot-status").catch(() => null);
   const plain = (v) => String(v || "").toLowerCase().normalize("NFD").replace(/[^a-z0-9]/g, ""), list = []; for (let i = 1; i <= 8; i++) { const j = await get("/sporty/list?page=" + i + "&pageSize=100").catch(() => null), e = j && (j.events || (j.data && j.data.tournaments || []).flatMap((t) => t.events || [])) || []; if (!e.length) break; list.push(...e); }
-  /* LOCKED NOTE #213: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-  /* LOCKED NOTE #2313: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   const find = (b) => { const h = plain(b.homeTeam), a = plain(b.awayTeam), off = (e) => Math.abs(Number(e.estimateStartTime) - Number(b.eventDateMs)); return h && a ? list.filter((e) => plain(e.homeTeamName) === h && plain(e.awayTeamName) === a && off(e) < 2 * 36e5).sort((x, y) => off(x) - off(y))[0] : undefined; }, again = await ask(mute.map(find).filter(Boolean).map((e) => num(e.eventId))), store = openStore(), read = async (k) => { try { return (await store.json(k)) || {}; } catch (_e) { return {}; } }, names = await read("bb-names/v1/names.json"), snap = (await read("bb-sb-snapshot/v1/snap.json")).events || [];
   console.log("names job: " + Object.keys(names.games || {}).length + " games, SportyBet's list: " + snap.length);
   for (const b of mute) { const f = b.fixtureMeta || {}, c = num(f.cloudbetEventId); if (c) W.cloudbetNumber++; const a = c && cb[c], d = a && (a.data || a); if (a) W.cloudbetWorks++; if (a && num(a.sbEventId || d.sbEventId)) W.cloudbetWithNumber++;

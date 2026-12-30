@@ -14,14 +14,12 @@ export function reasonOf(m, b) {
   if (/VERIFIED L10/i.test(t)) { const s = /store read-back/i.test(t) ? "not stored" : /season (window|identity)/i.test(t) ? "season not sure" : /game IDs|record missing|state missing/i.test(t) ? "games not checked" : /period format/i.test(t) ? "periods unknown" : /stale|previous fetch|different fixture|does not match|belongs to/i.test(t) ? "from another game" : /\/10\)/.test(t) ? "fewer than ten" + few(t) : /mixed competition/i.test(t) ? "from several competitions" : /competition identity/i.test(t) ? "competition not sure" : /duplicate/i.test(t) ? "one game twice" : "other"; return ["last ten games: " + s, technical(t)]; }
   const g = t.replace(/[-+−]?\d+([.,]\d+)?%?/g, "#").replace(/\s+/g, " ").trim().slice(0, 100); return [g || "other", technical(t)];
 }
-/* LOCKED NOTE #760: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 export function summary(rows, now) {
   const out = {}; for (const b of rows) {
     const at = Number(b.eventDateMs); if (!(at > now)) continue; const d = out[day(at)] || (out[day(at)] = { games: 0, line: 0, pick: 0, inputs: 0, rejected: 0, technical: 0, picks: 0, none: 0, why: {}, league: {}, made: {}, empty: {} }), ms = (b.markets || []).filter((m) => m && m.line != null && m.line !== "" && isFinite(Number(m.line)));
     const play = (m) => !!m.pick && !/^(NO PLAY|—|-|NaN)$/i.test(String(m.pick).trim()), L = d.league[b.league] || (d.league[b.league] = [0, 0]); d.games++; L[0]++; if (!ms.length) continue; d.line++; if (ms.some(play)) { d.pick++; L[1]++; }
     if (b.fastInputs && b.fastInputs.verified === true) d.inputs++; else if (b.fastInputsRejected) d.rejected++;
     let tech = false; for (const m of ms) { if (play(m)) { d.picks++; continue; } d.none++; const [w, t] = reasonOf(m, b); d.why[w] = (d.why[w] || 0) + 1; tech = tech || t; } if (!ms.some(play)) { const o = d.empty[b.league] || (d.empty[b.league] = {}); for (const m of ms) { const w = reasonOf(m, b)[0]; o[w] = (o[w] || 0) + 1; } }
-    /* LOCKED NOTE #2328: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     if (tech) { d.technical++; const cap = new Date(Number(b.capturedAtMs) || String(b.capturedAt || "")).getTime(), h = cap > 0 ? new Date(cap).toISOString().slice(5, 13) + "h" : "unknown"; d.made[h] = (d.made[h] || 0) + 1; }
   }
   return out;

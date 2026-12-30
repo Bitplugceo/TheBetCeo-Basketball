@@ -1,4 +1,3 @@
-/* LOCKED NOTES of the second round: LOCKED #1488 (issue 785) */
 /* Browser test: a pick on a part of a running game (22 Dec: Virtus Bologna v Real Madrid stood as "4 - 7" for the first half in minute 5, because the feed sends a 0 for
    quarters that are not played yet). A part counts as over only when a later quarter has points or the feed says so; without points in a later quarter the same score must come twice a minute apart. A line that was
    passed settles the pick while the game runs (24 Dec), points taken back open it again, and the final checks every

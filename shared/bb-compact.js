@@ -77,7 +77,6 @@
   function offMain(m) { var f = m && m.features; return !!f && Number(f.bbBufSteps) > 0 && f.bbBufMidLine != null && isFinite(Number(f.bbBufMidLine)); }
   function phi(z) { var t = 1 / (1 + 0.2316419 * Math.abs(z)), q = Math.exp(-z * z / 2) / 2.5066282746 * t * (0.31938153 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429)))); return z > 0 ? 1 - q : q; }
   function phiAt(p) { var a = -8, b = 8; for (var i = 0; i < 60; i++) { var c = (a + b) / 2; if (phi(c) < p) a = c; else b = c; } return (a + b) / 2; }
-  /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   /* everything that follows from the chance: the grade under each of its names and the chance of losing */
   function followsChance(o) {
     ["confidenceGrade", "finalConfidenceGrade", "confidenceDisplay", "grade"].forEach(function (k) { if (k in o) o[k] = o.confidence; });
@@ -98,7 +97,6 @@
     }
     /* the spread of the game is the same at both lines: the chance falls with the points given back */
     if (p > 0 && p < 1 && edge !== null && was > 0) p = phi(phiAt(p) * Math.abs(edge) / was);
-    /* LOCKED NOTE #1033: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     out.pick = side + " " + line; out.decision = "PLAY"; out.winProbability = isFinite(p) ? Math.round(p * 1e4) / 1e4 : null; out.pushProbability = Number(line) % 1 ? 0 : null; /* on a whole line it is not known here */ out.confidence = !isFinite(p) ? "UNRATED" : p >= 0.65 ? "A" : p >= 0.58 ? "B" : "C"; followsChance(out);
     return out;
   }
@@ -111,7 +109,6 @@
   }
   /* which of two records of one game counts: one with a line before one without, a real answer before one that only says something was not read, then the newer one */
   function better(a, b) { function worth(x) { return (x.hasLine ? 2 : 0) + (x.broken ? 0 : 1); } return worth(a) - worth(b) || a.capturedAtMs - b.capturedAtMs; }
-  /* LOCKED NOTE #239: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   /* Design: the moment of the last fix that changes predictions. Every game still to start whose prediction is older is predicted once more, by the owner's order. After another
      such fix this time is set to the moment of that fix. RULE: the rule of shared/one-rule.js in Hard; a prediction made under another one is due too. */
   var rules = { FIXED_AT_MS: Date.UTC(2026, 11, 29, 15, 0), RULE: "meetings-form-1" };
@@ -127,10 +124,9 @@
     if (x.hasLine === false) return age >= (seen && seen.line ? 0.75 : 3) ? "no line" : "";
     if (x.offMain) return "main line";
     if (!seen) return age >= 3 ? "time is up" : "";
-    /* LOCKED NOTE #259: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     if (Number(seen.missing) > Number(x.capturedAtMs) - 20 * 6e4) return "players out";
     /* a team that has played since: at once, its last ten games are other ones now */
-/* LOCKED NOTE #2459: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* LOCKED NOTE #43: chosen by the owner, see LOCKED-NOTES.md. */
     return seen.played ? "new result" : age >= 1 && Number(seen.moved) >= 0.5 ? "line moved" : age >= 3 ? "time is up" : "";
   }
   return Object.assign(rules, { VERSION: VERSION, MIN_AGE_MS: MIN_AGE_MS, ready: ready, compact: compact, mergeInto: mergeInto, technical: technical, pickOf: pickOf, offMain: offMain, onMain: onMain, broken: broken, hasLine: hasLine, light: light, better: better, again: again });

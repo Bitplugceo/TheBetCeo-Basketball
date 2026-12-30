@@ -1,4 +1,4 @@
-/* LOCKED #1428: the test of tools/overtime-job.mjs, with or without overtime. Worked out a second time by hand: a league whose stored periods already hold the overtime must give the same numbers. Made-up league only. Run: node tests/bb-overtime.test.mjs */
+/* LOCKED #29: the test of tools/overtime-job.mjs, with or without overtime. Worked out a second time by hand: a league whose stored periods already hold the overtime must give the same numbers. Made-up league only. Run: node tests/bb-overtime.test.mjs */
 import fs from "fs"; import { createRequire } from "module"; const require = createRequire(import.meta.url), E = require("../shared/bb-evidence-engine.js");
 const O = await import("../tools/overtime-job.mjs"), { appRules, replay, LIVE } = await import("../tools/backtest-core.mjs"), { prepare, follow } = await import("../tools/ratings-core.mjs");
 let pass = 0, fail = 0; const ok = (n, c, x) => { if (c) pass++; else { fail++; console.log("  FAIL " + n + (x === undefined ? "" : " — " + JSON.stringify(x).slice(0, 400))); } }, sum = (v) => v.reduce((x, y) => x + y, 0), DAY = 86400;

@@ -1,4 +1,3 @@
-/* LOCKED NOTES of the second round: LOCKED #1513 (issue 815) */
 /* The background predictor's page reads all finished learner records from one file. It must end with the same records in the
    same order, and learn the same from them, as when it reads them page by page; a missing or damaged file, or a record written
    again since, falls back to the pages. Synthetic data; no real network. */

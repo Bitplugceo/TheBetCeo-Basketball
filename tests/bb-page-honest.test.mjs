@@ -1,4 +1,3 @@
-/* LOCKED NOTES of the second round: LOCKED #2333 (issue 796), LOCKED #2334 (issue 797) */
 /* The honest win chance on the page: saved with every pick while it is tested, used for chance, grade and lock only once it
    is live, off with the emergency switch, and the same number the learner works out from the saved record. Test data
    only; the network is blocked. Run: node tests/bb-page-honest.test.mjs [folder for screenshots] */
@@ -44,7 +43,6 @@ const R = await page.evaluate(({ testing, live }) => {
   const batch = bbALCapturePredictionBatch({ finalPicks: b.l, fixtureMeta: meta, league: "acb" });
   out.batch = !!batch; const slim = B.slimBatch(JSON.parse(JSON.stringify(batch || {}))), rows = slim ? B.flatten([slim]) : [];
   out.parity = rows.map((r) => { r.gateOk = true; const q = B.honestRow(r); if (!q) return [r.market, null]; const c = B.honestChance(live.params, q), m = slim.markets.find((x) => x.marketKey === r.market); return [r.market, Math.round(c.chance * 1e4) / 1e4, m.features && m.features.bbEvHonest, q.old]; });
-  /* LOCKED NOTE #2334: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   out.batchAll = []; (function walk(o) { if (o && typeof o === "object") Object.keys(o).forEach((k) => { if (o[k] !== null && o[k] !== undefined) out.batchAll.push([k, typeof o[k] === "object" ? null : o[k]]); walk(o[k]); }); })(slim);
   /* the Learning page */
   const text = (h) => { P.state.registry = reg(h); if (typeof setTrackerModalView === "function") setTrackerModalView("configs"); window.renderConfigsPanel(); const el = document.getElementById("bbEvidenceHost"); return el ? el.textContent : ""; };
@@ -52,7 +50,6 @@ const R = await page.evaluate(({ testing, live }) => {
   return out;
 }, { testing: honest("TESTING"), live: honest("LIVE") });
 const same = (x, y) => JSON.stringify(x) === JSON.stringify(y), core = (l) => l.map((p) => [p.w, p.push, p.loss, p.dec, p.g, p.raw, p.pick]), near = (a, b) => Math.abs(a - b) < 1e-9, r4 = (v) => Math.round(v * 1e4) / 1e4;
-/* LOCKED NOTE #2333: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 /* by hand: mean and spread of the made-up settings, the chance above and on the line from the normal curve. A winner has no level score: 0.594570 / (1 - 0.032758) = 0.614706, times 0.519335 */
 const HAND = [[0.519335, 0, 0.519335], [0.683031, 0.033115, 0.706424], [0.522152, 0, 0.522152], [0.540846, 0, 0.540846], [0.319239, 0, 0.319239]];
 ok("the honest chances are the ones worked out by hand", R.expect.concat(R.pair).length === 5 && R.expect.concat(R.pair).every((e, i) => [e.win, e.push, e.chance].every((v, k) => Math.abs(v - HAND[i][k]) < 1e-6)), JSON.stringify([R.expect, R.pair]));

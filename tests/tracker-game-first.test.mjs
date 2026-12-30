@@ -1,4 +1,3 @@
-/* LOCKED NOTES of the second round: LOCKED #1576 (issue 1098) */
 import fs from "node:fs";
 import vm from "node:vm";
 import assert from "node:assert/strict";

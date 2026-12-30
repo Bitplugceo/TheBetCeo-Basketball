@@ -25,7 +25,6 @@ function loadEdgeLab(htmlPath) {
     return cut(mod, m.index + m[0].indexOf("function"));
   };
   const names = ["pct", "label", "wilson", "tally", "winReset", "winPush", "triggerFromState", "recoverCheck", "replayScope"];
-  /* LOCKED NOTE #2311: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   const mm = /window\.BB_MIN_WIN_RATE\s*=\s*([0-9]*\.?[0-9]+)\s*;/.exec(html); if (!mm) throw new Error("BB_MIN_WIN_RATE not found");
   const minWin = Number(mm[1]); if (!(minWin >= 0 && minWin <= 1)) throw new Error("BB_MIN_WIN_RATE out of range");
   const body = "var window = { BB_MIN_WIN_RATE: " + minWin + " }; var DAY = 864e5; var CFG = " + cfgSrc + ";\n" +
@@ -34,7 +33,6 @@ function loadEdgeLab(htmlPath) {
 }
 function rng(seed) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; }
 
-/* LOCKED NOTE #2312: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 function checkOpt(o) {
   const bad = (k, v) => { throw new Error("bad --" + k + ": " + v); };
   if (!Array.isArray(o.rates) || !o.rates.length || o.rates.some((p) => !Number.isFinite(p) || p < 0 || p > 1)) bad("rates", o.rates);

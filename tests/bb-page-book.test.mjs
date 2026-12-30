@@ -1,4 +1,3 @@
-/* LOCKED NOTES of the second round: LOCKED #1475 (issue 784) */
 /* Booking a slip: all games are read in one question (15 a time), once, and one game that does not answer is left out instead of stopping the whole slip. Synthetic data only. */
 import { createRequire } from "module"; const require = createRequire(import.meta.url); const { chromium } = require("playwright");
 import path from "path"; import { fileURLToPath } from "url";

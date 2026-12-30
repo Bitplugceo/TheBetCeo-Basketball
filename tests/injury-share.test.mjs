@@ -1,4 +1,3 @@
-/* LOCKED NOTES of the second round: LOCKED #2338 (issue 827) */
 /* A missing player costs his team only what its average still holds of him: all when he played the last ten games, half
    after five, nothing after none. Runs the page's own functions on made-up answers of the source. */
 import fs from "node:fs"; import vm from "node:vm";
@@ -34,6 +33,5 @@ ok("without a number and in no box score: not known, the full loss stays", near(
 const m = await ask(star(), games(5)); ok("the page tells the games he played", /played 5 of the last 10/.test(m.notes[0].text) && m.outCount === 1, m.notes);
 ok("a box score without players says nothing", box.bbPlayersOnCourt({}, "1") === null && box.bbPlayersOnCourt(null, "1") === null);
 /* the ten games of the team really reach the injury step, and are not kept in the saved data */
-/* LOCKED NOTE #2338: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 ok("the loaded games of both teams are handed over (words of the code only)", /fetchInjuryMeta\(espnBase, teamAId, aAvg, league, onCourtA\)/.test(page) && /onCourt = bbPlayersOnCourt\(boxscore, tId\);/.test(page) && /fetchInjuryMeta\(espnBase, teamBId, bAvg, league, onCourtB\)/.test(page) && /delete stats\.onCourt;/.test(page));
 console.log("injury share: " + pass + " passed, " + fail + " failed"); if (fail) process.exit(1);

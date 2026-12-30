@@ -1,4 +1,3 @@
-/* LOCKED NOTES of the second round: LOCKED #1543 (issue 1063) */
 /* Browser regression: fixed Today/Tomorrow menu and matching verified shadow prediction reuse. */
 import { createRequire } from "module";
 const require = createRequire(import.meta.url);

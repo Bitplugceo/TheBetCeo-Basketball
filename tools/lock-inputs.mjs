@@ -5,9 +5,7 @@ import fs from "fs"; import path from "path"; import { createHash } from "crypto
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), ".."), listPath = path.join(root, "tools", "locked-inputs.json");
 const sha = (s) => createHash("sha256").update(s).digest("hex").slice(0, 20);
 export function read(file) {
-  /* LOCKED NOTE #1149: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   let s = ""; const out = Object.create(null), seen = Object.create(null); /* a part may be called "constructor" */
-  /* LOCKED NOTE #960: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   try { s = fs.readFileSync(path.resolve(root, file), "utf8"); } catch (e) { if (e.code !== "ENOENT") throw e; return out; } /* the file is gone: each of its parts is told as gone */
   s = s.replace(/<!-- TN-V2-BEGIN[\s\S]*?<!-- TN-V2-END -->/, "");
   if (/^\/\* LOCKED INPUT FILE\b/.test(s)) return { "whole file": sha(s) };
@@ -22,14 +20,11 @@ export function unread(file) { let s = ""; try { s = fs.readFileSync(path.join(r
 export function check() {
   const want = JSON.parse(fs.readFileSync(listPath, "utf8")), bad = []; let n = 0;
   for (const f of Object.keys(want)) { const got = read(f); for (const k of Object.keys(want[f])) { n++; if (got[k] !== want[f][k]) bad.push(f + ": " + k + (got[k] ? " was changed" : " or its lock note was removed")); } }
-  /* LOCKED NOTE #630: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   for (const f of lockedFiles()) for (const k of Object.keys(read(f))) if (!want[f] || !(k in want[f])) bad.push(f + ": " + k + " is locked but not in the list");
   for (const f of lockedFiles()) if (unread(f)) bad.push(f + ": " + unread(f) + " lock note(s) that can not be read (no end, or not at the top)");
   return { n, bad };
 }
-/* LOCKED NOTE #1150: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url))) { /* also when it is started through a link */
-  /* LOCKED NOTE #968: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   if (process.argv.includes("--accept")) { const lost = lockedFiles().filter(unread); if (lost.length) { console.log("FAIL lock notes that can not be read in " + lost.join(", ") + "; nothing is saved"); process.exit(1); } const cur = JSON.parse(fs.readFileSync(listPath, "utf8")); for (const f of new Set(Object.keys(cur).concat(lockedFiles()))) { cur[f] = read(f); if (!Object.keys(cur[f]).length) delete cur[f]; } fs.writeFileSync(listPath, JSON.stringify(cur, null, 1) + "\n"); console.log("locked code saved"); }
   else { const r = check(); r.bad.forEach((b) => console.log("LOCKED INPUT " + b)); console.log(r.bad.length ? "FAIL" : "PASS", r.n, "locked parts,", r.bad.length, "changed"); process.exit(r.bad.length ? 1 : 0); }
 }

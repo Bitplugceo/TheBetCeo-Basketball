@@ -1,5 +1,4 @@
 import "./no-pin-open.mjs";
-/* LOCKED NOTES of the second round: LOCKED #1520 (issue 823) */
 /* SR-ID-V1 + BOOK-LANE-V1: a Cloudbet game is booked under its SportyBet id (found in Sportradar's fixture list),
    a game the SportyBet snapshot holds keeps its id, a Cloudbet game with no match is left out, and a read pause no
    longer blocks a booking (only a refused booking pauses bookings). Everything outside is faked. Run: node tests/bb-srid.test.mjs */

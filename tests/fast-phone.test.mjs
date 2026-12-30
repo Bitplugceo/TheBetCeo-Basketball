@@ -1,5 +1,4 @@
 import "./no-pin-open.mjs";
-/* LOCKED NOTES: LOCKED NOTE #2519 (LOCKED #2519), LOCKED NOTE #2520 (LOCKED #2520), LOCKED NOTE #2521 (LOCKED #2521), LOCKED NOTE #2522 (LOCKED #2522), LOCKED NOTE #2523 (LOCKED #2523), LOCKED NOTE #2524 (LOCKED #2524), LOCKED NOTE #2525 (LOCKED #2525), LOCKED NOTE #2526 (LOCKED #2526), LOCKED NOTE #2527 (LOCKED #2527), LOCKED NOTE #2528 (LOCKED #2528), LOCKED NOTE #2529 (LOCKED #2529), LOCKED NOTE #2530 (LOCKED #2530) */
 /* The app stays quick on a phone: the same answers as before, worked out once and in short pieces. The engine's own code runs on made-up data; nothing is fetched. */
 import fs from "node:fs"; import { createRequire } from "node:module";
 const page = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8"), LineWatch = createRequire(import.meta.url)("../shared/line-watch.js");

@@ -59,11 +59,9 @@ export function seasonsMissing(leagues, app) {
 
 /* Design: the finished picks of the app as they were played, the newest one before the start for each market of a game, for the profit at real prices */
 const LINE_ID = { ft: "225", h1: "68", h2: "90", team_a: "227", team_b: "228", h1_team_a: "69", h1_team_b: "70", q1: "236.1", q2: "236.2", q3: "236.3", q4: "236.4", handicap: "223" };
-/* LOCKED NOTE #2307: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 export function playedBets(rows) {
   const best = new Map(); for (const r of rows) { if (!LINE_ID[r.market] || !(r.capturedAtMs > 0) || !(r.capturedAtMs < r.eventMs) || !Number.isFinite(r.line)) continue; const k = r.eventKey + "|" + r.market, o = best.get(k); if (!o || r.capturedAtMs > o.capturedAtMs) best.set(k, r); }
   return [...best.values()].filter((r) => r.decision === "PLAY" && Number.isFinite(r.actual)).map((r) => {
-    /* LOCKED NOTE #387: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     /* the prices are saved for the real home and away team: a pick whose Team A is the guest is turned before its price is looked up */
     const back = (r.qualityReasons || []).includes("home_away_reversed_warning"), h = back && r.market === "handicap", d = r.market === "handicap" ? (r.actual + r.line) * (h ? -1 : 1) : r.actual - r.line;
     return { g: r.eventKey, k: back ? { team_a: "team_b", team_b: "team_a", h1_team_a: "h1_team_b", h1_team_b: "h1_team_a" }[r.market] || r.market : r.market,
@@ -98,12 +96,10 @@ async function run() {
   console.log("League averages for every device: " + Object.values(bases).filter((x) => x.length > 1).length + " leagues with " + BASE_GAMES + " games or more in the last " + BASE_DAYS + " days, " + Object.values(bases).filter((x) => x.length === 1).length + " with fewer (they keep the app's fixed average).");
   const app = appLeagues(fs.readFileSync(new URL("../index.html", import.meta.url), "utf8")), gone = seasonsMissing(leagues, app), foreign = Object.entries(leagues).filter(([ut]) => !app.has(Number(ut)));
   console.log("Running seasons the app's own list does not have: " + gone.length + " leagues with " + gone.reduce((a, x) => a + x.games, 0) + " games to come" + (gone.length ? ": " + gone.slice(0, 20).map((x) => x.key + " " + x.sids.join("/") + " (" + x.games + ")").join(", ") : "") + ". Competitions with games to come that the app does not know at all: " + foreign.length + ".");
-  /* LOCKED NOTE #2325: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   if (!markets.ft || !markets.ft.n2) throw new Error("no full-game past game since July 2025 could be judged; nothing is stored");
   if (!(markets.ft.ratings2 < markets.ft.formula2)) throw new Error("the ratings are no longer nearer than the live formula on the past games; nothing is stored");
   try { const base = await store.json("evidence/v1/" + require("./evidence-job.js").engineUser() + "/base.json.gz"), bets = playedBets(E.flatten(Object.values((base && base.batches) || {}))); days = await readDays(store, LH_PREFIX, bets, now), rule = priceRule(bets, days, (b) => LINE_ID[b.k]); next.money = moneyOf(bets, days, (b) => LINE_ID[b.k]); console.log(tellMoney(next.money)); console.log((rule.proven ? "::warning::" : "") + tellRule(rule)); } catch (e) { console.log("::warning::The profit at real prices could not be counted: " + String(e && e.message || e)); }
   if (WRITE) { await store.save(SS_PREFIX + "rated.json.gz", rated); await store.save(SS_PREFIX + "next.json.gz", next); } console.log(WRITE ? "Stored for the learner and the app." : "Nothing was stored.");
   if (bad.length) { console.log("::error::Ratings: " + bad.length + " competitions could not be rated: " + bad.slice(0, 5).join(", ")); process.exitCode = 1; }
 }
-/* LOCKED NOTE #2326: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 if (isMainThread && process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) run().catch((e) => { console.log("::error::Ratings: " + (e && e.stack || e)); process.exit(1); });

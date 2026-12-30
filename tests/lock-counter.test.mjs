@@ -1,4 +1,3 @@
-/* LOCKED NOTE #1422 (LOCKED #1422): issue 482, LOCKED NOTE #1423 (LOCKED #1423): issue 2467. Fixed for good, see LOCKED-NOTES.md. */
 /* The counter of wrong PINs: whom it counts as one caller (#2467) and what it does with a stored count that is damaged (#482). A made-up PIN and a store of our own; no network.
    Run: node tests/lock-counter.test.mjs */
 import fs from "node:fs"; import { fileURLToPath } from "node:url"; import path from "node:path";
@@ -18,14 +17,14 @@ async function engine(more) {
 }
 const tries = async (e, ips, pin = WRONG) => { const out = []; for (const ip of ips) out.push(await e.try(ip, pin)); return out; }, W4 = [403, 403, 403, 403, 403], same = (a, b) => j(a) === j(b);
 { const e = await engine(), home = ["1", "2", "3:4", "a:b:c:d", "ffff"].map((x, i) => (i === 3 ? "2001:db8:1:2:" : "2001:db8:1:2::") + x), a = await tries(e, home), b = await tries(e, ["2001:db8:1:2::77", "2001:0DB8:0001:0002:0:0:0:9", "2001:db8:1:3::1", "2001:db8::1", "203.0.113.5"]);
-  ok("#2467 the addresses of one home network (IPv6) are one caller, however they are written; the next home and another kind of address are not", same([a, b], [W4, [429, 429, 403, 403, 403]]), [a, b]); }
-{ const e = await engine(), a = await tries(e, Array(5).fill("203.0.113.7")), b = await tries(e, ["203.0.113.7", "203.0.113.8"]); ok("#2467 an address of the old kind (IPv4) counts as it is: its neighbour is not locked with it", same([a, b], [W4, [429, 403]]), [a, b]); }
-{ const e = await engine(); await tries(e, ["2001:db8:5:6::1", "2001:db8:5:6::2"]); const a = await e.try("2001:db8:5:6::3", PIN), b = await tries(e, Array(5).fill("2001:db8:5:6::4")); ok("#2467 the right PIN of anyone at home starts the count of that home anew", same([a, b], [200, W4]), [a, b]); }
+  ok("the addresses of one home network (IPv6) are one caller, however they are written; the next home and another kind of address are not", same([a, b], [W4, [429, 429, 403, 403, 403]]), [a, b]); }
+{ const e = await engine(), a = await tries(e, Array(5).fill("203.0.113.7")), b = await tries(e, ["203.0.113.7", "203.0.113.8"]); ok("an address of the old kind (IPv4) counts as it is: its neighbour is not locked with it", same([a, b], [W4, [429, 403]]), [a, b]); }
+{ const e = await engine(); await tries(e, ["2001:db8:5:6::1", "2001:db8:5:6::2"]); const a = await e.try("2001:db8:5:6::3", PIN), b = await tries(e, Array(5).fill("2001:db8:5:6::4")); ok("the right PIN of anyone at home starts the count of that home anew", same([a, b], [200, W4]), [a, b]); }
 for (const [what, v] of [["a list", []], ["a number", 5], ["a word", "x"], ["nothing", null], ["words for numbers", { n: "a", until: "b", at: "c" }], ["a wait of years", { n: 2, until: Date.now() + 1e12, at: Date.now() }], ["a count of the future", { n: 2, until: 0, at: Date.now() + 1e12, prevAt: Date.now() + 1e12 }]]) {
   const e = await engine(), ip = "203.0.113.20"; await e.try(ip, WRONG); e.spoil(v); const right = await e.try(ip, PIN); await e.try(ip, WRONG); e.spoil(v); const six = await tries(e, Array(6).fill(ip)), n = six.filter((x) => x === 403).length;
-  ok("#482 a stored count that is damaged (" + what + "): the right PIN opens, and wrong ones are counted and locked as ever", right === 200 && (v && v.n === 2 ? n === 3 : n === 5) && six[5] === 429, [right, six]); }
+  ok("a stored count that is damaged (" + what + "): the right PIN opens, and wrong ones are counted and locked as ever", right === 200 && (v && v.n === 2 ? n === 3 : n === 5) && six[5] === 429, [right, six]); }
 if (own && /lock-try/.test(fs.readFileSync(path.join(root, "worker/engine-lock.js"), "utf8"))) {
   const say = (answers) => ({ tries: () => ({ fetch: async () => new Response(j(answers.length > 1 ? answers.shift() : answers[0])) }) }), good = { allow: true, n: 1, until: 0 }, out = [];
   for (const l of [[{}], [[]], [{ ok: false }], [good, {}], [good, { allow: false }], [good, []], [good, good]]) { const e = await engine(say(l.slice())); out.push(await tries(e, ["203.0.113.30"]).then((x) => x[0]), await engine(say(l.slice())).then((x) => x.try("203.0.113.30", PIN))); }
-  ok("#482 an answer of the counter that says nothing: the store counts; about all callers together it lets nobody in", same(out, [403, 200, 403, 200, 403, 200, 429, 429, 429, 429, 429, 429, 403, 200]), out); }
+  ok("an answer of the counter that says nothing: the store counts; about all callers together it lets nobody in", same(out, [403, 200, 403, 200, 403, 200, 429, 429, 429, 429, 429, 429, 403, 200]), out); }
 console.log((fail ? "FAILED" : "PASSED") + ": " + pass + " passed, " + fail + " failed"); process.exit(fail ? 1 : 0);

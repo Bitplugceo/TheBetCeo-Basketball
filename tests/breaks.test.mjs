@@ -1,4 +1,3 @@
-/* LOCKED NOTES of the second round: LOCKED #1473 (issue 131) */
 /* Important numbers of the engine, and proof that this test sees it when one of them is broken: every break of the list is put in on a copy in memory, and at least one check must fail then.
    Run: node tests/breaks.test.mjs */
 import fs from "fs"; import crypto from "crypto"; const read = (f) => fs.readFileSync(new URL("../" + f, import.meta.url), "utf8"), page = read("index.html"), worker = read("new-worker.js"), finite = (v) => typeof v === "number" && Number.isFinite(v);

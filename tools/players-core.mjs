@@ -7,7 +7,6 @@
 export const LAST = 10, FEATURES = ["share of the playing time", "share of the points", "first-choice player"], HAVE = 5;
 /* what is known of one team before a game: usual(): Map player -> [group, share of the time, share of the points, share of the last ten games he was there for] */
 /* a step that reaches every one: it has no divisor with their number */
-/* LOCKED NOTE #997: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 export const stepOf = (n) => { const gcd = (a, b) => (b ? gcd(b, a % b) : a); let k = 7919; while (n > 1 && gcd(k, n) !== 1) k++; return k; };
 export function squad() {
   const games = []; return {
@@ -29,7 +28,6 @@ export function fit(X, y, hold = 40) { const n = FEATURES.length, M = Array.from
 const dot = (w, x) => w.reduce((s, v, i) => s + v * x[i], 0), avg = (l) => l.reduce((s, x) => s + x, 0) / Math.max(1, l.length);
 export const MANY = 0.12; /* from this share of the playing time (or half of the first-choice player's) on an absence is worth speaking of */
 /* rows: [{ t, miss: [[..], [..]], e: [real total - ours, real margin - ours] }]; what an absence is worth and whether it made the numbers of later games better */
-/* LOCKED NOTE #2481: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 export function judge(rows, cut, looks = 1) { const bar = 2 + Math.log10(Math.max(1, looks));
   const old = rows.filter((r) => r.t < cut), late = rows.filter((r) => r.t >= cut), usual = FEATURES.map((_f, i) => avg(old.flatMap((r) => [r.miss[0][i], r.miss[1][i]]))), big = (r) => r.miss.some((m) => m[0] >= usual[0] + MANY || m[2] >= usual[2] + 0.5), X = { total: (r) => r.miss[0].map((x, i) => x + r.miss[1][i] - 2 * usual[i]), margin: (r) => r.miss[1].map((x, i) => x - r.miss[0][i]) }, out = { usual, w: {}, test: {}, games: [old.length, late.length], big: late.filter(big).length };
   for (const [k, at] of [["total", 0], ["margin", 1]]) { const off = avg(old.map((r) => r.e[at])), w = fit(old.map(X[k]), old.map((r) => r.e[at] - off)); out.w[k] = w;

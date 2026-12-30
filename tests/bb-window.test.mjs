@@ -1,4 +1,4 @@
-/* LOCKED #1427: the test of tools/window-job.mjs, last 5 or last 10 games. Everything is worked out a second time by hand here. Made-up league only. Run: node tests/bb-window.test.mjs */
+/* LOCKED #28: the test of tools/window-job.mjs, last 5 or last 10 games. Everything is worked out a second time by hand here. Made-up league only. Run: node tests/bb-window.test.mjs */
 import fs from "fs"; import { createRequire } from "module"; const require = createRequire(import.meta.url), E = require("../shared/bb-evidence-engine.js");
 const W = await import("../tools/window-job.mjs"), { appRules, replay, readCells, LIVE, MARKETS } = await import("../tools/backtest-core.mjs"), { prepare, follow } = await import("../tools/ratings-core.mjs");
 let pass = 0, fail = 0; const ok = (n, c, x) => { if (c) pass++; else { fail++; console.log("  FAIL " + n + (x === undefined ? "" : " — " + JSON.stringify(x).slice(0, 400))); } }, sum = (v) => v.reduce((x, y) => x + y, 0), DAY = 86400;

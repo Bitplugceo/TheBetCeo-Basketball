@@ -1,4 +1,4 @@
-/* LOCKED NOTE #2514 (LOCKED #2514). Fixed for good, see LOCKED-NOTES.md. */
+/* Holds the owner's choices: LOCKED #84. */
 /* The app opens only when the server has said that the unlock of this device counts (owner's order of 29 Dec 2026). The real page, the same test in every engine. */
 import { createRequire } from "module"; import path from "path"; import { fileURLToPath } from "url"; const { chromium } = createRequire(import.meta.url)("playwright");
 const home = "file://" + path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "index.html"); let pass = 0, fail = 0; const ok = (n, c, x) => { if (c) pass++; else { fail++; console.log("  FAIL " + n + (x === undefined ? "" : " — " + JSON.stringify(x))); } };

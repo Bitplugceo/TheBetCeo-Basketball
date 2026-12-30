@@ -1,4 +1,3 @@
-/* LOCKED NOTES of the second round: LOCKED #1552 (issue 1072) */
 /* RESULTS-VIEW-V1: the 📊 icon in the Tracked Picks header opens a hidden Results table (Won/Lost/Pending, one main
    pick per game plus its backups, actual result, grade) that can be filtered to chosen leagues. Test data only. */
 import { createRequire } from "module"; const require = createRequire(import.meta.url); const { chromium } = require("playwright");

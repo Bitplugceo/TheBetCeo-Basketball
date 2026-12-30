@@ -1,4 +1,3 @@
-/* LOCKED NOTES of the second round: LOCKED #1555 (issue 1075) */
 /* BB-SETTLE-OT-V1: a game that went to overtime is settled for the learner on the final score, overtime included
    (SportyBet's 225 / 227 / 228 / 223 / 219 lines include overtime, as the tracker already settles them); the
    regulation value is kept beside it. A game without overtime and a market marked regulation-only are unchanged.

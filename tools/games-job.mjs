@@ -6,9 +6,7 @@ import fs from "fs"; import { createRequire } from "module"; import { openStore 
 import * as G from "./games-core.mjs"; const require = createRequire(import.meta.url), J = require("./evidence-job.js");
 const WRITE = process.argv.includes("--write"), STATE = "bb-names/v1/state.json.gz", PUBLIC = "bb-names/v1/names.json", ESPN = process.env.ESPN_BASE || "https://site.api.espn.com/apis/site/v2/sports/basketball/", MAX_BYTES = 524288;
 const now = Date.now(), store = openStore(), user = J.engineUser(), src = source(), t0 = Date.now(), stamp = (t) => new Date(t).toISOString().slice(5, 16), pool = async (list, n, fn) => { const q = [...list]; await Promise.all(Array.from({ length: n }, async () => { while (q.length) await fn(q.shift()); })); };
-/* LOCKED NOTE #2314: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 const espn = async (path) => { for (let i = 0; i < 3; i++) { const r = await fetch(ESPN + path, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(30000) }).catch(() => null); if (r && r.ok) { const j = await r.json().catch(() => null); if (j) return j; } if (r && r.status === 404) return null; await new Promise((f) => setTimeout(f, 1500 * (i + 1))); } return null; };
-/* LOCKED NOTE #209: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 const state = Object.assign(G.emptyState(), await store.json(STATE)), lists = { cb: new Map(), sr: new Map(), es: new Map() }, have = { sr: new Set(), es: new Set() };
 const older = Number((process.argv.find((a) => a.startsWith("--older=")) || "").slice(8)) || 0; if (older && now - state.at < older * 60e3) { console.log("The last run was " + Math.round((now - state.at) / 60e3) + " minutes ago; nothing to do."); process.exit(0); }
 
@@ -20,7 +18,6 @@ await pool(fresh, 8, async (f) => { const b = await store.json(f.key).catch(() =
 for (const id of Object.keys(state.recs)) if (!exist.has(id) || !(state.recs[id][2] > now - G.KEEP_GAMES_MS) || state.recs[id][5] <= now - G.RECHECK_MS) delete state.recs[id];
 if (!unread) state.recsAt = now;
 const done = new Map((await store.list("learn/" + user + "/settle/", true)).map((o) => [o.key.split("/settle/")[1], o.at])), all = G.waiting(state.recs, now), first = all.filter((g) => !done.has(g.id));
-/* LOCKED NOTE #1459: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 /* a source can correct a final score: games of the last 72 hours are asked for again every 12 hours, and their file is written only when the score is another one */
 state.final = state.final || {}; for (const id of Object.keys(state.final)) if (!(state.final[id][3] > now - G.KEEP_GAMES_MS)) delete state.final[id];
 const again = [...G.again(state.recs, state, now), ...all.filter((g) => done.has(g.id) && now - done.get(g.id) < G.RECHECK_MS && now - Math.max(done.get(g.id), (state.final[g.id] || [])[2] || 0) >= G.RECHECK_GAP_MS).map((g) => ({ ...g, again: true }))], ask = [...first, ...again];

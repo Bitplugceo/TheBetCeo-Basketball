@@ -5,7 +5,6 @@ const fetch = (url, opt) => globalThis.fetch(url, Object.assign({ signal: AbortS
 const NO_PIN = "the Worker holds no PIN, so it stays locked: the BB_ENGINE_PIN secret has to be saved on it";
 async function workerLockToken(base, onCall) {
   const pin = String(process.env.BB_ENGINE_PIN || "").trim();
-  /* LOCKED NOTE #2322: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   for (let attempt = 0; !pin && attempt < 3; attempt++) {
     if (onCall) onCall();
     const j = await fetch(base + "/lock/v1/check").then(r => r.json()).catch(() => null);

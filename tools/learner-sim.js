@@ -8,7 +8,6 @@ function rng(seed) { let s = seed >>> 0 || 1; return () => { s = (Math.imul(s, 1
 const SCENARIOS = {
   genuine: { better: true, p: (e) => (e >= 6 ? 0.62 : 0.48), note: "edges 4-6 lose (48%), 6+ win 62%: raising 4 -> 6 is a real gain" },
   genuine_strong: { better: true, p: (e) => (e >= 6 ? 0.66 : 0.4), note: "edges 4-6 lose badly (40%), 6+ win 66%: a large real gain" },
-  /* LOCKED NOTE #703: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   neutral: { better: false, p: () => E.MIN_WIN_RATE, note: "every play exactly break-even: no threshold is better" },
   slightly_worse: { better: false, p: (e) => (e >= 4 ? 0.58 : 0.5), note: "plays from 4 are mildly profitable: raising the threshold is slightly worse" },
   much_worse: { better: false, p: (e) => (e >= 4 ? 0.65 : 0.45), note: "plays from 4 are clearly profitable: raising the threshold is much worse" },
@@ -70,7 +69,6 @@ function runRepeated(seed, events) {
   }
   return anyValidated;
 }
-/* LOCKED NOTE #2324: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 function checkOpt(o) {
   const odd = (o.scenarios || []).filter((n) => n !== "repeated_testing" && !Object.prototype.hasOwnProperty.call(SCENARIOS, n));
   if (!Array.isArray(o.scenarios) || !o.scenarios.length || odd.length) throw new Error("unknown scenario " + odd.join(", "));

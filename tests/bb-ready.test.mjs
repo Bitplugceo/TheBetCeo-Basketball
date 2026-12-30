@@ -1,5 +1,4 @@
 import "./no-pin-open.mjs";
-/* LOCKED NOTES of the second round: LOCKED #1516 (issue 819) */
 /* The ready predictions on their way to the app: which record counts, what stands in the file, what a broken storage may not do, and how the server hands the file out.
    Synthetic data only. */
 import { createRequire } from "module"; import { newest, readyRow, pack, unpack, readSlate, once, lineAt, movedSince, lineBook, againOf, triedOf, stepsOf, tagOf } from "../tools/ready-job.mjs"; import { reasonOf } from "../tools/slate-report.mjs";
@@ -26,7 +25,6 @@ ok("the report says how many games there were instead of ten", reasonOf({ reason
 
 /* the file */
 const withInputs = rec("in", { homeTeam: "C", fastInputs: { verified: true, at: now - H, fields: { x: 1 } }, autoTrackedPicks: [{ pick: "UNDER 220.5", autoPick: true }], modelInputs: { huge: "z".repeat(5000) } }), small = readyRow(withInputs, now);
-/* LOCKED NOTE #618: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 ok("a ready row is small, keeps its picks for the tracker and marks its checked inputs", small.compact === 1 && !small.modelInputs && !small.fastInputs && small.readyInputs === now - H && small.autoTrackedPicks.length === 1 && small.markets[0].pick === "UNDER 220.5" && small.markets[0].line === 220.5 && small.markets[0].projection === 215 && !small.markets[0].features.big, small);
 ok("refused inputs leave no mark", readyRow(rec("x", { fastInputsRejected: { at: now } }), now).readyInputs === undefined && !("fastInputsRejected" in readyRow(rec("x", { fastInputsRejected: { at: now } }), now)));
 const file = unpack(pack([small, readyRow(rec("b"), now)], now)); ok("the file gives back what was packed", file.head.v === 1 && file.head.at === now && file.head.n === 2 && file.rows.length === 2 && file.rows[1].id === "b", file.head);
@@ -57,7 +55,7 @@ const FIXED = C.FIXED_AT_MS; C.FIXED_AT_MS = now - H; ok("made before the last f
 const L = (over = {}) => Object.assign({ id: "x", rule: "meetings-form-1", capturedAtMs: now - 10 * H, eventDateMs: now + 20 * H, hasLine: true, broken: false }, over), quietLine = { line: true, moved: 0.5, played: false };
 ok("a real answer stands for three hours while the line and the teams stand", C.again(L({ capturedAtMs: now - 2.9 * H }), now, { line: true, moved: 0, played: false }) === "" && C.again(L({ eventDateMs: now + H }), now, { line: true, moved: 0, played: false }) === "time is up");
 ok("a line that moved by half a point, or a team that has played since, makes it due", C.again(L(), now, { line: true, moved: 0.5 }) === "line moved" && C.again(L(), now, { line: true, moved: 0, played: true }) === "new result");
-ok("LOCKED #1432: a line that moved waits an hour, a team that has played since does not wait", C.again(L({ capturedAtMs: now - 0.9 * H }), now, { line: true, moved: 9, played: false }) === "" && C.again(L({ capturedAtMs: now - 0.2 * H }), now, { line: true, moved: 0, played: true }) === "new result");
+ok("LOCKED #33 a line that moved waits an hour, a team that has played since does not wait", C.again(L({ capturedAtMs: now - 0.9 * H }), now, { line: true, moved: 9, played: false }) === "" && C.again(L({ capturedAtMs: now - 0.2 * H }), now, { line: true, moved: 0, played: true }) === "new result");
 ok("an answer that was not checked is due after two hours", C.again(L({ broken: true }), now, quietLine) === "not checked" && C.again(L({ broken: true, capturedAtMs: now - H }), now, quietLine) === "");
 ok("one without a line is due as soon as a line is there, else after three hours", C.again(L({ hasLine: false, capturedAtMs: now - H }), now, quietLine) === "no line" && C.again(L({ hasLine: false, capturedAtMs: now - H }), now, { line: false }) === "" && C.again(L({ hasLine: false, capturedAtMs: now - 3 * H }), now) === "no line");
 ok("a game the recorder does not know is due after three hours too", C.again(L({ eventDateMs: now + 5 * H }), now) === "time is up" && C.again(L({ eventDateMs: now + 5 * H, capturedAtMs: now - 2 * H }), now) === "");

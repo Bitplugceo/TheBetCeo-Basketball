@@ -1,4 +1,3 @@
-/* LOCKED NOTES of the second round: LOCKED #1573 (issue 1095) */
 /* Who plays tonight: what a new absence is worth is found when it is there and only then; a player who was out for weeks counts for nothing; box scores and lists are read right; the log names nobody. */
 let pass = 0, fail = 0; const ok = (n, c, x) => { if (c) pass++; else { fail++; console.log("  FAIL " + n + (x === undefined ? "" : " — " + JSON.stringify(x).slice(0, 500))); } };
 import * as C from "../tools/players-core.mjs"; import * as R from "../tools/players-read.mjs"; import { LEAGUES, KEY, NOW, readTeam } from "../tools/players-sport.mjs"; import { run } from "../tools/players-job.mjs"; import { LATER_FROM } from "../tools/backtest-core.mjs";

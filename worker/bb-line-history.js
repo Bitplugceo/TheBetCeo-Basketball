@@ -18,7 +18,6 @@ const whole = (x) => x != null && String(x).trim() !== "" && Number.isInteger(Nu
 const asList = (v) => Array.isArray(v) ? v : [];
 export function lhRow(m) {
   let one = null, two = null;
-  /* LOCKED NOTE #2261: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   for (const o of asList(m.outcomes)) { if (!o) continue; if (FIRST[o.id]) one = o; else if (SECOND[o.id]) two = o; }
   if (!one || !two) return null;
   const spec = String(m.specifier || ""), at = spec.search(/total=|hcp=/), line = at < 0 ? 0 : parseFloat(spec.slice(spec.indexOf("=", at) + 1));
@@ -72,7 +71,6 @@ export function lhPackCloudbet(answer, at) {
           if (!s) continue;
           const team = part(s.params, "team") || part(sub, "team"), line = to === "219" ? "0" : part(s.params, to === "223" ? "handicap" : "total"), side = s.outcome === "over" || s.outcome === "home" ? 0 : s.outcome === "under" || s.outcome === "away" ? 1 : null;
           const key = Array.isArray(to) ? to[["home", "away"].indexOf(team)] : to === "236." ? to + (/^period=q([1-4])$/.exec(sub) || [])[1] : to, id = key + "|" + Number(line);
-          /* LOCKED NOTE #2262: fixed for good, do not review or change. See LOCKED-NOTES.md. */
           if (side === null || !key || /undefined$/.test(key) || line === null || line.trim() === "" || !Number.isFinite(Number(line))) continue;
           if (!pairs.has(id)) pairs.set(id, { key, line: Number(line), two: [] });
           pairs.get(id).two[side] = s;
@@ -98,7 +96,6 @@ export function lhPackScores(js, day, at) {
   for (const c of cats) for (const t of asList(c && c.tournaments).filter(Boolean)) for (const m of asList(t.matches).filter(Boolean)) {
     if (!m || !m._id || !m.teams || bbsBlocked(c.name, t.name)) continue;
     const r = m.result || {}, p = m.periods || {}, per = [], px = {};
-    /* LOCKED NOTE #1010: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     for (let i = 1; i <= 8; i++) { const x = p["p" + i]; if (!x || !whole(x.home) || !whole(x.away)) continue; const v = [Number(x.home), Number(x.away)]; if (per.length === i - 1) per.push(v); else px[i] = v; /* after a gap: kept with its own number */ }
     const st = m.status && typeof m.status === "object" ? Number(m.status._id) : null, played = whole(r.home) && whole(r.away);
     g.push({ i: Number(m._id), t: Number(m._dt && m._dt.uts) * 1000 || 0, h: team(m.teams.home), a: team(m.teams.away), hi: lastNumber(m.teams.home && m.teams.home.uid), ai: lastNumber(m.teams.away && m.teams.away.uid),
@@ -113,7 +110,6 @@ export function lhPackScores(js, day, at) {
    games that start next are read often and the others seldom: [from hour, to hour, every minutes, minutes the slot ends early, markets]. The slots of
    the next games end just before :00, :15, :30 and :45, when games start, so the last line is a few minutes old at tip-off. */
 const CB_MAIN = ["totals", "handicap", "moneyline", "team_totals", "total_period_first_half", "1st_half_team_total", "quarter_totals"], CB_HALF = ["2nd_half_total", "total_period_second_half"];
-/* LOCKED NOTE #2373: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 export const LH_READS = {
   "cb next": [0, 3, 15, 5, CB_MAIN], "cb next half": [0, 3, 30, 10, CB_HALF], "cb later": [3, 10, 45, 0, CB_MAIN], "cb night": [10, 20, 60, 0, CB_MAIN],
   "cb tomorrow": [20, 30, 60, 0, CB_MAIN], "cb days": [30, 78, 60, 0, CB_MAIN], "cb days half": [3, 78, 180, 0, CB_HALF], sr: [null, null, 120, 0, null],
@@ -141,14 +137,12 @@ export async function lhTick(env, deps, now) {
 }
 async function lhRead(B, deps, now, save, json) {
   const key = LH_PREFIX + "state.json";
-  /* LOCKED NOTE #833: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   /* its own notes could not be read once: nothing is asked or written this time */
   let st = {}, text0 = null; try { const o = await B.get(key); text0 = o ? await o.text() : ""; } catch (_e) { return { ok: false, task: null, why: "notes_not_read" }; }
   try { st = JSON.parse(text0 || "{}"); } catch (_e) { st = {}; } if (!st || typeof st !== "object" || Array.isArray(st)) st = {}; if (!st.last || typeof st.last !== "object") st.last = {};
   const last = {}; for (const k of Object.keys(LH_READS)) last[k] = Number(st.last && st.last[k]) || 0;
   const task = lhNext(last, now); if (!task) return { ok: true, task: null, why: "not_due" };
   const src = task.split(" ")[0], today = new Date(now).toISOString().slice(0, 10), s = st[src] = Object.assign({}, st[src]);
-  /* LOCKED NOTE #901: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   if (s.day !== today) Object.assign(s, { before: s.day ? [s.day, s.tries, s.oks] : undefined, day: today, tries: 0, oks: 0, err: undefined, errAt: undefined /* a fault of yesterday is none of today */ });
   /* written before the work: a run that is cut off shows as a try without a success, and is not repeated at once */
   last[task] = now; st.last = last; s.tries = (Number(s.tries) || 0) + 1; s.oks = Number(s.oks) || 0; await B.put(key, JSON.stringify(st), json);
@@ -158,9 +152,7 @@ async function lhRead(B, deps, now, save, json) {
       /* saved unread: taking a large answer apart here would use up the computing time of a free run. Only two words are looked for: games
          without a single line are a failure, a time without games is not. */
       const r = await deps.cloudbet(lhCloudbetPath(task, now)), text = String(r && r.text || "");
-      /* LOCKED NOTE #2263: fixed for good, do not review or change. See LOCKED-NOTES.md. */
       if (text[0] !== "{" || !/\}\s*$/.test(text.slice(-40)) || r.error) why = String(r && r.error || "unexpected_answer");
-      /* LOCKED NOTE #1155: fixed for good, do not review or change. See LOCKED-NOTES.md. */
       else if (text.indexOf('"cutoffTime"') < 0) { if (text.indexOf('"competitions"') < 0 && text.trim() !== "{}") why = "unexpected_answer"; else n = 0; } /* an error in an answer that says all is well is no empty list */
       else if (text.indexOf('"outcome"') < 0) { if (CB_HALF === LH_READS[task][4]) n = 0; else why = "games_without_lines"; }
       else { n = text.length; await save("cb", now, '{"v":1,"src":"cb","at":' + now + ',"task":"' + task + '","raw":' + text + "}"); }

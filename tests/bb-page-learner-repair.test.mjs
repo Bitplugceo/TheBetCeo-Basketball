@@ -1,4 +1,3 @@
-/* LOCKED NOTES of the second round: LOCKED #1501 (issue 803), LOCKED #1502 (issue 804), LOCKED #2332 (issue 775) */
 /* BB-LEARNER-REPAIR-V2 page checks: the auto-pause reopen rule (B8), buffer provenance on live picks (B5), the inline
    evidence engine (B14) and the learner dashboard (B13). Test data only; every network request is blocked. */
 import { createRequire } from "module"; const require = createRequire(import.meta.url); const { chromium } = require("playwright");
@@ -67,7 +66,6 @@ ok("the pick records which setting version decided it", /^bb-evidence-v2\.[^|]*\
 await page.evaluate(() => { const d = document.createElement("div"); d.id = "__t"; document.body.appendChild(d); });
 const dash = await page.evaluate(() => { if (typeof window.bbEvidence.render !== "function") return "missing render"; window.bbEvidence.render(); const host = document.querySelector("#bbEvidenceHost"); return host ? host.textContent : "missing host"; });
 ok("evidence centre renders with a v2 registry", /Champion: v2/.test(dash) && /Challenger: v3/.test(dash) && /Previous champion: v1/.test(dash) && /REPLACED/.test(dash), String(dash).slice(0, 500));
-/* LOCKED NOTE #2332: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 const buf = await page.evaluate(() => { const ko = Date.now() + 5 * 36e5, b = window.bbALCapturePredictionBatch({ league: "nba", finalLines: { ft: 99.5 }, fixtureMeta: { eventId: "775775", eventDate: new Date(ko).toISOString(), homeTeam: "Synth Home", awayTeam: "Synth Away" }, finalPicks: [{ marketKey: "ft", pick: "OVER 99.5", displayPick: "OVER 99.5", line: 99.5, displayLineUsed: 99.5, proj: 106, edge: 6.5, winProbability: 0.6, pushProbability: 0, confidence: "B", bbBufV: "BB-BUFFER-LINE-V1", bbBufSteps: 2, bbBufAt: 5, bbBufMidLine: 101, bbBufMidEdge: 4.5, bbBufMidPick: "OVER 101", bbBufMidPrice: 1.91, bbBufPrice: 1.7 }] }); return b && b.markets && b.markets[0] && b.markets[0].features; });
 ok("the page saves where a moved line came from, without prices", !!buf && buf.bbBufV === "BB-BUFFER-LINE-V1" && buf.bbBufSteps === 2 && buf.bbBufMidLine === 101 && buf.bbBufMidEdge === 4.5 && buf.bbBufMidPick === "OVER 101" && !("bbBufMidPrice" in buf) && !("bbBufPrice" in buf), JSON.stringify(buf));
 ok("no page errors", errors.length === 0, errors.slice(0, 3).join(" | "));

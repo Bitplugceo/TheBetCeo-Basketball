@@ -1,4 +1,3 @@
-/* LOCKED NOTES of the second round: LOCKED #1481 (issue 750) */
 /* The worked examples: the rule is asked with what was known before the game, and each kind of answer is told in plain words. Made-up games. */
 let pass = 0, fail = 0; const ok = (n, c, x) => { if (c) pass++; else { fail++; console.log("  FAIL " + n + (x === undefined ? "" : " \u2014 " + JSON.stringify(x).slice(0, 700))); } };
 const { judge, tell, KINDS } = await import("../tools/example-job.mjs"), T0 = Date.UTC(2025, 10, 1) / 1000, g = (d, a, b, y, line = null, rate = null) => ({ t: T0 + d * 86400, a, b, y: [[y, 4]], final: [y, 4], extra: [0, 0], line: line ? { t: [line, line], d: [null, null] } : null, rate: rate ? [[rate, 2]] : null });

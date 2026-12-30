@@ -32,7 +32,6 @@
   }
   function forget(key) { seen.delete(key); }
   /* the next look is made as soon as the minute is over, not at the next usual time */
-  /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   function again(at) { due.push(at); if (due.length > 200) { due.sort(function (a, b) { return a - b; }); due.pop(); } } /* of too many the first ones stay: what is due next is never forgotten */
   function wait(usual, at) {
     var now = Number(at) || Date.now(), w = Number(usual);
@@ -43,7 +42,6 @@
   /* the scores of a running game: h and a are the points of each part, H and A the totals, part = the part being played, of = the regular parts.
      read(from, to) counts the parts from..to (1 = the first): { h, a, n, over, firm } or null when the numbers do not fit together. Parts not started count as nothing. */
   function game(g) {
-    /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     var part = Number(g && g.part) || 0, list = function (x) { return Array.isArray(x) ? x.map(num) : []; }, h = list(g && g.h), a = list(g && g.a), H = num(g && g.H), A = num(g && g.A), of = Number(g && g.of) || 0;
     var add = function (x, i, j) { return x.slice(i, j).reduce(function (p, c) { return p + c; }, 0); };
     if (part < 1 || h.length !== a.length || !Number.isInteger(H) || !Number.isInteger(A)) return null;

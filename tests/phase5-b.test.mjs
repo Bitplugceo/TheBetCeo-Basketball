@@ -1,5 +1,4 @@
 import "./no-pin-open.mjs";
-/* LOCKED NOTES of the second round: LOCKED #1533 (issue 837), LOCKED #1536 (issue 999) */
 /* Phase 5 batch B: audit Issues 262-279. Made-up data only, no live services.
    Run: node tests/phase5-b.test.mjs */
 import fs from "node:fs";
@@ -12,7 +11,7 @@ let pass = 0, fail = 0;
 const ok = (c, m, x) => { if (c) pass++; else { fail++; console.log("FAIL:", m, x === undefined ? "" : JSON.stringify(x)); } };
 const between = (t, a, b) => { const i = t.indexOf(a), j = t.indexOf(b, i); if (i < 0 || j < 0) throw new Error("not found: " + a); return t.slice(i, j); };
 
-/* 262: cancelled/closed markets are not "waiting" (the audit's five games) */
+/* cancelled/closed markets are not "waiting" (the audit's five games) */
 {
   const src = between(html, "function glance()", "function automationTiles()");
   const now = Date.now(), note = "Event cancelled, abandoned, forfeited or postponed past 48h; market voided, not graded.";
@@ -30,7 +29,7 @@ const between = (t, a, b) => { const i = t.indexOf(a), j = t.indexOf(b, i); if (
   ok(out.includes("Waiting for results</span><b>1 game</b>"), "262 tile counts only the game still waiting", out);
 }
 
-/* 263: dead horizon setting gone everywhere */
+/* dead horizon setting gone everywhere */
 {
   const yml = read(".github/workflows/shadow-slate.yml"), job = read("tools/shadow-slate-job.js");
   ok(!yml.includes("horizon_h") && !yml.includes("BB_SHADOW_HORIZON_H") && yml.includes("max:") && yml.includes("leagues:"), "263 workflow input/env removed, other inputs stay");
@@ -38,7 +37,7 @@ const between = (t, a, b) => { const i = t.indexOf(a), j = t.indexOf(b, i); if (
   ok(!html.includes("horizonMs:"), "263 page no longer stores horizonMs");
 }
 
-/* 264 + 265: overtime verdicts; hockey recipe block gone, locked srIdOf test stays */
+/* overtime verdicts; hockey recipe block gone, locked srIdOf test stays */
 {
   ok(!html.includes("noOt") && !worker.includes("noOt"), "264 noOt mark gone from page and server");
   ok(!html.includes('if (P === "ih") {') && html.includes('P === "ih" ||'), "265 hockey block deleted, locked srIdOf line stays");
@@ -59,7 +58,7 @@ const between = (t, a, b) => { const i = t.indexOf(a), j = t.indexOf(b, i); if (
   ok(!("noOt" in watch({ s: "sum", p: "res", noOt: true }, "over", 1).g), "264 server drops a noOt mark sent by an old page");
 }
 
-/* 266: leftovers removed, check names corrected */
+/* leftovers removed, check names corrected */
 {
   const self = read("tests/page-self-tests.js"), wd = read("tests/run-watchdog-progress.test.mjs");
   ok(!self.includes("const _stubs") && !self.includes("Season ledger check ran without error"), "266 empty season-ledger stub block gone");
@@ -72,10 +71,10 @@ const between = (t, a, b) => { const i = t.indexOf(a), j = t.indexOf(b, i); if (
     && !read("tests/bb-page-absences.test.mjs").includes("node:zlib"), "266 unused imports gone");
 }
 
-/* 267: no secret needed */
+/* no secret needed */
 ok(html.includes("and every six hours on the server.</div>") && !html.includes("once the BB_ENGINE_USER secret is set"), "267 evidence card text corrected");
 
-/* 268 + 269: dead gate commands; separate booking/read refusal counters */
+/* dead gate commands; separate booking/read refusal counters */
 {
   const mod = await import("../new-worker.js");
   const Gate = mod.SportyBetGate;
@@ -95,13 +94,13 @@ ok(html.includes("and every six hours on the server.</div>") && !html.includes("
     ok(r.js.ok === true, "268 live command " + live + " still answers", r.js);
   }
   const mins = (ms) => Math.round(ms / 60000);
-  { /* 3 refused reads, then first refused booking: 1 minute, not 8 */
+  { /* refused reads, then first refused booking: 1 minute, not 8 */
     const { g: g2, store } = await mkGate();
     for (let i = 0; i < 3; i++) await g2.noteRateLimit(30000, { kind: "list" });
     ok(mins(await g2.noteRateLimit(30000, { kind: "book" })) === 1, "269 first refused booking after refused reads waits 1 min");
     ok(store.get("gate_state").bookConsec === 1 && store.get("gate_state").consec === 3, "269 counters saved apart", store.get("gate_state"));
   }
-  { /* 4 refused bookings, then first refused read: 1 minute, not 16; a good booking resets only bookings */
+  { /* refused bookings, then first refused read: 1 minute, not 16; a good booking resets only bookings */
     const { g: g3 } = await mkGate();
     for (let i = 0; i < 4; i++) await g3.noteRateLimit(30000, { kind: "book" });
     ok(mins(await g3.noteRateLimit(30000, { kind: "list" })) === 1, "269 first refused read after refused bookings waits 1 min");
@@ -110,7 +109,7 @@ ok(html.includes("and every six hours on the server.</div>") && !html.includes("
     g3.bookCooldownUntil = 0; /* the earlier pause has run out */
     ok(mins(await g3.noteRateLimit(30000, { kind: "book" })) === 1, "269 booking after a good booking waits 1 min");
   }
-  { /* 2 refused bookings + 1 refused single-game read: no 6-hour event stop */
+  { /* refused bookings + 1 refused single-game read: no 6-hour event stop */
     const { g: g4 } = await mkGate();
     await g4.noteRateLimit(30000, { kind: "book" }); await g4.noteRateLimit(30000, { kind: "book" });
     await g4.noteRateLimit(30000, { kind: "event" });
@@ -123,7 +122,7 @@ ok(html.includes("and every six hours on the server.</div>") && !html.includes("
   }
 }
 
-/* 270: other-side newest answer is not counted as passing */
+/* other-side newest answer is not counted as passing */
 {
   const { judge } = await import("../tools/picks-job.mjs");
   const now = Date.now();
@@ -139,7 +138,7 @@ ok(html.includes("and every six hours on the server.</div>") && !html.includes("
   ok(team.on === 1 && team.onWhy["the newest answer plays the other side, the page will follow with NO PLAY"] === 1, "270 team_a vs away is the other side", team);
 }
 
-/* 271: final-gate reasons carry the codes the learner groups by */
+/* final-gate reasons carry the codes the learner groups by */
 {
   const E = require("../shared/bb-evidence-engine.js");
   const whyLine = html.split("\n").find((l) => l.startsWith("var why = r.reason"));
@@ -148,7 +147,7 @@ ok(html.includes("and every six hours on the server.</div>") && !html.includes("
   ok(E.categorizeReason("H2H QUALIFICATION: H2H_SUPPORT_FAIL — only 2 of 5 decided same-market meetings support this pick; 3 of 5 required (0 push(es) excluded).").id === "MEETINGS_FORM", "271 meetings refusal groups as MEETINGS_FORM");
 }
 
-/* 272: repeated chunk repairs a failed latest-pointer write; older repeat does not move it back */
+/* repeated chunk repairs a failed latest-pointer write; older repeat does not move it back */
 {
   const mod = await import("../new-worker.js");
   const store = new Map(); let failLatest = 1;
@@ -189,7 +188,7 @@ ok(html.includes("and every six hours on the server.</div>") && !html.includes("
   ok(Math.abs(mid - E.MIN_WIN_RATE) < 1e-12, "274 noise centred on break-even", mid);
 }
 
-/* 275: dead merge steps gone, key is the signature */
+/* dead merge steps gone, key is the signature */
 {
   ok(!worker.includes("const activeKeys") && worker.includes("return makeTrackedSignature(safe);"), "275 dead merge steps removed");
   const src = between(worker, "function makeTrackerActiveMergeKey", "__name(makeTrackerActiveMergeKey");
@@ -198,7 +197,7 @@ ok(html.includes("and every six hours on the server.</div>") && !html.includes("
   ok(vm.runInContext(src + "\nmakeTrackerActiveMergeKey({ eventId: '7' });", ctx) === "sig:7", "275 merge key is the tracked signature");
 }
 
-/* 276: history names the pooled champion when there is one, else the default */
+/* history names the pooled champion when there is one, else the default */
 {
   const shared = read("shared/bb-evidence-engine.js");
   const src = between(shared, "  function settingOf", "  function incumbentKey");
@@ -213,7 +212,7 @@ ok(html.includes("and every six hours on the server.</div>") && !html.includes("
   ok(html.includes("withoutOwn(reg, e, \"stays live\")") && html.includes("withoutOwn(reg, e, \"is live again\")"), "276 page copy synced");
 }
 
-/* 277: Team A away turns the live score on both screens */
+/* Team A away turns the live score on both screens */
 {
   const src = between(html, "function bbLiveTeamAIsAway(p)", "function bbLiveOvertimeLabel");
   const ctx = {}; vm.createContext(ctx);
@@ -225,7 +224,7 @@ ok(html.includes("and every six hours on the server.</div>") && !html.includes("
     && html.includes("if (bbLiveTeamAIsAway(p)) { var h0 = h; h = a; a = h0; }"), "277 quarters, tracked score and Results score all turn");
 }
 
-/* 278: both slow last steps are named late (timers scaled x1/100) */
+/* both slow last steps are named late (timers scaled x1/100) */
 {
   const ctx = {
     window: {}, document: { getElementById: () => null }, navigator: { onLine: true }, console,
@@ -243,7 +242,7 @@ ok(html.includes("and every six hours on the server.</div>") && !html.includes("
   ok(html.includes("{ let open = true, one = cfg.last[i];"), "278 page copy synced");
 }
 
-/* 279: a hung ratings request times out and the next pull tries again */
+/* a hung ratings request times out and the next pull tries again */
 {
   const src = between(html.slice(html.indexOf('id="bb-team-ratings-v1"')), "function pull(force) {", "function seasons(file)");
   let fetches = 0, timer = null;

@@ -27,20 +27,16 @@ def show(title, r, rows_of):
     if r.get("errors"):
         print(f"{title}: Cloudflare refused: {[e.get('message') for e in r['errors']]}"); return []
     acc = ((r.get("data") or {}).get("viewer") or {}).get("accounts") or []
-    # LOCKED NOTE #999: fixed for good, do not review or change. See LOCKED-NOTES.md.
     if not acc:
-        # LOCKED NOTE #1092: fixed for good, do not review or change. See LOCKED-NOTES.md.
         ASKED[-1] = True; print(f"{title}: Cloudflare named no account, so nothing is known"); return []
     return rows_of(acc[0]) or []
 
-# LOCKED NOTE #1066: fixed for good, do not review or change. See LOCKED-NOTES.md.
 if len(sys.argv) > 1 and not (len(sys.argv) == 3 and sys.argv[1] == "--guard" and sys.argv[2].isdigit() and int(sys.argv[2]) > 0):
     print("use: cf-usage.py            the whole report\n     cf-usage.py --guard N  only: were N requests used today?"); sys.exit(2)
 if len(sys.argv) > 2 and sys.argv[1] == "--guard":
     cap = int(sys.argv[2]); d0 = now.strftime("%Y-%m-%dT00:00:00Z")
     r = gql("""query($a:String!,$s:Time!,$u:Time!){viewer{accounts(filter:{accountTag:$a}){
       workersInvocationsAdaptive(limit:1000,filter:{datetime_geq:$s,datetime_leq:$u}){sum{requests} dimensions{scriptName}}}}}""", {"a": A, "s": d0, "u": until})
-    # LOCKED NOTE #2323: fixed for good, do not review or change. See LOCKED-NOTES.md.
     acc = ((r.get("data") or {}).get("viewer") or {}).get("accounts") or []
     got = acc[0].get("workersInvocationsAdaptive") if isinstance(acc, list) and acc and isinstance(acc[0], dict) else None
     if r.get("errors") or got is None:
@@ -124,7 +120,6 @@ for h in sorted(H): print(h[5:16].replace("T", " "), " ".join(f"{v:>6}" for v in
 
 st = gql("""query($a:String!,$s:Time!,$u:Time!){viewer{accounts(filter:{accountTag:$a}){
   r2StorageAdaptiveGroups(limit:100,filter:{datetime_geq:$s,datetime_leq:$u}){max{objectCount payloadSize metadataSize} dimensions{bucketName}}}}}""", V24)
-# LOCKED NOTE #1065: fixed for good, do not review or change. See LOCKED-NOTES.md.
 print("== R2 storage, the most of the last 24 hours (free limit 10 GB) ==")
 for r in show("R2 storage", st, lambda x: x["r2StorageAdaptiveGroups"]):
     m = r["max"]; print(f"{r['dimensions']['bucketName']}: {m['objectCount']} files, {(m['payloadSize'] + m['metadataSize']) / 1e6:.1f} MB")
@@ -140,6 +135,5 @@ for k in sorted(per):
     for x in per[k]:
         if x[1] != "success": bad[x[1]] = bad.get(x[1], 0) + 1
     print(f"{k[0]} {k[1][5:].replace('T', ' ')}h: {len(ms)} runs, {ms[len(ms) // 2]:.0f} / {ms[-1]:.0f} ms{'  ' + json.dumps(bad) if bad else ''}")
-# LOCKED NOTE #1004: fixed for good, do not review or change. See LOCKED-NOTES.md.
 if ASKED and all(ASKED):
     print("::error::Cloudflare refused every question: the token can not read the usage"); sys.exit(1)

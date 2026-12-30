@@ -1,4 +1,4 @@
-/* LOCKED NOTES of the look: LOCKED NOTE #2541 (LOCKED #2541), LOCKED NOTE #2544 (LOCKED #2544). Fixed for good, see LOCKED-NOTES.md. */
+/* Holds the owner's choices: LOCKED #100. */
 /* The six engines in one app (owner's order of 29 Dec 2026, number 9): the folders under basketball's address, without a network: which file, from where, with which answer. */
 import fs from "node:fs"; import { side, SIDES } from "../functions/_side.js"; let pass = 0, fail = 0; const same = (n, a, b) => { if (JSON.stringify(a) === JSON.stringify(b)) pass++; else { fail++; console.log("  FAIL " + n + " got " + JSON.stringify(a) + " want " + JSON.stringify(b)); } };
 const O = "https://thebetceo-basketball.pages.dev", asked = [], web = (m) => async (u, i) => { asked.push([u, i.headers["If-None-Match"] || ""]); const a = m(u); if (a === "down") throw new Error("down"); return a; }, yes = (t, type, e) => new Response(t, { headers: Object.assign({ "Content-Type": type }, e ? { ETag: e } : {}) });

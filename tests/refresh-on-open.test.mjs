@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
-// LOCKED #767 LOCKED NOTE #767 refresh on open
+// LOCKED #10: refresh on open
 const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const sw = fs.readFileSync(new URL("../sw-app.js", import.meta.url), "utf8");
 const block = html.match(/\/\* REFRESH-ON-OPEN START \*\/([\s\S]*?)\/\* REFRESH-ON-OPEN END \*\//)[1];
@@ -105,7 +105,7 @@ test("the app file really compares: another page is told as changed, the same on
   const ask = async () => { let p; on.message({ data: { type: "APP_REFRESH" }, source: { postMessage: (m) => said.push(m) }, waitUntil: (x) => { p = x; } }); await p; const m = said.at(-1); return [m.type, m.ok, m.changed, m.full].join(); };
   assert.equal(await ask(), "APP_REFRESHED,true,false,false"); body = "b".repeat(3000); assert.equal(await ask(), "APP_REFRESHED,true,true,false"); assert.equal(await ask(), "APP_REFRESHED,true,false,false");
 });
-/* LOCKED #769 LOCKED NOTE #769: the page never loads itself again under the owner's hands */
+/* the page never loads itself again under the owner's hands */
 test("a chosen league stays: a new version waits behind a button, and comes after ten quiet minutes", async () => {
   const r = run({ changed: true }); let now = Date.now(); r.sandbox.Date = class extends Date { static now() { return now; } };
   r.docListeners.change[0]({ target: {} });
@@ -134,7 +134,7 @@ test("another background program with the same page is no reason to load again",
   const r = run({ changed: false, newWorker: true }); await r.sandbox.window.__refreshOnOpen.check("open"); await tick(); assert.equal(r.reloads, 0);
 });
 
-/* LOCKED #771 LOCKED NOTE #771: the refresh button says it when the newest version did not come */
+/* the refresh button says it when the newest version did not come */
 const fab = "function wait(ms) { return new Promise((r) => setTimeout(r, ms)); }\n" + html.slice(html.indexOf("  async function refreshToNewest"), html.indexOf("  function install()", html.indexOf("async function refreshToNewest")));
 async function press({ answer, page }) {
   const said = []; let reloads = 0; const on = []; const sw = { controller: answer === undefined ? null : { postMessage() { if (answer) setImmediate(() => on.slice().forEach((f) => f({ data: Object.assign({ type: "APP_REFRESHED" }, answer) }))); } }, addEventListener: (_t, f) => on.push(f), removeEventListener() {}, getRegistration: async () => null };

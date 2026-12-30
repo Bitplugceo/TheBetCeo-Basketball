@@ -1,5 +1,4 @@
 import "./no-pin-open.mjs";
-/* LOCKED NOTES of the second round: LOCKED #2342 (issue 1055) */
 /* BB-LEARN-DELETE-V1: deleted learner records leave the vault and stay gone (test data only). */
 import W from "../new-worker.js";
 let pass = 0, fail = 0; const ok = (n, c, x) => { if (c) pass++; else { fail++; console.log("  FAIL " + n + (x ? " — " + x : "")); } };
@@ -27,6 +26,5 @@ ok("a retired record sent again is skipped; a new one is stored", r.j && r.j.sto
 r = await call("GET", "batches?list=1");
 ok("retiring is not deleting: no tombstone, so the learnt base keeps it", r.j && !r.j.tombs.includes("old9"), JSON.stringify(r.j));
 r = await call("GET", "batches?list=1&meta=1");
-/* LOCKED NOTE #2342: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 ok("listing with meta answers write times without changing the ids", r.j && JSON.stringify(r.j.ids) === '["b3","new9"]' && r.j.up && r.j.up.b3 === 1700000000000 && r.j.up.new9 === 1700000000000, JSON.stringify(r.j));
 console.log(`bb learn-delete tests: ${pass} passed, ${fail} failed`); if (fail) process.exit(1);

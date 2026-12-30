@@ -1,4 +1,3 @@
-/* LOCKED NOTES of the second round: LOCKED #1495 (issue 792), LOCKED #1546 (issue 1066) */
 /* Browser regression: a full phone storage never costs a prediction (22 Dec: the saved copy of the screen took 4 of the 5 million characters, the last ten games
    could not be stored any more and every pick became NO PLAY). Synthetic data only. */
 import { createRequire } from "module"; import fs from "node:fs"; import path from "node:path"; import { fileURLToPath } from "node:url";
@@ -57,7 +56,7 @@ await open(); /* loaded again */ const again2 = await page.evaluate(() => localS
 ok("a reload keeps the values", again2);
 ok("the moved cache is there after the next start", await page.evaluate(() => localStorage.getItem("BB_SPORTY_MATCHES") === JSON.stringify({ x: "m".repeat(6e5) })));
 ok("only the teams looked at last are kept", await page.evaluate(() => { for (let i = 0; i < 90; i++) BBLast10.recordGames("nba", "t" + i, [{ id: "g" + i, completedAt: Date.now() - 864e5, homeAway: "home", homeScore: 100, awayScore: 90 }]); return Object.keys(BBLast10._state().teams).length <= 60 && BBLast10.getWindow("nba", "t89").length === 1; }));
-/* two open tabs on a full phone: the newer value of the other one counts, and its deletion too (issue 2284) */
+/* two open tabs on a full phone: the newer value of the other one counts, and its deletion too */
 await page.evaluate(() => { let n = 1 << 20, i = 0; while (n >= 8) { try { localStorage.setItem("BB_MORE_" + i++, "o".repeat(n)); } catch (_e) { n >>= 1; } if (window.bbDurable.status().fullSaves) break; } });
 const K = "BB_TWO_TABS_TEST", BIGV = 7e5, put = (p, w) => p.evaluate(async ([K, w, n]) => { localStorage.setItem(K, w + "x".repeat(n)); await window.bbDurable.flush(); }, [K, w, BIGV]), get = (p) => p.evaluate(([K, n]) => { const v = localStorage.getItem(K); return v === null ? "null" : ["first ", "second"].find((w) => v === w + "x".repeat(n)) || "another text of " + v.length; }, [K, BIGV]);
 await put(page, "first "); const other = await context.newPage(); other.on("pageerror", (e) => errors.push(String(e))); await other.goto("http://phone.test/"); await other.waitForFunction(() => window.bbDurable && window.bbDurable.status().hydrated && window.__bbPwaContinuityInstalled, { timeout: 40000 });

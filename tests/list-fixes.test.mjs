@@ -1,390 +1,5 @@
 import "./no-pin-open.mjs";
-/* LOCKED NOTES of the second round: LOCKED #1525 (issue 828), LOCKED #1526 (issue 830), LOCKED #1527 (issue 831), LOCKED #1561 (issue 1084), LOCKED #1564 (issue 1085), LOCKED #1565 (issue 1086), LOCKED #2343 (issue 1083) */
 /* Checks for the fixes made from the owner's list of 2,475 issues ("Audit issue N" in LOCKED-NOTES.md). Made-up data only, nothing is sent anywhere. */
-/* LOCKED NOTE #1181 (LOCKED #1181): issue 794, LOCKED NOTE #1182 (LOCKED #1182): issue 919, LOCKED NOTE #1184 (LOCKED #1184): issue 1157, LOCKED NOTE #1190 (LOCKED #1190): issue 1726, LOCKED NOTE #1197 (LOCKED #1197): issue 2046, LOCKED NOTE #1198 (LOCKED #1198): issue 2191, LOCKED NOTE #1200 (LOCKED #1200): issue 2315, LOCKED NOTE #1203 (LOCKED #1203): issue 2468. Fixed for good, see LOCKED-NOTES.md. */
-/* LOCKED NOTE #1159 (LOCKED #1159): issue 2334, rules of the look that stood twice. */
-/* LOCKED NOTE #1158 (LOCKED #1158): issue 2300, lines of the look that could never do anything. */
-/* LOCKED NOTE #1154 (LOCKED #1154): issue 1524, an answer of Cloudflare that is a refusal. */
-/* LOCKED NOTE #1152 (LOCKED #1152): issue 2461, a locked note that names a folder. */
-/* LOCKED NOTE #1151 (LOCKED #1151): issue 2460, a locked note whose words are no words. */
-/* LOCKED NOTE #1150 (LOCKED #1150): issue 2459, the two guards started through a link. */
-/* LOCKED NOTE #1149 (LOCKED #1149): issue 2458, a locked part called constructor. */
-/* LOCKED NOTE #1148 (LOCKED #1148): issue 2377, too many requests while booking. */
-/* LOCKED NOTE #1147 (LOCKED #1147): issue 2114, a sign-up for notifications kept with a time to come. */
-/* LOCKED NOTE #1146 (LOCKED #1146): issue 2112, the lower edge behind a half see-through window. */
-/* LOCKED NOTE #1145 (LOCKED #1145): issue 2111, the refresh button in the middle of a full page. */
-/* LOCKED NOTE #1144 (LOCKED #1144): issue 2110, two high title rows on a full page. */
-/* LOCKED NOTE #1143 (LOCKED #1143): issue 2109, leagues that begin with a number or a sign. */
-/* LOCKED NOTE #1142 (LOCKED #1142): issue 2107, Show games when the next code comes in. */
-/* LOCKED NOTE #1141 (LOCKED #1141): issue 2106, the number box of the random codes and a screen reader. */
-/* LOCKED NOTE #1140 (LOCKED #1140): issue 1063, games already used in a random code. */
-/* LOCKED NOTE #1139 (LOCKED #1139): issue 2336, won and lost in the log of past matches. */
-/* LOCKED NOTE #1138 (LOCKED #1138): issue 2335, the error button before the page is ready. */
-/* LOCKED NOTE #1137 (LOCKED #1137): issue 2298, the Edge Lab on a phone held sideways. */
-/* LOCKED NOTE #1136 (LOCKED #1136): issue 2295, the tables of the Edge Lab. */
-/* LOCKED NOTE #1135 (LOCKED #1135): issue 2299, the turning wheel on a phone that wants little movement. */
-/* LOCKED NOTE #1134 (LOCKED #1134): issue 2296, green and red words on white. */
-/* LOCKED NOTE #1133 (LOCKED #1133): issue 2281, more leagues than the table shows. */
-/* LOCKED NOTE #1132 (LOCKED #1132): issue 2279, a match opened before its prediction is ready. */
-/* LOCKED NOTE #1131 (LOCKED #1131): issue 2288, a pick that the meetings no longer back. */
-/* LOCKED NOTE #1130 (LOCKED #1130): issue 2287, the same pick kept twice. */
-/* LOCKED NOTE #1129 (LOCKED #1129): issue 2286, a chance above 1 in the line watch. */
-/* LOCKED NOTE #1128 (LOCKED #1128): issue 2272, the colour of the PREDICTIONS button. */
-/* LOCKED NOTE #1127 (LOCKED #1127): issue 2338, the PREDICTIONS button and a screen reader. */
-/* LOCKED NOTE #1126 (LOCKED #1126): issue 2294, the PIN field when the app starts locked. */
-/* LOCKED NOTE #1125 (LOCKED #1125): issue 2451, the count of typed numbers after the screen closes. */
-/* LOCKED NOTE #1124 (LOCKED #1124): issue 2462, the PIN when the server can not be reached. */
-/* LOCKED NOTE #1123 (LOCKED #1123): issue 2292, the PIN after an answer. */
-/* LOCKED NOTE #1122 (LOCKED #1122): issue 2293, an unlock on a phone with a wrong clock. */
-/* LOCKED NOTE #1121 (LOCKED #1121): issue 2291, an error page that says there is no PIN. */
-/* LOCKED NOTE #1120 (LOCKED #1120): issue 2463, the small text under the PIN. */
-/* LOCKED NOTE #1119 (LOCKED #1119): issue 2289, a wrong PIN and a screen reader. */
-/* LOCKED NOTE #1118 (LOCKED #1118): issue 2133, a locked note without a title or a file. */
-/* LOCKED NOTE #1117 (LOCKED #1117): issue 2130, an empty file in the storage. */
-/* LOCKED NOTE #1116 (LOCKED #1116): issue 2119, a broken row among the recorded prices. */
-/* LOCKED NOTE #1115 (LOCKED #1115): issue 2118, the plus and minus of one single game. */
-/* LOCKED NOTE #1114 (LOCKED #1114): issue 2098, a login message while booking. */
-/* LOCKED NOTE #1113 (LOCKED #1113): issue 1968, the badge of the data quality. */
-/* LOCKED NOTE #1112 (LOCKED #1112): issue 1975, a status of the brain dated in the future. */
-/* LOCKED NOTE #1111 (LOCKED #1111): issue 1974, one pick with a date that can not be. */
-/* LOCKED NOTE #1110 (LOCKED #1110): issue 1972, the panel of the notifications. */
-/* LOCKED NOTE #1109 (LOCKED #1109): issue 1970, a settled pick that could not be told. */
-/* LOCKED NOTE #1108 (LOCKED #1108): issue 1955, two taps on the refresh button. */
-/* LOCKED NOTE #1107 (LOCKED #1107): issue 1953, a match without a day in the test of the lock. */
-/* LOCKED NOTE #1106 (LOCKED #1106): issue 1952, a random code without games. */
-/* LOCKED NOTE #1105 (LOCKED #1105): issue 1951, the switch to all picks. */
-/* LOCKED NOTE #1104 (LOCKED #1104): issue 1949, a match that stands twice in the slip. */
-/* LOCKED NOTE #1103 (LOCKED #1103): issue 1948, codes booked in two tabs. */
-/* LOCKED NOTE #1102 (LOCKED #1102): issue 1946, the button on the Learning page that copies it all. */
-/* LOCKED NOTE #1101 (LOCKED #1101): issue 1940, a very long question at the lock. */
-/* LOCKED NOTE #1100 (LOCKED #1100): issue 1935, a slip that changes while its codes are booked. */
-/* LOCKED NOTE #1099 (LOCKED #1099): issue 1933, what the small number of requests counts. */
-/* LOCKED NOTE #1098 (LOCKED #1098): issue 1931, an empty debug log with a level chosen. */
-/* LOCKED NOTE #1097 (LOCKED #1097): issue 1891, the word at the end of a background run. */
-/* LOCKED NOTE #1096 (LOCKED #1096): issue 1710, the address of a phone for notifications. */
-/* LOCKED NOTE #1095 (LOCKED #1095): issue 1675, one bad answer of GitHub to the clock. */
-/* LOCKED NOTE #1094 (LOCKED #1094): issue 1654, a bucket that is not there. */
-/* LOCKED NOTE #1093 (LOCKED #1093): issue 1648, a stored key without its secret half. */
-/* LOCKED NOTE #1092 (LOCKED #1092): issue 1645, a report on the use of Cloudflare without any account. */
-/* LOCKED NOTE #1091 (LOCKED #1091): issue 1643, a list of locked notes that is no list, or names a file outside. */
-/* LOCKED NOTE #1090 (LOCKED #1090): issue 1646, a PIN that is set while the app stands open. */
-/* LOCKED NOTE #1089 (LOCKED #1089): issue 1635, the same market in another spelling at the bookmaker. */
-/* LOCKED NOTE #1088 (LOCKED #1088): issue 1631, a win chance that is no number in the copied slip. */
-/* LOCKED NOTE #1087 (LOCKED #1087): issue 1622, a phone held sideways. */
-/* LOCKED NOTE #1086 (LOCKED #1086): issue 1621, a stored game of a later day, or with a state nobody knows. */
-/* LOCKED NOTE #1085 (LOCKED #1085): issue 1605, an old fault that comes back with other blanks. */
-/* LOCKED NOTE #1084 (LOCKED #1084): issue 1582, a game that was moved over midnight. */
-/* LOCKED NOTE #1083 (LOCKED #1083): issue 1574, a wrongly written option for the private brain. */
-/* LOCKED NOTE #1082 (LOCKED #1082): issue 1573, an option that the page builder does not know. */
-/* LOCKED NOTE #1081 (LOCKED #1081): issue 1553, the PIN typed from another website. */
-/* LOCKED NOTE #1080 (LOCKED #1080): issue 1532, the crash screen. */
-/* LOCKED NOTE #1079 (LOCKED #1079): issue 1531, the buttons that are only a sign. */
-/* LOCKED NOTE #1078 (LOCKED #1078): issue 1528, the question before deleting on a very small screen. */
-/* LOCKED NOTE #1077 (LOCKED #1077): issue 1519, stored keys for the notifications that do not belong together. */
-/* LOCKED NOTE #1076 (LOCKED #1076): issue 1507, a page that cannot start because of a broken line. */
-/* LOCKED NOTE #1075 (LOCKED #1075): issue 1391, the tries that are left before a wait. */
-/* LOCKED NOTE #1074 (LOCKED #1074): issue 1371, the remark about whole lines in the slip part. */
-/* LOCKED NOTE #1073 (LOCKED #1073): issue 1346, more than 200 times at which the page must look again. */
-/* LOCKED NOTE #1072 (LOCKED #1072): issue 1325, an answer of SportyBet that is only a code. */
-/* LOCKED NOTE #1071 (LOCKED #1071): issue 1320, the log that is open while new lines come in. */
-/* LOCKED NOTE #1070 (LOCKED #1070): issue 1267, the test of the brain watch. */
-/* LOCKED NOTE #1069 (LOCKED #1069): issue 1244, the words in the table that can be tapped. */
-/* LOCKED NOTE #1068 (LOCKED #1068): issue 1237, the sections that open and close. */
-/* LOCKED NOTE #1067 (LOCKED #1067): issue 1222, a run without a time, or dated tomorrow. */
-/* LOCKED NOTE #1066 (LOCKED #1066): issue 1221, the usage guard without its number. */
-/* LOCKED NOTE #1065 (LOCKED #1065): issue 1220, the words about the storage in the usage report. */
-/* LOCKED NOTE #1064 (LOCKED #1064): issue 1218, the beginning of an HTML note inside a script file. */
-/* LOCKED NOTE #1063 (LOCKED #1063): issue 1217, the brain started from another folder. */
-/* LOCKED NOTE #1062 (LOCKED #1062): issue 1216, the key of the private brain that is shown. */
-/* LOCKED NOTE #1061 (LOCKED #1061): issue 1213, the version of Playwright. */
-/* LOCKED NOTE #1060 (LOCKED #1060): issue 1212, the version of Node. */
-/* LOCKED NOTE #1059 (LOCKED #1059): issue 1208, the key that can start jobs. */
-/* LOCKED NOTE #1058 (LOCKED #1058): issue 1205, the distance of a league in the settings test. */
-/* LOCKED NOTE #1057 (LOCKED #1057): issue 1204, two meetings that both ended on the line, in the settings test. */
-/* LOCKED NOTE #1056 (LOCKED #1056): issue 1194, a played pick without the time it was made. */
-/* LOCKED NOTE #1055 (LOCKED #1055): issue 1186, the head of the table when there is no pick. */
-/* LOCKED NOTE #1054 (LOCKED #1054): issue 1185, the way back to Tracked Picks. */
-/* LOCKED NOTE #1053 (LOCKED #1053): issue 1184, the league and match boxes. */
-/* LOCKED NOTE #1052 (LOCKED #1052): issue 1182, the two score boxes when one name takes two lines. */
-/* LOCKED NOTE #1051 (LOCKED #1051): issue 1181, the edges of the settle boxes and of Cancel. */
-/* LOCKED NOTE #1050 (LOCKED #1050): issue 1180, the page behind the settle card and the delete question. */
-/* LOCKED NOTE #1049 (LOCKED #1049): issue 1179, the first game of each piece in the settings test. */
-/* LOCKED NOTE #1048 (LOCKED #1048): issue 1178, the drawing of the mixed-up results in the settings test. */
-/* LOCKED NOTE #1047 (LOCKED #1047): issue 1175, the card for settling by hand on a phone on its side. */
-/* LOCKED NOTE #1046 (LOCKED #1046): issue 1090, Main and All in the results. */
-/* LOCKED NOTE #1045 (LOCKED #1045): issue 1089, a state of the brain with words where numbers belong. */
-/* LOCKED NOTE #1044 (LOCKED #1044): issue 1088, the last steps of the raid. */
-/* LOCKED NOTE #1043 (LOCKED #1043): issue 1087, a pick that the second rule could not judge. */
-/* LOCKED NOTE #1042 (LOCKED #1042): issue 1086, the page after a screen is closed. */
-/* LOCKED NOTE #1041 (LOCKED #1041): issue 1083, the place that had the focus before a copy. */
-/* LOCKED NOTE #1040 (LOCKED #1040): issue 1078, a saved selection without its line. */
-/* LOCKED NOTE #1039 (LOCKED #1039): issue 1062, the words about split codes. */
-/* LOCKED NOTE #1038 (LOCKED #1038): issue 1045, the stored count of server requests. */
-/* LOCKED NOTE #1037 (LOCKED #1037): issue 1033, a notice when every phone has it switched off. */
-/* LOCKED NOTE #1036 (LOCKED #1036): issue 1017, a word in the place of a grade. */
-/* LOCKED NOTE #1035 (LOCKED #1035): issue 1016, a pick whose chance is no chance. */
-/* LOCKED NOTE #1034 (LOCKED #1034): issue 1013, the league window opens at the league that is chosen. */
-/* LOCKED NOTE #1033 (LOCKED #1033): issue 996, the chance of a push on a whole line that moved. */
-/* LOCKED NOTE #1032 (LOCKED #1032): issue 967, the alarm button at the top when there is no alarm. */
-/* LOCKED NOTE #1031 (LOCKED #1031): issue 756, which button is chosen, for one who does not see the colour. */
-/* LOCKED NOTE #1030 (LOCKED #1030): issue 755, colours and sizes that were hard to read (issues 755, 964, 965, 987, 989 to 993). */
-/* LOCKED NOTE #1029 (LOCKED #1029): issue 754, a pick without a time. */
-/* LOCKED NOTE #1028 (LOCKED #1028): issue 750, a pick on the winner alone in Auto Parlay. */
-/* LOCKED NOTE #1027 (LOCKED #1027): issue 748, the league window and the keyboard. */
-/* LOCKED NOTE #1026 (LOCKED #1026): issue 720, a new shared file that nobody names. */
-/* LOCKED NOTE #1025 (LOCKED #1025): issue 719, the rule about the marks in the code. */
-/* LOCKED NOTE #1024 (LOCKED #1024): issue 710, old words in the notes: four engines. */
-/* LOCKED NOTE #1023 (LOCKED #1023): issue 606, the start of the next hour when the files could not be fetched. */
-/* LOCKED NOTE #1022 (LOCKED #1022): issue 605, the check of the locked blocks on other branches. */
-/* LOCKED NOTE #1021 (LOCKED #1021): issue 604, 0 or a word as the number of games of a background run. */
-/* LOCKED NOTE #1020 (LOCKED #1020): issue 603, a daily backtest that stores nothing. */
-/* LOCKED NOTE #1019 (LOCKED #1019): issue 601, several jobs that wait for each other. */
-/* LOCKED NOTE #1018 (LOCKED #1018): issue 597, bets that only exist in the newer games. */
-/* LOCKED NOTE #1017 (LOCKED #1017): issue 596, a market without games to choose on. */
-/* LOCKED NOTE #1016 (LOCKED #1016): issue 594, a finished game that lies in the future. */
-/* LOCKED NOTE #1015 (LOCKED #1015): issue 590, a note that only holds the head of a function. */
-/* LOCKED NOTE #1014 (LOCKED #1014): issue 587, the private key after a fault. */
-/* LOCKED NOTE #1013 (LOCKED #1013): issue 586, a market for which nothing could be chosen. */
-/* LOCKED NOTE #1012 (LOCKED #1012): issue 585, a prediction exactly on the line. */
-/* LOCKED NOTE #1011 (LOCKED #1011): issue 584, the older formula where it had no number. */
-/* LOCKED NOTE #1010 (LOCKED #1010): issue 580, a result whose first period is missing. */
-/* LOCKED NOTE #1009 (LOCKED #1009): issue 577, a line at which both sides are exactly even. */
-/* LOCKED NOTE #1008 (LOCKED #1008): issue 575, a phone that signs up with a key that is none. */
-/* LOCKED NOTE #1007 (LOCKED #1007): issue 574, an old unlock token in the address beside a good one. */
-/* LOCKED NOTE #1006 (LOCKED #1006): issue 552, a job started by hand on another branch. */
-/* LOCKED NOTE #1005 (LOCKED #1005): issue 549, two brains at the same time. */
-/* LOCKED NOTE #1004 (LOCKED #1004): issue 547, the look at the use of Cloudflare when every question is refused. */
-/* LOCKED NOTE #1003 (LOCKED #1003): issue 537, the small file server of the background run. */
-/* LOCKED NOTE #1002 (LOCKED #1002): issue 533, a settings run without competitions, or with a thread that stops. */
-/* LOCKED NOTE #1001 (LOCKED #1001): issue 519, a list of files that breaks off. */
-/* LOCKED NOTE #1000 (LOCKED #1000): issue 512, a daily job behind many runs by hand. */
-/* LOCKED NOTE #999 (LOCKED #999): issue 511, an answer about the use of Cloudflare without an account. */
-/* LOCKED NOTE #998 (LOCKED #998): issue 510, a shared file that would end the script of the page. */
-/* LOCKED NOTE #997 (LOCKED #997): issue 508, the check with mixed-up results. */
-/* LOCKED NOTE #996 (LOCKED #996): issue 500, names with letters like ø, æ, ß and ł. */
-/* LOCKED NOTE #995 (LOCKED #995): issue 463, files that must never go into the public repository. */
-/* LOCKED NOTE #994 (LOCKED #994): issue 457, a booking code that is no text. */
-/* LOCKED NOTE #993 (LOCKED #993): issue 452, an answer about the requests that is no count. */
-/* LOCKED NOTE #992 (LOCKED #992): issue 451, the count of server requests at midnight. */
-/* LOCKED NOTE #991 (LOCKED #991): issue 430, the watch of the learning when the server says no. */
-/* LOCKED NOTE #990 (LOCKED #990): issue 426, a keyboard in the results view. */
-/* LOCKED NOTE #989 (LOCKED #989): issue 425, the results view every ten seconds. */
-/* LOCKED NOTE #988 (LOCKED #988): issue 424, leftovers in the results view. */
-/* LOCKED NOTE #987 (LOCKED #987): issue 423, the league filter of the results when it is on. */
-/* LOCKED NOTE #986 (LOCKED #986): issue 407, two quick taps on copy. */
-/* LOCKED NOTE #985 (LOCKED #985): issue 406, long lists that are kept with a booking code. */
-/* LOCKED NOTE #984 (LOCKED #984): issue 405, random codes when too few games are left. */
-/* LOCKED NOTE #983 (LOCKED #983): issue 404, the booking button while a booking runs. */
-/* LOCKED NOTE #982 (LOCKED #982): issue 399, a used game with a time in the future. */
-/* LOCKED NOTE #981 (LOCKED #981): issue 398, a saved booking code. */
-/* LOCKED NOTE #980 (LOCKED #980): issue 396, whether the slip has changed. */
-/* LOCKED NOTE #979 (LOCKED #979): issue 393, the mode is changed three times under one game. */
-/* LOCKED NOTE #978 (LOCKED #978): issue 387, Auto Parlay with a keyboard. */
-/* LOCKED NOTE #977 (LOCKED #977): issue 385, whether an Auto Parlay run is at work. */
-/* LOCKED NOTE #976 (LOCKED #976): issue 384, a list where a map belongs in the saved Auto Parlay. */
-/* LOCKED NOTE #975 (LOCKED #975): issue 380, the colour of the main button in the learning page. */
-/* LOCKED NOTE #974 (LOCKED #974): issue 354, the turning wheel. */
-/* LOCKED NOTE #973 (LOCKED #973): issue 416, a broken saved place of the refresh button. */
-/* LOCKED NOTE #972 (LOCKED #972): issue 420, two sign-ups for notifications at the same time. */
-/* LOCKED NOTE #971 (LOCKED #971): issue 417, a broken notifications setting. */
-/* LOCKED NOTE #970 (LOCKED #970): issue 341, words of the server in the notifications card. */
-/* LOCKED NOTE #969 (LOCKED #969): issue 329, thickness of letters in the tracker that never counted. */
-/* LOCKED NOTE #968 (LOCKED #968): issue 316, a lock note on an input block that can not be read. */
-/* LOCKED NOTE #967 (LOCKED #967): issue 312, the hidden box of a copy that failed. */
-/* LOCKED NOTE #966 (LOCKED #966): issue 305, what was asked on days that are over. */
-/* LOCKED NOTE #965 (LOCKED #965): issue 273, which games the 60% rule counts. */
-/* LOCKED NOTE #964 (LOCKED #964): issue 272, a message without content. */
-/* LOCKED NOTE #963 (LOCKED #963): issue 266, scores of the parts that are no list. */
-/* LOCKED NOTE #962 (LOCKED #962): issue 264, a prediction that is prepared twice. */
-/* LOCKED NOTE #961 (LOCKED #961): issue 230, a second end mark in the page. */
-/* LOCKED NOTE #960 (LOCKED #960): issue 228, a locked file that is gone. */
-/* LOCKED NOTE #959 (LOCKED #959): issue 227, a locked note that is broken. */
-/* LOCKED NOTE #958 (LOCKED #958): issue 226, a line that never differed. */
-/* LOCKED NOTE #957 (LOCKED #957): issue 184, a function that stands twice in the page. */
-/* LOCKED NOTE #956 (LOCKED #956): issue 165, a season with many parts. */
-/* LOCKED NOTE #955 (LOCKED #955): issue 224, a day that does not exist. */
-/* LOCKED NOTE #954 (LOCKED #954): issue 209, the count of saved answers on the health page. */
-/* LOCKED NOTE #953 (LOCKED #953): issue 198, a game to watch that starts in a hundred years. */
-/* LOCKED NOTE #952 (LOCKED #952): issue 197, the list of games whose message was sent. */
-/* LOCKED NOTE #951 (LOCKED #951): issue 194, the first question of a browser. */
-/* LOCKED NOTE #950 (LOCKED #950): issue 161, the address of a phone for messages. */
-/* LOCKED NOTE #949 (LOCKED #949): issue 159, a slip that is too long. */
-/* LOCKED NOTE #948 (LOCKED #948): issue 147, the count for one user. */
-/* LOCKED NOTE #947 (LOCKED #947): issue 146, a list of stored files that just fits. */
-/* LOCKED NOTE #946 (LOCKED #946): issue 145, the old tracker and the reports of a user in the clean-up. */
-/* LOCKED NOTE #945 (LOCKED #945): issue 144, who may start the clean-up. */
-/* LOCKED NOTE #944 (LOCKED #944): issue 142, the learner reports in the list of what is stored. */
-/* LOCKED NOTE #943 (LOCKED #943): issue 141, the same pick twice in one parcel. */
-/* LOCKED NOTE #942 (LOCKED #942): issue 140, the limit of a learner record. */
-/* LOCKED NOTE #941 (LOCKED #941): issue 137, a learner report that comes in late. */
-/* LOCKED NOTE #940 (LOCKED #940): issue 136, a list of learner records that is longer than the pages read. */
-/* LOCKED NOTE #939 (LOCKED #939): issue 134, a snapshot looked up by a word. */
-/* LOCKED NOTE #938 (LOCKED #938): issue 132, the line in the name of a pick on the server. */
-/* LOCKED NOTE #937 (LOCKED #937): issue 220, the clock of the two background jobs. */
-/* LOCKED NOTE #936 (LOCKED #936): issue 187, the end time of a round that has begun anew. */
-/* LOCKED NOTE #935 (LOCKED #935): issue 221, one turn of the results job. */
-/* LOCKED NOTE #934 (LOCKED #934): issue 131, a saved result that can not be read. */
-/* LOCKED NOTE #933 (LOCKED #933): issue 124, the count of the stored memory when it just fits. */
-/* LOCKED NOTE #932 (LOCKED #932): issue 122, the user changes while the background job reads a list. */
-/* LOCKED NOTE #931 (LOCKED #931): issue 119, a list of records longer than can be read. */
-/* LOCKED NOTE #930 (LOCKED #930): issue 218, two notes about the same absent player. */
-/* LOCKED NOTE #929 (LOCKED #929): issue 214, the net rating when it is a text. */
-/* LOCKED NOTE #928 (LOCKED #928): issue 206, games without a number in the window of the past. */
-/* LOCKED NOTE #927 (LOCKED #927): issue 205, the table of the win chance by grade. */
-/* LOCKED NOTE #926 (LOCKED #926): issue 203, games of the same moment in the test of the learner. */
-/* LOCKED NOTE #925 (LOCKED #925): issue 179, two equal copies of a record. */
-/* LOCKED NOTE #924 (LOCKED #924): issue 201, a void pick in the check of the saved list. */
-/* LOCKED NOTE #923 (LOCKED #923): issue 176, an empty row in a table of the lab. */
-/* LOCKED NOTE #922 (LOCKED #922): issue 175, lines for the log that were made and thrown away. */
-/* LOCKED NOTE #921 (LOCKED #921): issue 109, the size of a learner record. */
-/* LOCKED NOTE #920 (LOCKED #920): issue 103, a time that is a number written as text. */
-/* LOCKED NOTE #919 (LOCKED #919): issue 97, a switch of the ledger that did nothing. */
-/* LOCKED NOTE #918 (LOCKED #918): issue 94, whether the fact base was saved. */
-/* LOCKED NOTE #917 (LOCKED #917): issue 90, a market with a strange name in the insights. */
-/* LOCKED NOTE #916 (LOCKED #916): issue 69, the warning about a wrong date. */
-/* LOCKED NOTE #915 (LOCKED #915): issue 65, leagues that begin with an accented letter. */
-/* LOCKED NOTE #914 (LOCKED #914): issue 64, a match list that takes too long. */
-/* LOCKED NOTE #913 (LOCKED #913): issue 57, the days in one parcel of picks. */
-/* LOCKED NOTE #912 (LOCKED #912): issue 52, an impossible score in the tracker. */
-/* LOCKED NOTE #911 (LOCKED #911): issue 51, the recent win rate and capital letters. */
-/* LOCKED NOTE #910 (LOCKED #910): issue 49, the line at the pick when a field is empty. */
-/* LOCKED NOTE #909 (LOCKED #909): issue 31, dead branches in the tracker. */
-/* LOCKED NOTE #908 (LOCKED #908): issue 11, a colour name that no part of the page used. */
-/* LOCKED NOTE #907 (LOCKED #907): issue 2429, an old answer and a pick on NO PLAY. */
-/* LOCKED NOTE #906 (LOCKED #906): issue 2284, two open tabs on a full phone. */
-/* LOCKED NOTE #905 (LOCKED #905): issue 2278, the same two a day later. */
-/* LOCKED NOTE #904 (LOCKED #904): issue 2274, a field you tap in the dark mode. */
-/* LOCKED NOTE #903 (LOCKED #903): issue 2141, requests that hang. */
-/* LOCKED NOTE #902 (LOCKED #902): issue 2100, a split into more codes than the list holds. */
-/* LOCKED NOTE #901 (LOCKED #901): issue 2091, the fault of the line recorder after midnight. */
-/* LOCKED NOTE #900 (LOCKED #900): issue 2040, unlocked in another tab. */
-/* LOCKED NOTE #899 (LOCKED #899): issue 1967, a read of the large storage that breaks off. */
-/* LOCKED NOTE #898 (LOCKED #898): issue 1945, Clear while a league is loading. */
-/* LOCKED NOTE #897 (LOCKED #897): issue 1944, the box of a NO PLAY. */
-/* LOCKED NOTE #896 (LOCKED #896): issue 1941, a PIN that is no PIN. */
-/* LOCKED NOTE #895 (LOCKED #895): issue 1938, the count after a booking. */
-/* LOCKED NOTE #894 (LOCKED #894): issue 1937, the question about the rest of the games. */
-/* LOCKED NOTE #893 (LOCKED #893): issue 1665, a background run that could not load any match. */
-/* LOCKED NOTE #892 (LOCKED #892): issue 1629, looking at the list of leagues. */
-/* LOCKED NOTE #891 (LOCKED #891): issue 1627, games that failed, after a run. */
-/* LOCKED NOTE #890 (LOCKED #890): issue 1626, the lock in Auto Parlay. */
-/* LOCKED NOTE #889 (LOCKED #889): issue 1579, a match that was called off and planned again. */
-/* LOCKED NOTE #888 (LOCKED #888): issue 1530, the word TEST on the head-to-head box. */
-/* LOCKED NOTE #887 (LOCKED #887): issue 1242, a pick that changes while your settle window is open. */
-/* LOCKED NOTE #886 (LOCKED #886): issue 1241, a match without a result. */
-/* LOCKED NOTE #885 (LOCKED #885): issue 1224, locking the engine in another tab. */
-/* LOCKED NOTE #884 (LOCKED #884): issue 1177, games without a rating in the settings test. */
-/* LOCKED NOTE #883 (LOCKED #883): issue 1176, the strength of an opponent in the settings test. */
-/* LOCKED NOTE #882 (LOCKED #882): issue 1084, messages after the server lost your phone. */
-/* LOCKED NOTE #881 (LOCKED #881): issue 1061, clearing the codes while a booking runs. */
-/* LOCKED NOTE #880 (LOCKED #880): issue 988, the boxes in the list of leagues. */
-/* LOCKED NOTE #879 (LOCKED #879): issue 981, a line that SportyBet refuses while booking. */
-/* LOCKED NOTE #878 (LOCKED #878): issue 966, a phone that goes dark or light while the page is open. */
-/* LOCKED NOTE #877 (LOCKED #877): issue 876, the numbers of teams and players after one failed try. */
-/* LOCKED NOTE #876 (LOCKED #876): issue 864, the overall state in the health report. */
-/* LOCKED NOTE #875 (LOCKED #875): issue 861, the word beside a team or player. */
-/* LOCKED NOTE #874 (LOCKED #874): issue 753, old messages in Auto Parlay. */
-/* LOCKED NOTE #873 (LOCKED #873): issue 752, the Pause button of Auto Parlay. */
-/* LOCKED NOTE #872 (LOCKED #872): issue 743, a question to a server that never answers. */
-/* LOCKED NOTE #871 (LOCKED #871): issue 602, the clock that starts a missed hourly run. */
-/* LOCKED NOTE #870 (LOCKED #870): issue 583, the control with mixed-up results. */
-/* LOCKED NOTE #869 (LOCKED #869): issue 582, the league average in the settings test. */
-/* LOCKED NOTE #868 (LOCKED #868): issue 581, the share of games with a score in the recorder's report. */
-/* LOCKED NOTE #867 (LOCKED #867): issue 559, the meetings in the settings test. */
-/* LOCKED NOTE #866 (LOCKED #866): issue 522, the good last looks in the recorder's report. */
-/* LOCKED NOTE #865 (LOCKED #865): issue 517, the two halves of a Cloudbet record. */
-/* LOCKED NOTE #864 (LOCKED #864): issue 548, jobs on GitHub that hang. */
-/* LOCKED NOTE #863 (LOCKED #863): issue 543, a key that you delete on GitHub. */
-/* LOCKED NOTE #862 (LOCKED #862): issue 541, two pushes shortly after each other. */
-/* LOCKED NOTE #861 (LOCKED #861): issue 516, the price in the money check. */
-/* LOCKED NOTE #860 (LOCKED #860): issue 429, Military Raid and a phone that thinks it is offline. */
-/* LOCKED NOTE #859 (LOCKED #859): issue 428, a second Military Raid while a slow part of the first still runs. */
-/* LOCKED NOTE #858 (LOCKED #858): issue 421, the leagues you chose in Results. */
-/* LOCKED NOTE #857 (LOCKED #857): issue 418, a result that was called too early. */
-/* LOCKED NOTE #856 (LOCKED #856): issue 410, forgetting the predictions, and clearing the slip. */
-/* LOCKED NOTE #855 (LOCKED #855): issue 400, the games left out of a split code that failed. */
-/* LOCKED NOTE #854 (LOCKED #854): issue 397, booking codes that the phone can not save. */
-/* LOCKED NOTE #853 (LOCKED #853): issue 383, the league list: search and letters. */
-/* LOCKED NOTE #852 (LOCKED #852): issue 352, a tap on a match while the engine works on another one. */
-/* LOCKED NOTE #851 (LOCKED #851): issue 349, the menus of the jobs. */
-/* LOCKED NOTE #850 (LOCKED #850): issue 347, a late job that could not be started. */
-/* LOCKED NOTE #849 (LOCKED #849): issue 342, the last column in Results. */
-/* LOCKED NOTE #848 (LOCKED #848): issue 315, a pick that goes to a whole line. */
-/* LOCKED NOTE #847 (LOCKED #847): issue 314, a slip of games that were all refused before. */
-/* LOCKED NOTE #846 (LOCKED #846): issue 311, an empty box "games per code". */
-/* LOCKED NOTE #845 (LOCKED #845): issue 310, a tap on Split or Shuffle while a booking runs. */
-/* LOCKED NOTE #844 (LOCKED #844): issue 309, the time range of a split code. */
-/* LOCKED NOTE #843 (LOCKED #843): issue 308, Split and Shuffle during a booking. */
-/* LOCKED NOTE #842 (LOCKED #842): issue 307, a new key for notifications. */
-/* LOCKED NOTE #841 (LOCKED #841): issue 306, the second storage after six failed saves. */
-/* LOCKED NOTE #840 (LOCKED #840): issue 302, a game that starts while its line is looked at. */
-/* LOCKED NOTE #839 (LOCKED #839): issue 284, line 0 on the crash page. */
-/* LOCKED NOTE #838 (LOCKED #838): issue 283, the sync code and an open pick. */
-/* LOCKED NOTE #837 (LOCKED #837): issue 277, the number of the formula. */
-/* LOCKED NOTE #836 (LOCKED #836): issue 275, the look at the server after a deploy. */
-/* LOCKED NOTE #835 (LOCKED #835): issue 274, a raid whose first repair still runs. */
-/* LOCKED NOTE #834 (LOCKED #834): issue 269, a change of the server's settings or the app's file. */
-/* LOCKED NOTE #833 (LOCKED #833): issue 268, the recorder that cannot read its own notes. */
-/* LOCKED NOTE #832 (LOCKED #832): issue 232, refusals of the source. */
-/* LOCKED NOTE #831 (LOCKED #831): issue 231, an empty entry in the source's list of leagues. */
-/* LOCKED NOTE #830 (LOCKED #830): issue 217, the notification part of the page. */
-/* LOCKED NOTE #829 (LOCKED #829): issue 212, the settled count of the report. */
-/* LOCKED NOTE #828 (LOCKED #828): issue 208, requests of the server that hang. */
-/* LOCKED NOTE #827 (LOCKED #827): issue 207, a damaged push file. */
-/* LOCKED NOTE #826 (LOCKED #826): issue 196, a "game settled" message. */
-/* LOCKED NOTE #825 (LOCKED #825): issue 193, an empty entry in a list of games or lines. */
-/* LOCKED NOTE #824 (LOCKED #824): issue 192, an older piece of lines read later. */
-/* LOCKED NOTE #823 (LOCKED #823): issue 191, requests of the jobs. */
-/* LOCKED NOTE #822 (LOCKED #822): issue 186, the rest of the repair job. */
-/* LOCKED NOTE #821 (LOCKED #821): issue 180, a broken entry in the absences file. */
-/* LOCKED NOTE #820 (LOCKED #820): issue 178, a record without a game date. */
-/* LOCKED NOTE #819 (LOCKED #819): issue 177, the settle buttons you opened. */
-/* LOCKED NOTE #818 (LOCKED #818): issue 168, two records of one Cloudbet game. */
-/* LOCKED NOTE #817 (LOCKED #817): issue 164, a game still being played. */
-/* LOCKED NOTE #816 (LOCKED #816): issue 162, a "game settled" message that could not be sent. */
-/* LOCKED NOTE #815 (LOCKED #815): issue 158, a booking number that could not be checked. */
-/* LOCKED NOTE #814 (LOCKED #814): issue 139, a damaged tracker file. */
-/* LOCKED NOTE #813 (LOCKED #813): issue 138, the maintenance stop. */
-/* LOCKED NOTE #812 (LOCKED #812): issue 135, the details of a kept pick. */
-/* LOCKED NOTE #811 (LOCKED #811): issue 121, a settle job that was switched off. */
-/* LOCKED NOTE #810 (LOCKED #810): issue 120, another user of the settle job. */
-/* LOCKED NOTE #809 (LOCKED #809): issue 118, a record that could not be read once. */
-/* LOCKED NOTE #808 (LOCKED #808): issue 117, older predictions in the form repair. */
-/* LOCKED NOTE #807 (LOCKED #807): issue 116, a missing score on the server. */
-/* LOCKED NOTE #806 (LOCKED #806): issue 110, games without a market. */
-/* LOCKED NOTE #805 (LOCKED #805): issue 106, a storage that could not be read. */
-/* LOCKED NOTE #804 (LOCKED #804): issue 105, a deleted learner record. */
-/* LOCKED NOTE #803 (LOCKED #803): issue 104, names with accents and other letters. */
-/* LOCKED NOTE #802 (LOCKED #802): issue 102, the learner's numbers. */
-/* LOCKED NOTE #801 (LOCKED #801): issue 96, the waiting games after a correction. */
-/* LOCKED NOTE #800 (LOCKED #800): issue 95, wrong pushes. */
-/* LOCKED NOTE #799 (LOCKED #799): issue 93, recovered games that could not be saved. */
-/* LOCKED NOTE #798 (LOCKED #798): issue 92, a recovered game in conflict. */
-/* LOCKED NOTE #797 (LOCKED #797): issue 89, a handicap without a line. */
-/* LOCKED NOTE #796 (LOCKED #796): issue 86, a team's own correction. */
-/* LOCKED NOTE #795 (LOCKED #795): issue 82, old open games. */
-/* LOCKED NOTE #793 (LOCKED #793): issue 1, no zoom on a tap. */
-/* LOCKED NOTE #792 (LOCKED #792): issue 78, a training started by hand. */
-/* LOCKED NOTE #791 (LOCKED #791): issue 77, an empty entry in the learner's storage. */
-/* LOCKED NOTE #790 (LOCKED #790): issue 76, predictions made while the learner's storage opens. */
-/* LOCKED NOTE #789 (LOCKED #789): issue 70, a slow storage does not cost the saved tracker. */
-/* LOCKED NOTE #788 (LOCKED #788): issue 58, one tracker refresh at a time. */
-/* LOCKED NOTE #787 (LOCKED #787): issue 53, the full details of a pick are sent later. */
-/* LOCKED NOTE #786 (LOCKED #786): issue 50, a bet that was given back is no result. */
-/* LOCKED NOTE #785 (LOCKED #785): issue 48, a live check that was put aside. */
-/* LOCKED NOTE #784 (LOCKED #784): issue 46, a team search that fails. */
-/* LOCKED NOTE #783 (LOCKED #783): issue 45, an empty entry in the pick list. */
-/* LOCKED NOTE #782 (LOCKED #782): issue 44, a pick with a number as date. */
-/* LOCKED NOTE #781 (LOCKED #781): issue 43, no line is not line 0. */
-/* LOCKED NOTE #780 (LOCKED #780): issue 39, emptying the team box stops the search. */
-/* LOCKED NOTE #779 (LOCKED #779): issue 35, a line range of zero. */
-/* LOCKED NOTE #778 (LOCKED #778): issue 33, a pick that was taken back. */
-/* LOCKED NOTE #777 (LOCKED #777): issue 29, a save that was given up. */
-/* LOCKED NOTE #776 (LOCKED #776): issue 13, the battery of Engine Health. */
-/* LOCKED NOTE #775 (LOCKED #775): issue 12, the big table on a phone. */
-/* LOCKED NOTE #774 (LOCKED #774): issue 9, only text goes back from a backup. */
-/* LOCKED NOTE #773 (LOCKED #773): issue 8, a backup holds only its own engine. */
-/* LOCKED NOTE #772 (LOCKED #772): issue 2, a day that does not exist. */
 import fs from "node:fs";
 const file = (f) => fs.readFileSync(new URL("../" + f, import.meta.url), "utf8");
 const html = file("index.html");
@@ -574,7 +189,7 @@ ok("(words of the code only) a server that answers with an error after it was pu
 { const src = file("tools/shadow-slate-job.js").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, ""); ok("no request of shadow-slate-job.js waits without end", [...src.matchAll(/globalThis\.fetch\s*\(/g)].length === 1 && /const fetch = \(url, opt\) => globalThis\.fetch\(url, Object\.assign\(\{ signal: AbortSignal\.timeout\(120000\) \}, opt\)/.test(src) && !/(?<![\w.])fetch\s*=/.test(src.replace(/const fetch =/, ""))); }
 { const src = file("tools/worker-lock.js").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, ""); ok("no request of worker-lock.js waits without end", [...src.matchAll(/globalThis\.fetch\s*\(/g)].length === 1 && /const fetch = \(url, opt\) => globalThis\.fetch\(url, Object\.assign\(\{ signal: AbortSignal\.timeout\(120000\) \}, opt\)/.test(src) && !/(?<![\w.])fetch\s*=/.test(src.replace(/const fetch =/, ""))); }
 
-/* issues 277 to 315 */
+/* to 315 */
 const bare = html.replace(/\/\* LOCKED NOTE #\d+[^*]*\*\/\s*/g, "");
 /* a change of any number or function of the formula makes a new version, also of those that were left out */
 { const F = { af: ["shared/af-formula.js", "ID", [["t: [0.295, 0.199]", "t: [0.3, 0.199]"], ["ncaaf: { ft: 1 }", "ncaaf: { ft: 1, h1: 1 }"]]], bz: ["shared/bz-formula.js", "ID", [["d: [0.2, 0.1]", "d: [0.2, 0.15]"], ["mlb: { ft: 1, h1: 1", "mlb: { ft: 0, h1: 1"]]],
@@ -620,7 +235,7 @@ if (/_idbTries/.test(html)) ok("(words of the code only) a new save gives the se
 
 ok("(words of the code only) the crash page shows a zero", /const esc = \(?s\)? =>\s*String\(s == null \? "" : s\)\.replace/.test(bare));
 
-/* issues 325 to 422 */
+/* to 422 */
 { const src = there("app/screens.js") ? file("app/screens.js") : html; ok("(words of the code only) Results names its last column Result", src.includes("<th>Actual result</th><th>Result</th>") && !src.includes("<th>Actual result</th><th>Grade</th>"));
   ok("(words of the code only) a league that was chosen stays chosen on a day without its games", /var sel = Array\.isArray\(S\.leagues\) \? S\.leagues\.slice\(\) : \[\];/.test(src)); 
   ok("(words of the code only) a finger that is taken off by the phone lets the letters go", (src.match(/az\.addEventListener\("touchcancel"/g) || []).length === (src.match(/az\.addEventListener\("touchend"/g) || []).length && (src.match(/az\.addEventListener\("pointercancel"/g) || []).length === (src.match(/az\.addEventListener\("pointerup"/g) || []).length && src.includes('"pointercancel"'));
@@ -648,7 +263,7 @@ if (html.includes("var fillTurn = 0;")) { const src = text("fillReady"), S = { r
   const env = { S, ctx, root: {}, $: () => ({ classList: { contains: () => true } }), dayKeyOf: (d) => "d" + d, engineRule: { tag: () => "H" }, fillTurn: 0, discover: async () => { if (!turns++) S.cfg.day = 1; }, scopeGames: () => [], sleep: () => Promise.resolve(), fillSoon: () => { soon++; }, save() {}, render() {}, Object, Date, Number, Promise };
   const f = new Function("env", "with (new Proxy(env, { has: (t, k) => typeof k === 'string', get: (t, k) => (k === Symbol.unscopables ? undefined : k in t ? t[k] : (() => Promise.resolve())) })) { return (" + src + "); }")(env); await f(); same("the new day is filled too", soon, 1); await f(); same("and without a change nothing runs again", soon, 1); }
 
-/* issues 428 to 548 */
+/* to 548 */
 /* a copy of the storage, in memory */
 const bucket = () => { const m = new Map(); let n = 0; return { m, get: async (k) => (m.has(k) ? { etag: m.get(k)[1], httpEtag: m.get(k)[1], text: async () => m.get(k)[0], json: async () => JSON.parse(m.get(k)[0]) } : null), put: async (k, v, o) => { const c = o && o.onlyIf; if (c && (c.etagMatches ? !m.has(k) || m.get(k)[1] !== c.etagMatches : m.has(k))) return null; m.set(k, [String(v), "e" + ++n]); return { etag: "e" + n }; }, list: async ({ prefix }) => ({ objects: [...m.keys()].filter((k) => k.startsWith(prefix)).map((key) => ({ key })) }), delete: async (k) => { [].concat(k).forEach((x) => m.delete(x)); } }; };
 if (there("shared/raid.js")) { const src = file("shared/raid.js").replace("LIMIT = 6000", "LIMIT = 40").replace("SAVE_LIMIT = 4000", "SAVE_LIMIT = 40").replace("SHOW = 2400", "SHOW = 5"), make = (onLine) => { const w = { fetch: async () => ({ status: 200 }) }; new Function("window", "document", "navigator", src)(w, { getElementById: () => null }, { onLine }); return w; };
@@ -665,7 +280,7 @@ if (there("worker/picks.js")) { const m = await import("../worker/picks.js"); if
   ok("a key that was deleted on GitHub leaves the server too", !/else echo "(::warning::)?CLOUDBET_API_KEY/.test(y)); }
 if (there("tools/shadow-run.js")) { const s = file("tools/shadow-run.js"), src = /endRun\((\{[\s\S]*?\})\)\) (?:\{ )?(?:pro|summary|console)/.exec(s); ok("the background run counts a game it could not choose as broken", !!src && /errors: out\.filter\(\(x\) => x\.error \|\| \/[^/]+\/\.test\(x\.skipped/.test(src[1])); if (/newPicks|summary\.picks/.test(s) && !there("shared/ih-formula.js") && /nsynced:/.test(s)) ok("only the picks of this run count as not saved", /createdAt\) >= performance\.timeOrigin/.test(s)); }
 
-/* issues 517 to 1084 */
+/* to 1084 */
 if (there("shared/raid.js")) { const src = file("shared/raid.js"), make = (over) => { const w = { over: false }, stay = { v: true }; const f = new Function("window", "document", "navigator", "AbortController", "setTimeout", "clearTimeout", src); w.fetch = (u, o) => { w.sig = o && o.signal; return new Promise((_r, no) => { if (o && o.signal) o.signal.addEventListener("abort", () => no(new Error("aborted"))); if (over) _r({ status: 200 }); }); };
     f(w, { getElementById: (id) => (id === "engineLockOverlay" && w.pin ? { classList: { contains: () => false } } : null) }, {}, AbortController, (g, ms) => setTimeout(g, ms >= 45000 ? 15 : ms >= 5000 ? 5 : ms), clearTimeout); return w; };
   { const w = make(false); same("a question to a server that never answers is given up", await Promise.race([w.fetch("x").then(() => "answer", (e) => e.message), wait(400).then(() => "still waiting")]), "aborted"); }
@@ -675,7 +290,6 @@ if (there("shared/slip-book.js")) { const src = file("shared/slip-book.js"); ok(
 if (there("tools/settings-core.mjs")) { const src = file("tools/settings-core.mjs"), M = await import("../tools/settings-core.mjs"); ok("the settings test counts the meetings and the averages in the order of time", /place = new Map\(played\.map/.test(src) && /for \(let i = 1; i < m\.length && m\[i - 1\]\.t < m\[i\]\.t; i\+\+\)/.test(src)); ok("the control with mixed-up results is measured against those results", M.miss2.length === 5 && /miss2\(C, o \+ CELL, set, w, mixed\)/.test(src)); }
 { const f = ["tools/lines-core.mjs", "tools/line-history-job.mjs"].find(there); if (f && !there("app/phone.html")) { const L = await import("../" + f), H = 36e5, T = 1e12, c = L.coverage({ a: { t: T, sb: { first: T - 5 * H, last: T - 6e4 } }, b: { t: T, r: {} }, c: { t: T }, d: { t: T } }, T + 9 * H); same("the report counts the finished games without lines too", [c.games, c.of, c.score], [1, 4, 25]); } }
 for (const f of ["worker/learn.js", "worker/edge-learn.js"]) if (there(f) && /prev\.changedAt/.test(file(f))) ok("a setting that is tried does not wait for ever", /now - prev\.changedAt <= R\.windowDays \* (?:DAY|864e5)\)\) \{ state\.prev = undefined/.test(file(f)));
-/* LOCKED NOTE #2343: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 { const y = there(".github/workflows/clock.yml") ? file(".github/workflows/clock.yml") : ""; if (y) ok("the clock looks only at main, and a failed run does not count as done", y.includes('select(.head_branch == "main")') && y.includes('select(.status != "completed" or .conclusion == "success")')); }
 if (!there("app/phone.html")) { ok("the boxes of the league list are big enough to tap", /#apLeagueList input\{width:20px!important/.test(html)); ok("the page follows the phone when it goes dark or light", /addEventListener\("change", function ?\(e\) \{ apply\(e\.matches\)/.test(html) && /classList\.toggle\("dark-mode", d\)/.test(html));
   ok("after Pause the button says Pausing until the match in work is done", /ctx\.want \? "Running…" : "Pausing…"/.test(html) && /\$\("apPause"\)\.disabled = !running \|\| !ctx\.want/.test(html)); ok("the message of one day does not stand under another", /ctx\.chkNote && ctx\.chkDay === dayKeyOf\(S\.cfg\.day\)/.test(html));
@@ -949,7 +563,7 @@ if (/function __betceoWatchdogError/.test(html)) { const run = (over, e) => { co
   else { const W = await import("../new-worker.js"); ask.push(async (env, pin, origin) => { const r = await W.default.fetch(new Request("https://w.test/lock/v1/unlock", { method: "POST", headers: { "Content-Type": "application/json", "CF-Connecting-IP": "9.9.9.9", ...(origin ? { Origin: origin } : {}) }, body: JSON.stringify({ pin }) }), env, { waitUntil() {} }); return { s: r.status, j: await r.json() }; }, (/env\.((?:BB|IH)_ENGINE_PIN)/.exec(file("new-worker.js")) || [])[1]); }
   const [go, name] = ask, m = new Map(); let n = 0; const B = { get: async (k) => (m.has(k) ? { etag: m.get(k)[1], text: async () => m.get(k)[0], json: async () => JSON.parse(m.get(k)[0]) } : null), put: async (k, v, o) => { const c = o && o.onlyIf; if (c && (c.etagMatches ? !m.has(k) || m.get(k)[1] !== c.etagMatches : m.has(k))) return null; m.set(k, [String(v), "e" + ++n]); return { etag: "e" + n }; }, head: async () => null, list: async () => ({ objects: [] }), delete: async (k) => { m.delete(k); } }, env = { [name]: PIN, B, SB_GATE: { idFromName: () => "x", get: () => ({ fetch: async () => new Response(JSON.stringify({ ok: true, allowed: true })) }) }, BRAIN_BUCKET: B, BB_LOCK_SIGNING_KEY: "k".repeat(40), K: "k".repeat(40) };
   const other = await go(env, PIN, "https://evil.example"), near = await go(env, PIN, "https://bitplugceo.github.io.evil.example"), own = await go(env, PIN, "https://bitplugceo.github.io"), job = await go(env, PIN, null), here = await go(env, PIN, "http://localhost:8080"), copy = await go(env, PIN, "https://w.test"); same("the PIN works on the engine's own page, on the copy this server hands out and in its jobs only", [other.s, other.j.error, other.j.token, near.s, own.j.ok, job.j.ok, here.j.ok, copy.j.ok], [403, "not_the_engines_page", undefined, 403, true, true, true, true]);
-  { // LOCKED NOTE #1153 (LOCKED #1153): the owner's phone opens the engine from Cloudflare Pages
+  { // LOCKED #12: the owner's phone opens the engine from Cloudflare Pages
     const cf = await go(env, PIN, "https://thebetceo-basketball.pages.dev"), pre = await go(env, PIN, "https://0a1b2c3d.thebetceo-basketball.pages.dev"), fake = []; for (const o of ["https://thebetceo-basketball.pages.dev.evil.example", "https://evil-thebetceo-basketball.pages.dev", "https://thebetceo-other.pages.dev", "http://thebetceo-basketball.pages.dev", "https://evil.example/thebetceo-basketball.pages.dev"]) fake.push((await go(env, PIN, o)).s);
     same("the PIN works on the engine's Cloudflare address, and not on one that only looks like it", [cf.j.ok, !!cf.j.token, pre.j.ok, fake], [true, true, true, [403, 403, 403, 403, 403]]);
     ok("the refusal names the address of the page", /or its own address\. This page is " \+ location\.host/.test(html));
@@ -1107,12 +721,12 @@ if (there("worker/lines.js")) { const { linesTick } = await import("../worker/li
   const box = (slow) => { const m = new Map(); let n = 0; return { m, async get(k) { const o = m.get(k); await (slow ? new Promise((d) => setTimeout(d, slow)) : 0); return o ? { etag: o.etag, text: async () => o.v } : null; }, async put(k, v, o) { await 0; const c = o && o.onlyIf, have = m.get(k); if (c && (c.etagDoesNotMatch === "*" ? !!have : c.etagMatches !== (have && have.etag))) return null; m.set(k, { v: String(v), etag: "e" + ++n }); return {}; }, async delete(k) { m.delete(k); } }; };
   const make = (_g, B = box()) => ({ BB_ENGINE_PIN: PIN, BB_LOCK_SIGNING_KEY: "a1".repeat(32), BRAIN_BUCKET: B, SB_GATE: { idFromName: (n) => n, get: () => ({ fetch: async () => new Response('{"ok":true,"allowed":true}', { headers: { "Content-Type": "application/json" } }) }) } }), ask = async (e, p, init) => { const r = await W.fetch(new Request("https://w.example" + p, init), e, { waitUntil() {} }); return { status: r.status, h: r.headers, b: await r.json() }; };
   const un = (e, pin, ip) => ask(e, "/lock/v1/unlock", { method: "POST", body: str({ pin }), headers: { "CF-Connecting-IP": ip || "203.0.113.7" } }), chk = async (e, t) => (await ask(e, "/lock/v1/check?token=" + encodeURIComponent(t))).b;
-  Date.now = () => now; try { for (const gate of [false]) { const a = make(gate), left = []; let r; for (let i = 0; i < 5; i++) { r = await un(a, "100" + i); left.push([r.status, r.b.triesLeft]); } say("#794 the tries left are counted down, and the first wait is 30 seconds", str(left) === "[[403,4],[403,3],[403,2],[403,1],[403,0]]" && r.b.retryInMs === 30e3, [left, r.b]);
-    const w1 = await un(a, PIN), other = await un(a, PIN, "198.51.100.9"); say("#1157 another caller is not shut out by the wrong PINs of the first", w1.status === 429 && other.status === 200, [w1.status, other.status]); now += 29e3; const w2 = await un(a, PIN); now += 2e3; const w3 = await un(a, PIN); say("#794 a second before the end it is still shut, then it opens", w1.b.retryInMs === 30e3 && w2.status === 429 && w2.b.retryInMs === 1e3 && w3.status === 200, [w1.b, w2.b, w3.status]);
-    const tok = w3.b.token, t0 = now; say("#919 the unlock holds for 12 hours", w3.b.exp === t0 + 12 * 36e5 && (await chk(a, tok)).valid === true, w3.b.exp - t0); now = t0 + 12 * 36e5 - 1; const last = (await chk(a, tok)).valid; now = t0 + 12 * 36e5 + 1; say("#919 and not longer", last === true && (await chk(a, tok)).valid === false); now = t0;
-    say("#2046 a token with one other character is refused", (await Promise.all([3, 8, 30, 63].map((i) => { const at = tok.lastIndexOf(".") + 1 + i; return chk(a, tok.slice(0, at) + (tok[at] === "0" ? "1" : "0") + tok.slice(at + 1)); }))).every((x) => x.valid === false) && (await chk(a, tok.replace(/^(v\d)\.(\d+)/, (_, v, n) => v + "." + (Number(n) - 1)))).valid === false && (await chk(a, "")).valid === false);
-    const z = make(gate), j = await ask(z, "/lock/v1/unlock", { method: "POST", body: "no json" }), none = Object.assign({}, a, { BB_ENGINE_PIN: "" }); say("#2191 #2315 every kind of question gets its own answer", str((await ask(none, "/lock/v1/check")).b) === '{"ok":true,"configured":false}' && str((await un(none, PIN)).b) === '{"ok":false,"configured":false}' && (await ask(a, "/lock/v1/unlock")).status === 404 && (await ask(a, "/lock/v1/other")).status === 404 && j.status === 403 && j.b.wrong === true && j.b.triesLeft === 4 && j.b.configured === true && str(await chk(a, tok)) === '{"ok":true,"configured":true,"valid":true}' && w3.b.ok === true && w3.b.configured === true && w1.b.ok === false && w1.b.locked === true && w1.b.configured === true, [j, w3.b, w1.b]);
-    for (const x of [await ask(a, "/lock/v1/check?token=" + tok), await un(a, PIN)]) say("#2468 an answer of the lock is never kept, and is JSON", x.h.get("cache-control") === "no-store" && /json/.test(x.h.get("content-type")), [...x.h]); }
-    const p = make(false, box(4)), r = await Promise.all(Array.from({ length: 12 }, (_, i) => un(p, String(2000 + i)))); say("#1726 twelve wrong PINs at the same moment: five are looked at, no more", r.filter((x) => x.status === 403).length <= 5 && r.filter((x) => x.status === 429).length >= 7, r.map((x) => x.status));
+  Date.now = () => now; try { for (const gate of [false]) { const a = make(gate), left = []; let r; for (let i = 0; i < 5; i++) { r = await un(a, "100" + i); left.push([r.status, r.b.triesLeft]); } say("the tries left are counted down, and the first wait is 30 seconds", str(left) === "[[403,4],[403,3],[403,2],[403,1],[403,0]]" && r.b.retryInMs === 30e3, [left, r.b]);
+    const w1 = await un(a, PIN), other = await un(a, PIN, "198.51.100.9"); say("another caller is not shut out by the wrong PINs of the first", w1.status === 429 && other.status === 200, [w1.status, other.status]); now += 29e3; const w2 = await un(a, PIN); now += 2e3; const w3 = await un(a, PIN); say("a second before the end it is still shut, then it opens", w1.b.retryInMs === 30e3 && w2.status === 429 && w2.b.retryInMs === 1e3 && w3.status === 200, [w1.b, w2.b, w3.status]);
+    const tok = w3.b.token, t0 = now; say("the unlock holds for 12 hours", w3.b.exp === t0 + 12 * 36e5 && (await chk(a, tok)).valid === true, w3.b.exp - t0); now = t0 + 12 * 36e5 - 1; const last = (await chk(a, tok)).valid; now = t0 + 12 * 36e5 + 1; say("not longer", last === true && (await chk(a, tok)).valid === false); now = t0;
+    say("a token with one other character is refused", (await Promise.all([3, 8, 30, 63].map((i) => { const at = tok.lastIndexOf(".") + 1 + i; return chk(a, tok.slice(0, at) + (tok[at] === "0" ? "1" : "0") + tok.slice(at + 1)); }))).every((x) => x.valid === false) && (await chk(a, tok.replace(/^(v\d)\.(\d+)/, (_, v, n) => v + "." + (Number(n) - 1)))).valid === false && (await chk(a, "")).valid === false);
+    const z = make(gate), j = await ask(z, "/lock/v1/unlock", { method: "POST", body: "no json" }), none = Object.assign({}, a, { BB_ENGINE_PIN: "" }); say("every kind of question gets its own answer", str((await ask(none, "/lock/v1/check")).b) === '{"ok":true,"configured":false}' && str((await un(none, PIN)).b) === '{"ok":false,"configured":false}' && (await ask(a, "/lock/v1/unlock")).status === 404 && (await ask(a, "/lock/v1/other")).status === 404 && j.status === 403 && j.b.wrong === true && j.b.triesLeft === 4 && j.b.configured === true && str(await chk(a, tok)) === '{"ok":true,"configured":true,"valid":true}' && w3.b.ok === true && w3.b.configured === true && w1.b.ok === false && w1.b.locked === true && w1.b.configured === true, [j, w3.b, w1.b]);
+    for (const x of [await ask(a, "/lock/v1/check?token=" + tok), await un(a, PIN)]) say("an answer of the lock is never kept, and is JSON", x.h.get("cache-control") === "no-store" && /json/.test(x.h.get("content-type")), [...x.h]); }
+    const p = make(false, box(4)), r = await Promise.all(Array.from({ length: 12 }, (_, i) => un(p, String(2000 + i)))); say("twelve wrong PINs at the same moment: five are looked at, no more", r.filter((x) => x.status === 403).length <= 5 && r.filter((x) => x.status === 429).length >= 7, r.map((x) => x.status));
   } finally { Date.now = real; } }
 console.log(good + " passed, " + bad + " failed"); process.exit(bad ? 1 : 0);

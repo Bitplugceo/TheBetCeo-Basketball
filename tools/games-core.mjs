@@ -91,7 +91,6 @@ export function openRow(rec, now) {
   if (!rec || rec.eventId == null || !rec.league) return null; const t = Number(rec.eventDateMs), id = String(rec.eventId), h = rec.homeTeam || rec.teamAName, a = rec.awayTeam || rec.teamBName;
   if (!(t > now - KEEP_GAMES_MS) || !h || !a || /^manual-/i.test(id)) return null;
   const row = [id, low(rec.league).trim(), t, String(h), String(a)], ms = (rec.markets || []).filter(Boolean); if (ms.some((m) => !m.result)) return row;
-  /* LOCKED NOTE #1459: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   /* settled in the last 72 hours: the score is asked for again, because a source can correct it */
   const last = Math.max(0, ...ms.map((m) => Date.parse(m.settledAt) || 0)); return last > now - RECHECK_MS ? [...row, last] : null;
 }
@@ -123,7 +122,6 @@ export function numbersFor(g, state, lists, uts) {
   if (!own && src !== "espn") add("sportradar", n);
   return out;
 }
-/* LOCKED NOTE #1454: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 /* the words of the page (bbNotPlayedKind in index.html): never played, or perhaps later */
 const NEVER = /cancel|abandon|walkover|forfeit|\bvoid|no[ _-]?contest|not[ _-]?played|retired|disqualif/i, LATER = /postpon|suspend|delay|interrupt/i;
 const whole = (v) => v !== null && v !== undefined && v !== "" && Number.isFinite(Number(v)) && Number(v) >= 0;
@@ -134,7 +132,6 @@ export function readSportradar(doc, g, now) {
   const name = String((m.status && m.status.name) || ""), id = Number(m.status && m.status._id), r = m.result || {}, off = !!(m.cancelled || m.canceled || m.abandoned || m.walkover) || NEVER.test(name), late = !!m.postponed || LATER.test(name);
   if (off || (late && now - g.t > POSTPONED_VOID_MS)) return { ok: true, off: true, payload: m }; if (late) return { why: /postpon/i.test(name) || m.postponed ? "postponed" : "stopped" };
   if (!(String(m.matchstatus) === "result" || [100, 110, 120].includes(id))) return { why: "not final" }; if (!whole(r.home) || !whole(r.away)) return { why: "final without a score", part: m };
-  /* LOCKED NOTE #2303: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   const noPeriods = !["p1", "p2"].every((p) => m.periods && m.periods[p] && whole(m.periods[p].home) && whole(m.periods[p].away)); return { ok: true, payload: m, noPeriods, part: noPeriods ? m : null };
 }
 /* small leagues: the game's own page says "ended" without a score or without quarters, while the list of its season has them */

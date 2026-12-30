@@ -22,7 +22,6 @@ export function judge(picks, rows, now) {
     if (p.nowOff === true) { out.off++; const why = m ? (plays ? "the newest answer plays, on another side or line" : reasonOf(m, b)[0]) : "no newer prediction"; add(out.offWhy, /FORM_FAIL|RECENT FORM/.test(why) ? "60% rule: recent form" : /H#H_SUPPORT_FAIL/.test(why) ? "60% rule: meetings" : why); continue; }
     out.on++; if (!m) { add(out.onWhy, "no newer prediction to compare"); continue; }
     if (b.rule !== BB.RULE) { out.old++; add(out.onWhy, "waits to be predicted again under the rule"); continue; }
-    /* LOCKED NOTE #699: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     if (plays && sideOf(p) && sideOf(m) && sideOf(p) !== sideOf(m)) { add(out.onWhy, "the newest answer plays the other side, the page will follow with NO PLAY"); continue; }
     const r = ruleOf(m), met = parts(m).met; add(out.onWhy, !plays ? "the newest answer is NO PLAY, the page will follow" : r === null ? "plays under the rule, no counts saved" : r === "" ? "plays, and passes the rule when counted again" : "PLAYS BUT FAILS THE RULE: " + r);
     if (plays && r === "") { add(out.met, !met ? "form; the meetings are not saved" : Number(met.decided) >= 2 ? "meetings and form" : "form alone (fewer than two meetings that decide)"); }
