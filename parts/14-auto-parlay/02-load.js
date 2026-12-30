@@ -160,7 +160,7 @@ legs: 8,
 day: 0,
 leagues: [],
 minGrade: "C",
-rankBy: "WIN",
+rankBy: "WIN", ev: "OFF",
 gradeAC: 1
 };
 }
@@ -200,6 +200,7 @@ delete s.cfg.hand;
 delete s.cfg.skipNegEv;
 delete s.cfg.skipNegEvPolicyVersion;
 s.cfg.rankBy = [ "WIN", "TIME" ].includes(String(s.cfg.rankBy || "").toUpperCase()) ? String(s.cfg.rankBy).toUpperCase() : "WIN";
+s.cfg.ev = SlipMix.level(s.cfg.ev);
 delete s.cfg.onlyPriced; delete s.cfg.minOdds; delete s.cfg.priceDriftMode; delete s.cfg.maxAdverseDriftPct; delete s.odds;
 if (!s.games || typeof s.games !== "object" || Array.isArray(s.games)) s.games = {};
 s.run = Object.assign({

@@ -134,7 +134,8 @@ now: Date.now(),
 track: getTrackCached(),
 rankBy: activeRankMode,
 minGrade: S.cfg.minGrade || "C",
-requireBookIdentity: false
+requireBookIdentity: false,
+ev: S.cfg.ev
 });
 var selectedOrder = new Map;
 var selectedLegs = Array.isArray(parlaySelection.sel) ? parlaySelection.sel : [];
@@ -221,7 +222,7 @@ rows.push(row(b, gr.g, true, 0, 0));
 }
 });
 if (ctx.fullView !== true && liveRows.length) rows.push.apply(rows, liveRows);
-var countHead = ctx.fullView !== true && groups.length ? '<div class="apSectionTitle">Qualifying plays · ' + groups.length + " · Selected legs · " + ctx.tableSel.length + " (" + activeRankMode + ")</div>" + "" /* Design: No notes above the Auto Parlay table. */ : "";
+var countHead = ctx.fullView !== true && groups.length ? '<div class="apSectionTitle">Qualifying plays · ' + groups.length + " · Selected legs · " + ctx.tableSel.length + " (" + activeRankMode + SlipMix.said(Math.max(0, groups.length - parlaySelection.games), S.cfg.ev) + ")</div>" + "" /* Design: No notes above the Auto Parlay table. */ : "";
 wrap.innerHTML = countHead + capNote + '<div class="apTblWrap"><table id="apAllTbl"' + (ctx.fullView === true ? ' class="apFull"' : "") + "><thead><tr>" + "<th>Time</th><th>League</th><th>Match</th><th>Market</th><th>Line</th><th>Pick</th><th>Grade</th><th>Win%</th>" + "</tr></thead><tbody>" + rows.join("") + "</tbody></table></div>";
 }
 function makeSlipSnapshot(sel) {

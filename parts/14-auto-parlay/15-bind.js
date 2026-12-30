@@ -270,6 +270,7 @@ S.cfg.minGrade = b.dataset.g;
 seg("apRankSeg", function(b) {
 S.cfg.rankBy = b.dataset.r === "TIME" ? "TIME" : "WIN" ;
 });
+    seg("apEvSeg", function (b) { S.cfg.ev = SlipMix.level(b.dataset.e); });
 $("apSortTime").addEventListener("click", function() {
 ctx.sortTime = ctx.sortTime !== true;
 $("apSortTime").classList.toggle("on", ctx.sortTime === true);

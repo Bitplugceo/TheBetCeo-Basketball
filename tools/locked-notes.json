@@ -1031,5 +1031,18 @@
    "AHEAD_MS = AHEAD_H * HOUR, MAX_AGE_MS = 90 * MIN"
   ],
   "test": "tests/books.test.mjs"
+ },
+ {
+  "n": 94,
+  "title": "The slip of Auto Parlay is mixed over leagues and markets, and EV can be set (owner, 30 Dec 2026)",
+  "was": "The slip took the games with the highest chance, whatever league or market they came from, and the EV was worked out but could not be set.",
+  "now": "Owner's order of 30 December 2026: \"I wand it to show the Ev settings too\" and \"If the engine has looked at everything together, it should now give me games that best match and can be in the same 8 game booking game ... So it might take one game from Germany and put another from Spain\". The slip takes the strongest picks of all chosen leagues together; each time a league or a market stands on it already, another pick of it counts one point of chance less, and of one game the market that fits the others is taken. EV (chance times price, less 1) stands in the settings: Off, 0, 3, 5 or 10 percent and more; it begins at Off. On, only picks with a known price that bring at least that much go on the slip, best value first; no price is guessed and none is shown. Kickoff keeps the order of the starts. The same text in all six engines (shared/slip-mix.js).",
+  "file": "index.html",
+  "has": [
+   "SLIP-MIX BEGIN",
+   "id=\"apEvSeg\"",
+   "ev: \"OFF\""
+  ],
+  "test": "tests/slip-mix.test.mjs"
  }
 ]

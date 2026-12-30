@@ -64,7 +64,8 @@ var n = Math.max(1, parseInt(legs, 10) || 1);
 var now = isFinite(Number(opts.now)) && opts.now != null ? Number(opts.now) : Date.now();
 var out = {
 sel: [],
-pool: 0
+pool: 0,
+games: 0
 };
 var need = opts.minGrade && opts.minGrade !== "ANY" ? gradeRank(opts.minGrade) : gradeRank("C");
 var T = opts.track || null;
@@ -106,8 +107,11 @@ if (gradeRank(c.grade) < need) return;
 var dir = dirOfCand(c), cal = calibrate(T, g.league, c.marketKey, dir, Number(c.win), tier);
 var pushProb = bbResolveKnownPushProbability(c);
 if (!Number.isFinite(pushProb)) return;
+var slipPart = { game: gameOf(g, gi), league: String(g.league || ""), market: String(c.marketKey || "").toLowerCase(), p: cal.p, price: Number(c.paid), push: pushProb };
+if (!SlipMix.allows(slipPart, opts.ev)) return;
 (admittedByGame[gameOf(g, gi)] = admittedByGame[gameOf(g, gi)] || []).push(c);
 pool.push({
+mix: slipPart,
 g: g,
 gi: gi,
 c: c,
@@ -126,6 +130,7 @@ kickoff: st
 });
 });
 out.pool = pool.length;
+out.games = Object.keys(admittedByGame).length;
 if (!pool.length) return out;
 function rank(x) {
 if (String(opts.rankBy || "WIN").toUpperCase() === "TIME") return -x.kickoff;
@@ -178,6 +183,8 @@ cal: cal
 });
 return leg;
 }
+/* LOCKED NOTE #94: chosen by the owner, see LOCKED-NOTES.md. */
+if (String(opts.rankBy || "WIN").toUpperCase() !== "TIME") { out.sel = SlipMix.pick(pool.map(function(x) { return x.mix; }), n, opts.ev).map(function(k) { return legOf(pool[k]); }); return out; }
 var usedG = {};
 for (var i = 0; i < pool.length && out.sel.length < n; i++) {
 var x = pool[i];
