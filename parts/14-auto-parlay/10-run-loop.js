@@ -148,7 +148,7 @@ fresh: 0,
 err: String(e && e.message || e).slice(0, 100),
 at: Date.now()
 };
-ctx.lastErr = (ctx.lastErr ? ctx.lastErr + "; " : "") + "Games of " + leagueLabel(lg) + " could not be loaded, tap Build my slip again";
+ctx.lastErr = (ctx.lastErr ? ctx.lastErr + "; " : "") + "Games of " + leagueLabel(lg) + " could not be loaded, tap Predict again";
 bbApLog("ERROR", "league discovery failed — will retry on next run", { league: lg, error: String(e && e.message || e).slice(0, 120), ms: Date.now() - _tDisc0 });
 }
 save();
@@ -305,7 +305,7 @@ return b.dataset.r === (S.cfg.rankBy || "WIN");
 $("apLeaguesBtn").textContent = S.cfg.leagues.length ? "Leagues (" + S.cfg.leagues.length + ")" : "Leagues";
 $("apStart").disabled = running || !S.cfg.leagues.length;
 $("apPause").disabled = !running || !ctx.want;
-$("apStart").textContent = running ? ctx.want ? "Running…" : "Pausing…" : c.pending ? "▶ Resume" : "Build my slip";
+$("apStart").textContent = running ? ctx.want ? "Running…" : "Pausing…" : c.pending ? "▶ Resume" : "▶ Predict";
 var done = c.total - c.pending, pct = c.total ? Math.round(done / c.total * 100) : running ? 2 : 0;
 var status = $("apStatus");
 if (status) {
@@ -318,7 +318,7 @@ status.innerHTML = "<b>" + pct + "%</b> · " + done + "/" + c.total + " processe
 } else if (ctx.lastErr) {
 status.textContent = "Error: " + ctx.lastErr;
 } else {
-status.textContent = S.cfg.leagues.length ? "Ready — tap Build my slip to scan selected leagues." : "Choose leagues and tap Build my slip.";
+status.textContent = S.cfg.leagues.length ? "Ready — tap Predict to scan selected leagues." : "Choose leagues and tap Predict.";
 }
 }
 var bar = $("apBar") && $("apBar").querySelector("i");

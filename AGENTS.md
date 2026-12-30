@@ -41,8 +41,8 @@ This repository is **basketball**.
 
 ## Rule 4: how an audit goes
 
-1. `node tools/audit.mjs` names the next file. Read the whole file, and the files that `MAP.md` says it works with.
-2. An issue counts only when a test proves it: write the test, see it fail, then fix the fault, see it pass. What no test can prove is no issue; do not write it down as one.
+1. An audit follows `AUDIT-PROMPT.md`, word for word. `node tools/audit.mjs` names the next file. Read the whole file, and the files that `MAP.md` says it works with. Each section is read at least twice, and again and again until a whole pass finds nothing new; then the file the same way.
+2. An issue counts only when a test proves it: write the test, see it fail, then fix the fault, see it pass. What is not proven yet is told apart, as UNPROVEN, with the test that would decide it; it is never counted or fixed as an issue.
 3. Look for the same fault in the other five engines (rule 1).
 4. Faults found and fixed: `node tools/audit.mjs found FILE NUMBER`. Nothing found: `node tools/audit.mjs clean FILE`.
 5. Two clean audits in a row, made as two separate audits, finish a file. When the file is changed, it opens again by itself. A finished file is opened again only for a fault that a test proves.

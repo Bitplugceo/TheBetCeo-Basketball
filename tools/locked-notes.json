@@ -55,14 +55,14 @@
  },
  {
   "n": 6,
-  "title": "PREDICTIONS button locks the engine (design choice)",
-  "was": "The header button labelled PREDICTIONS (engineRelockBtn, title 'Lock the engine now') locks the engine when clicked instead of opening predictions, which audits keep flagging as a mislabelled button.",
-  "now": "Design choice confirmed by the owner 2026-12-25: the PREDICTIONS button is the lock button on purpose. Do not flag, rename or rewire it.",
+  "title": "Two quick taps on the refresh button lock the app",
+  "was": "The word PREDICTIONS in the header was the lock button.",
+  "now": "Owner's order of 30 December 2026: the refresh button stays at its place in the header of every page. One tap refreshes, two quick taps lock the app at once. So a refresh waits a third of a second for the second tap. The word PREDICTIONS is not shown any more; its button still stands in the page and does the locking. More has a row \"Lock now\" too. The same text in all six engines (shared/look.js and shared/look.css).",
   "file": "index.html",
   "has": [
-   "id=\"engineRelockBtn\"",
-   "title=\"Lock the engine now (PIN needed to open it again)\""
-  ]
+   "if (tapped) { root.clearTimeout(tapped); tapped = 0;"
+  ],
+  "test": "tests/look-page.test.mjs"
  },
  {
   "n": 7,
@@ -77,12 +77,12 @@
  },
  {
   "n": 8,
-  "title": "Instant unlock every time, even first time on an address",
-  "was": "Auto-unlock only fired when the typed length matched a PIN length saved on that device/address, so on a new address (the pages.dev mirrors) or after the length was forgotten, the Unlock button had to be pressed.",
-  "now": "Owner order 26 Dec 2026: a complete PIN unlocks by itself every time. Known length sends the moment it is complete; unknown length sends once typing pauses (or at once at 8 digits), one send per entry, wrong PIN clears for retype, button and Enter still work. TheBetCeo-Football is only a price recorder with no PIN, so it gets nothing.",
+  "title": "The PIN has six digits, the sixth opens by itself",
+  "was": "Four dots stood on the PIN screen, and after four digits and a short pause the page sent four of the six: \"Wrong PIN\", and the owner was locked out.",
+  "now": "Owner's order of 30 December 2026: six dots, and the sixth digit sends the PIN by itself, every time and on every phone. Fewer digits are never sent by themselves, however slowly somebody types. After two wrong ones in a row six to eight digits are sent when typing pauses, so that a longer PIN opens too. The button and Enter still work. The phone keeps nothing about the PIN, not its length either.",
   "file": "index.html",
   "has": [
-   "if (v.length === 8) send(); else autoTimer = setTimeout(send, 400);"
+   "pinMissed < 2 && v.length !== PIN_SIZE"
   ],
   "test": "tests/pin-own-page.test.mjs"
  },
@@ -110,16 +110,15 @@
  },
  {
   "n": 11,
-  "title": "PIN lock is small, numeric, no zoom, instant",
-  "was": "The PIN page could zoom on tap and a first-time PIN waited before sending itself.",
-  "now": "Owner order 26 Dec 2026: the lock card stays small (300px, like the engine screenshot), the PIN box always opens the numeric keyboard (inputmode numeric), the page never zooms on tap (maximum-scale=1, user-scalable=no from the first paint), and a complete PIN opens the engine by itself at once — known length on the last digit, first time after a short 400ms typing pause. Changed in all five engines and the VCF admin lock (which also has a visible close ✕).",
+  "title": "The PIN screen fills the whole phone and never zooms",
+  "was": "A small card, later a page with a white strip under it on an iPhone.",
+  "now": "Owner's order of 30 December 2026: the PIN screen reaches from the top of the glass to its bottom edge, also when an iPhone gives the app a page that is a status bar too short. A tap never zooms.",
   "file": "index.html",
   "has": [
-   "inputmode=\"numeric\" pattern=\"[0-9]*\"",
    "maximum-scale=1, user-scalable=no",
-   "max-width: 300px"
+   "html.lk #engineLockOverlay{top:0!important;bottom:auto!important;height:calc(100% + var(--lk-gap))!important"
   ],
-  "test": "tests/pin-own-page.test.mjs"
+  "test": "tests/look-page.test.mjs"
  },
  {
   "n": 12,
@@ -993,23 +992,24 @@
  },
  {
   "n": 90,
-  "title": "Design 2: today's games on the first page",
-  "was": "The first page showed empty boxes, the games stood two taps away.",
-  "now": "The games of today, tomorrow or all days as cards, with the league, the start, both teams, the best pick and its grade. What starts first stands first, what runs stands last, what is over is gone. A league or a team can be searched. The boxes of the engine stand under \"Predict by hand\". The same text in all six engines (shared/look.js and shared/look.css).",
+  "title": "Home is the engine's own first page",
+  "was": "The first page showed the games of the day as cards.",
+  "now": "Owner's order of 30 December 2026: the old Home is back: League Tier, the lines, both teams, H2H, and the buttons under them. The tabs at the bottom stay. The header has the new colours up to the top of the glass, the ball with the arrow, the warning sign exactly in the middle, the debug button and the refresh button. The same text in all six engines (shared/look.js and shared/look.css).",
   "file": "index.html",
   "has": [
-   "return d >= 0 && (H.day === 2 || d === H.day) && (st === \"live\" || st === \"pending\");"
+   "html.lk .app-header .header-center{position:absolute;left:50%;",
+   "html.lk #v4TopStrip,html.lk body::before{background:#b3101c var(--lk-head)!important}"
   ],
   "test": "tests/look-page.test.mjs"
  },
  {
   "n": 91,
-  "title": "Design 3: Tracked Picks as cards",
-  "was": "A table of eight small columns.",
-  "now": "Each match is a card with its picks. The first tap opens a pick, only the second reaches Won, Lost or Delete, so nothing is deleted by accident. The open pick stays open when the list is drawn again. The four numbers stand on top. The same text in all six engines (shared/look.js and shared/look.css).",
+  "title": "Tracked Picks is the engine's own table",
+  "was": "Each match was a card.",
+  "now": "Owner's order of 30 December 2026: the old table is back. The header is the new one, with the round Military Raid button beside the refresh button. The same text in all six engines (shared/look.js and shared/look.css).",
   "file": "index.html",
   "has": [
-   "r.classList.toggle(\"lk-on\", !!openPick && pickKey(r) === openPick);"
+   "html.lk .tracker-head .tracker-insights-btn,html.lk #rvOverlay .rv-head .rv-tag,"
   ],
   "test": "tests/look-page.test.mjs"
  },
@@ -1026,24 +1026,23 @@
  },
  {
   "n": 93,
-  "title": "Design 5: Auto Parlay with one tap for the day",
-  "was": "Eleven small buttons above the table.",
-  "now": "Today and Tomorrow are two buttons, the number of picks has a box of its own, what is seldom used stands under Settings, the picks are cards. The buttons are the engine's own, only their place is new. The same text in all six engines (shared/look.js and shared/look.css).",
+  "title": "Auto Parlay is the engine's own page",
+  "was": "Its buttons stood in another order and the picks were cards.",
+  "now": "Owner's order of 30 December 2026: the old Auto Parlay is back, with all its buttons at their old places, under the new header. The same text in all six engines (shared/look.js and shared/look.css).",
   "file": "index.html",
   "has": [
-   "var i = doc.querySelector('#apDayMenu [data-d=\"' + n + '\"], #dayMenu [data-day=\"' + n + '\"]'); if (i) i.click(); days();"
+   "if (ap) ap.textContent = \"Auto Parlay\";"
   ],
   "test": "tests/look-page.test.mjs"
  },
  {
   "n": 94,
-  "title": "Design 6: a page for one match, and the page More",
-  "was": "A tap on a match filled the boxes and led to a long table.",
-  "now": "The match page shows the best pick with its win chance and then every market, each with a bar. A match that does not load says so and offers to try again. More holds Military Raid, the debug page, copy, backup, the reports, the notifications, the dark look and Lock now. The same text in all six engines (shared/look.js and shared/look.css).",
+  "title": "The debug button and Military Raid stand in the headers, More holds the rest",
+  "was": "More held Military Raid, the debug page and copy too.",
+  "now": "Owner's order of 30 December 2026: the debug page opens with its microscope in the header of Home, Military Raid with its light in the header of Tracked Picks. More holds the six engines, the engine report, the learning page, backup, the notifications, the dark look and Lock now. The same text in all six engines (shared/look.js and shared/look.css).",
   "file": "index.html",
   "has": [
-   "<b>Not ready yet</b>",
-   "THE PICK THAT WAS KEPT"
+   "html.lk .app-header #afdbBtn{order:5;margin-left:auto!important;"
   ],
   "test": "tests/look-page.test.mjs"
  },
@@ -1060,12 +1059,13 @@
  },
  {
   "n": 96,
-  "title": "Design 8: big keys for the PIN",
-  "was": "A small box and the keyboard of the phone.",
-  "now": "Nine big keys, a dot for each digit, and the words of the lock above them. The engine's own lock does the work as before: a right PIN opens by itself, the key with the tick is the Unlock button, and the PIN is written nowhere. The same text in all six engines (shared/look.js and shared/look.css).",
+  "title": "Design 8: the keys of the PIN are as big as those of the phone",
+  "was": "A small box and the keyboard of the phone, later keys that were too small.",
+  "now": "Owner's order of 30 December 2026: nine round keys as big as on the iPhone's own screen, a dot for each of the six digits, and the words of the lock above them. The key with the tick is the Unlock button, and the PIN is written nowhere. The same text in all six engines (shared/look.js and shared/look.css).",
   "file": "index.html",
   "has": [
-   "if (x === \"✓\") { var u = c.querySelector(\".engine-lock-btn, #engineLockBtn\"); if (u) u.click(); return; }"
+   "if (x === \"✓\") { var u = c.querySelector(\".engine-lock-btn, #engineLockBtn\"); if (u) u.click(); return; }",
+   "--k:min(20.5vw,10.2vh,120px)"
   ],
   "test": "tests/look-page.test.mjs"
  },
@@ -1093,12 +1093,12 @@
  },
  {
   "n": 99,
-  "title": "The button of Auto Parlay is called Build my slip",
-  "was": "It was called Predict, on a page where everything is predicted.",
-  "now": "The button and the messages that name it say Build my slip. What it does is the same. Football has no such button.",
+  "title": "The button of Auto Parlay is called Predict",
+  "was": "For one day it was called Build my slip.",
+  "now": "Owner's order of 30 December 2026: with the old page its old name is back, on the button and in every message that names it. Football has no such button.",
   "file": "index.html",
   "has": [
-   "Build my slip"
+   "▶ Predict</button>"
   ],
   "test": "tests/look-page.test.mjs"
  },

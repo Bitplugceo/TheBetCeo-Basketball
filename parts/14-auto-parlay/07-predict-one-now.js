@@ -241,7 +241,7 @@ g.at = Date.now();
 return;
 }
 if (!sameSelection(g)) {
-setErr(g, "Interrupted: the main screen was changed during the run. Tap Build my slip to retry.");
+setErr(g, "Interrupted: the main screen was changed during the run. Tap Predict to retry.");
 return;
 }
 /* Design: a game whose lines did not come is asked for them twice more. Without any line it is not predicted: it says "no lines", never "no play", and its ready prediction stands again. */
@@ -266,7 +266,7 @@ if (!ctx.want) {
 return;
 }
 if (!sameSelection(g)) {
-setErr(g, "Interrupted: the main screen was changed during the run. Tap Build my slip to retry.");
+setErr(g, "Interrupted: the main screen was changed during the run. Tap Predict to retry.");
 return;
 }
 var startedMeanwhile = function() {
@@ -290,7 +290,7 @@ setErr(g, "Run timed out");
 return;
 }
 if (!sameSelection(g)) {
-setErr(g, "Interrupted: the main screen was changed during the run. Tap Build my slip to retry.");
+setErr(g, "Interrupted: the main screen was changed during the run. Tap Predict to retry.");
 return;
 }
 var picks = root.__lastRunFinalPicks, meta = root.__lastRunFixtureMeta || {};

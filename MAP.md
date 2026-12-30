@@ -29,7 +29,7 @@ The big files `index.html`, `new-worker.js`, `shared/bb-evidence-engine.js` are 
 
 | No. | File | Lines | What stands in it | Works with | Audit |
 |---|---|---|---|---|---|
-| 10 | `parts/02-pin-lock/01-pin-lock.js` | 214 | recordEarlyStorageError, lockFetch, lockShow, lockEnded, lockOpened, lockLater, lockBootCheck, pinLen and 47 more | 1, 2, 3, 87, 132, 201, 227, 233, 245, 258 | open |
+| 10 | `parts/02-pin-lock/01-pin-lock.js` | 216 | recordEarlyStorageError, lockFetch, lockShow, lockEnded, lockOpened, lockLater, lockBootCheck, lockUntil and 48 more | 1, 2, 3, 87, 132, 201, 227, 233, 245, 258 | open |
 | 11 | `parts/02-pin-lock/02-lock-message-stays.js` | 9 | orig, ov, __bbLockShow |  | open |
 
 ## 03. Leagues and teams
@@ -454,7 +454,7 @@ The big files `index.html`, `new-worker.js`, `shared/bb-evidence-engine.js` are 
 | 372 | `parts/14-auto-parlay/03-ap-attach-sporty-book.js` | 275 | saveNow, save, flushSaveNow, hydrateFromIdb, gradeRank, usedLine, isFullPlay, strength and 53 more | 168, 184, 237, 262, 371, 373, 377, 378, 381, 385 | open |
 | 373 | `parts/14-auto-parlay/04-ap-resolve-sporty-book-async.js` | 314 | apResolveSportyBookAsync, bestOfGame, dirOfCand, leagueTier, normLg, sideDir, buildTrackRecord, add and 44 more | 3, 8, 36, 57, 102, 372, 374, 377, 385, 386 | open |
 | 374 | `parts/14-auto-parlay/05-select-parlay-ex.js` | 289 | getTrack, getTrackCached, shrinkRes, calibrate, candKey, selectParlayEx, rank, better and 61 more | 44, 48, 56, 74, 372, 373, 375, 380, 381, 385 | open |
-| 375 | `parts/14-auto-parlay/06-draw-leagues-all.js` | 331 | matchSportyTournamentToLeague, spCache, spBase, spFresh, allFresh, spDayKeyOfMs, bbMatchCloudbetTournamentToLeague, bbAllLeaguesForDay and 52 more | 3, 47, 77, 106, 374, 376, 378, 384, 385, 388 | open |
+| 375 | `parts/14-auto-parlay/06-draw-leagues-all.js` | 331 | matchSportyTournamentToLeague, spCache, spBase, spFresh, allFresh, spDayKeyOfMs, bbMatchCloudbetTournamentToLeague, bbAllLeaguesForDay and 52 more | 3, 47, 106, 374, 376, 378, 384, 385, 388, 462 | open |
 | 376 | `parts/14-auto-parlay/07-predict-one-now.js` | 316 | leagueLabel, readFixtureOptions, hasFixture, ensureFixtures, apFindSameGame, apOfDay, apToDay, discover and 46 more | 9, 114, 119, 198, 371, 375, 377, 378, 379, 385 | open |
 | 377 | `parts/14-auto-parlay/08-ap-tracked-picks-for.js` | 294 | apHasLines, apNoLineGame, apKeepReady, apBookTurn, go, apFinishGame, apTrackedPicksFor, apShadowNormalizeName and 40 more | 119, 201, 210, 367, 372, 373, 376, 378, 379, 385 | open |
 | 378 | `parts/14-auto-parlay/09-ap-shadow-slate-picks-for.js` | 263 | apShadowHasLine, apLoadShadowFastDay, apRowUsable, apReadyGames, apReadyLeagues, apBrokenGame, apNoAnswer, apReadyBeats and 19 more | 201, 210, 263, 372, 376, 377, 379, 384, 385, 455 | open |
@@ -510,7 +510,7 @@ The big files `index.html`, `new-worker.js`, `shared/bb-evidence-engine.js` are 
 | 413 | `parts/17-phone-app/09-refresh-fab.js` | 94 | clamp, vw, vh, place, saved, save, wait, refreshToNewest and 2 more | 42, 80, 98, 184, 236, 250, 262, 279, 286, 337 | open |
 | 414 | `parts/17-phone-app/10-app-notify.js` 🔒 | 183 | cfg, saveCfg, txt, perm, swReg, show, api, keyBytes and 19 more | 8, 47, 80, 112, 184, 201, 233, 238, 258, 379 | open |
 | 415 | `parts/17-phone-app/11-app-fullbleed.js` | 33 | solid, bgOf, overlayAt, check, soon, start | 3, 184, 198, 376, 379 | open |
-| 416 | `parts/17-phone-app/12-refresh-on-open.js` | 115 | touched, busy, held, offer, typing, reloadOnce, askWorker, check and 1 more | 10, 34, 98, 134, 157, 184, 236, 300, 308, 463 | open |
+| 416 | `parts/17-phone-app/12-refresh-on-open.js` | 115 | touched, busy, held, offer, typing, reloadOnce, askWorker, check and 1 more | 10, 34, 98, 134, 157, 184, 236, 300, 308, 337 | open |
 
 ## 18. Look: colours, sizes, places
 
@@ -571,8 +571,8 @@ The big files `index.html`, `new-worker.js`, `shared/bb-evidence-engine.js` are 
 | 459 | `shared/decided.js` | 65 | num, grade, sure, forget, again, wait, game, Decided | 35, 74, 112, 192, 242, 253, 268, 322, 353, 376 | open |
 | 460 | `shared/games-used.js` | 51 | day, last, apart, rest, playedSince, season, recent, label and 7 more | 35, 70, 138, 161, 183, 366, 379 | open |
 | 461 | `shared/line-watch.js` | 192 | hard, half, noWhole, judge, open, stand, text, firstOf and 27 more | 3, 9, 10, 35, 107, 127, 168, 201, 210, 250 | open |
-| 462 | `shared/look.css` | 153 |  | 9, 35, 42, 80, 173, 184, 250, 262, 286, 296 | open |
-| 463 | `shared/look.js` | 307 | $, esc, get, put, chosen, phoneDark, isDark, mark and 57 more | 1, 3, 9, 35, 42, 46, 69, 258, 376, 416 | open |
+| 462 | `shared/look.css` | 82 |  | 9, 35, 42, 80, 173, 184, 192, 250, 262, 375 | open |
+| 463 | `shared/look.js` | 205 | $, esc, get, put, chosen, phoneDark, isDark, mark and 35 more | 9, 35, 42, 46, 74, 80, 87, 184, 233, 258 | open |
 | 464 | `shared/match-open.js` | 64 | name, link, say, wait, open, choose, dayOf, start and 1 more | 35, 80, 198, 248, 308, 309, 337, 340, 365, 376 | open |
 | 465 | `shared/one-rule.js` | 56 | num, need, count, form, agree, reach, hard, paint and 2 more | 35, 127, 143, 169, 173, 201, 495, 512, 534, 537 | open |
 | 466 | `shared/price-rule.js` | 27 | price, shut, keeps, key, list, of, PriceRule | 35, 116, 117, 208, 262, 275, 301, 381 | open |

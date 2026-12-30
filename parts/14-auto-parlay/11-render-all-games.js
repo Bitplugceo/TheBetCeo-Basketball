@@ -21,7 +21,7 @@ return bbH2HHides(c);
 function apNoGamesText(dk) {
 var day = S.cfg.day === 1 ? "tomorrow" : "today", n = S.cfg.leagues.length;
 if (!n) return "Choose a league. Its ready games stand here at once.";
-if (S.run.forgot) return "All predictions are forgotten. Tap Build my slip to analyse the games again.";
+if (S.run.forgot) return "All predictions are forgotten. Tap Predict to analyse the games again.";
 return "No games found " + day + " in " + (n === 1 ? leagueLabel(S.cfg.leagues[0]) : "the " + n + " leagues you chose") + ".";
 }
 function renderAllGames(dk, c) {

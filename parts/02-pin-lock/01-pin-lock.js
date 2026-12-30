@@ -159,11 +159,10 @@ lockLater(Math.max(_rem429b, Math.min(30000, 3000 * Math.pow(2, window.__bbLockR
 }
 try { var _pinInp0 = document.getElementById("engineLockInput"); if (_pinInp0) _pinInp0.value = ""; } catch (_pinE0) {}
 lockBootCheck();
-/* Design (owner's order of 24 Dec 2026): a complete PIN is sent by itself, the button stays. The server never tells how long the PIN is and wrong tries cost a wait, so this device
-     keeps only the LENGTH of the last right PIN: the first unlock on a device is by the button, from then on by itself. Two wrong ones in a row by itself: the PIN may have another length now, so the button is asked for again. */
-const PIN_LEN_KEY = LOCK_TOKEN_KEY + "_LEN";
+/* Owner's order (30 Dec 2026): the PIN has six digits. The sixth digit sends it by itself; fewer are never sent by themselves, however slowly somebody types.
+     After two wrong ones in a row the PIN on the server may have become longer: then it is sent when typing pauses. The button and Enter send at any time. Nothing about the PIN is kept on the phone. */
+const PIN_SIZE = 6;
 let pinMissed = 0;
-function pinLen() { const n = Number(safeStorage.getItem(PIN_LEN_KEY)); return n >= 4 && n <= 8 ? n : 0; }
 /* until when an unlock counts, by the clock of this phone. A clock that is wrong, or an answer without an end, gets the 12 hours of an unlock from now: the server itself says when it is over */
 function lockUntil(exp) { const left = Number(exp) - Date.now(); return left > 6e4 && left < 432e5 + 6e4 ? Number(exp) : Date.now() + 432e5; }
 /* the PIN that was sent never stays in the field; one that was typed since then does */
@@ -180,10 +179,10 @@ window.__bbLockMode = "worker";
 if (r.ok === true && r.token) {
 r.exp = lockUntil(r.exp); safeStorage.setItem(LOCK_TOKEN_KEY, JSON.stringify({ token: r.token, exp: r.exp }));
 err.textContent = "";
-safeStorage.setItem(PIN_LEN_KEY, String(val.length)); pinTyped = pinMissed = 0;
+pinTyped = pinMissed = 0;
 lockOpened({ token: r.token, exp: r.exp });
 } else {
-if (own === true && !r.error && !r.locked && ++pinMissed >= 2) { pinMissed = 0; safeStorage.removeItem(PIN_LEN_KEY); }
+if (own === true && !r.error && !r.locked) pinMissed++;
 err.textContent = r.error === "not_the_engines_page" ? "The PIN works only on the engine's own page. Open the engine from your home screen or its own address. This page is " + location.host : r.error === "pin_not_4_to_8_digits" ? "The PIN saved on the server is not 4 to 8 digits. Save a new one, then try again" : r.error ? "The lock server can't check your PIN right now — try again in a minute" : r.locked || r.retryInMs > 0 ? "Too many wrong PINs — try again in " + Math.ceil(Number(r.retryInMs || 0) / 1e3) + "s" : "Wrong PIN" + (r.triesLeft != null ? " (" + r.triesLeft + " tries before a wait)" : "");
 pinEmptied(val);
 }
@@ -207,8 +206,11 @@ document.getElementById("engineLockBtn").addEventListener("click", tryUnlockOnce
 document.getElementById("engineLockInput").addEventListener("keydown", function(e) {
 if (e.key === "Enter") tryUnlockOnce();
 });
-document.getElementById("engineLockInput").addEventListener("input", function() { const v = this.value.trim(), up = v.length > pinTyped; pinTyped = v.length; if (up && v.length === pinLen()) unlockByItself(); });
-/* Owner order (26 Dec 2026): instant unlock every time, no button press. When this device/address does not know the PIN length yet (first time, new mirror address, length forgotten), a complete-looking PIN (4 to 8 digits) is sent by itself once typing pauses, or at once at 8 digits. Known length still sends the moment it is complete. One send per entry; wrong PIN clears and can be retyped; button and Enter still work. */
-let autoTimer = null, autoSent = "";
-document.getElementById("engineLockInput").addEventListener("input", function() { const v = this.value.trim(); if (v.length < 4) autoSent = ""; if (pinLen() || lockBusy) return; clearTimeout(autoTimer); if (!/^\d{4,8}$/.test(v)) return; const send = function() { const now = document.getElementById("engineLockInput").value.trim(); if (!lockBusy && /^\d{4,8}$/.test(now) && now !== autoSent) { autoSent = now; unlockByItself(); } }; if (v.length === 8) send(); else autoTimer = setTimeout(send, 400); });
+let autoTimer = 0;
+document.getElementById("engineLockInput").addEventListener("input", function() {
+const box = this, v = box.value.trim(), up = v.length > pinTyped; pinTyped = v.length; clearTimeout(autoTimer);
+if (!up || !/^\d{6,8}$/.test(v) || pinMissed < 2 && v.length !== PIN_SIZE) return;
+const send = function() { if (box.value.trim() !== v) return; if (lockBusy) { autoTimer = setTimeout(send, 200); return; } unlockByItself(); };
+if (pinMissed < 2) send(); else autoTimer = setTimeout(send, 900);
+});
 })();

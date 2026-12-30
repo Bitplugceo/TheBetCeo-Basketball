@@ -21,13 +21,13 @@ let seen = 0; async function screen(name, tall) { await p.waitForTimeout(700); c
   const moved = keys.filter((k) => on[k] && on[k].box !== off[k].box), taken = keys.filter((k) => on[k] && off[k].own.split(",").some((v, i) => v === "true" && on[k].own.split(",")[i] !== "true")), less = keys.filter((k) => on[k] && (on[k].w < off[k].w - 1 || on[k].h < off[k].h - 1) && /btn/i.test(k) && !/Relock/.test(k));
   ok(!moved.length, name + ": nothing moves or grows: " + moved); ok(!taken.length, name + ": no button loses a place to its neighbour: " + taken);
   for (const [k, h, w] of tall) { const x = on[k] || Object.entries(on).filter(([q]) => q.startsWith(k)).map((q) => q[1])[0]; if (!x) { ok(k === "none" || /optional/.test(k), name + ": the button is there: " + k); continue; } seen++; ok(x.h >= h && x.w >= (w || 0), name + ": " + k + " reacts on " + x.w + " by " + x.h); } ok(!less.length, name + ": no button reacts on a smaller place than before: " + less); return on; }
-await screen("home", [["lkTabs/", 44, 60], ["lkSport", 38, 38], ["/app-header/", 38, 38]]); await p.evaluate(() => window.Look.view("hand"));
+await screen("home", [["lkTabs/", 44, 60], ["lkSport", 38, 38], ["afdbBtn", 38, 38], ["/app-header/", 38, 38]]);
 const main = await screen("by hand", [["runBtn", 38, 60], ["clearBtn", 38, 60], ["inputsCopyBtn", 38, 55], [Object.keys(await read(true)).find((k) => /LeaguePickBtn$/.test(k)) || "none", 38], ["headerErrorBtn", 38, 38]]);
 await click("#lkTabs [data-lk-tab=more]"); await p.evaluate(() => document.querySelector("#lkMore [data-lk-act=lock]").scrollIntoView({ block: "center" })); await screen("More", [["/lk-c/Lock now", 44, 300]]);
 await click("#trackerToggleBtn"); await screen("Tracked Picks", [["trackerMilitaryRaidBtn", 38, 38], ["/tracker-head/", 38, 38], ["bbAutoFilterBar/", 36, 50]]);
 await click("#trackerResultsBtn"); await screen("Results", [["/rv-seg/Main", 38], ["/rv-seg/All", 38]]);
 { const same = await p.evaluate(() => { const s = document.getElementById("touch-area-v1"), q = document.querySelector("#rvOverlay .rv-seg"); return !!q && getComputedStyle(q).overflow === "visible" && parseFloat(getComputedStyle(q.firstElementChild).borderTopLeftRadius) >= 9 && !!s; }); ok(same, "Results: the round corners stay round"); }
-await click("#rvOverlay [data-rv=close]"); await p.waitForTimeout(300); await click("#trackerAutoParlayBtn"); await screen("Auto Parlay", [["apLegsMinus", 37], ["lkDays/", 34], ["apSettingsBtn", 37]]);
+await click("#rvOverlay [data-rv=close]"); await p.waitForTimeout(300); await click("#trackerAutoParlayBtn"); await screen("Auto Parlay", [["engineMode", 38], ["apSortTime", 38, 38], ["apLegsMinus", 37], ["apDayBtn", 37], ["apSettingsBtn", 37]]);
 if (await click("#apSettingsBtn")) await screen("Auto Parlay settings", [["apGradeSeg/", 30], ["apRankSeg/", 30]]); if (await click("#apSplitBtn")) await screen("Auto Parlay split", [["apMultiX", 36, 38], ["apMultiGo", 38]]);
 ok(seen >= 14, "enough buttons were measured: " + seen);
 await b.close(); console.log((fail ? "FAIL" : "PASS") + " touch areas: " + pass + " passed, " + fail + " failed"); process.exit(fail ? 1 : 0);
