@@ -588,9 +588,9 @@ The big files `index.html`, `new-worker.js`, `shared/bb-evidence-engine.js` are 
 |---|---|---|---|---|---|
 | 472 | `worker/bb-line-history.js` | 129 | lhRow, lhMarkets, lhPackSporty, lhPackBook, lhPackScores, lhTick, lhBooks, lhScores and 11 more | 473, 507, 528, 529, 530 | open |
 | 473 | `worker/bb-snapshot.js` 🔒 | 235 | bbsListPath, bbsBlocked, bbsMarket, bbsEvent, bbsRawCount, bbsMerge, bbsSoonFits, bbsMergeSoon and 25 more | 472, 493, 503 | open |
-| 474 | `worker/book-lines.js` | 60 | sportyCopy, mainKey, market, joinLines, joinGames, TIE_MS, boxOf, group and 1 more | 475, 476, 503 | open |
-| 475 | `worker/books-sport.js` | 18 | OU, PREFIX, MARKETS, NAMES, SPORT_NAME, FULL, SUPER | 474, 476 | open |
-| 476 | `worker/books.js` | 219 | keep, bangbetPrices, bangbetGames, superbetPrices, superbetGames, ask, nextGames, round and 29 more | 474, 475, 503, 507, 540 | open |
+| 474 | `worker/book-lines.js` | 61 | sportyCopy, mainKey, market, joinLines, joinGames, TIE_MS, boxOf, group and 1 more | 475, 476, 503 | open |
+| 475 | `worker/books-sport.js` | 20 | OU, PREFIX, AHEAD_H, MARKETS, NAMES, SPORT_NAME, FULL, SUPER | 474, 476 | open |
+| 476 | `worker/books.js` | 220 | keep, bangbetPrices, bangbetGames, superbetPrices, superbetGames, ask, nextGames, round and 29 more | 474, 475, 503, 507, 540 | open |
 | 477 | `worker/usage.js` | 28 | readUsage, usageRoute, USAGE_CACHE_S, FREE_DAILY |  | open |
 
 ## 22. App: service worker and small pages

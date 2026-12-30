@@ -4,6 +4,8 @@
      219 winner    756, 757 points of the home and away team in a quarter    964 the longest run of points without an answer */
 const OU = ["12", "13"];
 export const PREFIX = "bb-books/v1/", SPORT = 2, PER_RUN = 8, BLOCKED = /simulated|\bsrl\b|virtual|e-?basketball|\b2k\d*\b/i;
+/* how many hours ahead the timer reads, and after how many minutes a game that starts later than in 6 hours is read again. The page asks for a game that is opened, so the timer may take its time with those */
+export const AHEAD_H = 24, FAR_MIN = 240;
 export const MARKETS = {
   225: [OU, "total"], 68: [OU, "total"], 90: [OU, "total"], 227: [OU, "total"], 228: [OU, "total"], 69: [OU, "total"], 70: [OU, "total"], 236: [OU, "total", "quarternr"], 1193: [OU, "total"], 1195: [OU, "total"],
   223: [["1714", "1715"], "hcp"], 292: [["973", "974", "975", "976"], "total"],
