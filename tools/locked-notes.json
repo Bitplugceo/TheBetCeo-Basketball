@@ -1047,9 +1047,9 @@
  },
  {
   "n": 95,
-  "title": "SHADOW last5 vs last10 form support (owner, 31 Dec 2026)",
+  "title": "Basketball stripped to last 5 only (owner, 31 Dec 2026)",
   "was": "No live paired comparison of last-5 against last-10 form support existed; only an offline backtest. Served truth verified: FT/1H projection number already reads limit 5, fetched inputs, 60% form rule and H2H use 10.",
-  "now": "Owner's orders of 31 December 2026: use everything, only last 5 instead of last 10, shadow comparison first. Every tracked pick records a labelled SHADOW windowShadow: 60% form support of last 5 vs last 10 on identical series, line and side, sharing the pick's price receipt, same-book closing and CLV, reported per league and market as counts only with no price shown. Served picks, grades, Auto Parlay and learner are unchanged until the owner promotes a window on evidence. Markets without a stored series say UNAVAILABLE; nothing is invented.",
+  "now": "Owner orders 31 Dec 2026: use everything, last 5 instead of last 10, shadow first, then Strip it. Basketball form window, H2H window, fetched input series, strict current-season window, completeness gates and the 60% form rule are last 5 only; no silent window mixing. Locked rules stay: NaN, price never shown, receipt/closing/CLV, NO PLAY, Auto Parlay, design. Window shadow comparison remains recorded on tracked picks. Other engines unchanged in this job; basketball first by owner scope.",
   "file": "parts/10-tracked-picks/08-ensure-tracked-pick-keys.js",
   "has": [
    "function bbWindowShadowForPick(pickRow, snapshot) {"
