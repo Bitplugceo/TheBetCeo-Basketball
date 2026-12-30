@@ -152,16 +152,16 @@ function sameGame(home, away, startMs, x, league) {
 }
 /* the automatic pause stands on the whole league: none of its markets can give a pick now */
 function onHold(league) { try { var s = window.bbEdgeLab.scopes(false).get("lg|" + lk(league) + "|"); return !!s && s.status === "PAUSED"; } catch (_oh) { return false; } }
-/* Design: the slate starts from Cloudbet's own fixture list (one short list for every league), so a league is opened only
+/* Design: the slate starts from the bookmakers' own list of games (one short list for every league), so a league is opened only
    when it has a game with lines that is not predicted yet. Schedule feeds are no longer searched league by league.
    One run has room for a limited number of requests, and one college game alone needs about a hundred of them. So the games without a standing answer go first, and only then those that
    have one and are to be predicted once more; in both parts leagues on hold go last and the league with the fewest open games goes first, so one large league never keeps all the others
    waiting. A league on hold is predicted again like any other, so no prediction stays old.
    Returns null when the list cannot be read; the old league-by-league scan then runs. */
 var SOON_FIRST_MS = 4 * 3600e3; /* after the NBA, a due game that starts within four hours goes before every other one */
-async function cloudbetPlan(leagues, now, horizonEnd) {
+async function bookPlan(leagues, now, horizonEnd) {
   var list = null;
-  try { list = await withTimeout(bbSportyGetList(bbWorkerBase(), BB_SP_LOOKUP_PAGES, false), 60000, "Cloudbet list"); } catch (e) { status.errors.push("Cloudbet list: " + e.message); }
+  try { list = await withTimeout(bbSportyGetList(bbWorkerBase(), BB_SP_LOOKUP_PAGES, false), 60000, "List of games"); } catch (e) { status.errors.push("List of games: " + e.message); }
   var events = list && Array.isArray(list.events) ? list.events : [];
   if (!events.length || !window.BBAutoParlay || typeof window.BBAutoParlay.leagueForTournament !== "function") return null;
   var index = await capturedIndex(now, horizonEnd), byKey = {}, memo = {}, hold = {}, out = {}, reasons = status.due = {};
@@ -198,7 +198,7 @@ async function cloudbetPlan(leagues, now, horizonEnd) {
   /* the owner's order: the NBA first */
   function nbaFirst(p) { return lk(p.league) === "nba" ? 0 : 1; }
   order.sort(function (a, b) { return nbaFirst(a) - nbaFirst(b) || a.rank - b.rank || (a.near && b.near ? a.games[0].startMs - b.games[0].startMs : 0) || a.games.length - b.games.length || a.games[0].startMs - b.games[0].startMs || a.league.localeCompare(b.league); });
-  log("Cloudbet list: " + events.length + " events, " + (status.gamesInWindow || 0) + " games in the window, " + status.skippedAlreadyCaptured + " already predicted, " + (status.skippedJustTried || 0) + " tried a short time ago, " + order.length + " leagues to open; due: " + JSON.stringify(reasons) + "; the server's list " + (index ? "holds " + index.length : "was not read") + ", the again list " + (againList ? "holds " + Object.keys(againList.ids).length : "was not read"));
+  log("List of games: " + events.length + " events, " + (status.gamesInWindow || 0) + " games in the window, " + status.skippedAlreadyCaptured + " already predicted, " + (status.skippedJustTried || 0) + " tried a short time ago, " + order.length + " leagues to open; due: " + JSON.stringify(reasons) + "; the server's list " + (index ? "holds " + index.length : "was not read") + ", the again list " + (againList ? "holds " + Object.keys(againList.ids).length : "was not read"));
   return order;
 }
 /* Design: one league at a time, soonest game first, so its feeds are loaded once and each game is uploaded when done. A league may stand twice in the plan: its new games, and later on those to be predicted once more. */

@@ -1,9 +1,9 @@
-/* Design (owner's order of 30 Dec 2026): two more bookmakers are read, so a price does not hang on SportyBet alone: Bangbet first, Superbet for the games Bangbet shows little of.
-   Both name a game by the number SportyBet uses, so no game is matched by its team names. Only the timer asks them: soonest games first, a few games in each run, and a bookmaker that
-   refuses is left alone for longer and longer. Nothing here changes a line or a pick: the prices are kept for the shadow measurement.
+/* Design (owner's orders of 30 Dec 2026): the lines come from three bookmakers alone: Bangbet, SportyBet and Superbet. Here Bangbet and Superbet are read; SportyBet's list is read elsewhere.
+   All three name a game by the same number, so no game is matched by its team names. The timer reads the soonest games first, a few in each run; a game that is opened is read at that moment
+   (booksNow). A bookmaker that refuses is left alone for longer and longer. Which line counts is decided in book-lines.js.
    The same file stands in all six engines; what differs between them is in books-sport.js. */
 import { PREFIX, SPORT, MARKETS, FULL, FEW, SUPER, PER_RUN, BLOCKED } from "./books-sport.js";
-const MIN = 60e3, HOUR = 36e5, SB = "https://production-superbet-offer-pl.freetls.fastly.net/v2/pl-PL/events/";
+const MIN = 60e3, HOUR = 36e5, LIST_MS = 72 * HOUR, SB = "https://production-superbet-offer-pl.freetls.fastly.net/v2/pl-PL/events/";
 export const BOOKS = {
   bangbet: { list: "https://bet-api.bangbet.com/api/bet/match/list", event: "https://bet-api.bangbet.com/api/bet/match/odds", listEveryMs: 30 * MIN, perRun: PER_RUN, dailyCap: PER_RUN * 250 },
   ...(SUPER ? { superbet: { list: SB + "by-date", event: SB, listEveryMs: 60 * MIN, perRun: 1, dailyCap: 300 } } : {}),
@@ -20,27 +20,32 @@ const line = (v) => { const n = v == null || String(v).trim() === "" ? NaN : Num
 function keep(out, key, sides, n) { const p = []; for (let i = 0; i < n; i++) p.push(price(sides[i])); if (p.every((x) => x !== null)) out[key] = p; }
 
 /* Bangbet: the same market and outcome numbers as SportyBet. MARKETS: { number: [outcome numbers, name of the line or null, name of the part or null] } */
-export function bangbetPrices(body) {
+export function bangbetPrices(body, shut = {}) {
   const out = {}, groups = body && body.data && Array.isArray(body.data.marketList) ? body.data.marketList : [];
   const each = (m) => {
     if (!m || typeof m !== "object") return;
     if (!Array.isArray(m.outcomes)) { for (const k of Object.keys(m)) if (Array.isArray(m[k])) m[k].forEach(each); return; }
-    const M = own(MARKETS, String(m.id)); if (!M || m.active === false) return; const [ids, ln, part] = M;
+    const M = own(MARKETS, String(m.id)); if (!M) return; const [ids, ln, part] = M;
     const spec = {}; for (const x of String(m.specifiers || "").split(/[&|]/)) { const at = x.indexOf("="); if (at > 0) spec[x.slice(0, at)] = x.slice(at + 1); }
     if (Object.keys(spec).some((k) => k !== ln && k !== part)) return; /* a line of something else */
     const l = ln ? line(spec[ln]) : "", q = part ? (/^[1-9]$/.exec(spec[part] || "") || [])[0] : ""; if (l === null || q === undefined) return;
-    keep(out, m.id + (q ? ":" + q : "") + "|" + l, ids.map((id) => { const o = m.outcomes.find((x) => x && String(x.id) === id); return o && o.active !== false ? o.odds : null; }), ids.length);
+    const key = m.id + (q ? ":" + q : "") + "|" + l, side = (id) => m.outcomes.find((x) => x && String(x.id) === id);
+    if (m.active !== false) keep(out, key, ids.map((id) => { const o = side(id); return o && o.active !== false ? o.odds : null; }), ids.length);
+    if (!out[key] && ids.every(side)) shut[key] = 1; /* closed for the moment: the line is known, a price is not */
   };
   groups.forEach(each); return out;
 }
 /* SportyBet's stored copy in the same shape */
 export const sportyPrices = (markets) => bangbetPrices({ data: { marketList: (Array.isArray(markets) ? markets : []).filter((m) => m && m.suspended !== true && (m.status == null || String(m.status) === "0")).map((m) => ({ id: m.id, specifiers: m.specifier, outcomes: (Array.isArray(m.outcomes) ? m.outcomes : []).map((o) => (o ? { id: o.id, odds: o.odds, active: !(o.isActive === false || String(o.isActive) === "0") } : null)) })) } });
+/* one game: start, both teams, league, and the numbers of the country, the league and the teams */
+const last = (v) => (/(\d+)$/.exec(String(v == null ? "" : v)) || [])[1] || "";
+const gameOf = (m, at) => ({ at, h: String(m.homeTeamName || ""), a: String(m.awayTeamName || ""), l: String(m.tournamentName || ""), c: last(m.categoryId), t: last(m.tournamentId), hi: last(m.homeTeamId), ai: last(m.awayTeamId) });
 export function bangbetGames(body, now) {
   const out = {}, groups = body && body.data && Array.isArray(body.data.data) ? body.data.data : null; if (!groups) return null;
   for (const g of groups) for (const m of g && Array.isArray(g.matchVoList) ? g.matchVoList : []) {
     const id = (/^sr:match:(\d{1,12})$/.exec(String(m && (m.betradarId || m.id) || "")) || [])[1], at = Number(m && m.scheduledTime);
     if (!id || !(at > now) || m.virtualTag || m.simTag || BLOCKED.test(String(m.tournamentName || ""))) continue;
-    out[id] = { at, h: String(m.homeTeamName || ""), a: String(m.awayTeamName || ""), l: String(m.tournamentName || "") };
+    out[id] = gameOf(m, at);
   }
   return out;
 }
@@ -79,7 +84,7 @@ const listOf = {
   superbet: async (deps, now) => { const r = await ask(deps, BOOKS.superbet.list + "?offerState=prematch&sportId=" + SUPER.sport + "&startDate=" + encodeURIComponent(stamp(now)).replace(/%20/g, "+") + "&endDate=" + encodeURIComponent(stamp(now + AHEAD_MS)).replace(/%20/g, "+"), GET); return r.error ? r : { games: superbetGames(r.body, now) }; },
 };
 const readOf = {
-  bangbet: async (deps, id) => { const r = await ask(deps, BOOKS.bangbet.event, POST({ sportId: "sr:sport:" + SPORT, matchId: "sr:match:" + id, producer: 3 })); if (r.error) return r; const d = r.body && r.body.data; return d && String(d.betradarId || d.id) === "sr:match:" + id ? { p: bangbetPrices(r.body) } : { error: "other_game" }; },
+  bangbet: async (deps, id) => { const r = await ask(deps, BOOKS.bangbet.event, POST({ sportId: "sr:sport:" + SPORT, matchId: "sr:match:" + id, producer: 3 })); if (r.error) return r; const d = r.body && r.body.data; if (!d || String(d.betradarId || d.id) !== "sr:match:" + id) return { error: "other_game" }; const shut = {}, p = bangbetPrices(r.body, shut); return { p, shut, g: gameOf(d, Number(d.scheduledTime)) }; },
   superbet: async (deps, id, g) => { const r = await ask(deps, BOOKS.superbet.event + g.id, GET); if (r.error) return r; const e = r.body && Array.isArray(r.body.data) ? r.body.data[0] : null; return e && String(e.betradarId) === id ? { p: superbetPrices(r.body) } : { error: "other_game" }; },
 };
 const boxes = (p) => new Set(Object.keys(p || {}).map((k) => k.split("|")[0]).filter((k) => !FEW.includes(k))).size;
@@ -100,7 +105,7 @@ async function round(env, deps, now, name, all) {
     const r = await listOf[name](deps, now, page); if (!r.error && !r.games) r.error = "no_list";
     if (r.error) { if (bad(r, "list")) return; }
     else {
-      good(); for (const id of Object.keys(r.games)) { const g = r.games[id], had = m.games[id]; if (g.at - now <= AHEAD_MS + HOUR) m.games[id] = Object.assign(g, { s: now }, had ? { r: had.r, n: had.n, k: had.k } : {}); }
+      good(); for (const id of Object.keys(r.games)) { const g = r.games[id], had = m.games[id]; if (g.at - now <= LIST_MS) m.games[id] = Object.assign(g, { s: now }, had ? { r: had.r, n: had.n, k: had.k } : {}); }
       if (r.more && page < 6) m.page = page + 1;
       else { m.page = 1; m.listAt = now; const old = Object.keys(m.games).filter((id) => m.games[id].at < now - 3 * HOUR || !(m.games[id].s >= m.roundAt) && m.games[id].at > now), gone = old.filter((id) => m.games[id].k); for (const id of old) delete m.games[id];
         /* a game that is over or was taken down is thrown away */
@@ -114,13 +119,50 @@ async function round(env, deps, now, name, all) {
     const r = await readOf[name](deps, id, g); if (r.error === "other_game") { m.failed++; g.n = 0; continue; } /* the game was taken down: no refusal */
     if (r.error) { if (bad(r, "game")) return; continue; }
     good(); g.n = boxes(r.p); g.k = now; m.kept++;
-    await B.put(PREFIX + name + "/" + id + ".json", JSON.stringify({ v: 1, book: name, id, at: now, start: g.at, home: g.h, away: g.a, league: g.l, p: r.p }), { httpMetadata: { contentType: "application/json" } });
+    const kept = await store(B, name, id, g, r, now); if (deps.kept) deps.kept(kept, g);
   }
+}
+/* one answer is put away. A box that is not in it any more keeps its last line for 90 minutes, without a price: the bookmaker has closed it for the moment */
+const KEY = (name, id) => PREFIX + name + "/" + id + ".json", boxOf = (key) => key.split("|")[0], JSON_TYPE = { httpMetadata: { contentType: "application/json" } };
+async function store(B, name, id, g, r, now) {
+  let was = null; try { const o = await B.get(KEY(name, id)); was = o ? JSON.parse(await o.text()) : null; } catch (_e) { was = null; }
+  const open = new Set(Object.keys(r.p).map(boxOf)), shut = {}; for (const k of Object.keys(r.shut || {})) if (!open.has(boxOf(k))) shut[k] = now;
+  const said = new Set(Object.keys(shut).map(boxOf)), older = (k, at) => { if (at > 0 && now - at <= MAX_AGE_MS && !open.has(boxOf(k)) && !said.has(boxOf(k))) shut[k] = at; };
+  if (was && was.v === 1) { for (const k of Object.keys(was.p || {})) older(k, was.at); for (const k of Object.keys(was.shut || {})) older(k, was.shut[k]); }
+  const kept = { v: 1, book: name, id, at: now, start: g.at, home: g.h, away: g.a, league: g.l, p: r.p, ...(Object.keys(shut).length ? { shut } : {}) };
+  await B.put(KEY(name, id), JSON.stringify(kept), JSON_TYPE); return kept;
+}
+/* the list of games as the timer last wrote it, held for half a minute */
+let MEM = null; const running = new Map();
+export async function booksMeta(env, now = Date.now()) {
+  if (MEM && MEM.B === env.BRAIN_BUCKET && now - MEM.at >= 0 && now - MEM.at < 30e3) return MEM.all;
+  let all = {}; try { const o = await env.BRAIN_BUCKET.get(PREFIX + "meta.json"); all = o ? JSON.parse(await o.text()) || {} : {}; } catch (_e) { all = {}; }
+  MEM = { B: env.BRAIN_BUCKET, at: now, all }; return all;
+}
+/* Design: a game that is opened gets the lines of this moment. A copy younger than maxAge is good enough; else Bangbet is asked, and Superbet too when Bangbet shows little of the game.
+   A bookmaker that refuses here is left alone by everybody for a quarter of an hour. When nobody answers, the copies of the last 90 minutes count. */
+export async function booksNow(env, deps, rawId, now = Date.now(), maxAge = MIN) {
+  const id = (/^(?:sr:match:)?(\d{1,12})$/.exec(String(rawId || "")) || [])[1]; if (!id || !env || !env.BRAIN_BUCKET) return [];
+  const kept = await booksRead(env, id, now), all = await booksMeta(env, now), have = (n) => kept.find((k) => k.book === n);
+  let stop = {}; try { const o = await env.BRAIN_BUCKET.get(PREFIX + "stop.json"); stop = o ? JSON.parse(await o.text()) || {} : {}; } catch (_e) { stop = {}; }
+  const one = (name) => {
+    const g = all[name] && all[name].games && all[name].games[id], old = have(name); if (old && now - old.at < maxAge || now < Number(stop[name]) || now < Number(all[name] && all[name].pausedUntil) || g && g.at <= now) return null;
+    if (name === "superbet" && !g) return null; /* it is asked by a number of its own, which only its list knows */
+    const k = name + id; if (!running.has(k)) running.set(k, (async () => {
+      const r = await readOf[name](deps, id, g || {}); if (r.refused) { stop[name] = now + PAUSE0; await env.BRAIN_BUCKET.put(PREFIX + "stop.json", JSON.stringify(stop), JSON_TYPE); }
+      const game = r.g && r.g.at > 0 ? r.g : g; return r.error || !game || !(game.at > now) ? null : store(env.BRAIN_BUCKET, name, id, game, r, now);
+    })().catch(() => null).finally(() => running.delete(k)));
+    return running.get(k);
+  };
+  const put = (k) => { if (!k) return; const i = kept.findIndex((x) => x.book === k.book); if (i < 0) kept.push(k); else kept[i] = k; };
+  put(await one("bangbet")); const b = have("bangbet"); if (BOOKS.superbet && !(b && boxes(b.p) >= FULL)) put(await one("superbet"));
+  return kept;
 }
 export async function booksTick(env, deps, now) {
   const B = env && env.BRAIN_BUCKET; if (!B) return { ok: false, error: "no_store" }; now = now || Date.now();
   /* a memory that can not be read is no empty memory: this run asks nobody */
   let all = {}; { const o = await B.get(PREFIX + "meta.json"); if (o) { try { all = JSON.parse(await o.text()) || {}; } catch (_e) { all = {}; } } }
+  { const o = await B.get(PREFIX + "stop.json").catch(() => null); let stop = {}; try { stop = o ? JSON.parse(await o.text()) || {} : {}; } catch (_e) { stop = {}; } for (const name of Object.keys(BOOKS)) if (Number(stop[name]) > now && all[name]) all[name].pausedUntil = Math.max(Number(all[name].pausedUntil) || 0, Number(stop[name])); }
   for (const name of Object.keys(BOOKS)) { try { await round(env, deps, now, name, all); } catch (e) { const m = all[name] = all[name] || {}; m.err = String(e && e.message || e).slice(0, 120); m.errAt = now; } }
   all.at = now; await B.put(PREFIX + "meta.json", JSON.stringify(all), { httpMetadata: { contentType: "application/json" } });
   return { ok: true };

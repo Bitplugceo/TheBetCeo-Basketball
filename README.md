@@ -26,9 +26,9 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 | 16 | **Debug** | [`parts/16-debug`](parts/16-debug) | 16 |
 | 17 | **Phone app: messages, storage, refresh, cloud copy** | [`parts/17-phone-app`](parts/17-phone-app) | 10 |
 | 18 | **Look: colours, sizes, places** | [`parts/18-look`](parts/18-look) | 12 |
-| 19 | **Server** | [`parts/19-server`](parts/19-server) | 26 |
+| 19 | **Server** | [`parts/19-server`](parts/19-server) | 27 |
 | 20 | **Files that all six engines share** | [`shared`](shared) | 18 |
-| 21 | **Server: its other files** | [`worker`](worker) | 5 |
+| 21 | **Server: its other files** | [`worker`](worker) | 6 |
 | 22 | **App: service worker and small pages** | [`american-football`](american-football), [`baseball`](baseball), [`football`](football), [`functions`](functions), [`functions/american-football`](functions/american-football), [`functions/baseball`](functions/baseball), [`functions/football`](functions/football), [`functions/ice-hockey`](functions/ice-hockey), [`functions/tennis`](functions/tennis), [`ice-hockey`](ice-hockey), [`tennis`](tennis) | 12 |
 | 23 | **Jobs and tools that run on GitHub** | [`tools`](tools) | 55 |
 | 24 | **Timers on GitHub** | [`.github/workflows`](.github/workflows) | 13 |
@@ -175,7 +175,7 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 - [parts/05-games-and-lines/12-sporty-get-list.js](parts/05-games-and-lines/12-sporty-get-list.js)
 - [parts/05-games-and-lines/13-sporty-fetch-event.js](parts/05-games-and-lines/13-sporty-fetch-event.js)
 - [parts/05-games-and-lines/14-fetch-nba-summer-game-refs-via.js](parts/05-games-and-lines/14-fetch-nba-summer-game-refs-via.js)
-- [parts/05-games-and-lines/15-append-cloudbet-fixtures.js](parts/05-games-and-lines/15-append-cloudbet-fixtures.js)
+- [parts/05-games-and-lines/15-append-book-fixtures.js](parts/05-games-and-lines/15-append-book-fixtures.js)
 - [parts/05-games-and-lines/16-auto-resolve-sporty-event.js](parts/05-games-and-lines/16-auto-resolve-sporty-event.js)
 - [parts/05-games-and-lines/17-apply-main-lines.js](parts/05-games-and-lines/17-apply-main-lines.js)
 - [parts/05-games-and-lines/17b-extra-prices.js](parts/05-games-and-lines/17b-extra-prices.js)
@@ -478,7 +478,7 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 - [parts/13-background-brain/19-specials.js](parts/13-background-brain/19-specials.js)
 - [parts/13-background-brain/20-fast-repredict.js](parts/13-background-brain/20-fast-repredict.js)
 - [parts/13-background-brain/21-ready.js](parts/13-background-brain/21-ready.js)
-- [parts/13-background-brain/22-shadow-slate-1-cloudbet-plan.js](parts/13-background-brain/22-shadow-slate-1-cloudbet-plan.js)
+- [parts/13-background-brain/22-shadow-slate-1-book-plan.js](parts/13-background-brain/22-shadow-slate-1-book-plan.js)
 - [parts/13-background-brain/23-shadow-slate-2-main.js](parts/13-background-brain/23-shadow-slate-2-main.js)
 
 </details>
@@ -571,7 +571,7 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 </details>
 
 <details>
-<summary><b>19. Server</b> (26)</summary>
+<summary><b>19. Server</b> (27)</summary>
 
 - [parts/ORDER-new-worker.js](parts/ORDER-new-worker.js)
 - [parts/19-server/01-sb-settle-batch-candidate.js](parts/19-server/01-sb-settle-batch-candidate.js)
@@ -585,6 +585,7 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 - [parts/19-server/09-aggregate.js](parts/19-server/09-aggregate.js)
 - [parts/19-server/10-srm-team-score.js](parts/19-server/10-srm-team-score.js)
 - [parts/19-server/11-book-translate.js](parts/19-server/11-book-translate.js)
+- [parts/19-server/12-book-games.js](parts/19-server/12-book-games.js)
 - [parts/19-server/12-sporty-route.js](parts/19-server/12-sporty-route.js)
 - [parts/19-server/13-write-tracker-state.js](parts/19-server/13-write-tracker-state.js)
 - [parts/19-server/14-tk3-delta-attempt.js](parts/19-server/14-tk3-delta-attempt.js)
@@ -627,10 +628,11 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 </details>
 
 <details>
-<summary><b>21. Server: its other files</b> (5)</summary>
+<summary><b>21. Server: its other files</b> (6)</summary>
 
 - [worker/bb-line-history.js](worker/bb-line-history.js)
 - [worker/bb-snapshot.js](worker/bb-snapshot.js)
+- [worker/book-lines.js](worker/book-lines.js)
 - [worker/books-sport.js](worker/books-sport.js)
 - [worker/books.js](worker/books.js)
 - [worker/usage.js](worker/usage.js)

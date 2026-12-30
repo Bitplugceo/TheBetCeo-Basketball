@@ -59,7 +59,7 @@ MatchOpen.start({
 });
 root.BBAutoParlay = { _dayKey: dayKeyOf, _render: function () { render(); },
 leagueForTournament: function(t) {
-return bbMatchCloudbetTournamentToLeague(t, leagueOptions());
+return bbMatchBookTournamentToLeague(t, leagueOptions());
 },
 _state: function() {
 return S;

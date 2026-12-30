@@ -210,25 +210,3 @@ async function sridResolve(env, sport, home, away, startMs, maxAgeMs) {
 /* END LOCKED INPUT */
 var SRID_SPORT = "2";
 var BB_CB_FALLBACK_AGE_MS = 90 * 60e3;
-/* Design: a stored SportyBet copy older than 90 minutes never takes the place of Cloudbet's line. It is used only for a game Cloudbet has no answer for. */
-async function bbSportyLines(request, url, env, ctx) {
-  const idx = /^\/sporty\/(list|events?)$/.test(url.pathname) && env && env.BRAIN_BUCKET ? await BBS.bbsIndex(env).catch(function () { return null; }) : null;
-  /* the games of the next hours are read more often than the later pages: every game is judged by its own age further on */
-  if (!idx || Date.now() - Math.max(Number(idx.at) || 0, Number(idx.soonAt) || 0) <= BB_CB_FALLBACK_AGE_MS) return bbSportyRoute(request, url, env, ctx);
-  const B = env.BRAIN_BUCKET, own = {};
-  ["put", "delete", "list", "head"].forEach(function (f) { own[f] = function () { return B[f].apply(B, arguments); }; });
-  own.get = function (key, opts) { return String(key).indexOf(BBS.BBS_PREFIX) === 0 ? Promise.resolve(null) : B.get(key, opts); };
-  const now = await bbSportyRoute(request, url, Object.assign({}, env, { BRAIN_BUCKET: own }), ctx);
-  if (now && now.status === 200 && url.pathname !== "/sporty/events") return now;
-  const js = now && now.status === 200 ? await now.clone().json().catch(function () { return null; }) : null;
-  if (js && js.events) Object.keys(js.events).forEach(function (k) { const e = js.events[k], m = e && (e.markets || e.data && e.data.markets); if (!(m && m.length)) { delete js.events[k]; js.missing = (js.missing || []).concat(k); } });
-  if (js && !(js.missing && js.missing.length)) return now;
-  const old = await bbSportyRoute(request, url, env, ctx);
-  if (!js) return old;
-  if (!old || old.status !== 200) return now;
-  const oj = await old.json();
-  oj.events = Object.assign({}, oj.events, js.events);
-  if (Array.isArray(oj.missing)) oj.missing = oj.missing.filter(function (k) { return !Object.prototype.hasOwnProperty.call(oj.events, String(k)); });
-  if (oj.count != null) oj.count = Object.keys(oj.events).length;
-  return bbSportyJson(oj, 200, BB_SPORTY_CORS);
-}

@@ -31,9 +31,9 @@ const games = [[1, T0 + 5 * H], [2, T0 + 30 * M], [3, T0 + 2 * H], [4, T0 + 1 * 
   const { m, B } = store(), env = { BRAIN_BUCKET: B }, w = web(games);
   await K.booksTick(env, w, T0);
   const ev = w.calls.filter((c) => c[0] === K.BOOKS.bangbet.event).map((c) => c[1].matchId.split(":")[2]);
-  ok("first run: one list, then at most 6 games, soonest first; no started game, no simulated one", w.calls.filter((c) => c[0] === K.BOOKS.bangbet.list).length === 1 && ev.join() === "2,4,3,5,6,1", ev);
+  ok("first run: one list, then at most 8 games, soonest first; no started game, no simulated one", w.calls.filter((c) => c[0] === K.BOOKS.bangbet.list).length === 1 && ev.join() === "2,4,3,5,6,1,7", ev);
   ok("a full game at Bangbet is not asked at Superbet", !w.calls.some((c) => /events\/\d+$/.test(c[0])), w.calls.map((c) => c[0]));
-  const n = w.calls.length; await K.booksTick(env, w, T0 + 5 * M); ok("5 minutes later only the game further away is new; one 60 hours away is not read", w.calls.length === n + 1 && w.calls[n][1].matchId === "sr:match:7", w.calls.slice(n));
+  const n = w.calls.length; await K.booksTick(env, w, T0 + 5 * M); ok("5 minutes later nobody is asked again; a game 60 hours away is known but not read by the timer", w.calls.length === n && K.BOOKS.bangbet.perRun === 8 && JSON.parse(m.get(K.BOOKS_PREFIX + "meta.json")).bangbet.games[8].at === T0 + 60 * H, w.calls.slice(n));
   const n2 = w.calls.length; await K.booksTick(env, w, T0 + 26 * M); ok("after 25 minutes the games close to the start are read again, the others wait", w.calls.slice(n2).map((c) => c[1] && c[1].matchId).join() === "sr:match:2,sr:match:4", w.calls.slice(n2));
   const r = await K.booksRead(env, "sr:match:4", T0 + 40 * M); ok("the kept prices come back with bookmaker and time", r.length === 1 && r[0].book === "bangbet" && r[0].at === T0 + 26 * M && r[0].p["225|100.5"][0] === 1.9, r);
   ok("prices older than 90 minutes, of a started game or of an unknown one are never handed out", !(await K.booksRead(env, 1, T0 + 91 * M)).length && (await K.booksRead(env, 1, T0 + 89 * M)).length === 1 && !(await K.booksRead(env, 4, T0 + H + M)).length && !(await K.booksRead(env, 99, T0)).length && !(await K.booksRead(env, "x/../y", T0)).length);
@@ -51,7 +51,7 @@ for (const [name, status, wait] of [["429", 429, 15 * M], ["403", 403, 6 * H]]) 
 }
 {
   const { m, B } = store(), env = { BRAIN_BUCKET: B }, many = Array.from({ length: 300 }, (_x, i) => [100 + i, T0 + 23 * H]), w = web(many); let n = 0; for (let t = T0; t < T0 + 6 * H - 1; t += 5 * M) await K.booksTick(env, w, t); n = w.calls.filter((c) => c[0].includes("bangbet")).length;
-  ok("a full day never goes over 6 games and one list in a run", n <= 72 * 6 + 12, n);
+  ok("a full day never goes over 8 games and one list in a run", n <= 72 * 8 + 12, n);
   const meta = JSON.parse(m.get(K.BOOKS_PREFIX + "meta.json")); meta.bangbet.reads = K.BOOKS.bangbet.dailyCap; m.set(K.BOOKS_PREFIX + "meta.json", JSON.stringify(meta)); const b = w.calls.length; await K.booksTick(env, w, T0 + 5 * H + 59 * M); ok("the daily cap holds", !w.calls.slice(b).some((c) => c[0].includes("bangbet")), w.calls.slice(b));
 }
 {

@@ -193,16 +193,17 @@ return res;
 /* Design: all games of a slip are read in one question (15 games each), once. Before, every game was asked on its own and once more before the code, and one slow answer stopped the
    whole slip. A game the one question does not bring is asked for on its own; what still does not answer is left out, and the others are booked. */
 async function legData(base, ids) {
-var out = {}, own = {}, dig = function(v) { return (/(\d{1,12})$/.exec(String(v || "")) || [])[1] || ""; }, want = ids.map(dig).filter(function(v, i, all) { return v && all.indexOf(v) === i; }), parts = [];
+var out = {}, dig = function(v) { return (/(\d{1,12})$/.exec(String(v || "")) || [])[1] || ""; }, want = ids.map(dig).filter(function(v, i, all) { return v && all.indexOf(v) === i; }), parts = [];
 for (var i = 0; i < want.length; i += 15) parts.push(want.slice(i, i + 15));
 await Promise.all(parts.map(async function(part) {
 try {
 var r = await bbFetchT(base + "/sporty/events?ids=" + part.join(","), { headers: { Accept: "application/json" }, cache: "no-store" }, 12e3), js = await r.json(), E = js && js.events || {};
-Object.keys(E).forEach(function(k) { var x = E[k], d = x && (x.data || x); if (d && Array.isArray(d.markets)) { out[dig(k)] = d; if (/snapshot/i.test(String(x.provider || ""))) own[dig(k)] = 1; } });
+Object.keys(E).forEach(function(k) { var x = E[k], d = x && (x.data || x); if (d && Array.isArray(d.markets)) { out[dig(k)] = d; } });
 } catch (_one) {}
 }));
 var get = function(id) { return out[dig(id)] || null; };
-get.own = function(id) { return own[dig(id)] === 1; };
+/* SportyBet's own list shows exactly this line, whichever of the three bookmakers was read last */
+get.own = function(id, marketId, specifier) { var d = out[dig(id)], bare = function(v) { return String(v || "").toLowerCase().split(/[|&,;]/).filter(Boolean).sort().join("|"); }; return !!d && d.markets.some(function(m) { return m && m.sporty === true && String(m.id) === String(marketId) && bare(m.specifier) === bare(specifier); }); };
 return get;
 }
 /* Design: a pick without a SportyBet selection is looked up once more when Book is tapped, so a game whose lines came late, or whose first question failed, is not left out. */
@@ -252,7 +253,7 @@ if (!providerKickoffCheck.ok) return {
 ok: false,
 reason: name + " (" + providerKickoffCheck.reason + ")"
 };
-var check = bbSportyValidateLiveSelection(g, liveData), sure = listed.own(k.eventId), leg = function(x, r) { return { ok: true, game: x, sure: sure, validatedAt: Date.now(), providerKickoff: providerKickoffCheck.providerKickoff, book: Object.assign({}, r.book) }; };
+var check = bbSportyValidateLiveSelection(g, liveData), sure = listed.own(k.eventId, k.marketId, k.specifier), leg = function(x, r) { return { ok: true, game: x, sure: sure, validatedAt: Date.now(), providerKickoff: providerKickoffCheck.providerKickoff, book: Object.assign({}, r.book) }; };
 /* Design (owner's order of 23 Dec 2026): a line that has moved is no reason to leave the game out. The leg goes to the bookmaker's line of now, and is named under the code. */
 var others = function() { return root.SlipBook.others(g, liveData && (liveData.markets || liveData.marketList || liveData.marketListVO), leg).filter(function(v) { return bbSportyValidateLiveSelection(v.game, liveData).ok; }); };
 if (!check.ok && others().length) {

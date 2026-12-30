@@ -1,38 +1,35 @@
 import "./no-pin-open.mjs";
 import { serverSaysUnlocked } from "./page-unlocked.mjs";
-/* Short team names in the real page, with the real server code in between: Cloudbet's "BKN Nets" and ESPN's "Brooklyn Nets" are one game in the match list, under the number its
-   final score is found under; earlier meetings count; and games already saved under Cloudbet's number settle, in the tracker and in the learner.
+/* Short team names in the real page, with the real server code in between: a bookmaker's "BKN Nets" and ESPN's "Brooklyn Nets" are one game in the match list, under the number its
+   final score is found under; earlier meetings count; and games saved under a number from before 30 December 2026 settle, in the tracker and in the learner.
    Made-up scores; the network is blocked. Run: node tests/bb-page-names.test.mjs */
 import { createRequire } from "module"; const require = createRequire(import.meta.url); const { chromium } = require("playwright"); import path from "path"; import { fileURLToPath } from "url";
 const dir = path.dirname(fileURLToPath(import.meta.url)), J = require("../tools/evidence-job.js"), W = (await import("../new-worker.js")).default, user = J.engineUser();
 let pass = 0, fail = 0; const ok = (name, c, extra) => { if (c) pass++; else { fail++; console.log("  FAIL " + name + (extra === undefined ? "" : " — " + JSON.stringify(extra).slice(0, 900))); } };
 const H = 36e5, now = Date.now(), noon = (Math.floor((now + H) / 864e5) + 1) * 864e5 + 11 * H /* noon of the app's next day, Lagos time */, played = now - 9 * H, day = (t) => new Date(t).toISOString().slice(0, 10);
 
-/* ---------- the made-up world: Cloudbet's list with its short names, the names file, ESPN ---------- */
-const cb = (id, t, h, a) => ({ id, name: h[0] + " V " + a[0], startTime: new Date(t).toISOString(), cutoffTime: new Date(t).toISOString(), status: "TRADING", home: { name: h[0], key: h[1], abbreviation: h[2] }, away: { name: a[0], key: a[1], abbreviation: a[2] }, markets: {} });
-const BKN = ["BKN Nets", "c1-brooklyn-nets", "BKN"], POR = ["POR Trail Blazers", "c2-portland-trail-blazers", "POR"], MIN = ["MIN Timberwolves", "c3-minnesota-timberwolves", "MIN"], PHX = ["PHX Suns", "c4-phoenix-suns", "PHX"], DEN = ["DEN Nuggets", "c5-denver-nuggets", "DEN"], UTA = ["UTA Jazz", "c6-utah-jazz", "UTA"];
-const cbGames = [cb(37814300, noon, BKN, POR), cb(37814301, noon + H, MIN, PHX), cb(37814302, noon + 2 * H, DEN, UTA), cb(37814168, played, BKN, POR), cb(37814041, played, MIN, PHX)], cbAsked = [];
+/* ---------- the made-up world: the bookmakers' list with short names, the names file, ESPN ---------- */
+const BKN = ["BKN Nets", 3436], POR = ["POR Trail Blazers", 3414], MIN = ["MIN Timberwolves", 3426], PHX = ["PHX Suns", 3416], DEN = ["DEN Nuggets", 3417], UTA = ["UTA Jazz", 3434];
+const listed = Object.fromEntries([[75880001, noon, BKN, POR], [75880002, noon + H, MIN, PHX], [75880003, noon + 2 * H, DEN, UTA]].map(([id, at, h, a]) => [id, { at, h: h[0], a: a[0], l: "USA - NBA", c: "15", t: "132", hi: String(h[1]), ai: String(a[1]), s: now }]));
 const espnTeam = { BKN: ["17", "Brooklyn Nets"], POR: ["22", "Portland Trail Blazers"], MIN: ["16", "Minnesota Timberwolves"], PHX: ["21", "Phoenix Suns"], DEN: ["7", "Denver Nuggets"], UTA: ["26", "Utah Jazz"] };
 const espn = (id, t, h, a, final) => { const side = (k, w, q) => ({ id: espnTeam[k][0], homeAway: w, winner: false, score: final ? String(q.reduce((x, y) => x + y, 0)) : "0", team: { id: espnTeam[k][0], displayName: espnTeam[k][1], abbreviation: k }, linescores: final ? q.map((v) => ({ displayValue: String(v), value: v })) : [] });
   return { id: String(id), date: new Date(t).toISOString(), name: espnTeam[a][1] + " at " + espnTeam[h][1], season: { year: 2027, type: 2 }, competitions: [{ id: String(id), date: new Date(t).toISOString(), type: { id: "1", abbreviation: "STD" }, status: { type: { completed: !!final, state: final ? "post" : "pre", name: final ? "STATUS_FINAL" : "STATUS_SCHEDULED" } }, competitors: [side(h, "home", final && final[0]), side(a, "away", final && final[1])] }] }; };
-/* ESPN lists two of tomorrow's three games: the third one only Cloudbet shows */
+/* ESPN lists two of tomorrow's three games: the third one only the bookmakers show */
 const espnGames = [espn(401910400, noon, "BKN", "POR"), espn(401910401, noon + H, "MIN", "PHX"), espn(401910150, played, "BKN", "POR", [[30, 25, 28, 27], [22, 26, 24, 25]]), espn(401910151, played, "MIN", "PHX", [[25, 25, 25, 25], [28, 28, 28, 28]])];
 const files = new Map(), obj = (v) => ({ text: async () => v, json: async () => JSON.parse(v), arrayBuffer: async () => new TextEncoder().encode(v).buffer, body: v, etag: "e", uploaded: new Date(), customMetadata: {}, httpMetadata: {} });
 const bucket = { get: async (k) => files.has(k) ? obj(files.get(k)) : null, head: async (k) => files.has(k) ? obj(files.get(k)) : null, put: async (k, v) => { files.set(k, typeof v === "string" ? v : Buffer.from(v).toString()); return {}; }, delete: async (k) => { [].concat(k).forEach((x) => files.delete(x)); }, list: async (o) => ({ objects: [...files.keys()].filter((k) => k.startsWith(o.prefix || "")).map((key) => ({ key, uploaded: new Date(), size: 1 })), truncated: false }) };
-const env = { BRAIN_BUCKET: bucket, CLOUDBET_API_KEY: "test" }, ctx = { waitUntil: () => {} };
-globalThis.fetch = async (u) => { u = String(u); if (!u.includes("cloudbet.com")) throw new Error("not asked in this test: " + u); cbAsked.push(u); const d = /date=([\d-]+)/.exec(u), id = /events\/(\d+)/.exec(u);
-  if (d) return new Response(JSON.stringify({ competitions: [{ key: "basketball-usa-nba", name: "NBA", events: cbGames.filter((e) => day(Date.parse(e.startTime)) === d[1]) }] }), { status: 200 });
-  const e = id && cbGames.find((x) => String(x.id) === id[1]); return e ? new Response(JSON.stringify(Object.assign({ competition: { key: "basketball-usa-nba", name: "NBA" } }, e)), { status: 200 }) : new Response("{}", { status: 404 }); };
-const namesFile = { v: 1, at: now, teams: Object.fromEntries([[BKN, "BKN"], [POR, "POR"], [MIN, "MIN"], [PHX, "PHX"], [DEN, "DEN"], [UTA, "UTA"]].map(([c, k]) => [c[1], [espnTeam[k][1], "e" + espnTeam[k][0]]])), games: { 37814300: ["75880001", "401910400"], 37814301: ["75880002", "401910401"], 37814302: ["75880003", "401910402"], 37814168: ["75880010", "401910150"], 37814041: ["75880011", "401910151"] }, comps: { "basketball-usa-nba": [132, "nba", "USA", "NBA"] } };
-files.set("bb-names/v1/names.json", JSON.stringify(namesFile));
+const env = { BRAIN_BUCKET: bucket }, ctx = { waitUntil: () => {} };
+globalThis.fetch = async (u) => { throw new Error("not asked in this test: " + u); };
+const namesFile = { v: 1, at: now, teams: Object.fromEntries([[BKN, "BKN"], [POR, "POR"], [MIN, "MIN"], [PHX, "PHX"], [DEN, "DEN"], [UTA, "UTA"]].map(([c, k]) => ["sr:competitor:" + c[1], [espnTeam[k][1], "e" + espnTeam[k][0]]])), games: { 75880001: ["75880001", "401910400"], 75880002: ["75880002", "401910401"], 75880003: ["75880003", "401910402"], 37814168: ["75880010", "401910150"], 37814041: ["75880011", "401910151"] }, comps: { "sr:tournament:132": [132, "nba", "USA", "NBA"] } };
+files.set("bb-names/v1/names.json", JSON.stringify(namesFile)); files.set("bb-books/v1/meta.json", JSON.stringify({ at: now, bangbet: { listAt: now, games: listed } }));
 const worker = async (url, init) => W.fetch(new Request(url, init), env, ctx);
 
 /* ---------- 1. the server ---------- */
 const base = "https://thebetceo-engine.ridwantunde636.workers.dev", list = await (await worker(base + "/sporty/list?page=1")).json(), ts = ((list.data && list.data.tournaments) || []), evs = ts.flatMap((t) => t.events || []);
-ok("the server's list shows full names only", evs.length === 5 && evs.every((e) => /^(Brooklyn Nets|Minnesota Timberwolves|Denver Nuggets)$/.test(e.homeTeamName) && /^(Portland Trail Blazers|Phoenix Suns|Utah Jazz)$/.test(e.awayTeamName)), evs.map((e) => [e.homeTeamName, e.awayTeamName]));
+ok("the server's list shows full names only", evs.length === 3 && evs.every((e) => /^(Brooklyn Nets|Minnesota Timberwolves|Denver Nuggets)$/.test(e.homeTeamName) && /^(Portland Trail Blazers|Phoenix Suns|Utah Jazz)$/.test(e.awayTeamName)), evs.map((e) => [e.homeTeamName, e.awayTeamName]));
 ok("with ESPN's team numbers and the league's own number", evs.every((e) => Object.values(espnTeam).some((t) => t[0] === String(e.homeId))) && ts.every((t) => t.ut === 132), [evs[0], ts.map((t) => t.ut)]);
 const ids = await (await worker(base + "/sporty/realid?ids=37814168,75880011,5")).json(); ok("the server knows the real numbers of a game, asked either way", ids.ids["37814168"].espn === "401910150" && ids.ids["75880011"].espn === "401910151" && !(ids.ids["5"] && ids.ids["5"].sr), ids);
-const one = await (await worker(base + "/sporty/event?id=sr%3Amatch%3A37814300")).json(); ok("one game's own answer carries the full names too", /Brooklyn Nets/.test(JSON.stringify(one)) && !/"BKN Nets"/.test(JSON.stringify(one).replace(/"rawName":"[^"]*"/g, "")), JSON.stringify(one).slice(0, 500));
+const one = await (await worker(base + "/sporty/event?id=sr%3Amatch%3A75880001")).json(); ok("one game's own answer carries the full names too", /Brooklyn Nets/.test(JSON.stringify(one)) && !/"BKN Nets"/.test(JSON.stringify(one).replace(/"rawName":"[^"]*"/g, "")), JSON.stringify(one).slice(0, 500));
 
 /* ---------- 2. the page ---------- */
 const browser = await chromium.launch(), errors = [], page = await (await browser.newContext({ viewport: { width: 412, height: 915 }, timezoneId: "Africa/Lagos" })).newPage(); page.on("pageerror", (e) => errors.push(String(e).slice(0, 300)));
@@ -46,17 +43,17 @@ await page.goto("file://" + path.join(dir, "..", "index.html")); await page.wait
 const listOf = () => page.evaluate(async () => { const ls = document.getElementById("leagueSelect"); if (ls.value !== "nba") { ls.value = "nba"; ls.dispatchEvent(new Event("change", { bubbles: true })); await new Promise((f) => setTimeout(f, 300)); } window.__bbSportyListCache = null; await loadFixtures(1); return [...document.getElementById("fixtureSelect").options].filter((o) => o.value).map((o) => Object.assign({ value: o.value, text: o.textContent }, o.dataset)); });
 const L1 = await listOf(), find = (L, h) => L.filter((o) => o.home === h);
 ok("each game stands once in the match list", L1.length === 3 && ["Brooklyn Nets", "Minnesota Timberwolves", "Denver Nuggets"].every((h) => find(L1, h).length === 1), L1.map((o) => [o.value, o.text]));
-ok("ESPN's games keep ESPN's number and learn Cloudbet's", find(L1, "Brooklyn Nets")[0].value === "401910400" && String(find(L1, "Brooklyn Nets")[0].cloudbetEventId).endsWith("37814300"), find(L1, "Brooklyn Nets")[0]);
-const only = find(L1, "Denver Nuggets")[0]; ok("a game only Cloudbet shows gets the full names, ESPN's number and ESPN's team numbers", only.value === "401910402" && only.away === "Utah Jazz" && only.homeId === "7" && only.awayId === "26", only);
+ok("ESPN's games keep ESPN's number and learn the bookmakers'", find(L1, "Brooklyn Nets")[0].value === "401910400" && String(find(L1, "Brooklyn Nets")[0].cloudbetEventId).endsWith("75880001"), find(L1, "Brooklyn Nets")[0]);
+const only = find(L1, "Denver Nuggets")[0]; ok("a game only the bookmakers show gets the full names, ESPN's number and ESPN's team numbers", only.value === "401910402" && only.away === "Utah Jazz" && only.homeId === "7" && only.awayId === "26", only);
 ok("and the league's own identity, so earlier meetings count", only.competitionId && only.competitionId === find(L1, "Brooklyn Nets")[0].competitionId && !/^basketball-/.test(only.competitionId), [only.competitionId, find(L1, "Brooklyn Nets")[0].competitionId]);
 const meet = await page.evaluate(async (v) => { const sel = document.getElementById("fixtureSelect"); sel.value = v; sel.dispatchEvent(new Event("change", { bubbles: true })); await new Promise((f) => setTimeout(f, 1200)); return { a: document.getElementById("teamAName").value, b: document.getElementById("teamBName").value, id: getCurrentCompetitionIdentity("nba"), meta: getCurrentFixtureMeta() }; }, only.value);
 ok("the picked game carries them into the prediction", meet.a === "Denver Nuggets" && meet.b === "Utah Jazz" && meet.id.competitionId === only.competitionId, meet);
-/* the first hour of a new team, before the names file knows it: Cloudbet's own key still gives the full name, and the game still stands once */
+/* the first hour of a new team, before the names file knows it: a short name still finds its game */
 files.set("bb-names/v1/names.json", JSON.stringify({ v: 1, at: now, teams: {}, games: {}, comps: {} }));
-const names2 = await page.evaluate(({ a, b }) => [BBTeams.fullName(a[0], a[1], a[2], "basketball-usa-nba"), BBTeams.fullName(b[0], b[1], b[2], "basketball-usa-nba"), bbGameSides("BKN Nets", "POR Trail Blazers", 1e12, "Brooklyn Nets", "Portland Trail Blazers", 1e12), bbGameSides("BKN Nets", "POR Trail Blazers", 1e12, "Portland Trail Blazers", "Brooklyn Nets", 1e12), bbGameSides("BKN Nets", "POR Trail Blazers", 1e12, "Boston Celtics", "Miami Heat", 1e12)], { a: BKN, b: POR });
-ok("without the names file the name rule alone finds the game", JSON.stringify(names2) === JSON.stringify(["Brooklyn Nets", "Portland Trail Blazers", "direct", "reverse", ""]), names2); files.set("bb-names/v1/names.json", JSON.stringify(namesFile));
+const names2 = await page.evaluate(({ a, b }) => [bbGameSides("BKN Nets", "POR Trail Blazers", 1e12, "Brooklyn Nets", "Portland Trail Blazers", 1e12), bbGameSides("BKN Nets", "POR Trail Blazers", 1e12, "Portland Trail Blazers", "Brooklyn Nets", 1e12), bbGameSides("BKN Nets", "POR Trail Blazers", 1e12, "Boston Celtics", "Miami Heat", 1e12)], { a: BKN, b: POR });
+ok("without the names file the name rule alone finds the game", JSON.stringify(names2) === JSON.stringify(["direct", "reverse", ""]), names2); files.set("bb-names/v1/names.json", JSON.stringify(namesFile));
 
-/* ---------- 3. games already saved under Cloudbet's number ---------- */
+/* ---------- 3. games saved under an earlier number ---------- */
 const S = await page.evaluate(async ({ played }) => {
   const mk = (pickId, eventId, home, away, marketKey, side, line, extra) => Object.assign({ pickId, eventId, league: "nba", homeTeam: home, awayTeam: away, teamAName: home, teamBName: away, teamARole: "home", marketKey, side, line, pick: side + " " + line, pickLabel: side + " " + line, market: marketKey, startTime: played, eventDate: new Date(played).toISOString(), competitionId: "basketball-usa-nba", createdAt: played - 36e5, resultStatus: "pending", status: "pending" }, extra || {});
   g_trackerState.activePicks = [mk("p1", "sr:match:37814168", "BKN Nets", "POR Trail Blazers", "ft", "UNDER", 225.5), mk("p2", "sr:match:37814168", "BKN Nets", "POR Trail Blazers", "h1", "UNDER", 100.5), mk("p3", "sr:match:37814041", "MIN Timberwolves", "PHX Suns", "ft", "UNDER", 210.5), mk("p4", "sr:match:37814041", "MIN Timberwolves", "PHX Suns", "q1", "OVER", 50.5)]; g_trackerState.archivedPicks = [];
@@ -64,7 +61,7 @@ const S = await page.evaluate(async ({ played }) => {
   const all = [...(g_trackerState.activePicks || []), ...(g_trackerState.archivedPicks || [])], out = {}; all.forEach((p) => { out[p.pickId] = [p.resultStatus, p.actualScore]; }); return out;
 }, { played });
 ok("with the right numbers in the tracker", S.p1[1] === "110 - 97" && S.p2[1] === "55 - 48" && S.p3[1] === "100 - 112" && S.p4[1] === 53, S);
-ok("tracked picks saved under Cloudbet's number settle on ESPN's score", S.p1 && S.p1[0] === "won" || /win|won/i.test(String(S.p1 && S.p1[0])), S); ok("the half and the quarter too", /lose|lost|loss/i.test(String(S.p2 && S.p2[0])) && /win|won/i.test(String(S.p4 && S.p4[0])) && /lose|lost|loss/i.test(String(S.p3 && S.p3[0])), S);
+ok("tracked picks saved under an earlier number settle on ESPN's score", S.p1 && S.p1[0] === "won" || /win|won/i.test(String(S.p1 && S.p1[0])), S); ok("the half and the quarter too", /lose|lost|loss/i.test(String(S.p2 && S.p2[0])) && /win|won/i.test(String(S.p4 && S.p4[0])) && /lose|lost|loss/i.test(String(S.p3 && S.p3[0])), S);
 /* the learner: the hourly job has stored the final scores under the picks' own numbers */
 for (const [id, e] of [["sr:match:37814168", espnGames[2]], ["sr:match:37814041", espnGames[3]]]) files.set("learn/" + user + "/settle/" + id, JSON.stringify({ v: 1, at: new Date(now).toISOString(), source: "espn", league: "nba", eventId: id, payload: e.competitions[0] }));
 const A = await page.evaluate(async ({ played }) => {

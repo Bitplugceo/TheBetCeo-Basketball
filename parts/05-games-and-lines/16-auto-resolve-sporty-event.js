@@ -63,7 +63,7 @@ let bbAutoSnapText = "";
 function bbAutoLinesStatus(msg, kind) {
 try {
 /* Design: the age of saved lines stays on the screen when a second read of the same game follows. */
-const snap = /^SportyBet lines \(snapshot [^)]*\)/.exec(msg || "");
+const snap = /^(?:Bangbet|SportyBet|Superbet) lines \([^)]*\)/.exec(msg || "");
 if (snap) bbAutoSnapText = snap[0];
 else if (msg && msg.indexOf("No line offered") !== 0) bbAutoSnapText = "";
 else if (bbAutoSnapText) msg = msg ? bbAutoSnapText + " · " + msg : bbAutoSnapText;
@@ -132,8 +132,8 @@ if (o.startMs && Math.abs(ts - o.startMs) > 2 * 36e5) return null;
 return {
 ok: true,
 data: d,
-stale: !!(res && res.stale === true) || d._cloudbetStale === true,
-quoteAgeMs: res && res.quoteAgeMs != null ? res.quoteAgeMs : d._cloudbetQuoteAgeMs,
+stale: !!(res && res.stale === true) || d._quoteStale === true,
+quoteAgeMs: res && res.quoteAgeMs != null ? res.quoteAgeMs : d._quoteAgeMs,
 swapped: sides === "reverse",
 how: how,
 eventId: String(eid || res && res.event && res.event.eventId || "")
@@ -142,7 +142,7 @@ eventId: String(eid || res && res.event && res.event.eventId || "")
 const ids = [];
 const sr = String(o.srId || "").replace(/^sr:match:/, "").trim();
 const sp = String(o.sportyId || "").trim();
-/* Design: Cloudbet lists the fixture, so its own event id is asked first: one request, no fixture list. */
+/* Design: the bookmakers list the fixture, so its own event id is asked first: one request, no fixture list. */
 const cbId = String(o.cloudbetId || "").replace(/^(?:sr:match:|cb:)/, "").trim();
 if (/^\d{1,12}$/.test(cbId)) ids.push("sr:match:" + cbId);
 if (/^sr:match:\d{1,12}$/.test(sp) && ids.indexOf(sp) < 0) ids.push(sp);

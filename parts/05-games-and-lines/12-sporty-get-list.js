@@ -233,7 +233,7 @@ reason: "Line feed snapshot is " + Math.round(_staleAgeMs / 6e4) + " min old —
 return {
 ok: false,
 notListed: true,
-reason: "Skipped — match not found in the Cloudbet fixture list (lines may appear closer to kickoff — retry shortly)",
+reason: "Skipped — match not found in the bookmakers' game list (lines may appear closer to kickoff — retry shortly)",
 diag: {
 scanned: (_lst.events || []).length,
 total: _lst.total,

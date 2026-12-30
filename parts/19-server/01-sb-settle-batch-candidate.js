@@ -5,6 +5,7 @@
    tests/locked-inputs.test.mjs fails, and the worker is not deployed, when it is changed. */
 import * as BBS from "./worker/bb-snapshot.js";
 import * as BOOKS from "./worker/books.js";
+import * as LINES from "./worker/book-lines.js";
 import { lhRound } from "./worker/bb-line-history.js";
 import { usageRoute as bbUsageRoute } from "./worker/usage.js";
 import BBCompact from "./shared/bb-compact.js";

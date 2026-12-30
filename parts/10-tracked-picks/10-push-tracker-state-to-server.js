@@ -235,6 +235,10 @@ if (k) keys.add(k);
 });
 return keys;
 }
+/* Design: one pick for each game and market. Where the tracker already holds the pick of this game and market (made earlier, at another line), nothing is lost: it is not told as "not saved" and no second row is added. */
+function trackerHoldsMarket(p, state = g_trackerState) {
+return !!(p && p.eventId) && !/^manual/i.test(String(p.eventId)) && [ ...state?.activePicks || [], ...state?.archivedPicks || [] ].some(x => x && String(x.eventId || "") === String(p.eventId) && String(x.marketKey || "") === String(p.marketKey || ""));
+}
 function repairMissingTrackerCoverage(expectedPicks = []) {
 const expected = Array.isArray(expectedPicks) ? expectedPicks.filter(p => p && p.eventId) : [];
 if (!expected.length) return {
@@ -245,7 +249,7 @@ blocked: []
 let keys = getPersistedTrackerCoverageKeys(g_trackerState);
 const missing = expected.filter(p => {
 const k = makeTrackerActiveMergeKey(p) || makeTrackedSignature(p);
-return k && !keys.has(k);
+return k && !keys.has(k) && !trackerHoldsMarket(p);
 });
 if (!missing.length) return {
 repaired: 0,

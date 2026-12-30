@@ -31,7 +31,7 @@ async function main() {
   /* the owner's order: today and tomorrow, not the day after. The end is midnight in Lagos (one hour ahead of UTC, all year); lines of later games would only grow old */
   var horizonEnd = (Math.floor((now + 36e5) / 864e5) + 2) * 864e5 - 36e5;
   status.windowEndMs = horizonEnd;
-  var plan = await cloudbetPlan(leagues, now, horizonEnd);
+  var plan = await bookPlan(leagues, now, horizonEnd);
   if (plan) return await predictPlan(plan, deadline, budget, nearWorkerCap);
   var lastDay = 0;
   for (var dOff = 1; dOff <= 2; dOff++) { var dd = new Date(now); dd.setDate(dd.getDate() + dOff); dd.setHours(0, 0, 0, 0); if (dd.getTime() < horizonEnd) lastDay = dOff; }

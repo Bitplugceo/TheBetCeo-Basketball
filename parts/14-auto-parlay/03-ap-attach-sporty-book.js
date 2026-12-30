@@ -252,8 +252,7 @@ entry = e;
 rank = r;
 }
 });
-/* Design: A Cloudbet game is bookable once the worker knows its SportyBet id; its lines still come from Cloudbet. */
-if (!entry || /cloudbet/i.test(String(entry.provider || "")) && !/snapshot/i.test(String(entry.provider || "")) && !norm(entry.sbEventId)) return 0;
+if (!entry) return 0; /* the three bookmakers use one number for a game, so its lines can be booked as they stand */
 var evId = norm(entry.sbEventId || entry.eventId);
 if (!evId) return 0;
 var n = 0;

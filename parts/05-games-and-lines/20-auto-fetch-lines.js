@@ -1,4 +1,9 @@
 /* PART of index.html. */
+/* whose lines these are, how old they are and how many of them another bookmaker shows too */
+function bbLinesNote(lead, ageMin, confirm) {
+var c = confirm || {}, seen = Number(c.same || 0) + Number(c.near || 0);
+return lead + " lines (" + (ageMin < 1 ? "read now" : ageMin + " min old") + (ageMin > 15 ? ": lines may have moved, check the booking code" : "") + (Number(c.boxes) > 0 ? ", " + seen + " of " + c.boxes + " confirmed" : "") + ")";
+}
 /* LOCKED INPUT bbAutoFetchLines: owner order, do not change. */
 function bbAutoFetchLines() {
 try {
@@ -57,7 +62,7 @@ reason: why
 };
 }
 let ap = bbAutoApplyEvent(r, league, engA, engB);
-if (ap.skipped.indexOf("STALE_OR_EXPIRED_CLOUDBET_QUOTE") >= 0 && !stale()) {
+if (ap.skipped.indexOf("STALE_OR_EXPIRED_QUOTE") >= 0 && !stale()) {
 try {
 const _evIdS = String(r.eventId || r.event && r.event.eventId || "");
 if (_evIdS) {
@@ -82,7 +87,7 @@ swapped: okS === "reverse"
 }
 } catch (_eS) {}
 }
-if (ap.skipped.indexOf("STALE_OR_EXPIRED_CLOUDBET_QUOTE") >= 0) {
+if (ap.skipped.indexOf("STALE_OR_EXPIRED_QUOTE") >= 0) {
 const staleMsg = "the line quote is stale, expired or has no time stamp";
 bbAutoLinesStatus("Market lines not auto-filled: " + staleMsg + " — enter them manually.", "warn");
 return {
@@ -145,7 +150,7 @@ stale: res2.stale === true,
 eventId: evId,
 swapped: ok2 === "reverse"
 }, league, engA, engB);
-if (ap2.skipped.indexOf("STALE_OR_EXPIRED_CLOUDBET_QUOTE") >= 0) break;
+if (ap2.skipped.indexOf("STALE_OR_EXPIRED_QUOTE") >= 0) break;
 ap2.filled.forEach(function(id) {
 if (filled.indexOf(id) < 0) filled.push(id);
 });
@@ -188,7 +193,7 @@ missing: ap.missing
 };
 }
 /* Design: No "suspended market" note; paused lines simply fill. */
-const _snapNote = ap.snapAgeMin != null ? "SportyBet lines (snapshot " + ap.snapAgeMin + " min old" + (ap.snapAgeMin > 15 ? ": lines may have moved, check the booking code" : "") + ")" : "";
+const _snapNote = ap.snapAgeMin != null ? bbLinesNote(ap.lead, ap.snapAgeMin, ap.confirm) : "";
 bbAutoLinesStatus([ _snapNote, ap.missing.length ? "No line offered for: " + bbAutoMissingLabels(ap.missing).join(", ") : "" ].filter(Boolean).join(" · "), ap.missing.length ? "warn" : "");
 /* Design: the result is returned now; one extra read for a missing half-time total or handicap runs beside it and never holds anything. */
 if (worthRetry && evId) topUp().catch(function() {});
@@ -251,7 +256,7 @@ bbPackTouch(opt);
 function pickFixture(homeName, homeId, awayName, awayId, eventDate) {
 /* Design: a bookmaker's team number is not a number of the results source: only a Sportradar number is kept, else the team is found by its name. */
 const fxOpt = getSelectedFixtureOption();
-if (fxOpt && fxOpt.dataset.source === "cloudbet") {
+if (fxOpt && fxOpt.dataset.source === "books") {
 const own = v => bbResolveHistoryProvider(document.getElementById("leagueSelect").value).provider === "sportradar" ? (/^sr:competitor:(\d+)$/.exec(String(v || "")) || [])[1] || "" : "";
 homeId = fxOpt.dataset.homeId = own(homeId);
 awayId = fxOpt.dataset.awayId = own(awayId);

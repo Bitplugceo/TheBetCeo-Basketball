@@ -22,15 +22,15 @@
  },
  {
   "n": 3,
-  "title": "Cloudbet's line first, SportyBet asked less often",
-  "was": "A game asked by SportyBet's number got SportyBet's stored line, which could be 90 minutes old, though Cloudbet had one of now.",
-  "now": "By the owner's order of 24 Dec 2026 Cloudbet's line stands before SportyBet's in all five engines, whatever number a game is asked by. The main line is the pair closest to 50/50; where Cloudbet shows no price it is the line it lists first. SportyBet's stored copy gives the games Cloudbet does not list, and for 90 minutes a market Cloudbet does not list. SportyBet is asked for one page every 30 minutes, not every 10, because it refused about every second read. Booking has its own lane and does not wait for it. Since 29 December 2026, by the owner's order, every page is read again after 30 minutes, one page every ten minutes.",
-  "file": "new-worker.js",
+  "title": "Three bookmakers alone: the line read last counts, the others confirm it",
+  "was": "Cloudbet's line stood first. Its closed lines had no price, and SportyBet's stored line could be 30 minutes old while another bookmaker had one of now.",
+  "now": "Owner's orders of 30 December 2026: \"Then Let's use those 3 alone\" (Bangbet, SportyBet and Superbet; \"delete the rest permanently\") and \"We should confirm all the lines together. Maybe sportybet own is 30 minutes old and the other two can use latest. That's what we will use\". For each box (a market, or one quarter of it) the whole box comes from the bookmaker that was read last; read within the same three minutes Bangbet goes before SportyBet and SportyBet before Superbet. A line never gets the price of another line, moment or bookmaker. The others confirm it: how many show the same main line is counted. Nothing older than 90 minutes counts, a box nobody shows stays NaN. A game that is opened is asked for at that moment at Bangbet, and at Superbet where Bangbet shows little of it; SportyBet is never asked more often for it, its page comes by the timer as before.",
+  "file": "worker/book-lines.js",
   "has": [
-   "function bbFillMarkets(body, snap) {",
-   "Cloudbet's line first, whatever number the game is asked by",
-   "const own = body && Array.isArray(body.markets) ? body.markets : [];"
-  ]
+   "const pickNewest = (list) => { const top = Math.max(...list.map((c) => c.at));",
+   "ORDER = [\"bangbet\", \"sportybet\", \"superbet\"]"
+  ],
+  "test": "tests/three-books.test.mjs"
  },
  {
   "n": 4,
@@ -1204,7 +1204,7 @@
   "n": 108,
   "title": "SportyBet's reads go to the games that start soon, and two more bookmakers are read (owner, 30 Dec 2026)",
   "was": "SportyBet refused half of the reads and the ones that came were shared over three pages, so a game about to start waited behind tomorrow's games. A line that Cloudbet had closed had no price anywhere else.",
-  "now": "Owner's orders of 30 December 2026: \"I just don't want a situation whereby the Snapshot lines will be too old and it will be unable to fetch recent\" and \"Yes. And that's how we will do it for the rest of the engines too\". When SportyBet's list fills two pages or more, two of three reads ask only for the games of the next hours; no read is added, and the wait between reads, the pauses and the daily cap stay. When SportyBet does not know that question, its answer is kept as page 1 and it is not asked again. Bangbet, then Superbet, are read by the timer: soonest games first, at most a few in each run, with a daily cap and long pauses after a refusal. Cloudbet's line stays. Where a pick has no price of its own bookmaker, the price of SportyBet's stored copy, Bangbet or Superbet is written beside it at exactly the same line and side, with the bookmaker's name and its age, never older than 90 minutes. This is a shadow measurement: it changes no line and no pick and no page shows it.",
+  "now": "Owner's orders of 30 December 2026: \"I just don't want a situation whereby the Snapshot lines will be too old and it will be unable to fetch recent\" and \"Yes. And that's how we will do it for the rest of the engines too\". When SportyBet's list fills two pages or more, two of three reads ask only for the games of the next hours; no read is added, and the wait between reads, the pauses and the daily cap stay. When SportyBet does not know that question, its answer is kept as page 1 and it is not asked again. Bangbet, then Superbet, are read by the timer: soonest games first, at most a few in each run, with a daily cap and long pauses after a refusal. Since the same day their lines are the lines of the engine (#3). Where a pick has no price of its own bookmaker, the price of SportyBet's stored copy, Bangbet or Superbet is written beside it at exactly the same line and side, with the bookmaker's name and its age, never older than 90 minutes. This is a shadow measurement: it changes no line and no pick and no page shows it.",
   "file": "worker/books.js",
   "has": [
    "export const BOOKS = {",

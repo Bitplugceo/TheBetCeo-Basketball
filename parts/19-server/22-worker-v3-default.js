@@ -81,7 +81,7 @@ var worker_v3_default = {
     }
     if (url.pathname === "/sporty/prices") return await bbExtraPrices(request, url, env).catch(function () { return bbSportyJson({ ok: false, error: "prices_unavailable" }, 503, BB_SPORTY_CORS); });
     if (url.pathname === "/sporty/list" || url.pathname === "/sporty/event" || url.pathname === "/sporty/events" || url.pathname === "/sporty/book" || url.pathname === "/sporty/booking" || url.pathname === "/sporty/cache-status" || url.pathname === "/sporty/snapshot-status" || url.pathname === "/sporty/realid" || url.pathname.indexOf("/sporty/cb/") === 0) {
-      const _sporty = await bbSportyLines(request, url, env, ctx);
+      const _sporty = await bbSportyRoute(request, url, env, ctx);
       if (_sporty)
         return _sporty;
     }

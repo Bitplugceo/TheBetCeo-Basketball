@@ -257,7 +257,8 @@ marketId = String(rec.marketId == null ? "" : rec.marketId); specifier = String(
 }
 }
 p.paid = paid;
-p.priceReceipt = bbMakePriceReceipt({ book: bbReceiptBook(e.provider), marketKey: mk, marketId: marketId, specifier: specifier, outcomeId: outcomeId, side: receiptSide, line: ln, price: paid, oppositePrice: opposite, mainLine: mainLine, quoteAt: Number(e.at) || null, sourceRoute: String(e.provider || "line-stash"), eventId: String(e.eventId || ""), reason: reason });
+var from = mk === "handicap" ? e.hcpFrom : rec; /* each line knows its bookmaker and the time it was read */
+p.priceReceipt = bbMakePriceReceipt({ book: from && from.book ? bbReceiptBook(from.book) : bbReceiptBook(e.provider), marketKey: mk, marketId: marketId, specifier: specifier, outcomeId: outcomeId, side: receiptSide, line: ln, price: paid, oppositePrice: opposite, mainLine: mainLine, quoteAt: Number(from && (from.quoteAt || from.book && from.at)) || Number(e.at) || null, sourceRoute: String(e.provider || "line-stash"), eventId: String(e.eventId || ""), reason: reason });
 p.shadowPrice = null; if (paid === null && typeof bbShadowPrice === "function") { try { p.shadowPrice = bbShadowPrice(e, mk, ln, text); } catch (_sp) {} }
 var push = Number(p.pushProbability) || 0, own = bbStrictFinite(p.bbEvOldWin) ? Number(p.bbEvOldWin) : bbStrictFinite(p.winProbability) ? Number(p.winProbability) / Math.max(1e-9, 1 - push) : NaN;
 if (!play || PriceRule.keeps(own, paid)) return;
@@ -274,7 +275,6 @@ return n;
    pick until the owner rules otherwise. */
 function bbReceiptBook(provider) {
 var p = String(provider || "").toLowerCase();
-if (p.indexOf("cloudbet") >= 0) return "cloudbet";
 if (p.indexOf("sporty") >= 0) return "sportybet";
 return p || "unknown";
 }

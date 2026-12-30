@@ -38,7 +38,7 @@ if (!verifiedEuroFeedId) verifiedEuroFeedId = "feed:incrowd-euro:" + (lk === "eu
 }
 const idCandidates = [ verifiedEuroFeedId, (lk === "ncaa" || lk === "ncaaw") && typeof window !== "undefined" && window.__bbResolvedCompetitionId ? window.__bbResolvedCompetitionId : null, raw?.competitionId, raw?.competitionID, raw?.competition_id, raw?.tournamentId, raw?.uniqueTournamentId, meta?.competitionId, meta?.competitionID, meta?.competition_id, meta?.tournamentId, meta?.uniqueTournamentId, meta?.dataset?.competitionId, typeof getFixtureTournamentId === "function" ? getFixtureTournamentId() : null, root?.competitionId, root?.competitionID, root?.competition_id, root?.uniqueTournament?.id, root?.tournament?.uniqueTournament?.id, root?.tournament?.id, meta?.uniqueTournament?.id, meta?.tournament?.uniqueTournament?.id, meta?.tournament?.id ];
 let competitionId = null;
-/* Design: "basketball-usa-nba" is Cloudbet's name of a league, not the number a finished game carries: with it no earlier meeting would count. */
+/* Design: "basketball-usa-nba" is a name of a league from before 30 December 2026, not the number a finished game carries: with it no earlier meeting would count. */
 for (const candidate of idCandidates) if ((typeof candidate === "string" || typeof candidate === "number" && Number.isFinite(candidate)) && String(candidate).trim() && !/^basketball-[a-z]/i.test(String(candidate).trim())) {
 competitionId = String(candidate).trim();
 break;

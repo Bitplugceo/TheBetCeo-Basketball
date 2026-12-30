@@ -6,10 +6,7 @@ async function bbExtraPrices(request, url, env) {
   if (request.method !== "GET") return bbSportyJson({ ok: false, error: "method_not_allowed" }, 405);
   const n = /^(?:sr:match:)?0*\d{1,12}$/.test(String(url.searchParams.get("id") || "").trim()) ? bbCbNum(url.searchParams.get("id")) : ""; if (!n) return bbSportyJson({ ok: false, error: "bad_id" }, 400, BB_SPORTY_CORS);
   const now = Date.now(), home = String(url.searchParams.get("h") || "").slice(0, 80), away = String(url.searchParams.get("a") || "").slice(0, 80);
-  /* the number is SportyBet's own when a game of Cloudbet belongs to it; else it is Cloudbet's and the list of names knows the other */
-  let sr = await sridCloudbetIdFor(env, n).catch(function () { return ""; }) ? n : "";
-  if (!sr) { const M = await sridMapLoad(env).catch(function () { return null; }), k = M && sridMapGet(M, n); sr = k ? bbCbNum(k) : ""; }
-  if (!sr) { const r = bbRealIds(await cbNamesLoad(env).catch(function () { return null; }), n); sr = r ? r.sr : ""; }
+  const sr = (await bbGames(env)).games.some(function (g) { return g.id === n; }) ? n : await bbTrueNumber(env, n).catch(function () { return ""; });
   const out = [], add = function (book, at, h, a, p) {
     const team = function (x, y) { return srmTeamScore(x, { name: y }, srmWomen(x)); }, straight = Math.min(team(home, h), team(away, a)), crossed = Math.min(team(home, a), team(away, h));
     if (Object.keys(p).length) out.push({ book: book, at: at, order: straight >= 0.65 && straight > crossed ? "same" : crossed >= 0.65 && crossed > straight ? "crossed" : "unknown", p: p });

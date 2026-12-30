@@ -1,13 +1,13 @@
-/* Design: Every hour: 1. learn the full name and the real numbers of every team and game Cloudbet lists, 2. fetch the final score of every finished game a saved prediction
+/* Design: Every hour: 1. learn the full name and the real numbers of every team and game Bangbet and SportyBet list, 2. fetch the final score of every finished game a saved prediction
    still waits for, whatever number it was saved under. It asks ESPN, Sportradar and the storage directly, so it uses none of the Worker's daily requests, and never SportyBet.
    The logs are public: only names of games and totals are printed, never a pick.
    CF_TOKEN=... CF_ACC=... node tools/games-job.mjs [--write] [--older=<minutes>] (with --older it does nothing when the last run is younger) */
 import fs from "fs"; import { createRequire } from "module"; import { openStore } from "./r2-store.mjs"; import { source } from "./season-store.mjs"; import { appLeagues } from "./backtest-job.mjs";
-import * as G from "./games-core.mjs"; const require = createRequire(import.meta.url), J = require("./evidence-job.js");
+import * as G from "./games-core.mjs"; import { joinGames } from "../worker/book-lines.js"; import { BOOKS_PREFIX } from "../worker/books.js"; import { BBS_PREFIX } from "../worker/bb-snapshot.js"; const require = createRequire(import.meta.url), J = require("./evidence-job.js");
 const WRITE = process.argv.includes("--write"), STATE = "bb-names/v1/state.json.gz", PUBLIC = "bb-names/v1/names.json", ESPN = process.env.ESPN_BASE || "https://site.api.espn.com/apis/site/v2/sports/basketball/", MAX_BYTES = 524288;
 const now = Date.now(), store = openStore(), user = J.engineUser(), src = source(), t0 = Date.now(), stamp = (t) => new Date(t).toISOString().slice(5, 16), pool = async (list, n, fn) => { const q = [...list]; await Promise.all(Array.from({ length: n }, async () => { while (q.length) await fn(q.shift()); })); };
 const espn = async (path) => { for (let i = 0; i < 3; i++) { const r = await fetch(ESPN + path, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(30000) }).catch(() => null); if (r && r.ok) { const j = await r.json().catch(() => null); if (j) return j; } if (r && r.status === 404) return null; await new Promise((f) => setTimeout(f, 1500 * (i + 1))); } return null; };
-const state = Object.assign(G.emptyState(), await store.json(STATE)), lists = { cb: new Map(), sr: new Map(), es: new Map() }, have = { sr: new Set(), es: new Set() };
+const state = Object.assign(G.emptyState(), await store.json(STATE)), lists = { books: new Map(), sr: new Map(), es: new Map() }, have = { sr: new Set(), es: new Set() };
 const older = Number((process.argv.find((a) => a.startsWith("--older=")) || "").slice(8)) || 0; if (older && now - state.at < older * 60e3) { console.log("The last run was " + Math.round((now - state.at) / 60e3) + " minutes ago; nothing to do."); process.exit(0); }
 
 /* 1. the saved records that still wait: the first time from the learner's own file, later only the records written since the last run */
@@ -23,16 +23,15 @@ state.final = state.final || {}; for (const id of Object.keys(state.final)) if (
 const again = [...G.again(state.recs, state, now), ...all.filter((g) => done.has(g.id) && now - done.get(g.id) < G.RECHECK_MS && now - Math.max(done.get(g.id), (state.final[g.id] || [])[2] || 0) >= G.RECHECK_GAP_MS).map((g) => ({ ...g, again: true }))], ask = [...first, ...again];
 console.log("Saved records " + files.length + ", read now " + fresh.length + (unread ? " (" + unread + " unread)" : "") + ", still open " + Object.values(state.recs).filter((r) => !r[5]).length + ". Finished games without a result " + all.length + ", of these with a result file already waiting for the app " + (all.length - first.length) + ". Looked at again for a corrected score: " + again.length + ".");
 
-/* 2. the lists: Cloudbet's own answers in the storage, the day lists of Sportradar and ESPN */
-for (let d = -1; d <= 2; d++) G.cloudbetGames(await store.json("cloudbet/v1/fx/" + G.dayOf(now + d * G.DAY) + ".json").catch(() => null), lists.cb);
-const pieces = (await store.list("bb-lines/v1/raw/")).filter((k) => /\/cb-\d+\.json$/.test(k)).slice(-40); await pool(pieces, 8, async (k) => { const p = await store.json(k).catch(() => null); if (p && p.raw) { const m = G.cloudbetGames(p.raw); for (const [id, e] of m) if (!lists.cb.has(id)) lists.cb.set(id, e); } });
+/* 2. the lists: the games of the bookmakers as the Worker keeps them, the day lists of Sportradar and ESPN */
+const [kept, snap] = await Promise.all([store.json(BOOKS_PREFIX + "meta.json").catch(() => null), store.json(BBS_PREFIX + "snap.json").catch(() => null)]); G.bookGames(joinGames(kept, snap && snap.events, now - G.DAY), lists.books);
 const srDay = async (d) => { if (have.sr.has(d)) return; have.sr.add(d); const j = await src.ask("sport_matches/2/" + d + "/1"); if (j) G.sportradarGames(j, lists.sr); };
 const esDay = async (slug, d) => { const k = slug + d; if (have.es.has(k)) return; have.es.add(k); const j = await espn(slug + "/scoreboard?dates=" + d.replace(/-/g, "") + (/college/.test(slug) ? "&groups=50" : "") + "&limit=500"); if (j) G.espnGames(j, slug, lists.es); };
-const times = [...lists.cb.values()].map((e) => e.t), days = new Set(times.flatMap((t) => [G.dayOf(t - 3 * G.HOUR), G.dayOf(t + 3 * G.HOUR)])), usDays = new Set(times.flatMap(G.espnDays)), slugs = [...new Set(Object.values(G.ESPN_SLUGS))];
+const times = [...lists.books.values()].map((e) => e.t), days = new Set(times.flatMap((t) => [G.dayOf(t - 3 * G.HOUR), G.dayOf(t + 3 * G.HOUR)])), usDays = new Set(times.flatMap(G.espnDays)), slugs = [...new Set(Object.values(G.ESPN_SLUGS))];
 await pool(days, 3, srDay); await pool([...usDays].flatMap((d) => slugs.map((s) => [s, d])), 4, ([s, d]) => esDay(s, d));
 const L = G.learn(state, lists, now), names = Object.values(state.teams);
-console.log("Cloudbet games " + L.games + " in " + Object.keys(state.comps).length + " competitions: number at Sportradar for " + L.sr + ", at ESPN for " + L.espn + ", none yet for " + L.open.length + ". Names known for " + names.filter((x) => x.c >= 2).length + " teams (" + names.filter((x) => x.c < 2).length + " seen once).");
-const by = new Map(); for (const e of L.open) by.set(e.c, [...(by.get(e.c) || []), e]); for (const [c, l] of [...by].sort((x, y) => y[1].length - x[1].length).slice(0, 25)) console.log("  no number: " + c.replace("basketball-", "") + " " + l.length + " (" + l.slice(0, 2).map((e) => e.h + " - " + e.a + " " + stamp(e.t)).join(", ") + ")");
+console.log("Games of the bookmakers " + L.games + " in " + Object.keys(state.comps).length + " competitions: number at Sportradar for " + L.sr + ", at ESPN for " + L.espn + ", none yet for " + L.open.length + ". Names known for " + names.filter((x) => x.c >= 2).length + " teams (" + names.filter((x) => x.c < 2).length + " seen once).");
+const by = new Map(); for (const e of L.open) by.set(e.c, [...(by.get(e.c) || []), e]); for (const [c, l] of [...by].sort((x, y) => y[1].length - x[1].length).slice(0, 25)) console.log("  no number: " + c.replace("sr:tournament:", "league ") + " " + l.length + " (" + l.slice(0, 2).map((e) => e.h + " - " + e.a + " " + stamp(e.t)).join(", ") + ")");
 
 /* 3. the final scores */
 const leagues = appLeagues(fs.readFileSync(new URL("../index.html", import.meta.url), "utf8")), uts = new Map(); for (const [ut, x] of leagues) for (const k of x.keys) uts.set(k, [...(uts.get(k) || []), ut]);

@@ -61,7 +61,7 @@ Promise.resolve(forceTrackerSaveNow(persistableTrackedPicks)).catch(e => engineD
 const persistedPickKeys = getPersistedTrackerCoverageKeys(g_trackerState);
 const missingTracked = persistableTrackedPicks.filter(p => {
 const k = makeTrackerActiveMergeKey(p) || makeTrackedSignature(p);
-return k && !persistedPickKeys.has(k);
+return k && !persistedPickKeys.has(k) && !trackerHoldsMarket(p);
 });
 const activePickKeys = new Set((Array.isArray(g_trackerState?.activePicks) ? g_trackerState.activePicks : []).map(p => makeTrackerActiveMergeKey(p) || makeTrackedSignature(p)));
 const archivedOnlyBlocked = persistableTrackedPicks.filter(p => {

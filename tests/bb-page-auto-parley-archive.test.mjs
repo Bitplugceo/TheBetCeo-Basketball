@@ -15,7 +15,7 @@ const picker = blockAfter("function leagueOptions()", "var BB_SPORTY_LEAGUE_ALIA
 const dayScript = blockAfter("(function bbDayLeaguesInstall()", "(function bbViewportFill()");
 const queueEnsure = blockAfter("async function bbArchiveEnsureQueueReady()", "function bbArchiveLoadQueue");
 const queueSave = blockAfter("async function bbArchiveSaveQueue", "function bbArchiveQueueHas");
-const cloudMapper = blockAfter("function bbMatchCloudbetTournamentToLeague", "function bbAllLeaguesForDay");
+const cloudMapper = blockAfter("function bbMatchBookTournamentToLeague", "function bbAllLeaguesForDay");
 const archPull = blockAfter("async function bbArchivePull", "async function bbArchiveWriteRecord");
 const selectStart = html.indexOf('<select id="leagueSelect"');
 const selectEnd = html.indexOf("</select>", selectStart);
@@ -25,9 +25,9 @@ ok("main selector still contains NBA, NCAA, NCAA Women and WNBA", ['value="nba"'
 ok("main page day helper restores every league and never filters by current day (words of the code only)", dayScript.includes("showAll(s)") && !/o\.hidden\s*=\s*!keep|bbAllLeaguesForDay/.test(dayScript));
 ok("Auto Parley retains the explicit excluded-women filter (words of the code only)", picker.includes("bbIsExcludedWomenLeague"));
 ok("Auto Parley no longer excludes competitions for lacking a separate history provider (words of the code only)", !picker.includes("isAutoFetchLeague(o.value)"));
-ok("Cloudbet competition-key suffix matching is enabled (words of the code only)", cloudMapper.includes("slug.endsWith(o.key)") && html.includes("bbMatchCloudbetTournamentToLeague(g, opts)"));
+ok("Cloudbet competition-key suffix matching is enabled (words of the code only)", cloudMapper.includes("slug.endsWith(o.key)") && html.includes("bbMatchBookTournamentToLeague(g, opts)"));
 ok("selected-league Cloudbet fixture supplement uses Cloudbet competition IDs (words of the code only)", html.includes("leagueFor({ id: e.__tid") && html.includes("leagueForTournament: function(t)"));
-ok("Auto Parley reports unmapped Cloudbet competition names (words of the code only)", html.includes("Cloudbet competitions are not mapped to the engine league registry"));
+ok("Auto Parley reports unmapped Cloudbet competition names (words of the code only)", html.includes("Competitions are not mapped to the engine league registry"));
 ok("date toolbar creates a higher stacking context than status row", /#apToolbar\{position:relative;z-index:50;overflow:visible\}/.test(html) && /#apStatusRow\{[^}]*z-index:1/.test(html));
 ok("date menu is above the toolbar/status stacking order", /#apDayMenu\{[^}]*z-index:2147483000/.test(html));
 ok("pending-snapshot queue migration reads legacy queue before removing it (words of the code only)", queueEnsure.includes("localStorage.getItem(BB_ARCHIVE_QUEUE_KEY)") && queueEnsure.includes("_bbIdbTx(\"readwrite\"") && queueEnsure.includes("localStorage.removeItem(BB_ARCHIVE_QUEUE_KEY)"));

@@ -140,8 +140,8 @@ return /\(est\)\s*$/i.test(String(m.desc || m.name || m.description || ""));
 function bbSportyMainLine(list, ladder) {
 var lines = Array.from(new Set(list.map(function(x) { return x.line; }))).filter(Number.isFinite).sort(function(a, b) { return a - b; });
 if (!lines.length) return null;
-/* Design: the main line is where OVER and UNDER are closest to 50/50. SportyBet marks it itself; at Cloudbet it is found from the two prices, the way SportyBet finds its own. The middle between the
-   lowest and the highest listed line is NOT the main line: when Cloudbet lists more lines above it than below, that middle is too high (87.5 instead of 85.5). It is only used without any price. */
+/* Design: the main line is where OVER and UNDER are closest to 50/50. SportyBet marks it itself; elsewhere it is found from the two prices, the way SportyBet finds its own. The middle between the
+   lowest and the highest listed line is NOT the main line: when a bookmaker lists more lines above it than below, that middle is too high (87.5 instead of 85.5). It is only used without any price. */
 var mid = (lines[0] + lines[lines.length - 1]) / 2, whole = function(v) { return Math.abs(v - Math.round(v)) < 1e-9; };
 var rows = list.map(function(x) {
 var pr = bbSportyOutcomePrices(x.m), two = Number(pr.over) > 1 && Number(pr.under) > 1;

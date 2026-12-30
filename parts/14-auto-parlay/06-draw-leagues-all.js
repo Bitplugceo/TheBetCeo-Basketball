@@ -73,7 +73,7 @@ function spDayKeyOfMs(ms) {
 var d = new Date(ms);
 return "" + d.getFullYear() + String(d.getMonth() + 1).padStart(2, "0") + String(d.getDate()).padStart(2, "0");
 }
-function bbMatchCloudbetTournamentToLeague(tournament, options) {
+function bbMatchBookTournamentToLeague(tournament, options) {
   var t = tournament || {}, opts = Array.isArray(options) ? options : [];
   /* Design: the competition's number at the results source decides first, because a league's name is written in many ways; the server sends the number along. */
   var ut = Number(t.ut) || Number((window.__bbCompUt || {})[String(t.id || t.__tid || "")]) || 0;
@@ -141,7 +141,7 @@ groups.set(gk, g);
 groups.forEach(function(g, gk) {
 var key;
 if (_spMemo.map.has(gk)) key = _spMemo.map.get(gk); else {
-key = bbMatchCloudbetTournamentToLeague(g, opts);
+key = bbMatchBookTournamentToLeague(g, opts);
 _spMemo.map.set(gk, key);
 }
 res.total += g.count;
@@ -191,7 +191,7 @@ var done = function(err) {
 if (tok !== _allTok) return;
 _allLoading = false;
 _allErr = err ? String(err && err.message || err) : "";
-if (err) bbApLog("ERROR", "Cloudbet fixture board load failed", { error: _allErr.slice(0, 140) });
+if (err) bbApLog("ERROR", "List of games could not be loaded", { error: _allErr.slice(0, 140) });
 allStopTimer();
 drawLeagues(allSearchText());
 };
@@ -236,7 +236,7 @@ list.innerHTML = '<div class="apMuted" style="padding:18px 8px">' + t + (extra |
 };
 var _rdDay = dayKeyOf(S.cfg.day), _rd = apReadyLeagues(_rdDay), _rdN = Object.keys(_rd).length;
 if (_allLoading && !_rdN) {
-msg("Loading Cloudbet fixtures…");
+msg("Loading games…");
 if (countEl) countEl.textContent = "Loading… " + Math.round((Date.now() - _allT0) / 1e3) + "s";
 if (az) az.innerHTML = "";
 return;
@@ -248,7 +248,7 @@ allEnsureList(false);
 return;
 }
 if (!_haveStale && !_rdN) {
-msg("Could not load Cloudbet fixtures (" + esc(_allErr || "no data") + "). ", '<button type="button" id="apLeagueRetry">Retry</button>');
+msg("Could not load the games (" + esc(_allErr || "no data") + "). ", '<button type="button" id="apLeagueRetry">Retry</button>');
 if (countEl) countEl.textContent = "0 shown · " + S.cfg.leagues.length + " selected";
 if (az) az.innerHTML = "";
 if (!_allRetryTimer) {
@@ -307,9 +307,9 @@ if (!rows.length) {
 var noMatches = q ? "No leagues match your search for " + dayName + "." : day.total === 0 ? "No basketball matches found for " + dayName + "." : "The list has " + day.total + " match" + (day.total === 1 ? "" : "es") + " for " + dayName + ", but none map to a league in your engine.";
 extra += '<div class="apMuted" style="padding:18px 8px">' + esc(noMatches) + "</div>";
 }
-if (day.unmatched.length) { try { bbApLog("WARN", "Cloudbet competitions are not mapped to the engine league registry", { count: day.unmatched.length }); } catch (_unmappedLog) {} }
-if (day.failedPages.length) extra += '<div class="apMuted" style="padding:10px 8px">Some Cloudbet fixture pages failed to load. List may be incomplete. <button type="button" id="apLeagueRetry">Retry</button></div>';
-if (!allFresh()) extra += '<div class="apMuted" style="padding:10px 8px;font-size:12px">Showing saved Cloudbet fixture list — refresh will retry automatically.</div>';
+if (day.unmatched.length) { try { bbApLog("WARN", "Competitions are not mapped to the engine league registry", { count: day.unmatched.length }); } catch (_unmappedLog) {} }
+if (day.failedPages.length) extra += '<div class="apMuted" style="padding:10px 8px">Some pages of the game list failed to load. List may be incomplete. <button type="button" id="apLeagueRetry">Retry</button></div>';
+if (!allFresh()) extra += '<div class="apMuted" style="padding:10px 8px;font-size:12px">Showing the saved list of games — refresh will retry automatically.</div>';
 if ((!allFresh() || day.failedPages.length) && !_allRetryTimer) {
 _allRetryTimer = setTimeout(function() {
 _allRetryTimer = null;

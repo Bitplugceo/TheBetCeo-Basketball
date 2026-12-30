@@ -13,6 +13,11 @@ export const espnDays = (ms) => [...new Set([dayOf(ms - 4 * HOUR), dayOf(ms - 5 
 const WOMEN = /women|femen|femin|damen|ladies|wnba|\bw\b/i, low = (v) => String(v || "").toLowerCase(), num = (v) => { const m = /(\d{1,14})$/.exec(String(v == null ? "" : v)); return m ? m[1] : ""; };
 
 /* ---------- the three lists ---------- */
+/* the games of the bookmakers (joinGames in worker/book-lines.js). They write Sportradar's own numbers for the game, the league and the teams, so the game at Sportradar is known at once */
+export function bookGames(list, into = new Map()) {
+  for (const g of list || []) if (g && g.id && g.home && g.away && g.t && g.at > 0) into.set(String(g.id), { id: String(g.id), sr: true, t: g.at, c: "sr:tournament:" + g.t, cn: String(g.tn || ""), hk: g.hi ? "sr:competitor:" + g.hi : "", ak: g.ai ? "sr:competitor:" + g.ai : "", h: String(g.home), a: String(g.away), ha: "", aa: "", w: WOMEN.test(g.cn + " " + g.tn) });
+  return into;
+}
 export function cloudbetGames(body, into = new Map()) {
   for (const c of (body && body.competitions) || []) for (const e of c.events || []) {
     const h = e.home || {}, a = e.away || {}, t = Date.parse(e.startTime || e.cutoffTime); if (e.id == null || !h.name || !a.name || !(t > 0)) continue;
@@ -52,21 +57,21 @@ export function learnTeam(teams, key, name, id, weight, game, now) {
 }
 /* the same game at the source: first in the whole world with both teams, then inside the competitions known to be the same one */
 export function learn(state, lists, now) {
-  const cb = [...lists.cb.values()], sr = [...lists.sr.values()], es = [...lists.es.values()], first = new Map(), out = { games: cb.length, sr: 0, espn: 0, open: [] };
+  const list = [...lists.books.values()], sr = [...lists.sr.values()], es = [...lists.es.values()], first = new Map(), out = { games: list.length, sr: 0, espn: 0, open: [] };
   const seen = (e) => { const c = state.comps[e.c] || (state.comps[e.c] = { ut: {}, es: {}, g: [], n: e.cn }); c.at = now; return c; };
-  for (const e of cb) {
-    const s = T.findGame(sr, e, {}), q = T.findGame(es, e, {}); first.set(e.id, { s, q }); const c = seen(e); if (c.g.includes(e.id)) continue; let n = 0;
+  for (const e of list) {
+    const same = e.sr && lists.sr.get(e.id), s = same ? { g: same, how: "both", home: 1, away: 1, swapped: false } : e.sr ? null : T.findGame(sr, e, {}), q = T.findGame(es, e, {}); first.set(e.id, { s, q }); const c = seen(e); if (c.g.includes(e.id)) continue; let n = 0;
     const sure = (f, least) => f && f.how === "both" && Math.min(f.home, f.away) >= least;
     if (sure(s, 0.75)) { vote(c.ut, s.g.ut, 1); c.tn = s.g.tn; c.cn = s.g.cn; n++; } if (sure(q, 0.75)) { vote(c.es, q.g.slug, 1); n++; }
     /* a women's league whose name does not say so ("WCBA"): both names equal at the same minutes count half */
-    if (!n) { const f = T.findGame(sr, e, { sameLeague: true }); if (sure(f, 0.9) && Math.abs(f.g.t - e.t) <= 15 * 60e3) { vote(c.ut, f.g.ut, 0.5); c.tn = f.g.tn; c.cn = f.g.cn; n++; } }
+    if (!n && !e.sr) { const f = T.findGame(sr, e, { sameLeague: true }); if (sure(f, 0.9) && Math.abs(f.g.t - e.t) <= 15 * 60e3) { vote(c.ut, f.g.ut, 0.5); c.tn = f.g.tn; c.cn = f.g.cn; n++; } }
     if (n) c.g = [e.id, ...c.g].slice(0, 40);
   }
-  for (const e of cb) {
+  for (const e of list) {
     const c = state.comps[e.c], uts = accepted(c.ut).map(Number), slugs = accepted(c.es, 2), pass = first.get(e.id), old = state.games[e.id] || {};
-    const s = (uts.length && T.findGame(sr.filter((g) => uts.includes(g.ut)), e, { sameLeague: true })) || pass.s, q = (slugs.length && T.findGame(es.filter((g) => slugs.includes(g.slug)), e, { sameLeague: true })) || (slugs.length ? null : pass.q);
+    const s = e.sr ? pass.s : (uts.length && T.findGame(sr.filter((g) => uts.includes(g.ut)), e, { sameLeague: true })) || pass.s, q = (slugs.length && T.findGame(es.filter((g) => slugs.includes(g.slug)), e, { sameLeague: true })) || (slugs.length ? null : pass.q);
     if (s) out.sr++; if (q) out.espn++;
-    if (s || q || old.s || old.e) state.games[e.id] = { s: s ? s.g.id : old.s || "", e: q ? q.g.id : old.e || "", t: e.t }; else out.open.push(e);
+    if (s || q || old.s || old.e || e.sr) state.games[e.id] = { s: e.sr ? e.id : s ? s.g.id : old.s || "", e: q ? q.g.id : old.e || "", t: e.t }; else out.open.push(e);
     /* the app reads the leagues of ESPN with ESPN's names and team numbers, all others with Sportradar's */
     const r = q || (slugs.length ? null : s); if (!r) continue;
     const g = r.g, own = (v) => [].concat(v)[0], home = r.swapped ? [own(g.a), g.ai] : [own(g.h), g.hi], away = r.swapped ? [own(g.h), g.hi] : [own(g.a), g.ai], tag = q ? "e" : "s", w = (score) => (score >= 0.75 ? 2 : 1);

@@ -8,7 +8,7 @@ ok("partial coverage is retained in the combined list (words of the code only)",
 ok("Auto Parley scans the extended Cloudbet board (words of the code only)", /Math\.min\(40,\s*Number\(maxPages\)/.test(html));
 ok("incomplete fixture boards cannot filter games away (words of the code only)", /!lst\.partial/.test(html));
 ok("old boards are not reused to filter fresh provider options (words of the code only)", /var board = b && b\.complete && b\.keys && b\.keys\.size \? b : null;/.test(html));
-ok("Cloudbet fixtures are appended to selected leagues (words of the code only)", html.includes("async function bbAppendCloudbetFixtures") && html.includes("await bbAppendCloudbetFixtures(league"));
+ok("Cloudbet fixtures are appended to selected leagues (words of the code only)", html.includes("async function bbAppendBookFixtures") && html.includes("await bbAppendBookFixtures(league"));
 ok("league matching uses the mapped league key (words of the code only)", html.includes('String(leagueKey || "") === String(league)'));
 ok("Auto Parley no longer awaits a 30-second booking-identity lookup (words of the code only)", !/await withTimeout\(apResolveSportyBookAsync\(picks,\s*meta,\s*g\),\s*3e4\)/.test(html));
 ok("optional SportyBet identity resolves asynchronously (words of the code only)", html.includes("apBookTurn(function () { return apResolveSportyBookAsync(picks, meta, g); })"));

@@ -214,6 +214,8 @@ id: m && m.id,
 specifier: m && m.specifier,
 status: m && m.status,
 desc: m && (m.desc || m.name || m.description) || "",
+book: m && m.book || "",
+at: Number(m && m.at) || 0,
 outcomes: bbSportyCompactOutcomes(m)
 };
 });
@@ -237,9 +239,11 @@ estimateStartTime: envelopeResult.data.estimateStartTime || ev.estimateStartTime
 status: envelopeResult.data.status || envelopeResult.data.matchStatus || envelopeResult.data.statusName || "",
 markets: markets,
 _bbFetchedAt: fetchedAt,
-_cloudbetStale: _okFlags.stale === true,
-_cloudbetQuoteAgeMs: _quoteAgeKnown,
-_bbProvider: String(envelopeResult.provider || "")
+_quoteStale: _okFlags.stale === true,
+_quoteAgeMs: _quoteAgeKnown,
+_bbProvider: String(envelopeResult.provider || ""),
+_bbLead: String(envelopeResult.lead || ""),
+_bbConfirm: envelopeResult.confirm || null
 }
 };
 } finally {

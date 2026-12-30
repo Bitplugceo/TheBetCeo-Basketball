@@ -7,7 +7,7 @@ async function bbBookTranslate(request, env) {
   try { body = JSON.parse(slip); } catch (_e) { return { request: request, dropped: [], changed: 0 }; }
   if (!body || !Array.isArray(body.selections) || !body.selections.length || body.selections.length > MAX_BOOK_SELECTIONS) return { request: request, dropped: [], changed: 0 };
   const keep = [], dropped = [], cache = {}; let changed = 0;
-  /* Design: a selection may carry the names and the start of its game. A number that is not SportyBet's own (Cloudbet's, ESPN's) is then found by them, and never sent to SportyBet as it is:
+  /* Design: a selection may carry the names and the start of its game. A number that is not SportyBet's own (ESPN's, or one from before) is then found by them, and never sent to SportyBet as it is:
      SportyBet refuses the whole slip for one such number. */
   const byTeams = async function (sel, looked) {
     const start = Number(sel && sel.start), h = String(sel && sel.home || ""), a = String(sel && sel.away || ""); if (!h || !a || !(start > 0)) return null;
@@ -21,23 +21,14 @@ async function bbBookTranslate(request, env) {
     if (!m) { keep.push(sel); continue; }
     const id = m[1];
     if (!(id in cache)) {
-      let to = null;
-      const snap = await BBS.bbsEventResponse(env, id).catch(function () { return { status: 0 }; });
-      const known = snap.status === 200 ? undefined : sridMapGet(await sridMapLoad(env).catch(function () { return null; }), id);
-      const isSb = snap.status === 200 || known !== undefined ? false : !!(await sridCloudbetIdFor(env, id).catch(function () { return ""; }));
-      if (snap.status === 200 || isSb) to = "keep";
-      else if (known) to = known;
-      else {
-        const cb = await cbFetch(env, "/events/" + id, cbCacheKey("event", id), CB_EVENT_FRESH_MS, CB_STALE_MS).catch(function () { return { error: "x" }; });
-        const ev = cb && !cb.error && cb.body && cb.body.home ? cb.body : null;
-        /* SportyBet's numbers have 8 digits; ESPN's start with 40 and have 9 */
-        if (!ev) to = await byTeams(sel0) || (/^40\d{7}$/.test(id) || cb && cb.error && cb.error !== "missing_cloudbet_key" && Number(cb.status) !== 404 ? "drop" : "keep");
-        else { const full = cbNamed(ev, ev.competition && ev.competition.key || "", await cbNamesLoad(env)); to = await sridResolveCached(env, id, full.home.name, full.away && full.away.name, Date.parse(ev.cutoffTime || ev.startTime || "")).catch(function () { return null; }) || await byTeams(sel0) || await sridResolve(env, SRID_SPORT, full.home.name, full.away && full.away.name, Date.parse(ev.cutoffTime || ev.startTime || ""), 10 * 60e3).catch(function () { return null; }) || "drop"; }
-      }
+      /* a number of the three bookmakers goes as it is; an older number of the same game is changed into it; else the game is found by its teams. ESPN's numbers start with 40 and have 9 digits,
+         the ones a game was saved under before 30 December 2026 lie under 50 million: SportyBet does not know either, and refuses the whole slip for one of them */
+      const known = (await bbGames(env).catch(function () { return { games: [] }; })).games.some(function (g) { return g.id === id; }), other = known ? "" : await bbTrueNumber(env, id).catch(function () { return ""; });
+      const to = known ? "keep" : other ? (other === id ? "keep" : "sr:match:" + other) : await byTeams(sel0) || (/^40\d{7}$/.test(id) || Number(id) < 5e7 ? "drop" : "keep");
       cache[id] = to;
     }
     if (cache[id] === "keep") keep.push(sel);
-    else if (cache[id] === "drop") dropped.push({ eventId: String(sel.eventId), reason: "no SportyBet id found for this Cloudbet game" });
+    else if (cache[id] === "drop") dropped.push({ eventId: String(sel.eventId), reason: "no SportyBet number found for this game" });
     else { keep.push(Object.assign({}, sel, { eventId: cache[id] })); changed++; }
   }
   if (!keep.length) return { request: null, dropped: dropped, changed: changed };

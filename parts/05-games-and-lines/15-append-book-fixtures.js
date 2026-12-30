@@ -18,8 +18,8 @@ return !!(o && BB_FIXTURE_NON_NORMAL_RE.test(String(o.textContent || "")));
 return false;
 }
 }
-/* LOCKED INPUT bbAppendCloudbetFixtures: owner order, do not change. */
-async function bbAppendCloudbetFixtures(league, targetLocalKey, myToken, sel) {
+/* LOCKED INPUT bbAppendBookFixtures: owner order, do not change. */
+async function bbAppendBookFixtures(league, targetLocalKey, myToken, sel) {
   try {
     const list = await bbSportyGetList(bbWorkerBase(), BB_SP_LOOKUP_PAGES, false);
     if (myToken !== _fixtureLoadToken || !sel || !list || !Array.isArray(list.events)) return { added: 0, available: 0 };
@@ -38,8 +38,8 @@ async function bbAppendCloudbetFixtures(league, targetLocalKey, myToken, sel) {
     const board = Array.prototype.filter.call(sel.options, function (o) { return o && o.value && o.dataset.home && o.dataset.away && Number.isFinite(Date.parse(String(o.dataset.eventDate || ""))); }).map(function (o) {
       return { o: o, t: Date.parse(o.dataset.eventDate), h: o.dataset.home, a: o.dataset.away, id: num(o.dataset.source === "espn" ? o.dataset.sbEventId : o.dataset.srMatchId || o.value), espn: o.dataset.source === "espn" ? String(o.value) : "" };
     });
-    const oneOf = Array.from(sel.options).find(function (o) { return o && o.value && String(o.dataset.competitionId || "") && o.dataset.source !== "cloudbet"; });
-    /* Design: the competition of a game only Cloudbet lists is the league's own number, never Cloudbet's text, or no earlier meeting would count. */
+    const oneOf = Array.from(sel.options).find(function (o) { return o && o.value && String(o.dataset.competitionId || "") && o.dataset.source !== "books"; });
+    /* Design: the competition of a game only the bookmakers list is the league's own number, never their text, or no earlier meeting would count. */
     const spec = typeof SR_LEAGUES === "object" && SR_LEAGUES ? SR_LEAGUES[normalizeLeagueKey(league)] : null, espnLeague = !!(typeof isUsEspnLeague === "function" && isUsEspnLeague(league));
     const compId = oneOf ? String(oneOf.dataset.competitionId) : espnLeague && typeof bbEspnCompetitionIdentity === "function" ? bbEspnCompetitionIdentity(null, null, league, { stype: window.__bbResolvedSeasonType || 2 }) : spec && spec.ut && spec.ut.length ? "sportradar:ut:" + spec.ut[0] : "";
     matched.forEach(function (e) {
@@ -54,25 +54,25 @@ async function bbAppendCloudbetFixtures(league, targetLocalKey, myToken, sel) {
         if (cloudId) existing.dataset.cloudbetEventId = cloudId;
         if (sportyId) existing.dataset.sbEventId = sportyId;
         if (sportyId) existing.dataset.srMatchId = sportyId;
-        existing.dataset.fixtureProvider = String(e.provider || "cloudbet");
+        existing.dataset.fixtureProvider = String(e.provider || "three-books");
         return;
       }
       if (!cloudId) return;
       const opt = document.createElement("option");
-      /* Design: a game is saved under the number its final score is found under; Cloudbet's own number is only the last way out. */
+      /* Design: a game is saved under the number its final score is found under; the bookmakers' number is only the last way out. */
       opt.value = (espnLeague ? espnId : "") || num(sportyId) || String(e.eventId || cloudId);
       opt.textContent = formatFixtureTime(new Date(ts).toISOString()) + " — " + home + " vs " + away;
       opt.dataset.home = home; opt.dataset.away = away;
       opt.dataset.eventDate = new Date(ts).toISOString();
       opt.dataset.eventTimestamp = String(Math.floor(ts / 1000));
-      opt.dataset.source = "cloudbet";
-      opt.dataset.sourceProvider = String(e.provider || "cloudbet");
-      opt.dataset.fixtureProvider = String(e.provider || "cloudbet");
+      opt.dataset.source = "books";
+      opt.dataset.sourceProvider = String(e.provider || "three-books");
+      opt.dataset.fixtureProvider = String(e.provider || "three-books");
       opt.dataset.cloudbetEventId = cloudId;
       opt.dataset.sportyEventId = sportyId; opt.dataset.srMatchId = sportyId; opt.dataset.sbEventId = sportyId;
       opt.dataset.tournamentName = String(e.__tn || "");
       opt.dataset.tournamentId = ""; opt.dataset.competitionId = compId;
-      opt.dataset.homeId = String(e.homeTeamId || e.homeId || ""); opt.dataset.awayId = String(e.awayTeamId || e.awayId || "");
+      opt.dataset.homeId = String(e.homeId || ""); opt.dataset.awayId = String(e.awayId || ""); /* the team's number at the source this league is read at, never the bookmakers' own text */
       board.push({ o: opt, t: ts, h: home, a: away, id: num(sportyId), espn: espnLeague ? espnId : "" });
       sel.appendChild(opt); added++;
     });
@@ -85,11 +85,11 @@ async function bbAppendCloudbetFixtures(league, targetLocalKey, myToken, sel) {
       if (chosen) sel.value = chosen;
     }
     if (list.partial || (list.failedPages || []).length) {
-      try { engineDebug("Cloudbet fixture coverage is partial; retaining returned games", { league: league, available: matched.length, added: added, failedPages: list.failedPages || [] }); } catch (_d) {}
+      try { engineDebug("Fixture coverage is partial; retaining returned games", { league: league, available: matched.length, added: added, failedPages: list.failedPages || [] }); } catch (_d) {}
     }
     return { added: added, available: matched.length, partial: !!list.partial };
   } catch (e) {
-    try { engineDebug("Cloudbet fixture supplement failed", { league: league, error: String(e && e.message || e).slice(0, 180) }); } catch (_d) {}
+    try { engineDebug("Fixture supplement failed", { league: league, error: String(e && e.message || e).slice(0, 180) }); } catch (_d) {}
     return { added: 0, available: 0, error: String(e && e.message || e) };
   }
 }
@@ -121,7 +121,7 @@ sel.innerHTML = '<option value="">Loading matches...</option>';
 sel.value = "";
 bbWipeMatchState("fixture list reload (Today / Tomorrow / new list)");
 validateFetchSection();
-/* Design: the Cloudbet fixture list is asked for now, beside the schedule feed; the step after the feed only reads it. */
+/* Design: the fixture list of the bookmakers is asked for now, beside the schedule feed; the step after the feed only reads it. */
 try { bbSportyGetList(bbWorkerBase(), BB_SP_LOOKUP_PAGES, false).catch(function() {}); } catch (_listAhead) {}
 if (typeof isIncrowdEuroAutoFetchLeague === "function" && isIncrowdEuroAutoFetchLeague(league)) {
 await loadFixturesEuroleague(league, offset, myToken, absoluteDateKey);
@@ -135,11 +135,11 @@ await loadFixturesSportradar(league, offset, myToken, absoluteDateKey);
 if (myToken !== _fixtureLoadToken) return;
 toolbar.style.display = "flex";
 sel.style.display = "block";
-sel.innerHTML = '<option value="">Loading Cloudbet fixtures…</option>';
-try { engineDebug("No schedule provider mapping; using Cloudbet fixtures", { league: league }); } catch (_routeNote) {}
+sel.innerHTML = '<option value="">Loading games…</option>';
+try { engineDebug("No schedule provider mapping; using the games of the bookmakers", { league: league }); } catch (_routeNote) {}
 }
 if (myToken !== _fixtureLoadToken) return;
-await bbAppendCloudbetFixtures(league, absoluteDateKey || getLocalDateKey(offset), myToken, sel);
+await bbAppendBookFixtures(league, absoluteDateKey || getLocalDateKey(offset), myToken, sel);
 if (myToken !== _fixtureLoadToken) return;
 if (sel.options.length === 1 && /^Loading/.test(sel.options[0].textContent)) sel.options[0].textContent = "No upcoming matches";
 try {

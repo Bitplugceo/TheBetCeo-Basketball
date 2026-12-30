@@ -38,13 +38,9 @@ try {
 var stash = window.__bbLineStash || {}, fx = [ meta.eventId, g && g.value ].map(String);
 Object.keys(stash).forEach(function(k) {
 var e = stash[k];
-if (e && e.eventId && !/cloudbet/i.test(String(e.provider || "").replace(/sportybet-snapshot\+cloudbet/i, "")) && (e.fixture && fx.indexOf(String(e.fixture)) >= 0)) add(e.eventId);
+if (e && e.eventId && (e.fixture && fx.indexOf(String(e.fixture)) >= 0)) add(e.eventId);
 });
 } catch (_st) {}
-var cbOnly = function(js) {
-var pv = String(js && js.provider || "");
-return /cloudbet/i.test(pv) && !/sportybet/i.test(pv);
-};
 var readEvent = async function(id) {
 var r = await bbFetchT(bbWorkerBase() + "/sporty/event?id=" + encodeURIComponent("sr:match:" + id), {
 headers: {
@@ -56,7 +52,7 @@ var js = await r.json().catch(function() {
 return null;
 });
 var d = js && (js.data || js);
-if (!r.ok || !d || !Array.isArray(d.markets) || cbOnly(js) && !(d.sbEventId || js.sbEventId)) return null;
+if (!r.ok || !d || !Array.isArray(d.markets)) return null;
 if (!d.eventId && !d.id) d.eventId = id;
 return d;
 };

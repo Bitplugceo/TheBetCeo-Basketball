@@ -10,7 +10,7 @@ const predictStart = html.indexOf("async function predictOne(g)");
 const predictEnd = html.indexOf("async function apFinishGame", predictStart);
 const predictFn = html.slice(predictStart, predictEnd);
 ok("unmapped-competition paragraph removed from the UI", !html.includes("Cloudbet competitions not mapped to your league registry:"));
-ok("unmapped competitions remain in debug logging", html.includes("Cloudbet competitions are not mapped to the engine league registry"));
+ok("unmapped competitions remain in debug logging", html.includes("Competitions are not mapped to the engine league registry"));
 ok("date menu uses fixed viewport positioning and top-level stacking", dayCss.includes("position:fixed") && dayCss.includes("z-index:2147483000"));
 ok("date menu is moved into document.body before opening", dayHandlers.includes("document.body.appendChild(menu)"));
 ok("date menu coordinates are clamped inside the viewport", dayHandlers.includes("getBoundingClientRect()") && dayHandlers.includes("vw - mw - 8") && dayHandlers.includes("vh - mh - 8"));

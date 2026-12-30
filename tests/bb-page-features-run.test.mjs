@@ -94,7 +94,7 @@ const f = await page.evaluate(async () => {
   bbSportyGetList = async () => list;
   const sel = document.createElement("select"); sel.innerHTML = "<option value=''>none</option>";
   const o = document.createElement("option"); o.value = "555"; Object.assign(o.dataset, { home: "Real Madrid", away: "Barcelona", eventDate: new Date(at).toISOString(), srMatchId: "sr:match:555", competitionId: "264" }); sel.appendChild(o);
-  const r = await bbAppendCloudbetFixtures("acb", key, _fixtureLoadToken, sel), old = await bbAppendCloudbetFixtures("acb", key, _fixtureLoadToken - 1, sel);
+  const r = await bbAppendBookFixtures("acb", key, _fixtureLoadToken, sel), old = await bbAppendBookFixtures("acb", key, _fixtureLoadToken - 1, sel);
   bbSportyGetList = real;
   return { r, old, opts: [...sel.options].slice(1).map((x) => ({ v: x.value, h: x.dataset.home, sporty: x.dataset.sbEventId || null, c: x.dataset.cloudbetEventId, comp: x.dataset.competitionId })) };
 });

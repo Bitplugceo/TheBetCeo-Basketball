@@ -136,7 +136,7 @@ _boardN = Number(bbAllLeaguesForDay(dk).leagues[lg]) || 0;
 if (!(Number(_found) > 0) && _boardN > 0) {
 var _noGameMsg = "Games not loaded — " + leagueLabel(lg) + " (" + _boardN + " in the list, 0 loaded)";
 ctx.lastErr = ctx.lastErr ? ctx.lastErr + "; " + _noGameMsg : _noGameMsg;
-bbApLog("ERROR", "selected league produced no games — Cloudbet fixture board shows games but engine discovery found none", { league: lg, boardGames: _boardN, found: Number(_found) || 0, ms: Date.now() - _tDisc0 });
+bbApLog("ERROR", "selected league produced no games — the list of games shows games but engine discovery found none", { league: lg, boardGames: _boardN, found: Number(_found) || 0, ms: Date.now() - _tDisc0 });
 } else {
 S.run.discovered[dkey] = 1;
 bbApLog("INFO", "league discovered", { league: lg, found: Number(_found) || 0, ms: Date.now() - _tDisc0 });

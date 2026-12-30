@@ -23,7 +23,7 @@ on:
       - "tests/bb-learner-repair.test.mjs"
       - "tests/bb-learner-sim.test.mjs"
       - "tests/bb-line-history.test.mjs"
-      - "tests/bb-list-light.test.mjs"
+      - "tests/three-books.test.mjs"
       - "tests/bb-live-off.test.mjs"
       - "tests/bb-tracker-light.test.mjs"
       - "tests/app-light-open.test.mjs"

@@ -47,11 +47,11 @@ await page.evaluate(() => { const m = document.getElementById("apLeagueModal"); 
 /* lines from the snapshot, 25 min old, still fill */
 const fill = await page.evaluate(async (id) => {
   const r = await bbSportyFetchEvent({ eventId: id, homeTeamName: "", awayTeamName: "", estimateStartTime: null }, "test|" + id, {});
-  const d = r && r.data; return { ok: !!d, provider: d && d._bbProvider, age: d && d._cloudbetQuoteAgeMs, n: d && d.markets && d.markets.length };
+  const d = r && r.data; return { ok: !!d, provider: d && d._bbProvider, age: d && d._quoteAgeMs, n: d && d.markets && d.markets.length };
 }, "sr:match:2");
 ok("event read from the snapshot (provider, age known, markets)", fill.ok && fill.provider === "sportybet-snapshot" && fill.age >= 24 * 60e3 && fill.n === 2, JSON.stringify(fill));
 const gate = await page.evaluate(async (id) => { const r = await bbSportyFetchEvent({ eventId: id, homeTeamName: "", awayTeamName: "", estimateStartTime: null }, "test2|" + id, {}); const ap = bbAutoApplyEvent({ data: r.data, stale: r.stale === true, eventId: id, swapped: false }, "lba", "Olimpia Milano", "Virtus Bologna"); return { skipped: ap.skipped, age: ap.snapAgeMin, filled: ap.filled, ft: (document.getElementById("ftMarket") || {}).value, hcp: (document.getElementById("hcpMarket") || {}).value }; }, "sr:match:2");
-ok("a 25-min-old snapshot is not refused; lines fill (FT 160.5, handicap -4.5)", gate.skipped.indexOf("STALE_OR_EXPIRED_CLOUDBET_QUOTE") < 0 && gate.age >= 24 && gate.ft === "160.5" && /-4\.5/.test(gate.hcp), JSON.stringify(gate));
+ok("a 25-min-old snapshot is not refused; lines fill (FT 160.5, handicap -4.5)", gate.skipped.indexOf("STALE_OR_EXPIRED_QUOTE") < 0 && gate.age >= 24 && gate.ft === "160.5" && /-4\.5/.test(gate.hcp), JSON.stringify(gate));
 /* BB-AP-BOOK-ID-V1: an Auto Parlay pick on a filled SportyBet line gets its booking identity (Over 12 / Under 13);
    a pick on a different line gets none */
 const bk = await page.evaluate(() => {
