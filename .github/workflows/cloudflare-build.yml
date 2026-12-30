@@ -1,6 +1,7 @@
-name: Cloudflare joins the page (look only)
+name: Cloudflare joins the page (once)
 
-# Reads only: which of the six website projects the saved key of this engine reaches. Nothing is changed, no value of a secret and no other project is shown.
+# Once, by the owner's yes of 30 December 2026: the six website projects join their page from the small files when they are published.
+# Only the build command is changed. Each one is published as a test from this branch and compared; when that fails the old setting comes back.
 on:
   push:
     branches: [claude/amazing-keller-8ok4uc]
@@ -10,25 +11,33 @@ permissions:
   contents: read
 
 jobs:
-  look:
+  set:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 30
     steps:
-      - name: Which website projects this key reaches
+      - name: Set the build command and try it
         env:
-          T1: ${{ secrets.TT_CLOUDFLARE_API_TOKEN }}
-          A1: ${{ secrets.TT_CLOUDFLARE_ACCOUNT_ID }}
-          T2: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          A2: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          T: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
-          cat > /tmp/look.mjs <<'JS'
-          const E = process.env, names = ["basketball", "ice-hockey", "american-football", "tennis", "baseball", "football"].map((x) => "thebetceo-" + x); let k = 0;
-          const pairs = []; for (const [raw, a] of [[E.T1, E.A1], [E.T2, E.A2]]) { const t = String(raw || "").trim(); if (!t) { pairs.push(["", ""]); continue; } if (a) { pairs.push([t, a.trim()]); continue; }
-            const r = await fetch("https://api.cloudflare.com/client/v4/accounts?per_page=20", { headers: { Authorization: "Bearer " + t }, signal: AbortSignal.timeout(20000) }), j = await r.json().catch(() => ({})), l = Array.isArray(j.result) ? j.result : []; console.log("key without account: " + r.status + ", accounts " + l.length); l.forEach((x) => { console.log("::add-mask::" + x.id); pairs.push([t, x.id]); }); }
-          for (const [t, a] of pairs) { k++; if (!t || !a) { console.log("key " + k + ": not saved"); continue; }
-            const get = async (u) => { const r = await fetch(`https://api.cloudflare.com/client/v4/accounts/${a}/pages/projects${u}`, { headers: { Authorization: "Bearer " + t }, signal: AbortSignal.timeout(20000) }), j = await r.json().catch(() => ({})); return { s: r.status, r: j.result, n: j.result_info?.total_count, codes: (j.errors || []).map((e) => e.code).join() }; };
-            const all = await get("?per_page=10&page=1"), found = (Array.isArray(all.r) ? all.r : []).filter((p) => /thebetceo/i.test((p.source?.config?.repo_name || "") + " " + p.subdomain));
-            console.log("key " + k + ": list " + all.s + " " + all.codes + ", projects " + (all.n ?? "?") + ", of the engines: " + found.map((p) => p.name + " (" + p.subdomain + ", " + (p.source?.config?.repo_name || "no repository") + ", command '" + (p.build_config?.build_command || "") + "')").join("; "));
-            for (const n of names) { const r = await get("/" + n); console.log("key " + k + ": " + n + " " + r.s + " " + r.codes); } }
+          cat > /tmp/set.mjs <<'JS'
+          import { createHash } from "node:crypto";
+          const T = String(process.env.T || "").trim(), WANT = "node tools/build.mjs", BRANCH = process.env.GITHUB_REF_NAME, PAGES = {"thebetceo-baseball": "ca00fb4b1a4cbf51", "thebetceo-basketball": "f2a9fb658dce01a0", "thebetceo-ice-hockey": "2c992cc8080b1b2a", "thebetceo-american-football": "ed8553b58880b34c", "thebetceo-tennis": "a2827a7cff765ef7", "thebetceo-football": "de0fbcbbd67b23f4"};
+          const wait = (ms) => new Promise((r) => setTimeout(r, ms)), sha = (b) => createHash("sha256").update(b).digest("hex").slice(0, 16), api = "https://api.cloudflare.com/client/v4/accounts";
+          const ask = async (u, o = {}) => { const r = await fetch(api + u, { ...o, headers: { Authorization: "Bearer " + T, ...(o.headers || {}) }, signal: AbortSignal.timeout(30000) }), j = await r.json().catch(() => ({})); return { ok: r.ok, s: r.status, r: j.result, codes: (j.errors || []).map((e) => e.code).join() }; };
+          const acc = await ask("?per_page=5"); if (!acc.ok || acc.r.length !== 1) { console.log("::error::the account was not found"); process.exit(1); } const A = "/" + acc.r[0].id + "/pages/projects/"; console.log("::add-mask::" + acc.r[0].id);
+          /* everything but the build command: it must be the same before and after */
+          const rest = (p) => { const { build_command, ...b } = p.build_config || {}; return JSON.stringify([Object.entries(b).filter((x) => x[1] != null && x[1] !== "").sort(), p.production_branch, p.source && p.source.config && p.source.config.repo_name, p.domains]); };
+          const put = (n, p, c) => ask(A + n, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ build_config: { ...p.build_config, build_command: c } }) });
+          const one = async (n) => { const say = (t) => console.log(n + ": " + t), was = await ask(A + n); if (!was.ok) { say("not reached " + was.s + " " + was.codes); return false; } const old = (was.r.build_config && was.r.build_config.build_command) || "";
+            if (old && old !== WANT) { say("another command stands there, nothing was changed"); return false; }
+            if (old !== WANT) { const r = await put(n, was.r, WANT); if (!r.ok) { say("the change was refused " + r.s + " " + r.codes); return false; } }
+            const now = await ask(A + n), set = now.ok && now.r.build_config.build_command === WANT; say("command set " + set + ", all else the same " + (now.ok && rest(now.r) === rest(was.r)) + ", folder '" + (now.r.build_config.destination_dir || "") + "'");
+            const back = async (why) => { say(why); const r = old === WANT ? { ok: true } : await put(n, was.r, ""); say("the old setting is back " + r.ok); return false; }; if (!set) return back("not set");
+            const f = new FormData(); f.set("branch", BRANCH); const d0 = await ask(A + n + "/deployments", { method: "POST", body: f }); if (!d0.ok) return back("no test was started " + d0.s + " " + d0.codes);
+            let d = d0.r, st = ""; for (let i = 0; i < 60; i++) { const l = d.latest_stage || {}; st = l.name + " " + l.status; if (/failure|canceled/.test(l.status) || st === "deploy success") break; await wait(10000); const x = await ask(A + n + "/deployments/" + d0.r.id); if (x.ok) d = x.r; }
+            say("test publish (" + d.environment + "): " + st); if (st !== "deploy success") return back("the test did not publish");
+            let got = ""; for (let i = 0; i < 12 && got !== PAGES[n]; i++) { await wait(5000); try { const p = await fetch(d.url + "/", { signal: AbortSignal.timeout(30000) }); got = p.ok ? sha(Buffer.from(await p.arrayBuffer())) : "answer " + p.status; } catch (_e) { got = "no answer"; } }
+            say("the page there is the page here: " + (got === PAGES[n]) + (got === PAGES[n] ? "" : " (" + got + ")")); return got === PAGES[n] ? true : back("another page"); };
+          const names = Object.keys(PAGES), first = await one(names[0]); if (!first) process.exit(1); const all = await Promise.all(names.slice(1).map((n) => one(n).catch((e) => { console.log(n + ": " + e.message); return false; }))); process.exit(all.every(Boolean) ? 0 : 1);
           JS
-          node /tmp/look.mjs
+          node /tmp/set.mjs
