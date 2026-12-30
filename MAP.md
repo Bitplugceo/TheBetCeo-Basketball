@@ -572,7 +572,7 @@ The big files `index.html`, `new-worker.js`, `shared/bb-evidence-engine.js` are 
 | 460 | `shared/games-used.js` | 51 | day, last, apart, rest, playedSince, season, recent, label and 7 more | 35, 70, 138, 161, 183, 366, 379 | open |
 | 461 | `shared/line-watch.js` | 192 | hard, half, noWhole, judge, open, stand, text, firstOf and 27 more | 3, 9, 10, 35, 107, 127, 168, 201, 210, 250 | open |
 | 462 | `shared/look.css` | 82 |  | 9, 35, 42, 80, 173, 184, 192, 250, 262, 375 | open |
-| 463 | `shared/look.js` | 205 | $, esc, get, put, chosen, phoneDark, isDark, mark and 35 more | 9, 35, 42, 46, 74, 80, 87, 184, 233, 258 | open |
+| 463 | `shared/look.js` | 212 | $, esc, get, put, chosen, phoneDark, isDark, mark and 36 more | 9, 35, 42, 46, 74, 80, 87, 184, 192, 258 | open |
 | 464 | `shared/match-open.js` | 64 | name, link, say, wait, open, choose, dayOf, start and 1 more | 35, 80, 198, 248, 308, 309, 337, 340, 365, 376 | open |
 | 465 | `shared/one-rule.js` | 56 | num, need, count, form, agree, reach, hard, paint and 2 more | 35, 127, 143, 169, 173, 201, 495, 512, 534, 537 | open |
 | 466 | `shared/price-rule.js` | 27 | price, shut, keeps, key, list, of, PriceRule | 35, 116, 117, 208, 262, 275, 301, 381 | open |

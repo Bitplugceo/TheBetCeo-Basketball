@@ -116,7 +116,7 @@
   function now() { return open("rvOverlay") ? "results" : open("apModal") ? "parlay" : open("trackerModal") ? (picksView() ? "picks" : "more") : html.getAttribute("data-lk") === "more" ? "more" : "home"; }
   function tabs() {
     var on = now(), b = $("lkTabs"); if (!b) return; Array.prototype.forEach.call(b.children, function (x) { var y = x.getAttribute("data-lk-tab") === on; if (x.classList.contains("on") !== y) x.classList.toggle("on", y); if (y) x.setAttribute("aria-current", "page"); else x.removeAttribute("aria-current"); });
-    var t = $("trackerModal"); if (t) t.classList.toggle("lk-sub", !picksView());
+    var t = $("trackerModal"); if (t) t.classList.toggle("lk-sub", !picksView()); if (fitted !== root.innerWidth) fit();
   }
   var ACT = {
     bell: function () { if (root.appNotifyPanel) root.appNotifyPanel(); },
@@ -148,6 +148,12 @@
     /* the phone counts its screen in its own points, the page in points that are bigger or smaller when the letters of Safari are set to another size */
     var tall = root.innerHeight > root.innerWidth, one = root.innerWidth / (tall ? Math.min(s.width, s.height) : Math.max(s.width, s.height));
     if (tall && one > 0) g = Math.max(s.width, s.height) * one - m.getBoundingClientRect().height; g = g > 1 && g <= 70 * one ? Math.ceil(g) + "px" : "0px"; if (html.style.getPropertyValue("--lk-gap") !== g) html.style.setProperty("--lk-gap", g);
+  }
+
+  /* the warning sign stands exactly in the middle of the header. A phone that shows the name in a wider font would push the ball under it: then the name gets a little smaller */
+  var fitted = 0; function fit() {
+    var n = doc.querySelector(".app-header .brand-name"), b = $("lkSport"); if (!n || !b || !b.getBoundingClientRect().width) return; fitted = root.innerWidth; n.style.removeProperty("font-size");
+    for (var z = parseFloat(root.getComputedStyle(n).fontSize); z > 10 && b.getBoundingClientRect().right > root.innerWidth / 2 - 14; ) { z -= 0.5; n.style.setProperty("font-size", z + "px", "important"); }
   }
 
   /* ---- 8. the PIN: big keys that type into the engine's own box ---- */
@@ -197,8 +203,9 @@
     ["#apHead", ".tracker-head", "#rvOverlay .rv-head"].forEach(function (q) { var h = doc.querySelector(q); if (h && !h.querySelector(".lk-fresh")) h.insertAdjacentHTML("beforeend", freshBtn); });
     var ap = doc.querySelector("#apHead span"); if (ap) ap.textContent = "Auto Parlay";
     root.setTimeout(layReady, 15000); root.addEventListener("pageshow", function () { var g = $("lkGo"); if (g) g.classList.remove("on"); edge(); });
-    ["resize", "orientationchange", "focus"].forEach(function (n) { root.addEventListener(n, function () { edge(); root.setTimeout(edge, 400); }); }); if (root.navigator.standalone === true) root.setInterval(function () { if (!doc.hidden) edge(); }, 1000); tabs(); edge();
+    ["resize", "orientationchange", "focus"].forEach(function (n) { root.addEventListener(n, function () { edge(); fit(); root.setTimeout(edge, 400); }); }); if (root.navigator.standalone === true) root.setInterval(function () { if (!doc.hidden) edge(); }, 1000); tabs(); edge(); fit();
   }
+  if (doc.fonts && doc.fonts.ready) doc.fonts.ready.then(fit, fit);
   root.Look = { paint: paint, go: go, view: view, setDark: setDark, isDark: isDark, addressOf: addressOf, all: ALL, me: ME, sheet: sheet, now: now, openRest: openRest, edge: edge };
   if (doc.readyState === "loading") doc.addEventListener("DOMContentLoaded", ready); else ready();
 })(typeof window !== "undefined" ? window : globalThis);
