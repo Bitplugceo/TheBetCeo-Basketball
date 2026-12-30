@@ -54,7 +54,7 @@ export function front() {
   const dirs = (own) => [...new Set(own.map((x) => path.posix.dirname(x.file)))].filter((d) => own.some((x) => path.posix.dirname(x.file) === d && !/ORDER-/.test(x.file)) && d !== "."), link = (f) => encodeURI(f).replace(/\(/g, "%28").replace(/\)/g, "%29").replace(/\[/g, "%5B").replace(/\]/g, "%5D");
   for (const [k, own] of subs) L.push(`| ${k.slice(0, 2)} | **${SUBJECTS[k]}** | ${dirs(own).map((d) => `[\`${d}\`](${link(d)})`).join(", ") || "front folder"} | ${own.length} |`);
   L.push("", "### Every file", ""); for (const [k, own] of subs) L.push("<details>", `<summary><b>${k.slice(0, 2)}. ${SUBJECTS[k]}</b> (${own.length})</summary>`, "", ...own.map((x) => `- [${x.file}](${link(x.file)})`), "", "</details>", "");
-  L.push("`" + targets().map((x) => x[0]).join("`, `") + "` are only joined from these small files by `node tools/build.mjs`, because the phone and the server ask for one file. Nobody works in them.", "", TO); return text.slice(0, a) + L.join("\n") + text.slice(b + TO.length);
+  L.push("`" + targets().map((x) => x[0]).join("`, `") + "` do not stand here: they are joined from these small files by `node tools/build.mjs` when the engine is published, because the phone and the server ask for one file.", "", TO); return text.slice(0, a) + L.join("\n") + text.slice(b + TO.length);
 }
 if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url))) {
   const [what, file, count, ...more] = process.argv.slice(2), stop = (t) => { console.error(t + ": nothing was written"); process.exit(1); };

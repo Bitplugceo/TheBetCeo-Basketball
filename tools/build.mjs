@@ -1,5 +1,6 @@
 /* Design: the big files of the engine are joined from the small files in parts/, so every subject stands alone and can be checked alone. The order stands in parts/ORDER-<file>.
-   The joined files stay in the repository, because the phone and the server read them. Never change a joined file: change the part, then join.
+   The joined files do not stand in the repository: the website joins them when it is published (its build command is node tools/build.mjs), and every workflow joins them before it starts.
+   After a fresh copy of the repository run it once, then the tests can read the page. Never change a joined file: change the part, then join.
    node tools/build.mjs                        joins every file
    node tools/build.mjs --check                writes nothing, fails when a joined file is not the same as its parts
    node tools/build.mjs --where index.html:N   names the part that line N comes from

@@ -614,7 +614,7 @@ The big files `index.html`, `new-worker.js`, `shared/bb-evidence-engine.js` are 
 | 487 | `tools/backtest-job.mjs` | 140 | appLeagues, onDay, runFill, factsOf, runReplay, runCheck, arg, note and 5 more | 470, 486, 494, 497, 520, 523, 528, 539 | open |
 | 488 | `tools/book-check.mjs` | 43 | look, run, num, LINE_NO | 494, 520, 524, 538, 551 | open |
 | 489 | `tools/brain-open.mjs` | 44 | ROOT, odd, store, me, key, ssh, there, closed and 1 more | 520, 540, 542 | open |
-| 490 | `tools/build.mjs` | 37 | pieces, lost, where, ROOT, read, targets, bodyOf, build | 484 | open |
+| 490 | `tools/build.mjs` | 38 | pieces, lost, where, ROOT, read, targets, bodyOf, build | 484, 539, 540, 542, 543, 544, 545, 546, 547, 548 | open |
 | 491 | `tools/cf-usage.py` | 139 |  | 541, 544, 550 | open |
 | 492 | `tools/clock.mjs` | 28 | late, main, HOUR, JOBS | 542, 550 | open |
 | 493 | `tools/every-ten.mjs` | 19 | loop, EVERY_S, nextAt, run | 550 | open |
@@ -668,19 +668,19 @@ The big files `index.html`, `new-worker.js`, `shared/bb-evidence-engine.js` are 
 
 | No. | File | Lines | What stands in it | Works with | Audit |
 |---|---|---|---|---|---|
-| 539 | `.github/workflows/backtest.yml` | 77 |  | 486, 487, 495, 498, 506, 508, 510, 512, 514, 521 | open |
-| 540 | `.github/workflows/brain.yml` | 35 |  | 489 | open |
+| 539 | `.github/workflows/backtest.yml` | 80 |  | 486, 487, 490, 495, 498, 506, 508, 510, 512, 514 | open |
+| 540 | `.github/workflows/brain.yml` | 37 |  | 489, 490 | open |
 | 541 | `.github/workflows/cf-usage.yml` | 21 |  | 491, 519 | open |
-| 542 | `.github/workflows/clock.yml` | 99 |  | 489, 492, 497, 501, 514, 524, 535 | open |
-| 543 | `.github/workflows/deploy-worker.yml` | 132 |  |  | open |
-| 544 | `.github/workflows/evidence-engine.yml` | 66 |  | 491, 494 | open |
-| 545 | `.github/workflows/line-history.yml` | 37 |  | 501, 525, 536 | open |
-| 546 | `.github/workflows/line-recorder.yml` | 33 |  | 502 | open |
-| 547 | `.github/workflows/locked-inputs.yml` | 17 |  |  | open |
-| 548 | `.github/workflows/page-tests.yml` | 56 |  |  | open |
+| 542 | `.github/workflows/clock.yml` | 102 |  | 489, 490, 492, 497, 501, 514, 524, 535 | open |
+| 543 | `.github/workflows/deploy-worker.yml` | 135 |  | 490 | open |
+| 544 | `.github/workflows/evidence-engine.yml` | 68 |  | 490, 491, 494 | open |
+| 545 | `.github/workflows/line-history.yml` | 39 |  | 490, 501, 525, 536 | open |
+| 546 | `.github/workflows/line-recorder.yml` | 35 |  | 490, 502 | open |
+| 547 | `.github/workflows/locked-inputs.yml` | 19 |  | 490 | open |
+| 548 | `.github/workflows/page-tests.yml` | 56 |  | 490 | open |
 | 549 | `.github/workflows/r2-cleanup.yml` | 36 |  | 518 | open |
-| 550 | `.github/workflows/shadow-slate.yml` | 161 |  | 491, 492, 493, 497, 524, 532, 533 | open |
-| 551 | `.github/workflows/slate-report.yml` | 46 |  | 488, 524, 533 | open |
+| 550 | `.github/workflows/shadow-slate.yml` | 164 |  | 490, 491, 492, 493, 497, 524, 532, 533 | open |
+| 551 | `.github/workflows/slate-report.yml` | 48 |  | 488, 490, 524, 533 | open |
 
 ## The paths between the files
 

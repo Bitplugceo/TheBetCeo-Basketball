@@ -31,5 +31,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Join the page and the server from their small files
+        run: node tools/build.mjs
       - name: Open the private repository and run the part
         run: node tools/brain-open.mjs basketball "$WHAT" --must

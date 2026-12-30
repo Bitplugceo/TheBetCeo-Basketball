@@ -13,5 +13,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Join the page and the server from their small files
+        run: node tools/build.mjs
       - name: Stats, fixture and line fetching must be unchanged
         run: node tests/locked-inputs.test.mjs

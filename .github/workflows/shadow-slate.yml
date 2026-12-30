@@ -59,6 +59,9 @@ jobs:
         if: steps.guard.outputs.skip != '1'
         with:
           node-version: 22
+      - name: Join the page and the server from their small files
+        if: steps.guard.outputs.skip != '1'
+        run: node tools/build.mjs
       - name: Start the clock when it stands still
         id: clock
         if: steps.guard.outputs.skip != '1' && github.event.inputs.dry_run != '1'

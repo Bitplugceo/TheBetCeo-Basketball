@@ -43,6 +43,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Join the page and the server from their small files
+        run: node tools/build.mjs
       - name: Syntax check
         run: node --check tools/evidence-job.js && node --check shared/bb-evidence-engine.js
       - name: Run the Evidence Engine over every saved learner record
