@@ -28,8 +28,8 @@ function market(copy, key, prices, main, names, own, paid) {
 }
 /* copies: what is kept of one game, each { book, at, p, shut, own }. paid: the page shows no price, so it goes along under the name "paid", for the engine only. Returns { markets, books, confirm, lead, at } or null when nobody has a line of the last 90 minutes */
 export function joinLines(copies, names, now, paid = false) {
-  const fit = (copies || []).filter((c) => c && c.p && ORDER.includes(c.book) && now - c.at >= -60e3 && now - c.at <= MAX_AGE_MS), first = fit.find((c) => c.book === "bangbet" && c.home) || fit.find((c) => c.book === "sportybet" && c.home) || names;
-  /* a bookmaker that writes the two teams the other way round would put a handicap on the wrong team: it is left out */
+  const fit = (copies || []).filter((c) => c && c.p && ORDER.includes(c.book) && now - c.at >= -60e3 && now - c.at <= MAX_AGE_MS), first = names && names.home && names.away ? names : fit.find((c) => c.home) || {};
+  /* a bookmaker that writes the two teams the other way round than the app does would put a handicap on the wrong team: it is left out, whichever it is */
   const good = fit.filter((c) => !(c.home && c.away && crossed(c, first))), served = (k) => Object.prototype.hasOwnProperty.call(NAMES, boxOf(k).split(":")[0]);
   const open = good.map((c) => ({ c, g: group(c.p, served) })), shut = good.map((c) => ({ c, g: group(c.shut, (k) => served(k) && now - c.shut[k] <= MAX_AGE_MS) })), own = Object.assign({}, ...good.map((c) => c.own || {}));
   const boxes = new Set([...open, ...shut].flatMap((x) => Object.keys(x.g))), markets = [], confirm = { boxes: 0, same: 0, near: 0, other: 0, alone: 0, closed: 0 }, count = {};
