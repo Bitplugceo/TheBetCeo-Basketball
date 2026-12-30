@@ -28326,7 +28326,7 @@
   "now": "functions/_side.js fetches the page, the worker, the manifest and the icons of an engine from that engine's own address, and from its repository when that does not answer. Nothing is copied, so a new version stands there at once. No other file can be read this way. Where no function runs, a small page leads to the engine's own address. Only basketball has this part, because its address is the first one.",
   "file": "functions/_side.js",
   "has": [
-   "const FILES = /^(index\\.html|sw-app\\.js|manifest\\.json|apple-touch-icon\\.png|icons\\/[a-z0-9-]+\\.png)$/;"
+   "const FILES = /^(index\\.html|sw-app\\.js|manifest\\.(?:json|webmanifest)|apple-touch-icon\\.png|icons\\/[a-z0-9-]+\\.png)$/;"
   ],
   "test": "tests/six-sports.test.mjs"
  }

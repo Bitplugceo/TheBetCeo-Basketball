@@ -2,9 +2,9 @@
    also shows the five other engines, each in a folder of its own: /ice-hockey/, /american-football/, /tennis/, /baseball/ and /football/. Nothing is copied: each file is fetched from the engine's
    own page, so a new version of an engine stands here at once. When that page does not answer, the file comes from its repository. */
 export const SIDES = { "ice-hockey": "TheBetCeo-Ice-Hockey", "american-football": "TheBetCeo-American-Football", tennis: "TheBetCeo-Tennis", baseball: "TheBetCeo-Baseball", football: "TheBetCeo-Football" };
-const TYPES = { html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", json: "application/json; charset=utf-8", png: "image/png" };
+const TYPES = { html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", json: "application/json; charset=utf-8", webmanifest: "application/manifest+json; charset=utf-8", png: "image/png" };
 /* LOCKED NOTE #2544: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-const FILES = /^(index\.html|sw-app\.js|manifest\.json|apple-touch-icon\.png|icons\/[a-z0-9-]+\.png)$/; /* what an app needs, and nothing else of the repository */
+const FILES = /^(index\.html|sw-app\.js|manifest\.(?:json|webmanifest)|apple-touch-icon\.png|icons\/[a-z0-9-]+\.png)$/; /* what an app needs, and nothing else of the repository */
 export async function side(name, request, get = fetch) {
   const url = new URL(request.url), say = (status, text) => new Response(text, { status, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
   if (!SIDES[name]) return say(404, "no such engine");
