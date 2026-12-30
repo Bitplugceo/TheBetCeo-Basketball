@@ -72,4 +72,8 @@ const A = await page.evaluate(({ M, start }) => {
 }, { M, start });
 ok("Auto Parlay has them among the picks of the game, by the name of the team", A.alts && A.alts.some((c) => c[0] === "q1_hcp" && c[1] === -1.5 && c[4] === "Real Madrid -1.5" && c[3] === 1.9 && c[5]) && A.alts.some((c) => c[0] === "sweep" && /^yes$/i.test(c[4]) && c[5]), A);
 ok("no error in the page", errors.length === 0, errors);
+/* from the server's answer through the page's own reader into the kept lines: nothing on the way may lose them */
+{ const F = await page.evaluate(async (more) => { const real = window.bbSportyJson; window.bbSportyJson = async () => ({ ok: true, provider: "three-books", quoteAgeMs: 0, data: { homeTeamName: "H", awayTeamName: "A", markets: [], more } });
+    try { const r = await bbSportyFetchEvent({ eventId: "sr:match:7654321", homeTeamName: "H", awayTeamName: "A" }, "k", { fresh: true }); return { n: (r.data.more || []).length, said: Object.keys((MoreMarkets.lines("q1_hcp", r.data.more, false)[0] || { prices: {} }).prices).length }; } finally { window.bbSportyJson = real; } }, M);
+  ok("the page's reader hands on the lines of the markets without a box", F.n === M.length && F.n > 0 && F.said === 2, F); }
 await browser.close(); console.log("bb-page-more-markets: " + pass + " ok, " + fail + " failed"); process.exit(fail ? 1 : 0);
