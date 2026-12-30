@@ -287,6 +287,7 @@ if (mk === "hq") return "highest_quarter";
 if (mk === "lq") return "lowest_quarter";
 return mk || "unknown";
 }
+/* LOCKED NOTE #107: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 function bbMakePriceReceipt(x) {
 var now = Date.now(), quoteAt = Number(x && x.quoteAt) > 0 ? Number(x.quoteAt) : null;
 var price = PriceRule.price(x && x.price), opposite = PriceRule.price(x && x.oppositePrice);

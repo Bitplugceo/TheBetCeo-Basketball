@@ -1187,5 +1187,17 @@
    "await lhTick(env, Object.assign({}, deps, { page: null }), now + 1)"
   ],
   "test": "tests/bb-line-history.test.mjs"
+ },
+ {
+  "n": 107,
+  "title": "Price receipt, same-book closing capture and shadow measurement (owner, 30 Dec 2026)",
+  "was": "Only the picked side's price was kept as paidAtPick, with no book, market, opposite price, quote time or missing reason; settled picks dropped price and closing evidence; closing capture kept a line with no book or prices, so true price CLV could not be counted.",
+  "now": "Owner's orders of 30 December 2026: \"Let's do that then\", \"Anything I told you Always commit to main directly\", and shadow measurement \"Do it\". Every pick keeps a price receipt: book, market, scope, side, line, both prices, main-line flag, quote time, capture time, snapshot age and source route, or PRICE_MISSING with the reason. The receipt is engine-only and no price is shown (locked #46). An unpriced pick is still made exactly as before until the owner rules Item 2 with measured rates. Closing capture records the same book's closing line and both prices; a different book is kept only as a labelled comparison, never as same-book CLV. Receipt and closing evidence stay on settled picks. Priced rate, league split, snapshot age, late evidence and SportyBet refusal counts are measured and reported as counts only. Cloudbet stays; SportyBet cadence, volume and the 400-a-day cap are unchanged; no probing and no per-game polling.",
+  "file": "parts/05-games-and-lines/17-apply-main-lines.js",
+  "has": [
+   "function bbMakePriceReceipt(x)",
+   "status: price !== null ? \"PRICED\" : \"PRICE_MISSING\""
+  ],
+  "test": "tests/price-receipt.test.mjs"
  }
 ]

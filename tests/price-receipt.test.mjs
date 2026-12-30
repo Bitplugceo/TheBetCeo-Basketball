@@ -1,3 +1,4 @@
+/* LOCKED NOTE #107 (LOCKED #107): fixed for good, see LOCKED-NOTES.md. */
 import "./no-pin-open.mjs";
 /* Every pick keeps a price receipt, or says honestly why it has none.
    The receipt is engine-only (locked #46): no page shows the price. */
