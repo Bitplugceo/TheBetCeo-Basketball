@@ -104,11 +104,11 @@ const someLines = { text: J(cbAnswer([cbGame(9001, T0 + 60 * H, "A", "B", { tota
 
 /* ---- the real Worker's timer */
 {
-  const mod = await import("../new-worker.js"), W = mod.default, B = bucket(), dos = new Map(), realNow = Date.now, realFetch = globalThis.fetch, now = T0 + 12 * M, start = now + 5 * H, asked = []; Date.now = () => now;
+  const mod = await import("../new-worker.js"), W = mod.default, B = bucket(), dos = new Map(), realNow = Date.now, realFetch = globalThis.fetch, now = T0 + 12 * M, start = now + 5 * H, asked = [], extra = []; Date.now = () => now;
   const gate = new mod.SportyBetGate({ storage: { get: async (k) => dos.get(k), put: async (k, v) => { dos.set(k, v); }, delete: async (k) => dos.delete(k), list: async () => new Map(), getAlarm: async () => null, setAlarm: async () => {}, deleteAlarm: async () => {} }, blockConcurrencyWhile: async (f) => f() }, {}); await gate.ready;
   const env = { BRAIN_BUCKET: B, CLOUDBET_API_KEY: "test", SB_GATE: { idFromName: (n) => n, get: () => ({ fetch: (u, i) => gate.fetch(new Request(u, i)) }) } };
   const listed = Object.assign({}, realGames[0], { id: 9001, cutoffTime: new Date(start).toISOString() }), keys = [];
-  globalThis.fetch = async (u, o) => { u = String(u); asked.push(u);
+  globalThis.fetch = async (u, o) => { u = String(u); if (/bangbet|superbet/.test(u)) { extra.push([u, asked.length]); return new Response("no", { status: 503 }); } asked.push(u);
     if (u.includes("sportybet.com")) return new Response(J(sbBody([sbGame(501, start, "Brooklyn Nets", "Portland Trail Blazers", ladder("225", 220.5))])), { status: 200 });
     if (u.startsWith("https://sports-api.cloudbet.com/pub/v2/odds/events?")) { const q = new URL(u).searchParams; keys.push(o.headers["X-API-Key"]); return new Response(J({ competitions: Number(q.get("from")) * 1000 <= start && start <= Number(q.get("to")) * 1000 && q.getAll("markets").includes("basketball.totals") ? [{ key: "basketball-france-pro-b", name: "Pro B", events: [listed] }] : [] }), { status: 200 }); }
     if (u.includes("sport_matches")) return new Response(J(srFeed([srGame(501, start, "Brooklyn Nets", "Portland Trail Blazers", { status: { _id: 0 } })])), { status: 200 });
@@ -122,6 +122,7 @@ const someLines = { text: J(cbAnswer([cbGame(9001, T0 + 60 * H, "A", "B", { tota
   const cb = pieces(B).filter((k) => k.startsWith("cb-")), cbPiece = cb.length && JSON.parse(B.m.get(L.LH_PREFIX + "raw/" + cb[0])), st = stateOf(B);
   ok("timer: then two requests per run until everything is read once, then none", J(next.map((x) => x.length)) === J([2, 2, 2, 0, 0, 0, 0, 0, 0]) && next.flat().filter((u) => u.includes("cloudbet.com")).length === 5 && next.flat().filter((u) => /sport_matches\/2\/\d{4}-\d\d-\d\d\/1$/.test(u)).length === 1 && keys.length === 7 && keys.every((k) => k === "test"), next);
   ok("timer: Cloudbet's answer is stored and gives the game's lines; every read counted as good", cb.length === 1 && L.lhPackCloudbet(cbPiece.raw, cbPiece.at).g[0].m["225"].length === vichy.m["225"].length && st.cb.tries === 7 && st.cb.oks === 7 && !st.cb.err && pieces(B).filter((k) => k.startsWith("sr-")).length === 1, [cb, st]);
+  ok("timer: the two extra bookmakers are asked last, and one that does not answer is left alone after three tries", extra[0][1] === 3 && extra.filter((x) => x[0].includes("bangbet")).length === 3 && extra.filter((x) => x[0].includes("superbet")).length === 3, extra);
   Date.now = realNow; globalThis.fetch = realFetch; ok("timer: the real fetch is put back", globalThis.fetch === realFetch);
 }
 

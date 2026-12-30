@@ -28,7 +28,7 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 | 18 | **Look: colours, sizes, places** | [`parts/18-look`](parts/18-look) | 12 |
 | 19 | **Server** | [`parts/19-server`](parts/19-server) | 25 |
 | 20 | **Files that all six engines share** | [`shared`](shared) | 18 |
-| 21 | **Server: its other files** | [`worker`](worker) | 3 |
+| 21 | **Server: its other files** | [`worker`](worker) | 4 |
 | 22 | **App: service worker and small pages** | [`american-football`](american-football), [`baseball`](baseball), [`football`](football), [`functions`](functions), [`functions/american-football`](functions/american-football), [`functions/baseball`](functions/baseball), [`functions/football`](functions/football), [`functions/ice-hockey`](functions/ice-hockey), [`functions/tennis`](functions/tennis), [`ice-hockey`](ice-hockey), [`tennis`](tennis) | 12 |
 | 23 | **Jobs and tools that run on GitHub** | [`tools`](tools) | 55 |
 | 24 | **Timers on GitHub** | [`.github/workflows`](.github/workflows) | 13 |
@@ -625,8 +625,9 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 </details>
 
 <details>
-<summary><b>21. Server: its other files</b> (3)</summary>
+<summary><b>21. Server: its other files</b> (4)</summary>
 
+- [worker/bb-books.js](worker/bb-books.js)
 - [worker/bb-line-history.js](worker/bb-line-history.js)
 - [worker/bb-snapshot.js](worker/bb-snapshot.js)
 - [worker/usage.js](worker/usage.js)

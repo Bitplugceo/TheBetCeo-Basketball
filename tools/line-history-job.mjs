@@ -4,7 +4,7 @@
    CF_TOKEN=... CF_ACC=... node tools/line-history-job.mjs            -> only shows what it would do
    CF_TOKEN=... CF_ACC=... node tools/line-history-job.mjs --write    -> stores the day files and deletes the folded pieces */
 import zlib from "zlib"; import { fileURLToPath } from "url"; import path from "path";
-import { LH_PREFIX, LH_MAIN, LH_CLOSED, LH_NO_PRICE, lhPackCloudbet } from "../worker/bb-line-history.js"; import { createRequire } from "module"; const T = createRequire(import.meta.url)("../shared/bb-teams.js");
+import { BBK_PREFIX, bbkHealth } from "../worker/bb-books.js"; import { LH_PREFIX, LH_MAIN, LH_CLOSED, LH_NO_PRICE, lhPackCloudbet } from "../worker/bb-line-history.js"; import { createRequire } from "module"; const T = createRequire(import.meta.url)("../shared/bb-teams.js");
 
 const HOUR = 3600e3, DAY = 864e5, RAW = LH_PREFIX + "raw/", DAYS = LH_PREFIX + "days/";
 export const OPEN_BEFORE_MS = 2 * HOUR, CLOSE_WITHIN_MS = 45 * 60e3;
@@ -202,7 +202,9 @@ async function fold() {
   console.log("Recorder state:", JSON.stringify(state));
   const keys = (await list(RAW)).filter(keyAt).sort((a, b) => keyAt(a) - keyAt(b)), have = (await list(DAYS)).map((k) => (/(\d{4}-\d\d-\d\d)\.json\.gz$/.exec(k) || [])[1]).filter(Boolean);
   const kind = (s) => keys.filter((k) => k.startsWith(RAW + s + "-")).length;
-  for (const line of await sportyHealth(async (k) => { const r = await call(obj(k)); return r.ok ? await r.text() : null; }, now)) console.log(line);
+  const readText = async (k) => { const r = await call(obj(k)); return r.ok ? await r.text() : null; };
+  for (const line of await sportyHealth(readText, now)) console.log(line);
+  { let books = null; try { books = JSON.parse(await readText(BBK_PREFIX + "meta.json")); } catch (_e) { books = null; } for (const line of bbkHealth(books, now)) console.log("Extra bookmaker " + line); }
   console.log("Pieces waiting: " + keys.length + " (SportyBet " + kind("sb") + ", Cloudbet " + kind("cb") + ", scores " + kind("sr") + "); day files: " + have.length);
   const quiet = silent(state, now);
   if (!keys.length) { if (WRITE && quiet) throw Object.assign(new Error("The recorder is not working: " + quiet + "."), { own: true }); return; }

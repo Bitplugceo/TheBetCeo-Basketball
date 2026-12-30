@@ -9,11 +9,17 @@ export const BBS_PAGE = 100;
 export const BBS_GAP_MS = 10 * 60e3, BBS_RENEW_MS = 30 * 60e3;
 export const BBS_PAUSE0_MS = 10 * 60e3, BBS_PAUSE_MAX_MS = 30 * 60e3;
 export const BBS_DAILY_CAP = 400;
-export const BBS_PAGE_KEEP_MS = 4 * 3600e3;
+/* later games are read less often since the reads go to the next hours, so their page stays longer; a game that starts within the next hours never keeps a copy of more than 4 hours */
+export const BBS_PAGE_KEEP_MS = 8 * 3600e3, BBS_NEAR_KEEP_MS = 4 * 3600e3;
+const young = (e, pageAt, at) => at - (Number(e.pgAt) || Number(pageAt[e.pg]) || 0) <= (e.estimateStartTime - at <= BBS_SOON_H * 3600e3 ? BBS_NEAR_KEEP_MS : BBS_PAGE_KEEP_MS);
 export const BBS_PREFIX = "bb-sb-snapshot/v1/";
 export const BBS_BUCKETS = 16;
 
-export function bbsListPath(page, size) {
+/* Design (owner's order of 30 Dec 2026: "I just don't want a situation whereby the Snapshot lines will be too old"): when the list fills three pages or more, two of three reads ask only for the
+   games of the next hours, which fit on one page. That page is called "soon". No read is added: the wait between reads, the pauses and the daily cap stay as they are. */
+export const BBS_SOON = "soon", BBS_SOON_H = 6, BBS_SOON_MIN_H = 2, BBS_SOON_PAGES = 3;
+export function bbsListPath(page, size, hours) {
+  if (page === BBS_SOON) return bbsListPath(1, size) + "&timeline=" + (Number(hours) || BBS_SOON_H);
   return "pcUpcomingEvents?sportId=" + encodeURIComponent(BBS_SPORT) + "&marketId=" + BBS_MARKETS.join(",") + "&pageSize=" + (size || BBS_PAGE) + "&pageNum=" + page;
 }
 
@@ -65,20 +71,37 @@ export function bbsMerge(prev, body, pageNum, at, size) {
   const nPages = Math.max(1, Math.ceil(totalNum / pageSize));
   const old = prev && prev.v === 1 && prev.pageAt && (prev.pageSize || BBS_PAGE) === pageSize ? prev : null;
   const pageAt = {}; const skipped = {};
+  if (old && old.pageAt[BBS_SOON] && at - old.pageAt[BBS_SOON] <= BBS_PAGE_KEEP_MS) pageAt[BBS_SOON] = old.pageAt[BBS_SOON];
   if (old) Object.keys(old.pageAt).forEach((p) => { if (+p !== pageNum && +p <= nPages && at - old.pageAt[p] <= BBS_PAGE_KEEP_MS) pageAt[p] = old.pageAt[p]; });
   pageAt[pageNum] = at;
   const byId = new Map();
-  if (old) (old.events || []).forEach((e) => { if (pageAt[e.pg] && e.pg !== pageNum && e.estimateStartTime > at) byId.set(e.eventId, e); });
+  if (old) (old.events || []).forEach((e) => { if (pageAt[e.pg] && e.pg !== pageNum && e.estimateStartTime > at && young(e, old.pageAt, at)) byId.set(e.eventId, e); });
   tours.forEach((t) => (t && Array.isArray(t.events) ? t.events : []).forEach((e) => { const r = bbsEvent(e, t); if (r.skip) { skipped[r.skip] = (skipped[r.skip] || 0) + 1; return; } r.ev.pg = pageNum; byId.set(r.ev.eventId, r.ev); }));
   const events = [...byId.values()].sort((x, y) => x.estimateStartTime - y.estimateStartTime || (x.eventId < y.eventId ? -1 : 1));
-  const times = Object.values(pageAt), have = Object.keys(pageAt).length;
+  const times = Object.values(pageAt), have = Object.keys(pageAt).filter((p) => p !== BBS_SOON).length;
   return { ok: true, v: 1, at: Math.min(...times), newestAt: Math.max(...times), n: events.length, pages: have, nPages, pageSize, totalNum, pageAt,
     partial: have < nPages, next: pageNum >= nPages ? 1 : pageNum + 1, skipped, events };
 }
 
+/* is this answer really the games of the next hours? When SportyBet does not know the question it sends its ordinary first page */
+export function bbsSoonFits(body, at, hours) {
+  const d = body && body.data, tours = Array.isArray(d) ? d : (d && Array.isArray(d.tournaments) ? d.tournaments : []), last = at + (hours + 1) * 3600e3; let n = 0;
+  for (const t of tours) for (const e of t && Array.isArray(t.events) ? t.events : []) { const s = Number(e && e.estimateStartTime); if (!(s > 0)) continue; if (s > last) return false; n++; }
+  return n > 0;
+}
+/* the games of the next hours take the place of their older copies; every other game stays as it was read */
+export function bbsMergeSoon(prev, body, at, hours) {
+  const d = body.data, tours = Array.isArray(d) ? d : d.tournaments, raw = bbsRawCount(body), whole = raw >= (Number(d.totalNum) || raw), end = at + hours * 3600e3, byId = new Map(), skipped = {};
+  /* a game of these hours that is not in a whole answer was taken off */
+  (prev.events || []).forEach((e) => { if (e.estimateStartTime > at && young(e, prev.pageAt, at) && !(whole && e.estimateStartTime < end - 10 * 60e3)) byId.set(e.eventId, e); });
+  tours.forEach((t) => (t && Array.isArray(t.events) ? t.events : []).forEach((e) => { const r = bbsEvent(e, t); if (r.skip) { skipped[r.skip] = (skipped[r.skip] || 0) + 1; return; } if (!(r.ev.estimateStartTime > at)) return; r.ev.pg = BBS_SOON; r.ev.pgAt = at; byId.set(r.ev.eventId, r.ev); }));
+  const events = [...byId.values()].sort((x, y) => x.estimateStartTime - y.estimateStartTime || (x.eventId < y.eventId ? -1 : 1)), pageAt = Object.assign({}, prev.pageAt, { [BBS_SOON]: at });
+  return Object.assign({}, prev, { newestAt: at, n: events.length, pageAt, skipped, events });
+}
+export const bbsWantsSoon = (snap, meta) => !!(snap && snap.pageAt && snap.nPages >= BBS_SOON_PAGES && !(meta && meta.soon && meta.soon.unknown) && (Number(meta && meta.turn) || 0) % 3 !== 2);
 /* Design: The next page is the one whose last try is the longest ago. A page SportyBet refuses goes to the back and never keeps the others waiting. */
 export function bbsNextPage(snap, meta) {
-  const tried = {}; (Array.isArray(meta && meta.log) ? meta.log : []).forEach((x) => { if (x && x.page) tried[x.page] = x.at; });
+  const tried = {}; (Array.isArray(meta && meta.log) ? meta.log : []).forEach((x) => { if (x && x.page && x.page !== BBS_SOON) tried[x.page] = x.at; });
   let best = 1; for (let p = 2; p <= ((snap && snap.nPages) || 1); p++) if ((tried[p] || 0) < (tried[best] || 0)) best = p;
   return best;
 }
@@ -87,10 +110,11 @@ export function bbsDue(snap, meta, now) {
   meta = meta || {};
   if (Number(meta.pausedUntil) > now) return { due: false, why: "paused" };
   if (Number(meta.lastAt) && now - Number(meta.lastAt) < BBS_GAP_MS - 30e3) return { due: false, why: "gap" };
+  if (bbsWantsSoon(snap, meta)) return { due: true, page: BBS_SOON };
   if (!snap || !snap.pageAt || snap.partial) return { due: true, page: bbsNextPage(snap, meta) };
-  const times = Object.values(snap.pageAt).map((v) => (v == null || v === "" || typeof v === "boolean" ? NaN : Number(v)));
+  const times = Object.keys(snap.pageAt).filter((p) => p !== BBS_SOON).map((p) => snap.pageAt[p]).map((v) => (v == null || v === "" || typeof v === "boolean" ? NaN : Number(v)));
   if (times.length < (snap.nPages || 1) || times.some((v) => !Number.isFinite(v))) return { due: true, page: bbsNextPage(snap, meta) };
-  return now - Math.min(...times) >= BBS_RENEW_MS - 30e3 ? { due: true, page: bbsNextPage(snap, meta) } : { due: false, why: "fresh" };
+  return now - Math.min(...times) >= BBS_RENEW_MS - 30e3 || snap.nPages >= BBS_SOON_PAGES ? { due: true, page: bbsNextPage(snap, meta) } : { due: false, why: "fresh" };
 }
 
 export function bbsBucket(eventId) { const m = /(\d+)$/.exec(String(eventId || "")); return m ? Number(m[1].slice(-6)) % BBS_BUCKETS : 0; }
@@ -106,7 +130,7 @@ export function bbsFiles(snap, now) {
   const buckets = {}; for (let b = 0; b < BBS_BUCKETS; b++) buckets[b] = {};
   ev.forEach((e) => { buckets[bbsBucket(e.eventId)][e.eventId] = e; });
   for (let b = 0; b < BBS_BUCKETS; b++) files["ev-" + b + ".json"] = buckets[b];
-  files["index.json"] = { at: snap.at, newestAt: snap.newestAt, pageAt: snap.pageAt, n: ev.length, pages, nPages: snap.nPages, partial: snap.partial, totalNum: snap.totalNum };
+  files["index.json"] = { at: snap.at, soonAt: snap.pageAt && snap.pageAt[BBS_SOON] || null, newestAt: snap.newestAt, pageAt: snap.pageAt, n: ev.length, pages, nPages: snap.nPages, partial: snap.partial, totalNum: snap.totalNum };
   return files;
 }
 
@@ -126,15 +150,15 @@ export async function bbsRefresh(env, deps, now) {
   const put = (k, v) => B.put(BBS_PREFIX + k, JSON.stringify(v), { httpMetadata: { contentType: "application/json" } });
   const meta = await get("meta.json", {}); const snap = await get("snap.json", null);
   const due = bbsDue(snap, meta, now); if (!due.due) return { ok: true, job: null, why: due.why, at: snap && snap.at || null };
-  const page = due.page || 1, size = Number(meta.size) || BBS_PAGE;
+  let page = due.page || 1; const size = Number(meta.size) || BBS_PAGE;
   const day = new Date(now).toISOString().slice(0, 10);
   if (meta.day !== day) { meta.day = day; meta.dayCount = 0; }
   if ((meta.dayCount || 0) >= BBS_DAILY_CAP) return { ok: true, job: null, why: "daily_cap", at: snap && snap.at || null };
   const headers = meta.liftedAt ? "tennis" : "kept";
-  meta.lastAt = now; meta.lastPage = page;
-  let out; try { out = await deps.fetchPage(page, size, { headers }); } catch (e) { out = { status: 0, error: String(e && e.message || e) }; }
+  meta.lastAt = now; meta.lastPage = page; const soon = page === BBS_SOON, hours = Number(meta.soon && meta.soon.h) || BBS_SOON_H;
+  let out; try { out = await deps.fetchPage(page, size, { headers, hours }); } catch (e) { out = { status: 0, error: String(e && e.message || e) }; }
   if (out && out.gateWait) { meta.lastGateWait = { at: now, why: out.gateWait }; if (out.retryAfterMs > 0) meta.pausedUntil = Math.max(Number(meta.pausedUntil) || 0, now + Math.min(BBS_PAUSE_MAX_MS, out.retryAfterMs)); await put("meta.json", meta); return { ok: false, job: "snapshot", page, error: "gate_" + out.gateWait, waited: true }; }
-  meta.dayCount = (meta.dayCount || 0) + 1; meta.headers = headers;
+  meta.dayCount = (meta.dayCount || 0) + 1; meta.headers = headers; meta.turn = ((Number(meta.turn) || 0) + 1) % 3;
   let body = null; try { body = out && out.text ? JSON.parse(out.text) : null; } catch (_e) { body = null; }
   const biz = body && body.bizCode != null ? Number(body.bizCode) : null;
   const limited = !!(out && (out.rateLimited || out.status === 429 || biz === 19411 || /rate limit exceeded/i.test(String(out.text || ""))));
@@ -155,7 +179,9 @@ export async function bbsRefresh(env, deps, now) {
   if (!meta.liftedAt) meta.liftedAt = now;
   let merged = null;
   try { /* a page that was read but could not be kept is written down, so the next run goes on */
-  merged = bbsMerge(snap, body, page, now, size);
+  if (soon && !bbsSoonFits(body, now, hours) && bbsRawCount(body) > 0) { meta.soon = { unknown: true, at: now, h: hours }; page = 1; merged = bbsMerge(snap, body, 1, now, size); } /* what came is the first page: it is kept as that */
+  else if (soon) { const total = Number(body.data.totalNum) || 0, more = total > bbsRawCount(body); meta.soon = { h: more ? Math.max(BBS_SOON_MIN_H, hours / 2) : total < size / 2 ? Math.min(BBS_SOON_H, hours * 2) : hours, at: now, n: total }; merged = bbsMergeSoon(snap, body, now, hours); }
+  else merged = bbsMerge(snap, body, page, now, size);
   meta.log.push({ at: now, page, status: out.status, rows: bbsRawCount(body), n: merged.n, nPages: merged.nPages, headers });
   const files = bbsFiles(merged, now);
   /* the lists are written beside the ones in use, and the index, which says which ones count, comes last: a reader never sees half of a run */
@@ -199,7 +225,7 @@ export async function bbsEventResponse(env, rawId, now) {
   const e = all[id];
   if (!e || typeof e !== "object" || !Array.isArray(e.markets) || !e.sport || !e.sport.category || !(Number(e.estimateStartTime) > 0)) return { status: 404, body: { ok: false, error: "event_not_in_snapshot", provider: "sportybet-snapshot", detail: "This match is not in the SportyBet line snapshot (it has started, or SportyBet does not list it).", eventId: id, snapshotAt: idx.at } };
   /* the age of the page this game stands on, not of the oldest page */
-  const own = Number(idx.pageAt && idx.pageAt[e.pg]) || Number(idx.at || 0), ageMs = Math.max(0, (now || Date.now()) - own);
+  const own = Number(e.pgAt) || Number(idx.pageAt && idx.pageAt[e.pg]) || Number(idx.at || 0), ageMs = Math.max(0, (now || Date.now()) - own);
   const data = Object.assign({}, e, { tournament: { id: e.__tid, name: e.__tn }, category: { id: e.sport.category.id, name: e.__tcat }, sportId: BBS_SPORT, startTime: new Date(e.estimateStartTime).toISOString() });
   return { status: 200, ageMs, body: { bizCode: 10000, ok: true, route: "/sporty/event", provider: "sportybet-snapshot", data, markets: e.markets, marketsUnavailable: !e.markets.length, stale: ageMs > 15 * 60e3, staleAgeMs: ageMs > 15 * 60e3 ? ageMs : 0, quoteAgeMs: ageMs, quoteFetchedAt: own, snapshotAt: own, at: Date.now() } };
 }

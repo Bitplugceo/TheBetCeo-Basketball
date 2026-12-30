@@ -52,7 +52,7 @@ async function bbSnapshotStatus(env) {
 async function bbSnapshotCron(env, onPage) {
   return BBS.bbsRefresh(env, { onPage: onPage, fetchPage: async function (page, size, opt) {
     const hdrs = opt && opt.headers === "tennis" ? BB_TENNIS_READ_HEADERS : BB_SPORTY_HEADERS;
-    const out = await sbGateFetch(env, "snapshot:" + page, BB_SPORTY_BASE + BBS.bbsListPath(page, size), 25000, "list", hdrs, 60000);
+    const out = await sbGateFetch(env, "snapshot:" + page, BB_SPORTY_BASE + BBS.bbsListPath(page, size, opt && opt.hours), 25000, "list", hdrs, 60000);
     const parsed = sbParseUpstream(out);
     if (out && (out.gate === "cooldown" || out.gate === "busy" || out.gate === "unavailable")) return { status: 0, text: "", gateWait: out.gate, retryAfterMs: Math.max(0, Number(out.retryAfterSec) || 0) * 1000, error: "gate_" + out.gate };
     return { status: out && out.status || 0, text: out && out.text || "", rateLimited: parsed.rateLimited, error: out && out.error || null };
@@ -213,7 +213,8 @@ var BB_CB_FALLBACK_AGE_MS = 90 * 60e3;
 /* Design: a stored SportyBet copy older than 90 minutes never takes the place of Cloudbet's line. It is used only for a game Cloudbet has no answer for. */
 async function bbSportyLines(request, url, env, ctx) {
   const idx = /^\/sporty\/(list|events?)$/.test(url.pathname) && env && env.BRAIN_BUCKET ? await BBS.bbsIndex(env).catch(function () { return null; }) : null;
-  if (!idx || Date.now() - Number(idx.at || 0) <= BB_CB_FALLBACK_AGE_MS) return bbSportyRoute(request, url, env, ctx);
+  /* the games of the next hours are read more often than the later pages: every game is judged by its own age further on */
+  if (!idx || Date.now() - Math.max(Number(idx.at) || 0, Number(idx.soonAt) || 0) <= BB_CB_FALLBACK_AGE_MS) return bbSportyRoute(request, url, env, ctx);
   const B = env.BRAIN_BUCKET, own = {};
   ["put", "delete", "list", "head"].forEach(function (f) { own[f] = function () { return B[f].apply(B, arguments); }; });
   own.get = function (key, opts) { return String(key).indexOf(BBS.BBS_PREFIX) === 0 ? Promise.resolve(null) : B.get(key, opts); };

@@ -22,5 +22,5 @@ names = ["Away City", "Home Town"]; await put(5); const c = await ev(); ok("team
 await put(100); const d = await ev(); ok("a copy of 100 minutes adds nothing", d.provider === "cloudbet" && of(d, "236").length === 0, d.markets.map((m) => m.id));
 await put(5); const keep = markets; markets = {}; const e = await ev(), e2 = await ask("/sporty/events?ids=" + SB); ok("Cloudbet has no line for the game: SportyBet's copy", e.provider === "sportybet-snapshot" && main(e, "225") === "total=166.5" && e2.events["sr:match:" + SB].provider === "sportybet-snapshot", [e.provider, e2]); markets = keep;
 await put(5); up = false; const f = await ev(); ok("Cloudbet does not answer: SportyBet's copy", f.provider === "sportybet-snapshot" && main(f, "225") === "total=166.5", f);
-ok("SportyBet is asked for one page every 10 minutes, every page anew after 30, and a page stays for 4 hours", S.BBS_GAP_MS === 10 * 6e4 && S.BBS_RENEW_MS === 30 * 6e4 && S.BBS_PAGE_KEEP_MS === 4 * 36e5);
+ok("SportyBet is asked for one page every 10 minutes, every page anew after 30; a page stays for 8 hours, a game of the next hours for 4", S.BBS_GAP_MS === 10 * 6e4 && S.BBS_RENEW_MS === 30 * 6e4 && S.BBS_PAGE_KEEP_MS === 8 * 36e5 && S.BBS_NEAR_KEEP_MS === 4 * 36e5);
 console.log((fail ? "FAIL" : "PASS") + " Cloudbet first: " + pass + " passed, " + fail + " failed"); process.exit(fail ? 1 : 0);

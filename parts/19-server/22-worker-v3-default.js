@@ -13,6 +13,8 @@ var worker_v3_default = {
       const _lh = await lhRound(env, { page: page, cloudbet: function (path) { return bbCbLines(env, path); }, scores: bbDayScores }, Date.now());
       if (_lh && !_lh.ok) console.log("line history", JSON.stringify(_lh));
     } catch (_lhE) { console.log("line history", String(_lhE && _lhE.message || _lhE)); }
+    /* Design: the two extra bookmakers come after everything else: a slow one makes nothing wait */
+    try { await BBK.bbkTick(env, { fetch: function (u, o) { return fetch(u, Object.assign({ signal: AbortSignal.timeout(12000) }, o)); } }, Date.now()); } catch (_bk) { console.log("extra books", String(_bk && _bk.message || _bk)); }
   },
   async fetch(request, env, ctx) {
     { const _mu = new URL(request.url); if (_mu.pathname.startsWith("/app-mirror/")) return await appMirrorRoute(request, _mu, "/TheBetCeo-Basketball/"); }
