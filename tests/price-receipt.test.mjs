@@ -6,7 +6,7 @@ import fs from "node:fs"; import path from "node:path"; import { createRequire }
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), ".."), page = fs.readFileSync(path.join(root, "index.html"), "utf8");
 let pass = 0, fail = 0; const ok = (n, c, d) => { if (c) pass++; else { fail++; console.log("FAIL " + n + (d ? " | " + JSON.stringify(d).slice(0, 400) : "")); } };
 const PriceRule = createRequire(import.meta.url)("../shared/price-rule.js");
-const src = page.slice(page.indexOf("function bbLineStashNow("), page.indexOf("/* the last ten games of both teams and the meetings")) + page.slice(page.indexOf("function bbPricePass("), page.indexOf("/* LOCKED INPUT bbAutoApplyEvent:"));
+const src = page.slice(page.indexOf("function bbLineStashNow("), page.indexOf("/* the last five games of both teams and the meetings")) + page.slice(page.indexOf("function bbPricePass("), page.indexOf("/* LOCKED INPUT bbAutoApplyEvent:"));
 const market = { id: "225", specifier: "total=160.5", status: 0, outcomes: [{ id: "12", isActive: 1, odds: 1.91 }, { id: "13", isActive: 1, odds: 1.89 }] };
 const at = Date.now() - 42000;
 const window = { __bbSportyVerifiedEvent: { eventId: "9", fixture: "f", league: "nba" }, __bbLineStash: { a: { at, eventId: "9", fixture: "f", provider: "cloudbet", lines: { ftMarket: { line: 160.5, marketId: "225", specifier: "total=160.5", ladder: [{ line: 160.5, specifier: "total=160.5" }, { line: 161.5, specifier: "total=161.5" }] } }, prices: PriceRule.list([market]), hcp: { line: -4.5, a: 1.87, b: 1.93 } } } };

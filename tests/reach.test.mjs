@@ -27,7 +27,7 @@ go = world("over", 210.5, null); ok("nobody has counted it: no harder line, an e
 go = world("over", 210.5, [208.5, 230.5], false); ok("stopped by the 60%: an easier line below the limit brings it back", go(209.5) === "NO PLAY" && go(208.5) === 208.5);
 go = world("over", 210.5, undefined); ok("Normal: the 60% do not stop it", go(214.5) === 214.5);
 { const w = LW.judge({ side: "over", first: 210.5, now: 210.5, step: 1, big: 40, room: 20, cap: 212.5, ref: { line: 210.5 }, plays: true }); ok("the line that may still be taken is not told beyond the 60%", w.limit === 212.5, w.limit); }
-{ const w = LW.judge({ side: "over", first: 210.5, now: 213.5, step: 1, big: 40, room: 20, cap: 212.5, rule: false, ref: { line: 210.5 }, plays: null }); ok("the reason is told", /from 210\.5 to 213\.5, and the meetings and the last ten games do not back it there: NO PLAY/.test(LW.text(w)), LW.text(w)); }
+{ const w = LW.judge({ side: "over", first: 210.5, now: 213.5, step: 1, big: 40, room: 20, cap: 212.5, rule: false, ref: { line: 210.5 }, plays: null }); ok("the reason is told", /from 210\.5 to 213\.5, and the meetings and the last five games do not back it there: NO PLAY/.test(LW.text(w)), LW.text(w)); }
 /* booking on another line */
 const leg = (b, line, from) => { const g = SB.shift({ best: Object.assign({ marketKey: "ft", pick: "OVER 210.5", line: 210.5, projection: 230, book: {} }, b) }, { line, from: from === undefined ? 210.5 : from, book: {} }); return g ? g.best.pick : null; };
 ok("booked on a harder line only while the 60% hold", leg({ reach: [212.5, 230.5] }, 212.5) === "OVER 212.5" && leg({ reach: [212.5, 230.5] }, 213.5) === null && leg({ reach: [212.5, 230.5] }, 208.5) === "OVER 208.5");

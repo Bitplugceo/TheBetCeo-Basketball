@@ -63,9 +63,9 @@ if (bbStrictFinite(num)) return Math.min(.95, Math.max(0, num));
 return .8;
 }
 function bbLastWindowMode(league, market) {
-return bbRecencyBlendLambdaFor(league, market) > 0 ? "last10_recency_blend" : "last10_equal_per_game";
+return bbRecencyBlendLambdaFor(league, market) > 0 ? "last5_recency_blend" : "last5_equal_per_game";
 }
-function bbL10RecencyBlendMean(values, league, market) {
+function bbL5RecencyBlendMean(values, league, market) {
 const clean = Array.isArray(values) ? values.filter(v => bbStrictFinite(v)).map(Number) : [];
 return window.BBEvidence.recencyBlendMean(clean, bbRecencyBlendLambdaFor(league, market));
 }

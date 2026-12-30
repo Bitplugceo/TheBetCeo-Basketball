@@ -99,7 +99,7 @@
     result.searched = grid.length;
     result.trainBaselineMae = round(baseTrainMae, 3);
     result.window10CoverageTrainRows = needs10;
-    result.windowEvidence = { last10Events: uniqEvents(usable.filter(function (r) { return r.seriesDepth >= 10; })), last5OnlyEvents: uniqEvents(usable.filter(function (r) { return r.seriesDepth >= 5 && r.seriesDepth < 10; })) };
+    result.windowEvidence = { last5Events: uniqEvents(usable.filter(function (r) { return r.seriesDepth >= 10; })), last5OnlyEvents: uniqEvents(usable.filter(function (r) { return r.seriesDepth >= 5 && r.seriesDepth < 10; })) };
     result.pooling = prior ? { used: prior.used, parentEvents: prior.events, parentLeagues: prior.leagues.length, excludedLeagues: prior.excludedLeagues, k: prior.k, cutoffMs: split.boundaries.trainEndMs } : { used: false, reason: opts.league ? "no parent evidence" : "pooled scope" };
     stampExperiment(result, "projection", usable, incumbentKey("projection", { cfg: champion }), split);
     if (!shortlist.length) { result.status = PROMOTION.REJECTED; result.reasons.push("no candidate beat the incumbent " + cfgId(champion) + " on the training games" + (prior && prior.used ? " (after partial pooling)" : "")); return result; }

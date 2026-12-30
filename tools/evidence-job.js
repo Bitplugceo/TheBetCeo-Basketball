@@ -202,7 +202,7 @@ function dryRunSummary(report, promotionsIn, rows) {
   report.experiments.forEach(e => {
     if (e.status === "VALIDATED") out.validated.push({ id: e.experimentId, scope: e.scope, kind: e.kind, events: e.events, candidate: e.candidate ?? e.chosenThreshold ?? e.chosenW, note: e.promotionNote || null });
     if (e.status === "PROMISING") out.promising.push({ scope: e.scope, kind: e.kind, events: e.events, why: (e.reasons || []).slice(-1)[0], past: e.past ? e.past.why : undefined });
-    if (e.windowEvidence) { out.windows.last10Events = (out.windows.last10Events || 0) + e.windowEvidence.last10Events; out.windows.last5OnlyEvents = (out.windows.last5OnlyEvents || 0) + e.windowEvidence.last5OnlyEvents; }
+    if (e.windowEvidence) { out.windows.last5Events = (out.windows.last5Events || 0) + e.windowEvidence.last5Events; out.windows.last5OnlyEvents = (out.windows.last5OnlyEvents || 0) + e.windowEvidence.last5OnlyEvents; }
     if (e.kind === "projection" && e.candidateCfg) out.windows[e.scope] = "Last-" + e.candidateCfg.window;
     if (e.pooling && e.pooling.used) out.pooling.used++; else if (e.pooling) out.pooling.notUsed++;
     if (e.pooling && e.pooling.used === false) {
@@ -324,8 +324,8 @@ async function main() {
   console.log("Experiments: " + JSON.stringify(report.summary.byStatus));
   if (report.reconstructedInputs) console.log("Rebuilt (reconstructed) games in R2: " + JSON.stringify(report.reconstructedInputs));
   const rv = b => b && (b.reconstructionVersion || (b.reconstruction && b.reconstruction.version)) || "";
-  const v3 = slim.filter(b => b && b.reconstructed === true && rv(b) === "BB-L10-RECONSTRUCT-V4").length;
-  console.log("Rebuilt records usable (V4, regulation-only, windows cut in milliseconds): " + v3 + " · older rebuilds ignored (V1-V3): " + slim.filter(b => b && b.reconstructed === true && rv(b) !== "BB-L10-RECONSTRUCT-V4").length);
+  const v3 = slim.filter(b => b && b.reconstructed === true && rv(b) === "BB-L5-RECONSTRUCT-V4").length;
+  console.log("Rebuilt records usable (V4, regulation-only, windows cut in milliseconds): " + v3 + " · older rebuilds ignored (V1-V3): " + slim.filter(b => b && b.reconstructed === true && rv(b) !== "BB-L5-RECONSTRUCT-V4").length);
   const live = report.promotions ? Object.values(report.promotions.entries).filter(e => e.state === "CANARY" || e.state === "CHAMPION") : [];
   console.log("Live promotions: " + live.length + (live.length ? " (" + live.map(e => e.key + "=" + e.state).join(", ") + ")" : ""));
   report.experiments.filter(e => e.past && (e.status === "VALIDATED" || e.status === "PROMISING")).forEach(e => console.log("Held against the past seasons: " + e.scope + " " + e.candidate + " (" + e.status + "): " + e.past.why + (e.past.ok ? "." : " - not enough to go live.")));

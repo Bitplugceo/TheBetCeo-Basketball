@@ -6,13 +6,13 @@ const C = createRequire(import.meta.url)("../shared/bb-compact.js"), H = 36e5, n
 let pass = 0, fail = 0; const ok = (n, c, x) => { if (c) pass++; else { fail++; console.log("  FAIL " + n + (x === undefined ? "" : " — " + JSON.stringify(x).slice(0, 400))); } };
 const m = (over = {}) => Object.assign({ id: "m1", marketKey: "ft", line: 220.5, projection: 215, pick: "UNDER 220.5", reason: "", features: { big: "y".repeat(500) } }, over);
 const rec = (id, over = {}) => Object.assign({ id, rule: "meetings-form-1", league: "nba", homeTeam: "Alpha", awayTeam: "Beta", eventId: "sr:match:1", eventDateMs: now + 5 * H, capturedAtMs: now - H, shadowSlate: true, markets: [m()] }, over);
-const NOPLAY = (reason) => [m({ pick: "NO PLAY", reason })], FAULT = "NO PLAY — INCOMPLETE VERIFIED L10: Beta: BBLast10 store read-back failed";
+const NOPLAY = (reason) => [m({ pick: "NO PLAY", reason })], FAULT = "NO PLAY — INCOMPLETE VERIFIED L5: Beta: BBLast5 store read-back failed";
 
 /* what is a fault and what is an answer */
 ok("a stored-window, competition, head-to-head or fetch fault is a fault", [FAULT, "NO PLAY — competition identity unverified (season window)", "H2H_PROVIDER_INCOMPLETE", "Bookmaker lines were not loaded for this game", "stats could not be read", "request timed out"].every(C.technical));
-ok("an edge that is too small, a pause, a trap or too few games is an answer", ["Edge 2.1 below required 5", "Automatic pause: NCAA Team B", "Trap block", "INCOMPLETE VERIFIED L10: Beta (9/10)", "Quarter markets unavailable", ""].every((t) => !C.technical(t)), ["Edge 2.1 below required 5", "Quarter markets unavailable"].map(C.technical));
+ok("an edge that is too small, a pause, a trap or too few games is an answer", ["Edge 2.1 below required 5", "Automatic pause: NCAA Team B", "Trap block", "INCOMPLETE VERIFIED L5: Beta (9/10)", "Quarter markets unavailable", ""].every((t) => !C.technical(t)), ["Edge 2.1 below required 5", "Quarter markets unavailable"].map(C.technical));
 ok("a record is broken only without any pick and with a fault", C.broken(rec("a", { markets: NOPLAY(FAULT) })) && !C.broken(rec("a", { markets: [m(), ...NOPLAY(FAULT)] })) && !C.broken(rec("a", { markets: NOPLAY("Edge 1 below required 5") })) && !C.broken({}));
-ok("the report calls the same things technical", reasonOf(NOPLAY(FAULT)[0], {})[1] === true && reasonOf(NOPLAY("Edge 2.1 below required 5")[0], {})[1] === false && reasonOf(NOPLAY("NO PLAY — INCOMPLETE VERIFIED L10: Beta (9/10)")[0], {})[1] === false);
+ok("the report calls the same things technical", reasonOf(NOPLAY(FAULT)[0], {})[1] === true && reasonOf(NOPLAY("Edge 2.1 below required 5")[0], {})[1] === false && reasonOf(NOPLAY("NO PLAY — INCOMPLETE VERIFIED L5: Beta (9/10)")[0], {})[1] === false);
 
 /* which record of a game counts */
 const pickIds = (rows) => newest(rows, now).map((b) => b.id).join();
@@ -21,7 +21,7 @@ ok("a newer fault never hides an older real answer", pickIds([rec("real", { capt
 ok("a record with a line goes before one without", pickIds([rec("line", { capturedAtMs: now - 5 * H }), rec("none", { markets: [m({ line: null, pick: "NO PLAY" })] })]) === "line");
 ok("a second game of the same teams another day stays its own game", newest([rec("d1"), rec("d2", { eventDateMs: now + 30 * H })], now).length === 2);
 ok("games that started are gone, the next one stands first", pickIds([rec("late", { homeTeam: "C", eventDateMs: now + 9 * H }), rec("past", { eventDateMs: now - 1 }), rec("soon")]) === "soon,late");
-ok("the report says how many games there were instead of ten", reasonOf({ reason: "NO PLAY — INCOMPLETE VERIFIED L10: Alpha FTScored (9/10), Alpha 1HScored (9/10), Beta Q1Scored (7/10)" }, {})[0] === "last ten games: fewer than ten (FT 9, half 9, quarter 7)", reasonOf({ reason: "NO PLAY — INCOMPLETE VERIFIED L10: Alpha FTScored (9/10)" }, {}));
+ok("the report says how many games there were instead of ten", reasonOf({ reason: "NO PLAY — INCOMPLETE VERIFIED L5: Alpha FTScored (9/10), Alpha 1HScored (9/10), Beta Q1Scored (7/10)" }, {})[0] === "last five games: fewer than ten (FT 9, half 9, quarter 7)", reasonOf({ reason: "NO PLAY — INCOMPLETE VERIFIED L5: Alpha FTScored (9/10)" }, {}));
 
 /* the file */
 const withInputs = rec("in", { homeTeam: "C", fastInputs: { verified: true, at: now - H, fields: { x: 1 } }, autoTrackedPicks: [{ pick: "UNDER 220.5", autoPick: true }], modelInputs: { huge: "z".repeat(5000) } }), small = readyRow(withInputs, now);

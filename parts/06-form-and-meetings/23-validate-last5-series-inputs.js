@@ -6,7 +6,7 @@ ids.push("aFTH2H", "bFTH2H", "a1HH2H", "b1HH2H", "a2HH2H", "b2HH2H");
 ids.push.apply(ids, Array.isArray(BB_H2H_Q_IDS) ? BB_H2H_Q_IDS : []);
 return Array.from(new Set(ids));
 }
-const LAST10_MAX_GAMES = 10;
+const LAST5_MAX_GAMES = 10;
 function countLast5Values(raw) {
 return String(raw == null ? "" : raw).split(/[,;\s]+/).map(x => x.trim()).filter(x => /^\d+(?:\.\d+)?$/.test(x)).length;
 }
@@ -16,7 +16,7 @@ ids.forEach(function(id) {
 const el = document.getElementById(id);
 if (!el) return;
 const tokens = String(el.value || "").split(/[,;\s]+/).map(x => x.trim()).filter(Boolean);
-if (tokens.length > LAST10_MAX_GAMES && el.__bbTyped !== el.value) el.value = tokens.slice(0, LAST10_MAX_GAMES).join(","); else if (tokens.length > LAST10_MAX_GAMES) issues.push(id + " has " + tokens.length + " numbers; only the first " + LAST10_MAX_GAMES + " count.");
+if (tokens.length > LAST5_MAX_GAMES && el.__bbTyped !== el.value) el.value = tokens.slice(0, LAST5_MAX_GAMES).join(","); else if (tokens.length > LAST5_MAX_GAMES) issues.push(id + " has " + tokens.length + " numbers; only the first " + LAST5_MAX_GAMES + " count.");
 const odd = tokens.filter(x => !/^\d+(?:\.\d+)?$/.test(x));
 if (odd.length) issues.push(id + ": " + odd.slice(0, 3).join(", ") + " is no score.");
 counts[id] = countLast5Values(el.value || "");
@@ -29,7 +29,7 @@ pairs.forEach(function(pair) {
 const a = document.getElementById(pair[0]), b = document.getElementById(pair[1]);
 if (!a || !b) return;
 const na = countLast5Values(a.value), nb = countLast5Values(b.value);
-if ((na || nb) && na !== nb) issues.push(pair[0] + " and " + pair[1] + " must contain the same number of Last 10 entries.");
+if ((na || nb) && na !== nb) issues.push(pair[0] + " and " + pair[1] + " must contain the same number of Last 5 entries.");
 });
 return issues;
 }

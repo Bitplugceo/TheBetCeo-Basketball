@@ -180,7 +180,7 @@ if (!out.length) {
 const ledger = bbP3SelectCanonicalLedgerSeries(side, ctx, root, marketKey, metric, 10);
 if (ledger.length) out = ledger;
 }
-if (!out.length && typeof engineDebug === "function") engineDebug("P3 fetched history refused: L10 cutoff, exact competition, completed-event identity or aligned source metadata missing", {
+if (!out.length && typeof engineDebug === "function") engineDebug("P3 fetched history refused: L5 cutoff, exact competition, completed-event identity or aligned source metadata missing", {
 side: side,
 scope: scope,
 marketKey: marketKey,

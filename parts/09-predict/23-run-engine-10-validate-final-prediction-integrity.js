@@ -75,7 +75,7 @@ finalPicksForDisplay.forEach(p => { if (p && p.pick !== "NO PLAY") forcePickNoPl
 }
 };
 safely("markets", () => { applyBBMarketGate(finalPicksForDisplay, rawMarketInputs, league, typeof parsed !== "undefined" ? parsed : null); });
-safely("last ten", () => { bbApplyL10CompletenessGate(finalPicksForDisplay); });
+safely("last five", () => { bbApplyL5CompletenessGate(finalPicksForDisplay); });
 safely("other markets", () => { applySiblingMarketContradictionGate(finalPicksForDisplay, rawMarketInputs); });
 safely("team totals", () => { applyTeamMarginConsistencyGate(finalPicksForDisplay, rawMarketInputs); });
 safely("integrity", () => { bbMergeT6IntoIntegrity(finalPicksForDisplay); });

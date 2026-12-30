@@ -12,7 +12,7 @@ var SKIP_EXACT = {
 engineVolCache_v1: 1
 };
 /* Design: The phone's small storage holds about five million characters. A copy of the open screen once took nearly all of them; from then on every
-   other save failed, and a failed save of the last ten games turned each pick into NO PLAY. So the copies below, which can be made or loaded again, stay
+   other save failed, and a failed save of the last five games turned each pick into NO PLAY. So the copies below, which can be made or loaded again, stay
    small, make room for any save that does not fit, and are never brought back from the large storage. The caches may move to the large storage. What
    still does not fit is kept there and read from there, also after the next start. A full phone never costs a prediction. */
 var COPIES = [ "BB_PWA_WORKSPACE_V2", "BB_PWA_CONTINUITY_V1", "BB_SP_LIST_CACHE_V2", "BB_LAST20_V1" ];

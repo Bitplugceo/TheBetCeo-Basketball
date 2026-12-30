@@ -5,11 +5,11 @@ h2hWindow: BB_H2H_WINDOW,
 h2hMinMeetings: 2,
 h2hMinShare: .6
 };
-/* Design: Hard: a pick, in every market, stays only when nothing in the meetings or the last ten games speaks against it (shared/one-rule.js). Normal: both are only shown. */
+/* Design: Hard: a pick, in every market, stays only when nothing in the meetings or the last five games speaks against it (shared/one-rule.js). Normal: both are only shown. */
 function bbH2HHides(c) {
 return engineRule.hard() && !!c && String(c.h2hStatus || "").toUpperCase() === "FAIL";
 }
-/* the last ten games on the pick's market, line and side: of both teams, or of the one team a team market is about */
+/* the last five games on the pick's market, line and side: of both teams, or of the one team a team market is about */
 function bb710FormCheck(mk, line, side) {
 const S = bb710FormSeries(mk === "w_ou" ? "ft" : mk, engineRule.FORM), of = /team_([ab])/i.exec(mk), teams = {};
 (of ? [ of[1].toUpperCase() ] : [ "A", "B" ]).forEach(function(t) {
@@ -17,7 +17,7 @@ teams[t] = bb710Valid(S[t]);
 });
 return engineRule.form(teams, line, side);
 }
-/* handicap and winner: the margins of the last ten games, seen from the picked team; the winner is a handicap of 0 */
+/* handicap and winner: the margins of the last five games, seen from the picked team; the winner is a handicap of 0 */
 function bb710MarginFormCheck(team, line) {
 const cut = bb710CutoffMs(), own = function(t, sign) {
 return bb710RegulationRows(null, t, cut, engineRule.FORM, true).map(function(r) {

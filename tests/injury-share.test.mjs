@@ -1,4 +1,4 @@
-/* A missing player costs his team only what its average still holds of him: all when he played the last ten games, half
+/* A missing player costs his team only what its average still holds of him: all when he played the last five games, half
    after five, nothing after none. Runs the page's own functions on made-up answers of the source. */
 import fs from "node:fs"; import vm from "node:vm";
 const page = fs.readFileSync(process.env.BB_PAGE || new URL("../index.html", import.meta.url), "utf8"); let pass = 0, fail = 0;
@@ -20,8 +20,8 @@ const near = (x, y) => Math.abs(x - y) < 1e-9;
 const ids = games(10)[0].map((p) => p.id);
 ok("on the court: only who really played, only this team", ids.join() === "20,21,22,23,24,7", ids);
 /* 22 of 110 points, 30 minutes, out: 13% before the others take over a part (30% less 4% for one man out) */
-const full = 0.13 * (1 - 0.26), l10 = await loss(star(), games(10)), l5 = await loss(star(), games(5)), l0 = await loss(star(), games(0));
-ok("played all ten: the full loss", near(l10, full), [l10, full]);
+const full = 0.13 * (1 - 0.26), l5 = await loss(star(), games(10)), l5 = await loss(star(), games(5)), l0 = await loss(star(), games(0));
+ok("played all ten: the full loss", near(l5, full), [l5, full]);
 ok("played five: half of the loss", near(l5, 0.065 * (1 - 0.28)), l5);
 ok("played none: no loss, the average already lacks him", l0 === 0, l0);
 ok("a doubtful player follows the same rule", near(await loss(star({}, "Day-To-Day"), games(10)), 0.06 * 0.7) && (await loss(star({}, "Day-To-Day"), games(0))) === 0);
@@ -30,7 +30,7 @@ ok("box scores not known: the full loss stays", near(await loss(star()), full) &
 ok("without a number he is found by name, accents or not", near(await loss(star({ id: undefined, displayName: "Jose Star Jr" }), games(5)), l5));
 ok("the number may stand in his link only", near(await loss(star({ id: undefined, displayName: "J. Star", links: [{ href: "https://x/player/_/id/7/j-star" }] }), games(5)), l5));
 ok("without a number and in no box score: not known, the full loss stays", near(await loss(star({ id: undefined, displayName: "J. S." }), games(10)), full));
-const m = await ask(star(), games(5)); ok("the page tells the games he played", /played 5 of the last 10/.test(m.notes[0].text) && m.outCount === 1, m.notes);
+const m = await ask(star(), games(5)); ok("the page tells the games he played", /played 5 of the last 5/.test(m.notes[0].text) && m.outCount === 1, m.notes);
 ok("a box score without players says nothing", box.bbPlayersOnCourt({}, "1") === null && box.bbPlayersOnCourt(null, "1") === null);
 /* the ten games of the team really reach the injury step, and are not kept in the saved data */
 ok("the loaded games of both teams are handed over (words of the code only)", /fetchInjuryMeta\(espnBase, teamAId, aAvg, league, onCourtA\)/.test(page) && /onCourt = bbPlayersOnCourt\(boxscore, tId\);/.test(page) && /fetchInjuryMeta\(espnBase, teamBId, bAvg, league, onCourtB\)/.test(page) && /delete stats\.onCourt;/.test(page));

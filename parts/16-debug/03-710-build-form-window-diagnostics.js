@@ -44,6 +44,6 @@ A: "stored games",
 B: "stored games"
 },
 gateApplied: true,
-note: "Last ten games of each team, all counted the same. A pick stays only when both teams' last ten and the meetings agree with it."
+note: "Last five games of each team, all counted the same. A pick stays only when both teams' last five and the meetings agree with it."
 };
 }

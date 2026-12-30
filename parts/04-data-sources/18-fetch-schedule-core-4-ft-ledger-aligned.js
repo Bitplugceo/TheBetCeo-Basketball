@@ -30,14 +30,14 @@ try {
 const _bbDiagEntry = (window.__bbSummaryFetchDiag || {})[_historyDiagKey];
 if (_bbDiagEntry) {
 _bbDiagEntry.windowInputCounts = {
-windowSize: _bbStrictL10.window.length,
+windowSize: _bbStrictL5.window.length,
 summarizedWindowGames: summaries.length,
 ft: scored5.length,
 h1: h1Scored5.length,
 q: _needQComplete ? qScored5[0].length : null,
 quartersRequired: _needQComplete
 };
-_bbDiagEntry.windowGamesWithoutVerifiedScores = _bbStrictL10.window.filter(r => {
+_bbDiagEntry.windowGamesWithoutVerifiedScores = _bbStrictL5.window.filter(r => {
 const g = _validSummaryById.get(String(r.eventId));
 return !g || !_validFtGame(g);
 }).map(r => String(r.eventId));

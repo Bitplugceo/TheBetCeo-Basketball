@@ -1,5 +1,5 @@
 /* PART of index.html. */
-/* Design: every game of a team that a source named in the last three weeks and the next two, finished or not, in any competition. The last ten stay games of this league and this season;
+/* Design: every game of a team that a source named in the last three weeks and the next two, finished or not, in any competition. The last five stay games of this league and this season;
    these are only used for the rest days, for the list of used games and to see whether a team has played since the numbers were saved. */
 const _bbKnownGames = new Map, _bbKnownNames = new Map;
 function bbKnowGame(league, team, g) {

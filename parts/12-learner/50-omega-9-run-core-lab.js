@@ -280,11 +280,11 @@ to: {
 offense: wo,
 h2h: hc,
 recency: Number(r.best.rho || 1),
-window: String(r.best.window || "last10")
+window: String(r.best.window || "last5")
 },
 why: r.note
 });
-log("CORE TEST PASSED, RESEARCH ONLY (" + key.toUpperCase() + "): offense=" + wo + ", H2H=" + hc + ", window=" + String(r.best.window || "last10") + ". Canary watching the next 25 settled events.");
+log("CORE TEST PASSED, RESEARCH ONLY (" + key.toUpperCase() + "): offense=" + wo + ", H2H=" + hc + ", window=" + String(r.best.window || "last5") + ". Canary watching the next 25 settled events.");
 }
 save();
 return out;

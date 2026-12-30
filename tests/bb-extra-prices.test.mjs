@@ -4,7 +4,7 @@ import "./no-pin-open.mjs"; import fs from "node:fs"; import path from "node:pat
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), ".."), page = fs.readFileSync(path.join(root, "index.html"), "utf8"), PriceRule = createRequire(import.meta.url)("../shared/price-rule.js");
 let pass = 0, fail = 0; const ok = (n, c, d) => { if (c) pass++; else { fail++; console.log("FAIL " + n + (d !== undefined ? " | " + JSON.stringify(d).slice(0, 600) : "")); } };
 const M = 60e3, cut = (a, b) => { const i = page.indexOf(a), j = page.indexOf(b, i); if (i < 0 || j < 0) throw new Error("page part missing: " + a); return page.slice(i, j); };
-const src = cut("function bbLineStashNow(", "/* the last ten games of both teams and the meetings") + cut("function bbPricePass(", "/* LOCKED INPUT bbAutoApplyEvent:"), strict = (v) => v !== null && v !== undefined && v !== "" && Number.isFinite(Number(v));
+const src = cut("function bbLineStashNow(", "/* the last five games of both teams and the meetings") + cut("function bbPricePass(", "/* LOCKED INPUT bbAutoApplyEvent:"), strict = (v) => v !== null && v !== undefined && v !== "" && Number.isFinite(Number(v));
 const P = { "225|160.5": [1.9, 1.85], "236:3|40.5": [1.8, 1.95], "223|-4.5": [1.87, 1.93], "227|82.5": [1.7, 2.05], "228|78.5": [1.75, 2], "292|160.5": [2.3, 7.5, 2.25, 7], "1193|46.5": [1.9, 1.8] };
 const go = (picks, o = {}) => {
   const now = Date.now(), line = (l, id, spec) => ({ line: l, marketId: id, specifier: spec, ladder: [{ line: l, specifier: spec }] });

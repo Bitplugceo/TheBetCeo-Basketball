@@ -1,5 +1,5 @@
 /* Design (the owner's order of 23 Dec 2026): real games worked through, so anyone can see how the rule of the engine (shared/one-rule.js) decides. For the NBA's stored games of this season with the
-   bookmaker's own line it takes our number, the side it asks for, the meetings since the start of last season and the last ten games of both teams, all from before the game, and prints the latest game
+   bookmaker's own line it takes our number, the side it asks for, the meetings since the start of last season and the last five games of both teams, all from before the game, and prints the latest game
    of each kind: both agree, the form is against it, the meetings are against it, hardly met. The latest one, whatever its result was. It only reads.  CF_TOKEN=... CF_ACC=... node tools/example-job.mjs */
 import { createRequire } from "module"; import { fileURLToPath } from "url"; import path from "path"; createRequire(import.meta.url)("../shared/one-rule.js"); const RULE = globalThis.engineRule;
 const TEAMS = "x,Atlanta,Boston,New Orleans,Chicago,Cleveland,Dallas,Denver,Detroit,Golden State,Houston,Indiana,LA Clippers,LA Lakers,Miami,Milwaukee,Minnesota,Brooklyn,New York,Orlando,Philadelphia,Phoenix,Portland,Sacramento,San Antonio,Oklahoma City,Utah,Washington,Toronto,Memphis,Charlotte".split(",");
@@ -19,7 +19,7 @@ export function judge(games) {
 }
 export function tell(x, name) {
   const g = x.g, c = x.met; return [name(g.a) + " v " + name(g.b) + ", " + new Date(g.t * 1000).toISOString().slice(0, 10), "  line " + x.line + ", our number " + x.num.toFixed(1) + ": " + x.side + " " + x.line,
-    "  meetings: " + (x.values.join(", ") || "none") + " = " + c.hits + "/" + c.decided + (c.required ? ", needs " + c.required : ", too few to ask"), "  " + name(g.a) + " last ten: " + x.A.join(", ") + " = " + x.form.A.hits + "/" + x.form.A.decided, "  " + name(g.b) + " last ten: " + x.B.join(", ") + " = " + x.form.B.hits + "/" + x.form.B.decided,
+    "  meetings: " + (x.values.join(", ") || "none") + " = " + c.hits + "/" + c.decided + (c.required ? ", needs " + c.required : ", too few to ask"), "  " + name(g.a) + " last five: " + x.A.join(", ") + " = " + x.form.A.hits + "/" + x.form.A.decided, "  " + name(g.b) + " last five: " + x.B.join(", ") + " = " + x.form.B.hits + "/" + x.form.B.decided,
     "  answer: " + (x.why === "form" ? "NO PLAY, the form is against it" : x.why ? "NO PLAY, the meetings are against it" : "PLAY " + x.side + " " + x.line), "  the game ended " + g.final[0] + ": " + (x.won === null ? "money back" : x.won ? "the pick was right" : "the pick was wrong")].join("\n");
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) (async () => {

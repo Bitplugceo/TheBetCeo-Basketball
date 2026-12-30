@@ -18,7 +18,7 @@ for (const x of [...per.values()].sort((p, q) => p.b.eventDateMs - q.b.eventDate
    result and its number, and no rebuilt record of the current version. Totals only; nothing is changed. */
 {
   const E = require("../shared/bb-evidence-engine.js"), TRACKED = "BBAL-LEGACY-TRACKER-", have = new Set([...Object.keys((base && base.batches) || {}), ...(await store.list("learn/" + user + "/b/")).map((k) => k.split("/").pop())]);
-  const groups = {}, rebuilt = (k) => have.has("BBAL-RECON-L10V-" + k.replace(/[^A-Za-z0-9]/g, "").slice(0, 60)), day = (t) => new Date(t).toISOString().slice(0, 10);
+  const groups = {}, rebuilt = (k) => have.has("BBAL-RECON-L5V-" + k.replace(/[^A-Za-z0-9]/g, "").slice(0, 60)), day = (t) => new Date(t).toISOString().slice(0, 10);
   for (const b of all) if (String(b.id).startsWith(TRACKED) && (b.markets || []).some((m) => m && m.result && m.actualValue != null)) { const k = String(b.league || "").toLowerCase() + "|" + String(b.eventKey || b.eventId || ""); (groups[k] = groups[k] || []).push(b); }
   const keys = Object.keys(groups), wait = keys.filter((k) => !rebuilt(k)), recs = wait.flatMap((k) => groups[k]), wlp = (list) => { const c = [0, 0, 0, 0]; for (const b of list) for (const m of b.markets) { const i = ["WIN", "LOSS", "PUSH"].indexOf(String(m.result || "").toUpperCase()); c[i < 0 ? 3 : i]++; } return c.join("-"); };
   console.log("Copies of tracked picks: " + keys.length + " games; rebuilt " + (keys.length - wait.length) + "; waiting " + wait.length + " games with " + recs.length + " records, W-L-P-other " + wlp(recs));

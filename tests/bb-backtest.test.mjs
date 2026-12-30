@@ -20,7 +20,7 @@ let why = ""; try { appRules(html.replace("\nfunction bbH2HWeightInputs(", "\nfu
 ok("a rule that is gone from the app stops the backtest", /bbH2HWeightInputs/.test(why), why);
 ok("the live formula stands first, then every other setting once", E.sameCfg(SETTINGS[0], LIVE) && SETTINGS.length === E.candidateGrid().length && new Set(SETTINGS.map(E.cfgId)).size === SETTINGS.length);
 
-/* by hand: the last ten games of both teams, the league's level, rest, and their games against each other */
+/* by hand: the last five games of both teams, the league's level, rest, and their games against each other */
 const file = league(7), one = run(file), hand = (g) => {
   const before = file.games.filter((x) => x[1] + 3.5 * 3600 <= g[1]), of = (id) => before.filter((x) => x[2] === id || x[3] === id).reverse(), pts = (x, id, mine) => sum((x[2] === id) === mine ? x[4] : x[5]), A = of(g[2]), B = of(g[3]), mean = (L, id, mine) => E.recencyBlendMean(L.slice(0, 10).map((x) => pts(x, id, mine)), 0.8);
   const lately = before.filter((x) => x[1] >= g[1] - 150 * DAY), level = lately.length >= 40 ? lately.reduce((x, y) => x + sum(y[4]) + sum(y[5]), 0) / (2 * lately.length) : rules.base("acb") / 2, tired = [A, B].map((L) => (Math.round((g[1] - L[0][1]) / DAY) - 1 === 0 ? rules.param("fatigueB2BPenalty") : 0)), met = A.filter((x) => (x[2] === g[3] || x[3] === g[3]) && x[1] * 1000 >= rules.metFrom).slice(0, rules.meetings);

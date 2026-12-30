@@ -78,7 +78,7 @@ if (selected.length) return selected;
 }
 const ledger = typeof bbP3SelectCanonicalLedgerSeries === "function" ? bbP3SelectCanonicalLedgerSeries(side, ctx, root, "ft", "scored", 10) : [];
 if (ledger.length) return ledger;
-if (typeof engineDebug === "function") engineDebug("P3 overall history refused: L10 canonical history unavailable or identity/cutoff mismatch", {
+if (typeof engineDebug === "function") engineDebug("P3 overall history refused: L5 canonical history unavailable or identity/cutoff mismatch", {
 side: side,
 raw: Array.isArray(raw) ? raw.length : 0,
 dates: Array.isArray(dates) ? dates.length : 0,

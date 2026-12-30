@@ -43,7 +43,7 @@ const make = (list) => maker.page.evaluate((list) => list.map((x) => {
   r.autoTrackedPicks = x.picks.filter((p) => p[1] !== "NO PLAY").map((p) => ({ eventId: x.event, marketKey: p[0], name: "FT Total", pick: p[1], displayPick: p[1], line: p[2], lineAtPick: p[2], side: /UNDER/.test(p[1]) ? "under" : "over", league: x.league, homeTeam: x.home, awayTeam: x.away, matchup: x.home + " vs " + x.away, eventDate: new Date(x.at).toISOString(), winProbability: p[3], confidenceGrade: p[4] || "A", createdAt: new Date().toISOString(), autoPick: true }));
   return r;
 }), list);
-const FAULT = "NO PLAY — INCOMPLETE VERIFIED L10: Paderborn Baskets: BBLast10 store read-back failed", G = {
+const FAULT = "NO PLAY — INCOMPLETE VERIFIED L5: Paderborn Baskets: BBLast5 store read-back failed", G = {
   nba: { league: "nba", event: "sr:match:101", home: "Boston Celtics", away: "Miami Heat", at, picks: [["ft", "UNDER 220.5", 220.5, 0.66], ["h1", "UNDER 110.5", 110.5, 0.6, "B"]] },
   euro: { league: "euroleague", event: "sr:match:102", home: "Real Madrid", away: "Olympiacos", at, picks: [["ft", "OVER 160.5", 160.5, 0.61, "B"]] },
   none: { league: "euroleague", event: "sr:match:103", home: "Partizan", away: "Zalgiris", at, picks: [["ft", "NO PLAY", 158.5, null, "UNRATED", "Edge 1.2 below required 5"]] } };

@@ -91,7 +91,7 @@ const ordinary = Object.assign(make("ORDINARY-001", 4), { shadowSlate: false });
   /* the list is answered from its own small entries alone, also on a day nobody has asked for before: reading the records themselves here used to stop the request */
   const reads = [], get0 = BUCKET.get; BUCKET.get = async key => { reads.push(key); return get0(key); };
   await BUCKET.put("learn/" + user + "/b/LEGACY-SHADOW-001", JSON.stringify(make("LEGACY-SHADOW-001", 34, "ncaa")));
-  const fault = make("SHADOW-004", 40, "nba", { markets: [{ marketKey: "ft", line: 150.5, pick: "NO PLAY", reason: "NO PLAY — INCOMPLETE VERIFIED L10: X: BBLast10 store read-back failed" }] }), none = make("SHADOW-005", 41, "nba", { markets: [{ marketKey: "ft", line: null, pick: "NO PLAY" }] });
+  const fault = make("SHADOW-004", 40, "nba", { markets: [{ marketKey: "ft", line: 150.5, pick: "NO PLAY", reason: "NO PLAY — INCOMPLETE VERIFIED L5: X: BBLast5 store read-back failed" }] }), none = make("SHADOW-005", 41, "nba", { markets: [{ marketKey: "ft", line: null, pick: "NO PLAY" }] });
   await post("/learn-sync/v1/batches", { rows: [fault, none] }); reads.length = 0;
   const q = await get("/learn-sync/v1/shadow?fields=index&from=" + (base + 86400000) + "&to=" + (base + 2 * 86400000)), by = Object.fromEntries((q.json.entries || []).map(x => [x.id, x]));
   ok(q.status === 200 && Object.keys(by).sort().join() === "SHADOW-003,SHADOW-004,SHADOW-005", "the list of another day is complete at the first question");

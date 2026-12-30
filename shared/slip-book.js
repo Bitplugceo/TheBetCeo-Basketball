@@ -67,7 +67,7 @@
   }
   function turnedOf(b, from) { var was = Number(b.line), p = b.providerLine; return p != null && p !== "" ? Math.abs(Number(p) - was) > 1e-9 : Math.abs(from + was) < Math.abs(from - was); }
   /* the game with its pick on that line; null when the engine's own number stands on the other side of it, or when the
-     meetings or the last ten games do not back it with 60% on that line, because then it is no pick any more. A handicap may be written from the other
+     meetings or the last five games do not back it with 60% on that line, because then it is no pick any more. A handicap may be written from the other
      team's side (providerLine): the pick's line then moves the other way. */
   function shift(g, r) {
     var b = g.best, was = b.line == null || b.line === "" ? NaN : Number(b.line), hcp = /handicap|hcp/i.test(String(b.marketKey || "")), turned = hcp && turnedOf(b, r.from);

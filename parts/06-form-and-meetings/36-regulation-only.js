@@ -166,10 +166,10 @@ const ftIdSet = new Set(latestFt.map(r => String(r && (r.eventId || r.id) || "")
 if (latest.some(r => {
 const eid = String(r && (r.eventId || r.id) || "");
 return !eid || !ftIdSet.has(eid);
-})) issues.push("⚠️ Team " + side + " " + metric + ": series contains events outside the FT L10 sample.");
+})) issues.push("⚠️ Team " + side + " " + metric + ": series contains events outside the FT L5 sample.");
 }
 const displayed = parseFive(($(id) || {}).value);
-if (displayed.length && displayed.length !== values.length || displayed.some((v, i) => v !== values[i])) issues.push("⚠️ Team " + side + " " + metric + ": displayed values/order do not match its canonical L10 ledger.");
+if (displayed.length && displayed.length !== values.length || displayed.some((v, i) => v !== values[i])) issues.push("⚠️ Team " + side + " " + metric + ": displayed values/order do not match its canonical L5 ledger.");
 });
 });
 } catch (_ledgerCheck) {

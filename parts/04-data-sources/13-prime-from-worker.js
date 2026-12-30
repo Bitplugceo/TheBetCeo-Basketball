@@ -75,7 +75,7 @@ away: usableIds(b.away).length
 if (historyCounts.overall < 5 || historyCounts.home < 5 || historyCounts.away < 5) {
 good = false;
 try {
-engineDebug("Worker schedule cache skipped: L10 overall contract not met; using live schedule history", {
+engineDebug("Worker schedule cache skipped: L5 overall contract not met; using live schedule history", {
 teamId: b.teamId,
 historyCounts: historyCounts
 });

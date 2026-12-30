@@ -1,4 +1,4 @@
-/* Browser regression: in Hard, in every market, a pick stays only when the meetings AND the last ten games back it (owner's order of 23 Dec 2026); without two meetings the form decides alone; Normal only shows both.
+/* Browser regression: in Hard, in every market, a pick stays only when the meetings AND the last five games back it (owner's order of 23 Dec 2026); without two meetings the form decides alone; Normal only shows both.
    Synthetic data only, nothing leaves the page. */
 import { createRequire } from "module"; import path from "node:path"; import { fileURLToPath } from "node:url";
 const { chromium } = createRequire(import.meta.url)("playwright"), file = "file://" + path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "index.html");

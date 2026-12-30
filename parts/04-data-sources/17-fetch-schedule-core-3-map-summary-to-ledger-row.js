@@ -123,13 +123,13 @@ if (eventId && !_validSummaryById.has(eventId)) _validSummaryById.set(eventId, g
 });
 const _bbTargetSeason = String(getCurrentSeasonYear(leagueKey));
 const _bbSeasonResolution = "league_calendar";
-const _bbStrictL10 = bbStrictL10Window(chosen.map(r => ({
+const _bbStrictL5 = bbStrictL5Window(chosen.map(r => ({
 eventId: String(r.id),
 ts: Date.parse(String(r.date || "")),
 seasonId: String(r.seasonId || "")
 })), _bbTargetSeason);
 const _bbRefById = new Map(chosen.map(r => [String(r.id), r]));
-const _bbUnexaminedWindow = _bbStrictL10.window.filter(r => !_validSummaryById.has(String(r.eventId)));
+const _bbUnexaminedWindow = _bbStrictL5.window.filter(r => !_validSummaryById.has(String(r.eventId)));
 if (_bbUnexaminedWindow.length) {
 try {
 const _bbTopUp = await Promise.all(_bbUnexaminedWindow.map(r => _summarizeRef(_bbRefById.get(String(r.eventId)) || {
@@ -142,7 +142,7 @@ if (g && g.eventId && !_validSummaryById.has(String(g.eventId))) _validSummaryBy
 } catch (_eTopUp) {}
 }
 const _validSummaries = Array.from(_validSummaryById.values());
-const summaries = _bbStrictL10.window.map(r => _validSummaryById.get(String(r.eventId))).filter(Boolean);
+const summaries = _bbStrictL5.window.map(r => _validSummaryById.get(String(r.eventId))).filter(Boolean);
 const advancedSummaries = _validSummaries.filter(s => _isCompleteGame(s) && s.advanced && [ s.advanced.ortg, s.advanced.drtg, s.advanced.pace ].every(v => bbStrictFinite(v) && Number(v) > 0)).sort(_newestFirst).slice(0, 20);
 const _bbOldestSelMs = summaries.reduce((m, g) => {
 const t = Date.parse(String(g && g.date || ""));
@@ -161,15 +161,15 @@ window.__bbSummaryFetchDiag[_historyDiagKey] = {
 teamId: tId,
 league: leagueKey,
 requiredCompleteGames: 10,
-strictL10: {
-status: _bbStrictL10.status,
-seasonId: _bbStrictL10.seasonId,
+strictL5: {
+status: _bbStrictL5.status,
+seasonId: _bbStrictL5.seasonId,
 seasonResolution: _bbSeasonResolution,
-windowSize: _bbStrictL10.window.length,
-currentSeasonRefs: _bbStrictL10.currentSeasonGames,
-otherSeasonRefs: _bbStrictL10.previousSeasonGames,
+windowSize: _bbStrictL5.window.length,
+currentSeasonRefs: _bbStrictL5.currentSeasonGames,
+otherSeasonRefs: _bbStrictL5.previousSeasonGames,
 selectedEventIds: summaries.map(g => String(g.eventId || "")),
-windowEventIds: _bbStrictL10.window.map(r => String(r.eventId))
+windowEventIds: _bbStrictL5.window.map(r => String(r.eventId))
 },
 completeFound: _completeCount,
 h1CompleteFound: _h1CompleteCount,

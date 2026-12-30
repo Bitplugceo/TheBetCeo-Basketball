@@ -3,13 +3,13 @@
 function bbRestZone(league) {
 return /^(?:nba|wnba|ncaa|gleague|g_league)/.test(String(league || "").toLowerCase()) ? "America/New_York" : "";
 }
-/* what the check of the last ten found out about one team of the chosen match; null when there is nothing for this match */
-function bbL10State(side) {
-const v = window.__bbL10Verified, ls = document.getElementById("leagueSelect");
+/* what the check of the last five found out about one team of the chosen match; null when there is nothing for this match */
+function bbL5State(side) {
+const v = window.__bbL5Verified, ls = document.getElementById("leagueSelect");
 return v && v[side] && ls && ls.value && v.league === ls.value && Number(v.matchGen) === Number(window.__espnCoreFetchGen) ? v[side] : null;
 }
-function bbL10Note(side, name) {
-const s = bbL10State(side); if (!s) return "";
+function bbL5Note(side, name) {
+const s = bbL5State(side); if (!s) return "";
 /* LOCKED NOTE #18: chosen by the owner, see LOCKED-NOTES.md. */
 if (s.season != null && s.season < 5) return safeText(name) + ": " + s.season + "/5 games of this season so far ⚠ NO PLAY until 5/5";
 /* LOCKED NOTE #21: chosen by the owner, see LOCKED-NOTES.md. */
@@ -24,7 +24,7 @@ const under = document.getElementById("h2hSection"), root = AppState.context.dat
 if (!root || !known || !fx || !fx.value || known.event !== String(fx.value)) return void GamesUsed.show(under, null);
 const nameOf = id => known.names[id] || "", ms = r => Date.parse(String(r.date || "")), num = v => bbStrictFinite(v) ? Number(v) : null;
 const sides = [ "A", "B" ].map(side => {
-const sd = root[side] || {}, ov = sd.overall || {}, all = ov.overallGameRows5 || ov.overallGameRows || [], st = bbL10State(side), season = st && st.seasonId || "", used = new Set(all.slice(0, 5).map(r => String(r.eventId)));
+const sd = root[side] || {}, ov = sd.overall || {}, all = ov.overallGameRows5 || ov.overallGameRows || [], st = bbL5State(side), season = st && st.seasonId || "", used = new Set(all.slice(0, 5).map(r => String(r.eventId)));
 const rows = all.slice(0, 5).map(r => ({ t: ms(r), home: r.isHome === true ? true : r.isHome === false ? false : null, opp: nameOf(r.opponentId), my: num(r.myFT), their: num(r.oppFT), extra: r.overtime === true, old: !!season && !!r.seasonId && String(r.seasonId) !== season }));
 const oldest = rows.length ? rows[rows.length - 1].t : 0, games = known[side] || [], notes = [];
 if (st && st.season != null && st.season < 5) notes.push(st.season + " of 5 games of this season so far: NO PLAY until there are five.");
@@ -35,7 +35,7 @@ return { name: String((document.getElementById("team" + side + "Name") || {}).va
 });
 const d = window.__bbAutoH2H || null, met = d && d.games || [], hn = [];
 if (d) {
-if (!met.length) hn.push((d.sameCompetitionCount || 0) + " meeting(s) in this competition: at least 2 since 2024 are needed, so the last ten games decide alone.");
+if (!met.length) hn.push((d.sameCompetitionCount || 0) + " meeting(s) in this competition: at least 2 since 2024 are needed, so the last five games decide alone.");
 if (d.leftOlder) hn.push(d.leftOlder + " meeting(s) before 2024 left out.");
 if (d.leftOther) hn.push(d.leftOther + " meeting(s) in another competition left out.");
 }

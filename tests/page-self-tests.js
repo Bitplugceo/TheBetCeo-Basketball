@@ -1498,7 +1498,7 @@ pick: "OVER 210.5",
 line: 210.5,
 league: "nba"
 };
-assert(bb710ApplyGate(noRecentData, raw) === false && noRecentData.pick === "OVER 210.5" && noRecentData.sevenTen.status === "PASS" && noRecentData.formWindowDiagnostics.status === "PASS" && noRecentData.sevenTen.form.A.hits === 6, "3 of 5 meetings and 6 of the last 10 of both teams: the pick stays");
+assert(bb710ApplyGate(noRecentData, raw) === false && noRecentData.pick === "OVER 210.5" && noRecentData.sevenTen.status === "PASS" && noRecentData.formWindowDiagnostics.status === "PASS" && noRecentData.sevenTen.form.A.hits === 6, "3 of 5 meetings and 6 of the last 5 of both teams: the pick stays");
 const _form = (A, B) => {
 const was = bb710FormSeries;
 bb710FormSeries = () => ({ A: A, B: B });
@@ -1603,7 +1603,7 @@ useFTH2H: false
 }) === true && maybeReadH2HEnabled("h1", {
 use1HH2H: false
 }) === true, "H2H is permanently enabled and no H2H enable checkboxes exist");
-assert(!("minGames" in BB_710) && !("minHits" in BB_710) && BB_710.h2hWindow === BB_H2H_WINDOW && BB_710.h2hMinMeetings === 2 && BB_710.h2hMinShare === .6 && engineRule.FORM === 10 && [ 2, 3, 4, 5, 6, 7, 8, 9, 10 ].map(bb710H2HRequiredHits).join() === "2,2,3,3,4,5,5,6,6", "one rule: up to ten meetings and the last ten games, 60% each");
+assert(!("minGames" in BB_710) && !("minHits" in BB_710) && BB_710.h2hWindow === BB_H2H_WINDOW && BB_710.h2hMinMeetings === 2 && BB_710.h2hMinShare === .6 && engineRule.FORM === 10 && [ 2, 3, 4, 5, 6, 7, 8, 9, 10 ].map(bb710H2HRequiredHits).join() === "2,2,3,3,4,5,5,6,6", "one rule: up to ten meetings and the last five games, 60% each");
 {
 const _w = (n, risk) => getH2HWeight(n, n, Object.assign({
 league: "nba",
@@ -1639,7 +1639,7 @@ assert(pushPass.ok && pushPass.info.H2H.requiredHits === 3 && !pushFail.ok && pu
 const ok = h2hCheck(215.5, "OVER", [ 230, 230, 225, 220, 220 ]);
 const no = h2hCheck(215.5, "OVER", [ 210, 210, 210, 220, 220 ]);
 const allPush = h2hCheck(220, "OVER", [ 220, 220, 220, 220, 220 ]);
-assert(ok.ok && !no.ok && no.info.H2H.vetoApplied === true && allPush.info.H2H.status === "UNAVAILABLE" && allPush.info.H2H.decided === 0 && allPush.info.H2H.vetoApplied === false, "H2H support is exactly 3 of 5; five meetings on the line say nothing, so the last ten games decide alone");
+assert(ok.ok && !no.ok && no.info.H2H.vetoApplied === true && allPush.info.H2H.status === "UNAVAILABLE" && allPush.info.H2H.decided === 0 && allPush.info.H2H.vetoApplied === false, "H2H support is exactly 3 of 5; five meetings on the line say nothing, so the last five games decide alone");
 }
 {
 const _np = (e, l, lg, m) => {

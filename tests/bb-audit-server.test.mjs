@@ -10,7 +10,7 @@ const bucket = { get: async (k) => { if (refuse.has(k)) throw new Error("away");
 const state = { storage: { get: async (k) => mem.get(k), put: async (k, v) => { mem.set(k, JSON.parse(JSON.stringify(v))); }, delete: async (k) => mem.delete(k), setAlarm: async () => {}, getAlarm: async () => null, list: async (o) => new Map([...mem].filter(([k]) => k.startsWith((o && o.prefix) || ""))) }, blockConcurrencyWhile: async (f) => f(), waitUntil() {} };
 globalThis.fetch = async () => new Response("{}", { status: 200 });
 const g = new SportyBetGate(state, { BRAIN_BUCKET: bucket }); await g.ready;
-/* 94, 110, 111: the server's own last ten */
+/* 94, 110, 111: the server's own last five */
 const rec = (i, a, b, no) => ({ id: "g" + i + (no ? "_" + no : ""), eventId: "e" + i, league: "nba", eventDateMs: now - (13 - i) * 24 * H, capturedAtMs: now - (13 - i) * 24 * H - H, teamAId: "1", teamAName: "One", teamBId: String(50 + i), teamBName: "T" + i, roleA: "home", markets: [{ id: "a", marketKey: "team_a", actualValue: a }, { id: "b", marketKey: "team_b", actualValue: b }] });
 const listOf = () => { const s = mem.get("rep:idx/nba"), l = s && s.nba && s.nba.t["nba:id:1"]; return l ? l.map((x) => x[1]) : null; };
 g.repCfg = { enabled: true, userKey: U, gapMs: 20000 }; mem.set("rep:idx/nba", { t: {}, nba: { t: { "nba:id:1": [[now, 55, 44, "old"]] } } });

@@ -42,10 +42,10 @@ const statGames = allGames.filter(g => g && g.utid != null && _srStatUts.has(Str
 const aStats = buildKblTeamStats(teamAId, statGames);
 const bStats = buildKblTeamStats(teamBId, statGames);
 try {
-const _l10A = await bbPersistProviderL10Window("sportradar", league, teamAId, aStats);
-const _l10B = await bbPersistProviderL10Window("sportradar", league, teamBId, bStats);
-bbWriteProviderL10VerifiedState("sportradar", league, _fetchGen, teamAId, teamBId, _l10A, _l10B, aStats && aStats.strictPool, bStats && bStats.strictPool);
-} catch (_eL10p) {}
+const _l5A = await bbPersistProviderL5Window("sportradar", league, teamAId, aStats);
+const _l5B = await bbPersistProviderL5Window("sportradar", league, teamBId, bStats);
+bbWriteProviderL5VerifiedState("sportradar", league, _fetchGen, teamAId, teamBId, _l5A, _l5B, aStats && aStats.strictPool, bStats && bStats.strictPool);
+} catch (_eL5p) {}
 if (aStats?.scored?.length) updateLeagueVolCache(league, aStats.scored, aStats.eventIds || null, teamAId);
 if (bStats?.scored?.length) updateLeagueVolCache(league, bStats.scored, bStats.eventIds || null, teamBId);
 if (aStats?.ftScoredDates?.length) stashSeriesDates("A", "ft", aStats.ftScoredDates, "scored");
@@ -243,7 +243,7 @@ if (!fetchAuditIssues.includes(missingMsg)) fetchAuditIssues.push(missingMsg);
 setFetchAuditIssues(fetchAuditIssues);
 if (!messages.includes(missingMsg)) messages.push(missingMsg);
 }
-[ [ "A", teamAName ], [ "B", teamBName ] ].forEach(([ side, name ]) => { const n = bbL10Note(side, name); if (n && !messages.includes(n)) messages.push(n); });
+[ [ "A", teamAName ], [ "B", teamBName ] ].forEach(([ side, name ]) => { const n = bbL5Note(side, name); if (n && !messages.includes(n)) messages.push(n); });
 const compactFetchStatus = buildCompactFetchStatus(messages, fetchAuditIssues);
 const statusClass = bbFetchStatusClass(allGood, messages, fetchAuditIssues);
 setStatusHTML(compactFetchStatus ? '<div style="font-weight:bold;">' + compactFetchStatus + "</div>" : "", statusClass);

@@ -1,5 +1,5 @@
 /* PART of index.html. */
-async function bbPersistL10WindowESPN(leagueKey, teamId, stats, providerName) {
+async function bbPersistL5WindowESPN(leagueKey, teamId, stats, providerName) {
 const result = {
 attempted: false,
 ok: false,
@@ -12,13 +12,13 @@ readBackVerified: false,
 error: null
 };
 try {
-const store = window.BBLast10;
+const store = window.BBLast5;
 if (!store || typeof store.recordGames !== "function" || typeof store.getWindow !== "function") {
-result.error = "BBLast10 store unavailable";
+result.error = "BBLast5 store unavailable";
 return result;
 }
 const rowById = new Map(((stats && stats.overallGameRows) || []).map(r => [String(r.eventId), r]));
-const games = (((stats && stats.strictL10 && stats.strictL10.windowEventIds) || []).map(id => rowById.get(String(id))).filter(Boolean)).map(r => ({
+const games = (((stats && stats.strictL5 && stats.strictL5.windowEventIds) || []).map(id => rowById.get(String(id))).filter(Boolean)).map(r => ({
 id: String(r.eventId),
 completedAt: Number.isFinite(Date.parse(String(r.date || ""))) ? Date.parse(String(r.date)) : null,
 scheduledAt: Number.isFinite(Date.parse(String(r.date || ""))) ? Date.parse(String(r.date)) : null,
@@ -35,13 +35,13 @@ if (!games.length) {
 result.error = "no verified window games to store";
 return result;
 }
-const _expectedWindowIds = ((stats && stats.strictL10 && stats.strictL10.windowEventIds) || []).map(x => String(x));
+const _expectedWindowIds = ((stats && stats.strictL5 && stats.strictL5.windowEventIds) || []).map(x => String(x));
 if (_expectedWindowIds.length && games.length !== _expectedWindowIds.length) {
-result.error = "selected L10 window has " + _expectedWindowIds.length + " canonical IDs but only " + games.length + " map to storable records (missing: " + _expectedWindowIds.filter(id => !games.some(g => g.id === id)).slice(0, 5).join(", ") + ")";
+result.error = "selected L5 window has " + _expectedWindowIds.length + " canonical IDs but only " + games.length + " map to storable records (missing: " + _expectedWindowIds.filter(id => !games.some(g => g.id === id)).slice(0, 5).join(", ") + ")";
 return result;
 }
 if (games.some(g => g.homeAway !== "home" && g.homeAway !== "away")) {
-result.error = "a game of the last ten has no known home team";
+result.error = "a game of the last five has no known home team";
 return result;
 }
 result.attempted = true;

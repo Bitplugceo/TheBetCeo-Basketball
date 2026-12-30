@@ -127,7 +127,7 @@ scored: tB.scored,
 allowed: tB.allowed
 },
 complete: complete,
-quality: complete ? "COMPLETE_LAST10" : "PARTIAL",
+quality: complete ? "COMPLETE_LAST5" : "PARTIAL",
 storedComparison: ds.length ? {
 teamADelta: dA == null ? null : +dA.toFixed(2),
 teamBDelta: dB == null ? null : +dB.toFixed(2),

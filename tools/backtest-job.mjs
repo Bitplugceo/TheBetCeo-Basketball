@@ -63,7 +63,7 @@ export function factsOf(o, t) {
   /* what much simpler numbers would have missed */
   note(o, "miss of the formula, " + block, now); if (level.n >= 80) note(o, "miss of the league average, " + block, Math.abs(real[0] - 2 * level.sum[0] / level.n));
   const [a, b] = [t.A, t.B].map((L) => L.filter((x) => x.sid === t.season)), mean = (L, k) => L.reduce((x, y) => x + y[k][0], 0) / L.length;
-  if (a.length >= 10 && b.length >= 10) { note(o, "both teams 10 games into the season: miss of the season average, " + block, Math.abs(real[0] - (mean(a, "s") + mean(a, "a") + mean(b, "s") + mean(b, "a")) / 2)); note(o, "both teams 10 games into the season: miss of the formula, " + block, now); } else note(o, "last season's games still among the last ten: miss of the formula", now);
+  if (a.length >= 10 && b.length >= 10) { note(o, "both teams 10 games into the season: miss of the season average, " + block, Math.abs(real[0] - (mean(a, "s") + mean(a, "a") + mean(b, "s") + mean(b, "a")) / 2)); note(o, "both teams 10 games into the season: miss of the formula, " + block, now); } else note(o, "last season's games still among the last five: miss of the formula", now);
 }
 const html = () => fs.readFileSync(new URL("../index.html", import.meta.url), "utf8"), userKey = () => "evidence/v1/" + require("./evidence-job.js").engineUser() + "/";
 if (!isMainThread && workerData && workerData.replay) {
@@ -111,11 +111,11 @@ async function runCheck() {
     for (const [b, x] of linkSaved(file, rules, recs)) if (!best.has(b) || x.n > best.get(b).n) best.set(b, { n: x.n, league: String(b.league).toLowerCase(), gap: Math.abs(appNumber(b) - x.live) });
   }
   const got = [...best.values()], near = got.filter((x) => x.n >= 20), share = (n) => n + " (" + (100 * n / Math.max(1, near.length)).toFixed(1) + "%)", med = (v) => v.sort((x, y) => x - y)[Math.floor(v.length / 2)];
-  console.log("Saved predictions with their last ten games: " + use.length + "; a stored past game near that time and league: " + got.length + "; recognised (at least 20 of the 40 numbers equal): " + near.length);
+  console.log("Saved predictions with their last five games: " + use.length + "; a stored past game near that time and league: " + got.length + "; recognised (at least 20 of the 40 numbers equal): " + near.length);
   console.log("  all 40 numbers equal " + share(near.filter((x) => x.n === 40).length) + ", 36 to 39 " + share(near.filter((x) => x.n >= 36 && x.n < 40).length) + ", 20 to 35 " + share(near.filter((x) => x.n < 36).length) + "; same number within half a point in " + share(near.filter((x) => x.gap <= 0.5).length) + ", typical gap " + r3(med(near.map((x) => x.gap).filter(isFinite)) || 0) + " (" + near.filter((x) => isFinite(x.gap)).length + " games with a number)");
   const lg = {}; near.forEach((x) => { const y = lg[x.league] || (lg[x.league] = [0, 0]); y[0]++; if (x.n === 40) y[1]++; }); console.log("  by league (all equal of recognised): " + Object.entries(lg).sort((x, y) => y[1][0] - x[1][0]).slice(0, 30).map(([k, v]) => k + " " + v[1] + "/" + v[0]).join(", "));
   /* an alarm when the replay no longer sees what the app saw */
-  const alike = near.filter((x) => x.n === 40).length / Math.max(1, near.length); if (near.length >= 100 && alike < 0.9) throw new Error("only " + (100 * alike).toFixed(1) + "% of the saved predictions have the same last ten games as the replay");
+  const alike = near.filter((x) => x.n === 40).length / Math.max(1, near.length); if (near.length >= 100 && alike < 0.9) throw new Error("only " + (100 * alike).toFixed(1) + "% of the saved predictions have the same last five games as the replay");
   /* the bare formula beside the number the page gave, market by market: the rest comes from the steps that are not played again */
   { const by = {}; for (const r of rowsAll) if (r.game && Number.isFinite(r.projection)) { const v = E.marketNumber(under(r.game, LIVE), null, r.market); if (Number.isFinite(v)) (by[r.market] = by[r.market] || []).push([v, r.projection]); } console.log("The bare formula against the page's own number (not played again: " + NOT_PLAYED.join(", ") + "):"); for (const k of Object.keys(by).sort()) { const x = gaps(by[k]); console.log("  " + k + ": " + x.n + " predictions, usual difference " + r3(x.middle) + ", nine of ten within " + r3(x.nineOfTen)); } }
   /* the app's own inputs, its finished games, and the bookmaker's line */
@@ -131,7 +131,7 @@ async function runCheck() {
   }
   console.log("Picks each strength would have made on these games (main line, today's thresholds): won of made");
   for (const m of Object.keys(score).sort()) console.log("  " + m + ": " + score[m][0].n + " lines | " + score[m].map((x, i) => kinds[i][0] + " " + x.w + " of " + (x.w + x.l) + (x.w + x.l ? " (" + (100 * x.w / (x.w + x.l)).toFixed(1) + "%)" : "")).join(" | "));
-  show("Your own finished games with a line, average miss:", rows); show("The same, only games of last ten full lists:", rows.filter((r) => r.seriesDepth >= 10));
+  show("Your own finished games with a line, average miss:", rows); show("The same, only games of last five full lists:", rows.filter((r) => r.seriesDepth >= 10));
 }
 /* each part runs even when the one before it failed: yesterday's seasons can still be played again */
 const jobs = [["--fill", runFill], ["--replay", runReplay], ["--check", runCheck]].filter((x) => process.argv.includes(x[0])); let failed = 0;

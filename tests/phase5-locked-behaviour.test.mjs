@@ -21,7 +21,7 @@ const run = (code, ctx = {}) => { const c = vm.createContext(Object.assign({ con
   ok("agree: FAIL beats a passing form", rule.engineRule.agree({ status: "FAIL", decided: 5 }, { status: "PASS" }) === "meetings");
   ok("agree: PASS + PASS stands", rule.engineRule.agree({ status: "PASS", decided: 5 }, { status: "PASS" }) === "");
 
-  const gateCode = seg("function bbH2HFinalEvaluate(p) {", "/* the last ten games of both teams")
+  const gateCode = seg("function bbH2HFinalEvaluate(p) {", "/* the last five games of both teams")
     + seg("function bbH2HFinalGate(picks, league) {", "window.bbH2HFinalGate");
   const mkCtx = (gap) => run(gateCode, {
     engineRule: rule.engineRule,

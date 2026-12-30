@@ -107,7 +107,7 @@ const keys = Object.keys(app);
 if (!keys.length) L.push("(nothing promoted to applied yet)");
 keys.forEach(k => {
 const a = app[k];
-L.push("  " + k + " \u2192 offense " + a.offense + " \u00b7 H2H " + a.h2h + " \u00b7 last 10 games");
+L.push("  " + k + " \u2192 offense " + a.offense + " \u00b7 H2H " + a.h2h + " \u00b7 last 5 games");
 });
 } catch (_e5) { L.push("(applied settings section unavailable: " + _e5 + ")"); }
 try {

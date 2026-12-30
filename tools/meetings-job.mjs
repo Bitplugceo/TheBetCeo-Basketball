@@ -1,9 +1,9 @@
 /* Design: Audit issue 101. The games two teams played against each other are weighed by their date (the newer, the heavier). The page once took a second list of weights for them
-   and never used it: the weights of the last ten games, by place in the list and not by date. This job plays every stored past season again (tools/backtest-core.mjs) with the
+   and never used it: the weights of the last five games, by place in the list and not by date. This job plays every stored past season again (tools/backtest-core.mjs) with the
    meetings weighed both ways and shows how far each was off. It only reads, stores nothing and changes no prediction.  CF_TOKEN=... CF_ACC=... node tools/meetings-job.mjs */
 import fs from "fs"; import { Worker, isMainThread, parentPort, workerData } from "worker_threads"; import { fileURLToPath } from "url"; import { createRequire } from "module"; const require = createRequire(import.meta.url), E = require("../shared/bb-evidence-engine.js");
 import { openStore } from "./r2-store.mjs"; import { SS_PREFIX } from "./season-store.mjs"; import { appRules, replay, under, LIVE, LATER_FROM } from "./backtest-core.mjs";
-export const WAYS = [["by date (live)", null], ["all alike (the weights of the last ten as they stand now)", 1], ["0.9 a place", 0.9], ["0.8 a place", 0.8], ["0.75 a place", 0.75]], SHOWN = ["ft", "team_a", "team_b", "winner", "h1", "h2"], PER = ["ft", "h1", "h2"];
+export const WAYS = [["by date (live)", null], ["all alike (the weights of the last five as they stand now)", 1], ["0.9 a place", 0.9], ["0.8 a place", 0.8], ["0.75 a place", 0.75]], SHOWN = ["ft", "team_a", "team_b", "winner", "h1", "h2"], PER = ["ft", "h1", "h2"];
 /* one competition: [games, sum of the live miss, and for each other way the sum, the squares and the products with the games] by market and by before or after the split; games of one week count as one group */
 export function compare(file, rules) {
   const out = {}; let week = -1, group = {}; const shut = () => { for (const k of Object.keys(group)) { const g = group[k], o = out[k] || (out[k] = { n: 0, nn: 0, miss: 0, d: WAYS.map(() => 0), ss: WAYS.map(() => 0), sn: WAYS.map(() => 0) }); o.n += g.n; o.nn += g.n * g.n; o.miss += g.miss; g.d.forEach((d, i) => { o.d[i] += d; o.ss[i] += d * d; o.sn[i] += d * g.n; }); } group = {}; };

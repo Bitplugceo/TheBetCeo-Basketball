@@ -63,7 +63,7 @@ if (!fetchAuditIssues.includes(missingMsg)) fetchAuditIssues.push(missingMsg);
 setFetchAuditIssues(fetchAuditIssues);
 if (!messages.includes(missingMsg)) messages.push(missingMsg);
 }
-[ [ "A", teamAName ], [ "B", teamBName ] ].forEach(([ side, name ]) => { const n = bbL10Note(side, name); if (n && !messages.includes(n)) messages.push(n); });
+[ [ "A", teamAName ], [ "B", teamBName ] ].forEach(([ side, name ]) => { const n = bbL5Note(side, name); if (n && !messages.includes(n)) messages.push(n); });
 const compactFetchStatus = buildCompactFetchStatus(messages, fetchAuditIssues);
 const statusClass = bbFetchStatusClass(allGood, messages, fetchAuditIssues);
 setStatusHTML(compactFetchStatus ? `<div style="font-weight:bold;">${compactFetchStatus}</div>` : "", statusClass);

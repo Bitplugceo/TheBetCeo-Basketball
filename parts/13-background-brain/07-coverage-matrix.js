@@ -14,7 +14,7 @@
         scope: key, league: league, competitionId: comp, market: market,
         rows: 0, events: {}, settledEvents: {}, verifiedSettledEvents: {},
         play: 0, noPlay: 0, wins: 0, losses: 0, pushes: 0,
-        withLine: 0, l10Complete: 0, l5Only: 0,
+        withLine: 0, l5Complete: 0, l5Only: 0,
         verified: 0, partial: 0, quarantined: 0, unrepairable: 0, disabledScopeRows: 0
       });
     }
@@ -26,7 +26,7 @@
         s.events[r.eventKey] = 1;
         if (r.decision === "NO PLAY") s.noPlay++; else s.play++;
         if (r.line !== null) s.withLine++;
-        if (r.seriesDepth >= WINDOW) s.l10Complete++;
+        if (r.seriesDepth >= WINDOW) s.l5Complete++;
         else if (r.seriesDepth >= 5) s.l5Only++;
         if (!r.leagueAllowed) s.disabledScopeRows++;
         s[{ VERIFIED: "verified", PARTIAL: "partial", QUARANTINED: "quarantined", UNREPAIRABLE: "unrepairable" }[r.quality]]++;
@@ -48,7 +48,7 @@
         league: s.league, competitionId: s.competitionId, market: s.market,
         rows: s.rows, uniqueEvents: Object.keys(s.events).length, settledEvents: Object.keys(s.settledEvents).length,
         verifiedSettledEvents: ve, play: s.play, noPlay: s.noPlay, wins: s.wins, losses: s.losses, pushes: s.pushes,
-        withLine: s.withLine, l10Complete: s.l10Complete, l5Only: s.l5Only,
+        withLine: s.withLine, l5Complete: s.l5Complete, l5Only: s.l5Only,
         verified: s.verified, partial: s.partial, quarantined: s.quarantined, unrepairable: s.unrepairable,
         disabledScopeRows: s.disabledScopeRows, tier: tierOf(ve)
       };

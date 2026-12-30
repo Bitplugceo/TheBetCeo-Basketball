@@ -41,5 +41,5 @@ for (const [file, every, first] of [["shared/brain-watch.js", 30, 6000], ["share
 
 /* 5. nothing dead */
 { const page = text("index.html"), dep = text(".github/workflows/deploy-worker.yml"), all = text("new-worker.js") + fs.readdirSync(new URL("worker/", HERE)).filter((f) => /\.js$/.test(f)).map((f) => text("worker/" + f)).join("\n"), sent = [...dep.matchAll(/secret put (\w+)/g)].map((x) => x[1]); ok("every secret the deploy hands over is read by the worker", sent.length >= 4 && sent.every((s) => all.includes(s)), sent.filter((s) => !all.includes(s)));
-  ok("l10-incomplete is gone from the page", !page.includes("l10-incomplete")); }
+  ok("l5-incomplete is gone from the page", !page.includes("l5-incomplete")); }
 console.log("proven fixes: " + pass + " passed, " + fail + " failed"); process.exit(fail ? 1 : 0);

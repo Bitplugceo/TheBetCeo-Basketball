@@ -11,7 +11,7 @@ const few = (t) => { const n = {}; for (const x of t.matchAll(/(FT|1H|2H|Q\d)(?:
 /* the reason of a no-play in a few general words, and whether it is a technical one */
 export function reasonOf(m, b) {
   let t = String((m && (m.reason || m.noPlayReason)) || "").replace(/^NO PLAY\s*[—-]+\s*/i, "").trim(); if (!t) return ["no reason saved", false]; for (const n of [b && b.homeTeam, b && b.awayTeam]) if (n) t = t.split(String(n)).join("TEAM");
-  if (/VERIFIED L10/i.test(t)) { const s = /store read-back/i.test(t) ? "not stored" : /season (window|identity)/i.test(t) ? "season not sure" : /game IDs|record missing|state missing/i.test(t) ? "games not checked" : /period format/i.test(t) ? "periods unknown" : /stale|previous fetch|different fixture|does not match|belongs to/i.test(t) ? "from another game" : /\/10\)/.test(t) ? "fewer than ten" + few(t) : /mixed competition/i.test(t) ? "from several competitions" : /competition identity/i.test(t) ? "competition not sure" : /duplicate/i.test(t) ? "one game twice" : "other"; return ["last ten games: " + s, technical(t)]; }
+  if (/VERIFIED L5/i.test(t)) { const s = /store read-back/i.test(t) ? "not stored" : /season (window|identity)/i.test(t) ? "season not sure" : /game IDs|record missing|state missing/i.test(t) ? "games not checked" : /period format/i.test(t) ? "periods unknown" : /stale|previous fetch|different fixture|does not match|belongs to/i.test(t) ? "from another game" : /\/10\)/.test(t) ? "fewer than ten" + few(t) : /mixed competition/i.test(t) ? "from several competitions" : /competition identity/i.test(t) ? "competition not sure" : /duplicate/i.test(t) ? "one game twice" : "other"; return ["last five games: " + s, technical(t)]; }
   const g = t.replace(/[-+−]?\d+([.,]\d+)?%?/g, "#").replace(/\s+/g, " ").trim().slice(0, 100); return [g || "other", technical(t)];
 }
 /* how many markets with a line have a price of their own bookmaker, and for how many of the others another bookmaker lists the same line (shadow): counts only */
@@ -26,7 +26,7 @@ export function gates(rows, now) {
   for (const b of rows) { if (!(Number(b.eventDateMs) > now)) continue; for (const m of b.markets || []) {
     if (!m) continue; const t = String(m.reason || m.noPlayReason || ""), play = !!m.pick && !/^(NO PLAY|—|-|NaN)$/i.test(String(m.pick).trim()), M = o.market[m.marketKey] || (o.market[m.marketKey] = { n: 0, line: 0, play: 0, pauseOnly: 0 }); o.n++; M.n++; if (m.line != null && m.line !== "" && isFinite(Number(m.line))) M.line++;
     if (play) { o.play++; M.play++; continue; } const p = /auto-paused/i.test(t) || /is on hold/i.test(t), rest = t.replace(/\s*Also auto-paused:[\s\S]*$/i, "").trim(), own = p && (!rest || /^auto-paused/i.test(rest)); if (p) o.paused++; if (own) { o.pauseOnly++; M.pauseOnly++; }
-    const w = own ? "pause alone" : /H2H/i.test(rest) ? "meetings" : /RECENT FORM|FORM_FAIL/i.test(rest) ? "last ten games" : /pays too little/i.test(rest) ? "price" : /edge/i.test(rest) ? "edge" : /None of the three|no line/i.test(rest) ? "no bookmaker line" : rest ? "other" : "no reason said"; o.by[w] = (o.by[w] || 0) + 1; } }
+    const w = own ? "pause alone" : /H2H/i.test(rest) ? "meetings" : /RECENT FORM|FORM_FAIL/i.test(rest) ? "last five games" : /pays too little/i.test(rest) ? "price" : /edge/i.test(rest) ? "edge" : /None of the three|no line/i.test(rest) ? "no bookmaker line" : rest ? "other" : "no reason said"; o.by[w] = (o.by[w] || 0) + 1; } }
   return o;
 }
 export function summary(rows, now) {

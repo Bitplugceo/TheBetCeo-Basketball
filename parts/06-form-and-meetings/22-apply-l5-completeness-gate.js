@@ -14,7 +14,7 @@ high: L,
 isRange: false
 } : null;
 }
-function bbApplyL10CompletenessGate(picks) {
+function bbApplyL5CompletenessGate(picks) {
 if (!Array.isArray(picks)) return picks;
 if (typeof document === "undefined") return picks;
 const _doc = document;
@@ -53,32 +53,32 @@ if (n != null && n < required) missing.push(teamName + " " + field[0] + " (" + n
 });
 });
 try {
-if (typeof window !== "undefined" && window && window.__bbL10Verified) {
-const _v = window.__bbL10Verified;
+if (typeof window !== "undefined" && window && window.__bbL5Verified) {
+const _v = window.__bbL5Verified;
 const _age = Number.isFinite(Number(_v.at)) ? Date.now() - Number(_v.at) : NaN;
-if (!Number.isFinite(_age) || _age < -6e4 || _age > 864e5) missing.push("verified L10 state stale (re-run Fetch Stats)");
+if (!Number.isFinite(_age) || _age < -6e4 || _age > 864e5) missing.push("verified L5 state stale (re-run Fetch Stats)");
 const _gateCurGen = typeof window.__espnCoreFetchGen === "number" ? window.__espnCoreFetchGen : null;
-if (_v.matchGen != null && _gateCurGen != null && Number(_v.matchGen) !== Number(_gateCurGen)) missing.push("verified L10 evidence belongs to a previous fetch (re-run Fetch Stats)");
-if (_v.league != null && String(_v.league) !== _gateLeague) missing.push("verified L10 evidence belongs to league \"" + String(_v.league) + "\", current league is \"" + (_gateLeague || "(none)") + "\" (re-run Fetch Stats)");
+if (_v.matchGen != null && _gateCurGen != null && Number(_v.matchGen) !== Number(_gateCurGen)) missing.push("verified L5 evidence belongs to a previous fetch (re-run Fetch Stats)");
+if (_v.league != null && String(_v.league) !== _gateLeague) missing.push("verified L5 evidence belongs to league \"" + String(_v.league) + "\", current league is \"" + (_gateLeague || "(none)") + "\" (re-run Fetch Stats)");
 const _gateSel = typeof selectedTeamIds !== "undefined" && selectedTeamIds ? selectedTeamIds : null;
 if (_gateSel && _v.teamIds && typeof _v.teamIds === "object") {
 [["A"], ["B"]].forEach(pair => {
 const vId = String(_v.teamIds[pair[0]] || "");
 const sId = String(_gateSel[pair[0]] != null && _gateSel[pair[0]] !== "" ? _gateSel[pair[0]] : _gateSel[pair[0].toLowerCase()] || "");
-if (vId && sId && vId !== sId) missing.push("verified L10 evidence team " + pair[0] + " ID " + vId + " does not match current team ID " + sId + " (re-run Fetch Stats)");
+if (vId && sId && vId !== sId) missing.push("verified L5 evidence team " + pair[0] + " ID " + vId + " does not match current team ID " + sId + " (re-run Fetch Stats)");
 });
 }
 try {
 const _gateFx = typeof getCurrentFixtureMeta === "function" ? (getCurrentFixtureMeta() || {}) : {};
 const _gateFxEv = String(_gateFx.eventId || "");
-if (_gateFxEv && _v.fixtureEventId && String(_v.fixtureEventId) !== _gateFxEv) missing.push("verified L10 evidence belongs to a different fixture (re-run Fetch Stats)");
+if (_gateFxEv && _v.fixtureEventId && String(_v.fixtureEventId) !== _gateFxEv) missing.push("verified L5 evidence belongs to a different fixture (re-run Fetch Stats)");
 } catch (_eGateFx) {}
 [["A", "teamAName"], ["B", "teamBName"]].forEach(pair => {
 const nameEl = _doc.getElementById(pair[1]);
 const teamName = nameEl && nameEl.value ? String(nameEl.value).trim() : "Team " + pair[0];
 const s = _v[pair[0]];
 if (!s || typeof s !== "object") {
-missing.push(teamName + ": verified L10 record missing");
+missing.push(teamName + ": verified L5 record missing");
 return;
 }
 const ids = Array.isArray(s.ids) ? s.ids.map(x => String(x)).filter(Boolean) : [];
@@ -89,16 +89,16 @@ if (s.status !== "CURRENT_SEASON_ONLY") missing.push(teamName + " season window 
 const comps = Array.isArray(s.competitionIds) ? s.competitionIds.filter(Boolean) : [];
 if (!comps.length) missing.push(teamName + " competition identity unverified");
 else if (new Set(comps).size !== 1) missing.push(teamName + " mixed competition identities in window");
-if (s.storeOk !== true) missing.push(teamName + ": " + (s.error || "BBLast10 store read-back failed"));
+if (s.storeOk !== true) missing.push(teamName + ": " + (s.error || "BBLast5 store read-back failed"));
 });
 } else {
-missing.push("verified L10 state missing (re-run Fetch Stats)");
+missing.push("verified L5 state missing (re-run Fetch Stats)");
 }
 } catch (_eGateV) {
-missing.push("verified L10 state could not be read");
+missing.push("verified L5 state could not be read");
 }
 if (!missing.length) return picks;
-const note = "NO PLAY \u2014 INCOMPLETE VERIFIED L10: " + missing.join(", ");
+const note = "NO PLAY \u2014 INCOMPLETE VERIFIED L5: " + missing.join(", ");
 picks.forEach(p => {
 try {
 if (!p || p.pick === "NO PLAY" || p.pick === "\u2014") return;

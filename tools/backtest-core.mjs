@@ -78,7 +78,7 @@ export function replay(file, rules, each, settings = SETTINGS) {
   close(); return out;
 }
 
-/* which stored game belongs to a saved prediction of the app: the one near that time whose teams had the same last ten games. n: how many of the 40
+/* which stored game belongs to a saved prediction of the app: the one near that time whose teams had the same last five games. n: how many of the 40
    numbers are equal; flip: the app's first team was the away side there */
 export function linkSaved(file, rules, saved) {
   const best = new Map(), list = (L, k) => L.slice(0, FULL).map((g) => g[k][0]), same = (x, y) => { let n = 0; for (let i = 0; i < FULL; i++) if (x[i] === y[i]) n++; return n; };

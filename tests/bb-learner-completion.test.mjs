@@ -132,7 +132,7 @@ function thrRec(i, edge, win, start, league) {
   /* a league where every team has only six games: Last-10 is never judged; no Last-10 candidate is preferred on them */
   const short = E.flatten(lg("lu", 0, 300, 5).map((b) => { const s = b.omegaCtx.series.ft; ["aS", "aA", "bS", "bA"].forEach((k) => (s[k] = s[k].slice(0, 6))); return b; }));
   const sx = E.projectionExperiment(short, "lu|ft", { grid: grid, baseline: { window: 5, wOff: 0.5, hCap: 0.35, lam: 0.8 } });
-  ok(sx.windowEvidence.last10Events === 0 && sx.windowEvidence.last5OnlyEvents === 300 && !(sx.candidateCfg && sx.candidateCfg.window === 10) && !(sx.validation || []).some((v) => v.cfg.window === 10), "six-game histories: zero Last-10 evidence and no Last-10 candidate (" + JSON.stringify(sx.windowEvidence) + ")");
+  ok(sx.windowEvidence.last5Events === 0 && sx.windowEvidence.last5OnlyEvents === 300 && !(sx.candidateCfg && sx.candidateCfg.window === 10) && !(sx.validation || []).some((v) => v.cfg.window === 10), "six-game histories: zero Last-10 evidence and no Last-10 candidate (" + JSON.stringify(sx.windowEvidence) + ")");
 }
 /* ---------- D5: partial pooling is real, training-only, format-aware ---------- */
 {

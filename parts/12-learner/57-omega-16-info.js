@@ -3,7 +3,7 @@ const INFO = {
 settleCoverage: { title: "Settlement coverage", body: "<p>How many saved games still wait for a final result, by league, and which ones no source could settle.</p>" },
 decisionInventory: { title: "Decision categories", body: "<p>How many saved markets were played and how many each rule stopped. A stopped pick is checked against the real result too.</p>" },
 edgeLab: { title: "Edge Lab", body: "<p>Studies of the finished picks: how losses happened, pairs of teams, sizes of lines, rest days. They describe the past and change no pick.</p>" },
-inputRepair: { title: "Input repair", body: "<p>What the engine completed or corrected in the last ten games of saved predictions.</p>" },
+inputRepair: { title: "Input repair", body: "<p>What the engine completed or corrected in the last five games of saved predictions.</p>" },
 engineHealthLearner: { title: "Engine health", body: "<p>The present state of the engine: feeds, saving and errors.</p>" },
 liveNow: {
 title: "What is live now",

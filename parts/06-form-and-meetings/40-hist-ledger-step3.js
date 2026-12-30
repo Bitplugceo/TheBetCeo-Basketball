@@ -4,7 +4,7 @@
 
 (function (root) {
   "use strict";
-  /* the name of stored data: it holds the last 10 games (MAX_WINDOW), not 20; a new name would lose what is saved */
+  /* the name of stored data: it holds the last 5 games (MAX_WINDOW), not 20; a new name would lose what is saved */
   var LS_KEY = "BB_LAST20_V1";
   var MAX_WINDOW = 10, MAX_TEAMS = 60;
   var SCHEMA = "bb-last20-v1";
@@ -129,7 +129,7 @@
   };
 
   if (typeof module !== "undefined" && module.exports) module.exports = api;
-  root.BBLast10 = api;
+  root.BBLast5 = api;
 })(typeof window !== "undefined" ? window : globalThis);
 
 (function (root) {
@@ -145,12 +145,12 @@
       var req = parseInt(span.getAttribute("data-required"), 10) || REQUIRED;
       var h2hNote = span.getAttribute("data-h2h") === "1";
       var label = bad ? r.err : h2hNote ? (n >= 2 ? n + "/" + req + " USED" : n + " (needs 2+)") : n >= req ? (n + "/" + req + " VERIFIED") : (n + "/" + req + " INCOMPLETE");
-      /* Design: a box says how many games of this season there are, and never calls older games or a gap in the last ten verified. */
-      if (!bad && !h2hNote && root.GamesUsed && typeof bbL10State === "function") { var own = /^([ab])(?:FT|1H|2H|Q[1-4])(?:Scored|Allowed)(Home|Away)?$/.exec(input.id), st = own ? bbL10State(own[1].toUpperCase()) : null; if (st) label = (own[2] ? n && n < req && st.seasonId ? n + "/" + req + " THIS SEASON" : "" : root.GamesUsed.count({ n: n, need: req, season: st.season, whole: st.whole })) || label; }
+      /* Design: a box says how many games of this season there are, and never calls older games or a gap in the last five verified. */
+      if (!bad && !h2hNote && root.GamesUsed && typeof bbL5State === "function") { var own = /^([ab])(?:FT|1H|2H|Q[1-4])(?:Scored|Allowed)(Home|Away)?$/.exec(input.id), st = own ? bbL5State(own[1].toUpperCase()) : null; if (st) label = (own[2] ? n && n < req && st.seasonId ? n + "/" + req + " THIS SEASON" : "" : root.GamesUsed.count({ n: n, need: req, season: st.season, whole: st.whole })) || label; }
       var short = !bad && !h2hNote && n > 0 && n < req && / INCOMPLETE$/.test(label);
       if (span.textContent !== label) {
         if (short) {
-          span.innerHTML = '<span class="l10-count-short">' + n + '</span>/' + req + ' INCOMPLETE';
+          span.innerHTML = '<span class="l5-count-short">' + n + '</span>/' + req + ' INCOMPLETE';
         } else {
           span.textContent = label;
         }

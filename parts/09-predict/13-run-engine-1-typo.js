@@ -88,7 +88,7 @@ el.style.display = "";
 el.style.color = "#d98a00";
 el.textContent = "· manual · unverified" + _suffix;
 }
-engineDebug("manual/mixed history is user-asserted: strict L10 and prediction-cutoff compliance are not claimed", {
+engineDebug("manual/mixed history is user-asserted: strict L5 and prediction-cutoff compliance are not claimed", {
 side: side,
 markets: _unverifiedMarkets
 });

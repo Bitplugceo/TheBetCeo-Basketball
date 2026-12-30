@@ -1,5 +1,5 @@
 /* PART of index.html. */
-function bbStrictL10Window(games, fixtureSeasonId) {
+function bbStrictL5Window(games, fixtureSeasonId) {
 const REQUIRED = 5;
 const _bbSeen10 = new Set;
 const list = (Array.isArray(games) ? games : []).filter(g => {
@@ -41,7 +41,7 @@ _fx = typeof getCurrentFixtureMeta === "function" ? getCurrentFixtureMeta() || {
 } catch (_eFxSeasonP) {}
 return String(_fx.seasonId || "");
 }
-function bbStrictL10FromProviderRows(rows, seasonId, seasonKnown) {
+function bbStrictL5FromProviderRows(rows, seasonId, seasonKnown) {
 const list = (Array.isArray(rows) ? rows : []).map(r => ({
 eventId: String(r && r.id != null ? r.id : ""),
 ts: Date.parse(String(r && r.date || "")),
@@ -80,9 +80,9 @@ resolution = "provider_active_season_stale";
 }
 }
 }
-return { strict: bbStrictL10Window(list, target), seasonResolution: resolution };
+return { strict: bbStrictL5Window(list, target), seasonResolution: resolution };
 }
-async function bbPersistProviderL10Window(providerName, leagueKey, teamId, stats) {
+async function bbPersistProviderL5Window(providerName, leagueKey, teamId, stats) {
 const result = {
 attempted: false,
 ok: false,
@@ -96,7 +96,7 @@ store: null
 };
 try {
 if (!stats || !Array.isArray(stats.strictPool) || !stats.strictPool.length) {
-result.error = "no eligible provider rows for strict L10 selection";
+result.error = "no eligible provider rows for strict L5 selection";
 return result;
 }
 let _provSeason = "";
@@ -104,7 +104,7 @@ try {
 if (typeof bbProviderSeasonId === "function") _provSeason = String(bbProviderSeasonId(providerName, leagueKey) || "");
 } catch (_eProvSeasonP) {}
 const _fxSource = String((typeof getCurrentFixtureMeta === "function" && getCurrentFixtureMeta() || {}).sourceProvider || "").toLowerCase();
-const sel = bbStrictL10FromProviderRows(stats.strictPool, _provSeason, !!_provSeason && (providerName !== "sportradar" || _fxSource === "sportradar"));
+const sel = bbStrictL5FromProviderRows(stats.strictPool, _provSeason, !!_provSeason && (providerName !== "sportradar" || _fxSource === "sportradar"));
 result.strict = sel.strict;
 result.seasonResolution = sel.seasonResolution;
 const winIds = sel.strict.window.map(g => String(g.eventId));
@@ -113,7 +113,7 @@ const winRows = winIds.map(id => rowById.get(id)).filter(Boolean);
 result.ftCount = winRows.filter(r => r.regulationVerified === true).length;
 result.h1Count = winRows.filter(r => Number.isInteger(r.h1m) && Number.isInteger(r.h1o) && Number.isInteger(r.h2m) && Number.isInteger(r.h2o)).length;
 result.qCount = winRows.filter(r => Array.isArray(r.qm) && r.qm.length === 4 && Array.isArray(r.qo) && r.qo.length === 4 && r.qm.every(Number.isInteger) && r.qo.every(Number.isInteger)).length;
-stats.strictL10 = {
+stats.strictL5 = {
 status: sel.strict.status,
 seasonId: sel.strict.seasonId,
 seasonResolution: sel.seasonResolution,
@@ -123,7 +123,7 @@ h1Verified: result.h1Count,
 qVerified: result.qCount
 };
 if (sel.strict.status !== "CURRENT_SEASON_ONLY") {
-result.error = "strict L10 window not current-season-only (" + sel.strict.status + ")";
+result.error = "strict L5 window not current-season-only (" + sel.strict.status + ")";
 return result;
 }
 const _winLen = winIds.length;
@@ -137,24 +137,24 @@ result.whole = Math.min(result.ftCount, result.h1Count, _periodsP === 4 ? result
 const _sumQ = arr => arr.reduce((x, y) => x + y, 0);
 if (_periodsP === 4 && !winRows.every(r => !Array.isArray(r.qm) || !Array.isArray(r.qo) || r.regulationMs == null || (_sumQ(r.qm) === r.regulationMs && (r.regulationOs == null || _sumQ(r.qo) === r.regulationOs)))) _periodGaps.push("quarters do not sum to regulation");
 if (_periodGaps.length) {
-result.error = "strict L10 window incomplete required period data: " + _periodGaps.join(", ");
+result.error = "strict L5 window incomplete required period data: " + _periodGaps.join(", ");
 return result;
 }
-const storeResult = await bbPersistL10WindowESPN(leagueKey, teamId, stats, providerName);
+const storeResult = await bbPersistL5WindowESPN(leagueKey, teamId, stats, providerName);
 result.attempted = storeResult.attempted === true;
 result.ok = storeResult.ok === true;
 result.store = storeResult;
-if (!result.ok) result.error = storeResult.error || "BBLast10 persistence failed";
+if (!result.ok) result.error = storeResult.error || "BBLast5 persistence failed";
 } catch (e) {
 result.error = String(e && e.message || e);
 }
 return result;
 }
-function bbProviderL10SideState(persistResult, pool) {
+function bbProviderL5SideState(persistResult, pool) {
 if (!persistResult || !persistResult.strict) {
 return {
 ids: [],
-status: "PROVIDER_STRICT_L10_UNAVAILABLE",
+status: "PROVIDER_STRICT_L5_UNAVAILABLE",
 seasonId: "",
 seasonResolution: persistResult && persistResult.seasonResolution || "unknown",
 competitionIds: [],
@@ -189,31 +189,31 @@ error: persistResult.ok === true ? null : persistResult.error || null,
 storeSize: persistResult.store ? Number(persistResult.store.size) || 0 : 0
 };
 }
-function bbWriteProviderL10VerifiedState(providerName, league, fetchGen, teamAId, teamBId, resA, resB, poolA, poolB) {
+function bbWriteProviderL5VerifiedState(providerName, league, fetchGen, teamAId, teamBId, resA, resB, poolA, poolB) {
 try {
 if (typeof window === "undefined" || !window) return;
-const _fxMetaL10p = typeof getCurrentFixtureMeta === "function" ? getCurrentFixtureMeta() || {} : {};
-window.__bbL10Verified = {
+const _fxMetaL5p = typeof getCurrentFixtureMeta === "function" ? getCurrentFixtureMeta() || {} : {};
+window.__bbL5Verified = {
 at: Date.now(),
 matchGen: fetchGen,
 league: String(league || ""),
 provider: String(providerName || ""),
-fixtureEventId: String(_fxMetaL10p.eventId || ""),
+fixtureEventId: String(_fxMetaL5p.eventId || ""),
 teamIds: {
 A: String(teamAId),
 B: String(teamBId)
 },
-A: bbProviderL10SideState(resA, poolA),
-B: bbProviderL10SideState(resB, poolB)
+A: bbProviderL5SideState(resA, poolA),
+B: bbProviderL5SideState(resB, poolB)
 };
-window.__bbL10StoreState = window.__bbL10StoreState || {};
-window.__bbL10StoreState.A = Object.assign({
+window.__bbL5StoreState = window.__bbL5StoreState || {};
+window.__bbL5StoreState.A = Object.assign({
 teamId: String(teamAId),
 leagueKey: String(league || "")
-}, resA && resA.store || { attempted: false, ok: false, error: resA && resA.error || "provider strict L10 unavailable" });
-window.__bbL10StoreState.B = Object.assign({
+}, resA && resA.store || { attempted: false, ok: false, error: resA && resA.error || "provider strict L5 unavailable" });
+window.__bbL5StoreState.B = Object.assign({
 teamId: String(teamBId),
 leagueKey: String(league || "")
-}, resB && resB.store || { attempted: false, ok: false, error: resB && resB.error || "provider strict L10 unavailable" });
-} catch (_eL10p) {}
+}, resB && resB.store || { attempted: false, ok: false, error: resB && resB.error || "provider strict L5 unavailable" });
+} catch (_eL5p) {}
 }

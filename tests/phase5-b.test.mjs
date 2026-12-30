@@ -143,7 +143,7 @@ ok(html.includes("and every six hours on the server.</div>") && !html.includes("
   const E = require("../shared/bb-evidence-engine.js");
   const whyLine = html.split("\n").find((l) => l.startsWith("var why = r.reason"));
   ok(whyLine.includes("FORM_FAIL") && whyLine.includes("H2H_SUPPORT_FAIL") && !whyLine.includes("H2H FINAL GATE"), "271 why line uses first-check codes", whyLine);
-  ok(E.categorizeReason("RECENT FORM: FORM_FAIL — the last ten games do not back this pick: x.").id === "MEETINGS_FORM", "271 form refusal groups as MEETINGS_FORM");
+  ok(E.categorizeReason("RECENT FORM: FORM_FAIL — the last five games do not back this pick: x.").id === "MEETINGS_FORM", "271 form refusal groups as MEETINGS_FORM");
   ok(E.categorizeReason("H2H QUALIFICATION: H2H_SUPPORT_FAIL — only 2 of 5 decided same-market meetings support this pick; 3 of 5 required (0 push(es) excluded).").id === "MEETINGS_FORM", "271 meetings refusal groups as MEETINGS_FORM");
 }
 

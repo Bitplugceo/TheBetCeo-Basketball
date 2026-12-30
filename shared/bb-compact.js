@@ -69,7 +69,7 @@
   }
   /* Design: a NO PLAY that says nothing about the game, only that something was not read, not stored or not checked. Such an answer never takes the place of a real one,
      and the background run predicts the game again. */
-  var FAULT = /store read-back|competition identity unverified|season identity unverified|verified L10 (state|evidence|record)|H2H_PROVIDER_INCOMPLETE|provider response was incomplete|lines? (was|were|is|are) not loaded|not read\b|could not be (read|loaded)|(fetch|request) failed|timed out|duplicate game IDs|SEASON_IDENTITY_UNKNOWN|full statistics unavailable/i;
+  var FAULT = /store read-back|competition identity unverified|season identity unverified|verified L5 (state|evidence|record)|H2H_PROVIDER_INCOMPLETE|provider response was incomplete|lines? (was|were|is|are) not loaded|not read\b|could not be (read|loaded)|(fetch|request) failed|timed out|duplicate game IDs|SEASON_IDENTITY_UNKNOWN|full statistics unavailable/i;
   function technical(reason) { return FAULT.test(String(reason || "")); }
   function pickOf(m) { var p = String(m && m.pick || "").trim(); return /^(NO PLAY|—|-|NaN)?$/i.test(p) ? "" : p; }
   /* Design: records made before the owner's order of 22 Dec 2026 (no buffer) can hold a line up to three steps beside the bookmaker's main line. The record is never rewritten, and
@@ -125,7 +125,7 @@
     if (x.offMain) return "main line";
     if (!seen) return age >= 3 ? "time is up" : "";
     if (Number(seen.missing) > Number(x.capturedAtMs) - 20 * 6e4) return "players out";
-    /* a team that has played since: at once, its last ten games are other ones now */
+    /* a team that has played since: at once, its last five games are other ones now */
 /* LOCKED NOTE #29: chosen by the owner, see LOCKED-NOTES.md. */
     return seen.played ? "new result" : age >= 0.15 && Number(seen.moved) >= 0.5 ? "line moved" : age >= 3 ? "time is up" : "";
   }

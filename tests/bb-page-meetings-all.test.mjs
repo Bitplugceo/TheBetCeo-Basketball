@@ -1,4 +1,4 @@
-/* Browser regression: the meetings (up to ten) and the last ten games are really read in every single market, from the raw games to the answer, by the owner's order of 23 Dec 2026.
+/* Browser regression: the meetings (up to ten) and the last five games are really read in every single market, from the raw games to the answer, by the owner's order of 23 Dec 2026.
    Six of ten behind the pick is enough, five is not; without meetings the form decides alone; a market of one team asks that team only. Synthetic data only, nothing leaves the page. */
 import { createRequire } from "module"; import path from "node:path"; import { fileURLToPath } from "node:url";
 const { chromium } = createRequire(import.meta.url)("playwright"), file = "file://" + path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "index.html");

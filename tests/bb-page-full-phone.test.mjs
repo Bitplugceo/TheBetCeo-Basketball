@@ -1,4 +1,4 @@
-/* Browser regression: a full phone storage never costs a prediction (22 Dec: the saved copy of the screen took 4 of the 5 million characters, the last ten games
+/* Browser regression: a full phone storage never costs a prediction (22 Dec: the saved copy of the screen took 4 of the 5 million characters, the last five games
    could not be stored any more and every pick became NO PLAY). Synthetic data only. */
 import { createRequire } from "module"; import fs from "node:fs"; import path from "node:path"; import { fileURLToPath } from "node:url";
 const { chromium } = createRequire(import.meta.url)("playwright"), root = path.join(path.dirname(fileURLToPath(import.meta.url)), ".."), html = fs.readFileSync(path.join(root, "index.html"), "utf8");
@@ -10,7 +10,7 @@ page = context.pages()[0] || await context.newPage(); page.on("pageerror", (e) =
 /* the app is closed: the whole browser ends and starts again with the same phone behind it */
 const reopen = async () => { await context.close(); await start(); await open(); };
 await start();
-const open = async () => { await page.goto("http://phone.test/"); await page.waitForFunction(() => window.BBLast10 && window.bbDurable && window.bbDurable.status().hydrated && typeof bbApplyL10CompletenessGate === "function", { timeout: 40000 }); };
+const open = async () => { await page.goto("http://phone.test/"); await page.waitForFunction(() => window.BBLast5 && window.bbDurable && window.bbDurable.status().hydrated && typeof bbApplyL5CompletenessGate === "function", { timeout: 40000 }); };
 /* the phone as it was: a screen copy of four million characters, and other values up to the brim */
 await page.goto("http://phone.test/empty");
 const before = await page.evaluate(() => {
@@ -27,14 +27,14 @@ const gate = await page.evaluate(() => {
   const frame = document.createElement("iframe"); frame.src = "about:blank"; document.body.appendChild(frame); const plain = frame.contentWindow.Storage.prototype.setItem;
   let n = 1 << 20, i = 0; while (n >= 8) { try { plain.call(localStorage, "OTHER_" + i++, "o".repeat(n)); } catch (_e) { n >>= 1; } } frame.remove();
   const games = (t) => Array.from({ length: 10 }, (_, k) => ({ id: t + k, completedAt: Date.now() - (k + 1) * 864e5, homeAway: "home", homeScore: 80 + k, awayScore: 70, opponent: "9", leagueKey: "ncaa", seasonId: "2027", provider: "espn", verified: true }));
-  const A = BBLast10.recordGames("ncaa", "1", games("a")), B = BBLast10.recordGames("ncaa", "2", games("b")), read = BBLast10.getWindow("ncaa", "1").length;
+  const A = BBLast5.recordGames("ncaa", "1", games("a")), B = BBLast5.recordGames("ncaa", "2", games("b")), read = BBLast5.getWindow("ncaa", "1").length;
   const ls = document.getElementById("leagueSelect"); if (!Array.from(ls.options).some((o) => o.value === "ncaa")) { const o = document.createElement("option"); o.value = "ncaa"; ls.appendChild(o); } ls.value = "ncaa";
   const v = Array.from({ length: 10 }, (_, k) => 70 + k).join(","); ["a", "b"].forEach((s) => ["FTScored", "FTAllowed", "1HScored", "1HAllowed", "2HScored", "2HAllowed"].forEach((f) => { const el = document.getElementById(s + f); if (el) el.value = v; }));
-  const side = (t, r) => ({ ids: games(t).map((g) => g.id), status: "CURRENT_SEASON_ONLY", seasonId: "2027", competitionIds: ["ncaa"], storeOk: r.ok === true }); const verified = { at: Date.now(), league: "ncaa", teamIds: { A: "", B: "" }, A: side("a", A), B: side("b", B) }; window.__bbL10Verified = verified;
-  const pick = () => [{ marketKey: "ft", name: "FT Total", pick: "UNDER 154.5", line: 154.5, edge: -5.04, projection: 149.5 }]; const picks = bbApplyL10CompletenessGate(pick()); verified.A.storeOk = false; const wrong = bbApplyL10CompletenessGate(pick());
+  const side = (t, r) => ({ ids: games(t).map((g) => g.id), status: "CURRENT_SEASON_ONLY", seasonId: "2027", competitionIds: ["ncaa"], storeOk: r.ok === true }); const verified = { at: Date.now(), league: "ncaa", teamIds: { A: "", B: "" }, A: side("a", A), B: side("b", B) }; window.__bbL5Verified = verified;
+  const pick = () => [{ marketKey: "ft", name: "FT Total", pick: "UNDER 154.5", line: 154.5, edge: -5.04, projection: 149.5 }]; const picks = bbApplyL5CompletenessGate(pick()); verified.A.storeOk = false; const wrong = bbApplyL5CompletenessGate(pick());
   return { A, B, read, pick: picks[0].pick, note: picks[0].note || "", wrong: wrong[0].pick };
 });
-ok("the last ten games count as read although the full phone could not store them", gate.A.ok === true && gate.B.ok === true && gate.read === 10, gate);
+ok("the last five games count as read although the full phone could not store them", gate.A.ok === true && gate.B.ok === true && gate.read === 10, gate);
 ok("a full phone turns no pick into NO PLAY", gate.pick === "UNDER 154.5", gate);
 ok("games that really were not read back still block the pick", gate.wrong === "NO PLAY", gate);
 
@@ -55,7 +55,7 @@ ok("picks get their room, the cache moves to the large storage and is still read
 await open(); /* loaded again */ const again2 = await page.evaluate(() => localStorage.length > 0); await reopen();
 ok("a reload keeps the values", again2);
 ok("the moved cache is there after the next start", await page.evaluate(() => localStorage.getItem("BB_SPORTY_MATCHES") === JSON.stringify({ x: "m".repeat(6e5) })));
-ok("only the teams looked at last are kept", await page.evaluate(() => { for (let i = 0; i < 90; i++) BBLast10.recordGames("nba", "t" + i, [{ id: "g" + i, completedAt: Date.now() - 864e5, homeAway: "home", homeScore: 100, awayScore: 90 }]); return Object.keys(BBLast10._state().teams).length <= 60 && BBLast10.getWindow("nba", "t89").length === 1; }));
+ok("only the teams looked at last are kept", await page.evaluate(() => { for (let i = 0; i < 90; i++) BBLast5.recordGames("nba", "t" + i, [{ id: "g" + i, completedAt: Date.now() - 864e5, homeAway: "home", homeScore: 100, awayScore: 90 }]); return Object.keys(BBLast5._state().teams).length <= 60 && BBLast5.getWindow("nba", "t89").length === 1; }));
 /* two open tabs on a full phone: the newer value of the other one counts, and its deletion too */
 await page.evaluate(() => { let n = 1 << 20, i = 0; while (n >= 8) { try { localStorage.setItem("BB_MORE_" + i++, "o".repeat(n)); } catch (_e) { n >>= 1; } if (window.bbDurable.status().fullSaves) break; } });
 const K = "BB_TWO_TABS_TEST", BIGV = 7e5, put = (p, w) => p.evaluate(async ([K, w, n]) => { localStorage.setItem(K, w + "x".repeat(n)); await window.bbDurable.flush(); }, [K, w, BIGV]), get = (p) => p.evaluate(([K, n]) => { const v = localStorage.getItem(K); return v === null ? "null" : ["first ", "second"].find((w) => v === w + "x".repeat(n)) || "another text of " + v.length; }, [K, BIGV]);

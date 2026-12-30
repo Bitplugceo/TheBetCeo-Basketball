@@ -1,7 +1,7 @@
 /* PART of index.html. */
 /* Design (owner's order of 30 Dec 2026): the markets without a box of their own (shared/more-markets.js) as normal predictions. Every one stands on a line and a price a bookmaker shows now; without
    one there is no pick. The points come out of the same played-through games as all other markets, so they never contradict them; the winning margin and all quarters keep the rule of the server's own
-   test on past games (tools/specials-core.mjs), the longest run, assists, free throws and 2-pointers its numbers from the box scores. A pick needs its chance, the engine's 60% rule in the last ten
+   test on past games (tools/specials-core.mjs), the longest run, assists, free throws and 2-pointers its numbers from the box scores. A pick needs its chance, the engine's 60% rule in the last five
    games of both teams and in the meetings, and a price at which it pays. */
 var BB_MORE_NONE = "None of the three bookmakers shows a line with a price for this market now.", BB_MORE_NOBODY = "None of the three bookmakers has this market.";
 /* the kept lines of the game that is open */
@@ -11,7 +11,7 @@ if (!stash || !v || !fv || String(v.fixture) !== fv || String(v.league) !== Stri
 Object.keys(stash).forEach(function(k) { var x = stash[k]; if (x && x.lines && String(x.eventId) === String(v.eventId) && String(x.fixture) === fv && (!e || Number(x.at) > Number(e.at))) e = x; });
 return { why: e ? "" : "EVENT_NOT_IN_LINE_STASH", e: e };
 }
-/* the last ten games of both teams and the meetings, the points of Team A first */
+/* the last five games of both teams and the meetings, the points of Team A first */
 function bbMoreGames() {
 var root = typeof AppState !== "undefined" && AppState.context && AppState.context.data || {}, cut = bb710CutoffMs();
 var whole = function(l) { return l.every(Number.isSafeInteger); }, make = function(own, opp, turn) { var two = function(a, b) { return whole([ a, b ]) ? turn ? [ b, a ] : [ a, b ] : null; }; return { ft: two(own.ft, opp.ft), h1: two(own.h1, opp.h1), h2: two(own.h2, opp.h2), q: whole(own.q.concat(opp.q)) && own.q.length === 4 && opp.q.length === 4 ? own.q.map(function(x, i) { return two(x, opp.q[i]); }) : null }; };
@@ -56,11 +56,11 @@ p.paid = paid; p.priceReceipt = bbMakePriceReceipt({ book: bbReceiptBook(row.boo
 var off = function(why) { p.blockedPick = best; return bbMmNoPlay(p, why); }; if (paid === null) return off(BB_MORE_NONE); if (chance < need) return off("The chance of " + best + " is " + pct(chance) + ", below the " + pct(need) + " a pick needs.");
 if (!said) { var past = d.stat ? st : null, games = past ? { A: past.A, B: past.B, M: past.M } : null; if (games) Object.keys(games).forEach(function(s) { games[s] = (games[s] || []).map(function(v) { var o = {}; o[d.stat] = v; return { stat: o }; }); });
 sure = bbMoreBacked(d.k, sel, games || c.games); p.sevenTen = { ok: !sure.why || !engineRule.hard(), status: sure.why ? "FAIL" : "PASS", rule: "MEETINGS_AND_FORM", market: d.k, form: sure.form, h2h: sure.h2h };
-if (sure.why && engineRule.hard()) return off(sure.why === "meetings" ? sure.h2h.status === "GAP" ? "The meetings of the two teams could not be read." : "The meetings do not back " + best + ": " + sure.h2h.hits + " of " + sure.h2h.decided + "." : "The last ten games do not back " + best + ": " + sure.form.text + "."); }
+if (sure.why && engineRule.hard()) return off(sure.why === "meetings" ? sure.h2h.status === "GAP" ? "The meetings of the two teams could not be read." : "The meetings do not back " + best + ": " + sure.h2h.hits + " of " + sure.h2h.decided + "." : "The last five games do not back " + best + ": " + sure.form.text + "."); }
 if (!PriceRule.keeps(chance, paid)) return off(PriceRule.WHY);
 p.pick = best; p.side = side; p.winProbability = chance; p.pushProbability = 0; p.lossProbability = 1 - chance; p.probabilitySource = said ? "the server's rule, tested on past games" : d.stat ? "box scores" : "the engine's own played-through games";
 p.sportyBook = MoreMarkets.book(d.k, row, best, c.e.sbEventId || c.e.eventId) || undefined;
-p.whyPick = "Chance " + pct(chance) + (sure ? ". Last ten games: " + sure.form.text + "." : said ? ". Behind it: " + said.A.join(" of ") + " and " + said.B.join(" of ") + " of the last games." : "."); bbMmFinish(p);
+p.whyPick = "Chance " + pct(chance) + (sure ? ". Last five games: " + sure.form.text + "." : said ? ". Behind it: " + said.A.join(" of ") + " and " + said.B.join(" of ") + " of the last games." : "."); bbMmFinish(p);
 /* LOCKED NOTE #38: chosen by the owner, see LOCKED-NOTES.md. */
 bbSetFinalConfidenceGrade(p, resolveConfidenceGradeFromWinProbability(chance, c.league, d.k, {})); bbApplyGradeGate(p); try { if (typeof window.bbApplyAutoPauseGate === "function") window.bbApplyAutoPauseGate(p, c.league); } catch (_e) { bbGateFailed(p, "auto-pause"); }
 return p;

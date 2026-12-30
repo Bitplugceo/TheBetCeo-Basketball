@@ -57,7 +57,7 @@ const w = world(11), rules = appRules(fs.readFileSync(new URL("../index.html", i
   const miss = (rows, S) => { let n = 0, e = 0; for (const g of rows) { if (g.season > 1) { n++; e += (g.y[1] - S.before(g).y) ** 2; } S.learn(g); } return e / n; }, long = league(5, 0.98), short = league(6, 0.2), L = blend(30, MARGIN), S = blend(30, MARGIN), eL = miss(long, L), eS = miss(short, S), alone = (rows) => RATING[MARGIN].map((c) => miss(rows, track(30, MARGIN, c))), aL = alone(long), aS = alone(short), wL = L.weights(), wS = S.weights();
   ok("a league whose teams keep their strength trusts long memories, one that starts anew every year short ones", wL[2] + wL[3] + wL[4] > 0.9 && wS[0] + wS[1] > 0.9 && near(sum(wL), 1), [wL, wS]); ok("and is about as near as the best single memory in each", eL < Math.min(...aL) * 1.01 && eS < Math.min(...aS) * 1.01 && eL < aL[1] * 0.99 && eS < aS[3] * 0.99, [eL, aL, eS, aS]);
 }
-/* the app's saved predictions: known by their last ten games, rated as of the time they were made, from the app's own side */
+/* the app's saved predictions: known by their last five games, rated as of the time they were made, from the app's own side */
 {
   const g = w.file.games[w.file.games.length - 3], ended = (t) => w.file.games.filter((v) => v[1] + 3.5 * 3600 <= t), list = (id, mine) => ended(g[1]).filter((v) => v[2] === id || v[3] === id).reverse().slice(0, 10).map((v) => sum((v[2] === id) === mine ? v[4] : v[5]));
   const rec = (a, b) => ({ league: "acb", eventId: String(g[0]), eventIdVerified: true, eventDateMs: g[1] * 1000, omegaCtx: { series: { ft: { aS: list(a, true), aA: list(a, false), bS: list(b, true), bA: list(b, false) } } } }), hours = (h) => (g[1] - h * 3600) * 1000, A = rec(g[2], g[3]), B = rec(g[3], g[2]);

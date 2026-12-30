@@ -73,26 +73,26 @@ const list = stats ? stats.onCourt : null;
 if (stats) delete stats.onCourt;
 return list;
 });
-window.__bbL10StoreState = window.__bbL10StoreState || {};
-const _l10StoreA = aStats && aStats.strictL10 ? await bbPersistL10WindowESPN(league, teamAId, aStats) : {
+window.__bbL5StoreState = window.__bbL5StoreState || {};
+const _l5StoreA = aStats && aStats.strictL5 ? await bbPersistL5WindowESPN(league, teamAId, aStats) : {
 attempted: false,
 ok: false,
-error: "no strict L10 window returned by provider fetch"
+error: "no strict L5 window returned by provider fetch"
 };
-const _l10StoreB = bStats && bStats.strictL10 ? await bbPersistL10WindowESPN(league, teamBId, bStats) : {
+const _l5StoreB = bStats && bStats.strictL5 ? await bbPersistL5WindowESPN(league, teamBId, bStats) : {
 attempted: false,
 ok: false,
-error: "no strict L10 window returned by provider fetch"
+error: "no strict L5 window returned by provider fetch"
 };
-window.__bbL10StoreState.A = Object.assign({
+window.__bbL5StoreState.A = Object.assign({
 teamId: String(teamAId),
 leagueKey: String(league || "")
-}, _l10StoreA);
+}, _l5StoreA);
 try {
 const _fxMeta20 = typeof getCurrentFixtureMeta === "function" ? getCurrentFixtureMeta() || {} : {};
 const _verifiedSide20 = (stats, storeState, teamId) => {
 const _dg = (window.__bbSummaryFetchDiag || {})[(typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(league) : String(league || "").toLowerCase().trim()) + "|" + String(teamId)];
-const sl = stats && stats.strictL10 || _dg && _dg.strictL10 || {};
+const sl = stats && stats.strictL5 || _dg && _dg.strictL5 || {};
 const compSet = [];
 ((stats && stats.overallGameRows) || []).forEach(r => {
 const c = String(r.competitionId || "");
@@ -113,7 +113,7 @@ storeOk: !!(storeState && storeState.ok === true),
 storeSize: storeState ? Number(storeState.size) || 0 : 0
 };
 };
-window.__bbL10Verified = {
+window.__bbL5Verified = {
 at: Date.now(),
 matchGen: _espnFetchGen,
 league: String(league || ""),
@@ -123,30 +123,30 @@ teamIds: {
 A: String(teamAId),
 B: String(teamBId)
 },
-A: _verifiedSide20(aStats, _l10StoreA, teamAId),
-B: _verifiedSide20(bStats, _l10StoreB, teamBId)
+A: _verifiedSide20(aStats, _l5StoreA, teamAId),
+B: _verifiedSide20(bStats, _l5StoreB, teamBId)
 };
 } catch (_eV20) {}
-window.__bbL10StoreState.B = Object.assign({
+window.__bbL5StoreState.B = Object.assign({
 teamId: String(teamBId),
 leagueKey: String(league || "")
-}, _l10StoreB);
-if (typeof window.bbLast10FetchReport !== "function") {
-window.bbLast10FetchReport = function() {
+}, _l5StoreB);
+if (typeof window.bbLast5FetchReport !== "function") {
+window.bbLast5FetchReport = function() {
 return {
-verified: window.__bbL10Verified || null,
-store: window.__bbL10StoreState || null,
+verified: window.__bbL5Verified || null,
+store: window.__bbL5StoreState || null,
 diagnostics: window.__bbSummaryFetchDiag || null
 };
 };
 }
-if (_l10StoreA.attempted && !_l10StoreA.ok) engineDebug("BBLast10 persistence failed for team A", {
+if (_l5StoreA.attempted && !_l5StoreA.ok) engineDebug("BBLast5 persistence failed for team A", {
 teamId: teamAId,
-error: _l10StoreA.error
+error: _l5StoreA.error
 });
-if (_l10StoreB.attempted && !_l10StoreB.ok) engineDebug("BBLast10 persistence failed for team B", {
+if (_l5StoreB.attempted && !_l5StoreB.ok) engineDebug("BBLast5 persistence failed for team B", {
 teamId: teamBId,
-error: _l10StoreB.error
+error: _l5StoreB.error
 });
 if (aStats?.scored?.length) updateLeagueVolCache(league, aStats.scored, aStats.eventIds || null, teamAId);
 if (bStats?.scored?.length) updateLeagueVolCache(league, bStats.scored, bStats.eventIds || null, teamBId);
@@ -154,7 +154,7 @@ if (aStats?.ftScoredDates?.length) stashSeriesDates("A", "ft", aStats.ftScoredDa
 if (bStats?.ftScoredDates?.length) stashSeriesDates("B", "ft", bStats.ftScoredDates, "scored");
 if (aStats?.h1ScoredDates?.length) stashSeriesDates("A", "h1", aStats.h1ScoredDates, "scored");
 if (bStats?.h1ScoredDates?.length) stashSeriesDates("B", "h1", bStats.h1ScoredDates, "scored");
-if (!aStats && !bStats) throw new Error([ bbL10Note("A", teamAName), bbL10Note("B", teamBName) ].filter(Boolean).join(" • ") || "No recent schedule data found from ESPN." + bbSchedWhy([ teamAId, teamBId ]));
+if (!aStats && !bStats) throw new Error([ bbL5Note("A", teamAName), bbL5Note("B", teamBName) ].filter(Boolean).join(" • ") || "No recent schedule data found from ESPN." + bbSchedWhy([ teamAId, teamBId ]));
 AppState.injuries.A = defaultInjuryMeta();
 AppState.injuries.B = defaultInjuryMeta();
 g_fetchMeta = defaultFetchMeta();
@@ -186,7 +186,7 @@ messages.push(`${safeText(teamAName)}: ${aStats.scored.length}/5 complete aligne
 } else {
 const _aTagNone = document.getElementById("aAutoTag");
 if (_aTagNone) _aTagNone.style.display = "none";
-messages.push(bbL10Note("A", teamAName) || `${safeText(teamAName)}: no data ❌`);
+messages.push(bbL5Note("A", teamAName) || `${safeText(teamAName)}: no data ❌`);
 }
 if (bStats?.scored?.length > 0) {
 document.getElementById("bFTScored").value = bStats.scored.slice(0, 5).join(",");
@@ -201,11 +201,11 @@ messages.push(`${safeText(teamBName)}: ${bStats.scored.length}/5 complete aligne
 } else {
 const _bTagNone = document.getElementById("bAutoTag");
 if (_bTagNone) _bTagNone.style.display = "none";
-messages.push(bbL10Note("B", teamBName) || `${safeText(teamBName)}: no data ❌`);
+messages.push(bbL5Note("B", teamBName) || `${safeText(teamBName)}: no data ❌`);
 }
-[["A", teamAName, _l10StoreA], ["B", teamBName, _l10StoreB]].forEach(([ _sideKey, _sideName, _l10State ]) => {
-if (_l10State && _l10State.attempted && !_l10State.ok) {
-messages.push(`${safeText(_sideName)}: canonical BBLast10 persistence FAILED (${_l10State.error}) — history is not verified until the store read-back succeeds`);
+[["A", teamAName, _l5StoreA], ["B", teamBName, _l5StoreB]].forEach(([ _sideKey, _sideName, _l5State ]) => {
+if (_l5State && _l5State.attempted && !_l5State.ok) {
+messages.push(`${safeText(_sideName)}: canonical BBLast5 persistence FAILED (${_l5State.error}) — history is not verified until the store read-back succeeds`);
 }
 });
 g_fetchMeta.A = {

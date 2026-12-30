@@ -196,7 +196,7 @@ return Array.isArray(ids) ? ids.length : 0;
 return {
 eligible: true,
 source: "verified_boxscore_possessions",
-modelVersion: "BB-IMPLEMENTATION-3-LAST10-EFFICIENCY",
+modelVersion: "BB-IMPLEMENTATION-3-LAST5-EFFICIENCY",
 sampleA: Math.min(aO.length, aD.length, aP.length),
 sampleB: Math.min(bO.length, bD.length, bP.length),
 offenseA: aOrtg,

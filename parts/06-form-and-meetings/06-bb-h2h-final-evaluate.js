@@ -299,7 +299,7 @@ res.status = hits >= res.required ? "PASS" : "FAIL";
 res.reason = "VERIFIED_SAME_MARKET_MEETINGS_" + obs.length;
 return res;
 }
-/* the last ten games of both teams for a pick of any market */
+/* the last five games of both teams for a pick of any market */
 function bbFormFinalCheck(p) {
 const mk = String(p.marketKey || "").toLowerCase().trim(), line = Number(bbStrictFinite(p.displayLineUsed) ? p.displayLineUsed : p.line);
 if (mk === "winner" || mk === "handicap") {
@@ -336,10 +336,10 @@ r.pickChecked = cur;
 r.lineChecked = lineChecked;
 p.h2hFinalGate = r;
 if (r.status === "PASS") {
-r.summary = alone ? "Fewer than two meetings that decide: the last ten games decide alone (" + form.text + ")" : "H2H supports " + r.hits + " of " + r.decided + " decided meetings (need " + r.required + " of " + r.decided + "; " + r.pushes + " push(es) excluded)";
+r.summary = alone ? "Fewer than two meetings that decide: the last five games decide alone (" + form.text + ")" : "H2H supports " + r.hits + " of " + r.decided + " decided meetings (need " + r.required + " of " + r.decided + "; " + r.pushes + " push(es) excluded)";
 return;
 }
-var why = r.reason === "H2H_PROVIDER_INCOMPLETE" ? "H2H QUALIFICATION: H2H_PROVIDER_INCOMPLETE — the list of past meetings is not complete." : r.formStatus ? "RECENT FORM: FORM_FAIL — the last ten games do not back this pick: " + form.text + "." : "H2H QUALIFICATION: H2H_SUPPORT_FAIL — only " + r.hits + " of " + r.decided + " decided same-market meetings support this pick; " + r.required + " of " + r.decided + " required (" + r.pushes + " push(es) excluded).";
+var why = r.reason === "H2H_PROVIDER_INCOMPLETE" ? "H2H QUALIFICATION: H2H_PROVIDER_INCOMPLETE — the list of past meetings is not complete." : r.formStatus ? "RECENT FORM: FORM_FAIL — the last five games do not back this pick: " + form.text + "." : "H2H QUALIFICATION: H2H_SUPPORT_FAIL — only " + r.hits + " of " + r.decided + " decided same-market meetings support this pick; " + r.required + " of " + r.decided + " required (" + r.pushes + " push(es) excluded).";
 r.summary = why;
 forcePickNoPlayWithNote(p, why);
 p.displayPick = "NO PLAY";

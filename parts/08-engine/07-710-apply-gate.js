@@ -34,7 +34,7 @@ bb710ShadowLogVeto(p, mk, info, detail);
 forcePickNoPlayWithNote(p, (code === "FORM_FAIL" ? "RECENT FORM: " : "H2H QUALIFICATION: ") + code + (detail ? " — " + detail : ""));
 return true;
 };
-/* the meetings and the last ten games must both stand behind the pick; without two meetings that decide the form decides alone */
+/* the meetings and the last five games must both stand behind the pick; without two meetings that decide the form decides alone */
 const settle = (h2h, form, team, teamLine) => {
 const why = engineRule.agree(h2h, form);
 p.formWindowDiagnostics = {
@@ -61,7 +61,7 @@ if (why === "meetings") return fail("H2H_SUPPORT_FAIL", h2h.used + " verified sa
 form: form,
 h2h: h2h
 });
-if (why) return fail("FORM_FAIL", "the last ten games do not back this pick: " + form.text + ".", {
+if (why) return fail("FORM_FAIL", "the last five games do not back this pick: " + form.text + ".", {
 form: form,
 h2h: h2h
 });

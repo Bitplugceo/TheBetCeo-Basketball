@@ -16,18 +16,18 @@ if (c.baseMae != null && mae > c.baseMae + Math.max(.5, 1.5 * se) && _frzRB) {
 if (_frzG9 && _frzG9.blocked) _frzG9.blocked("OMEGA", "core canary rollback for " + key);
 log("OVERHAUL FREEZE: core canary rollback for " + key.toUpperCase() + " is recommended (forward MAE " + mae.toFixed(2) + " vs " + c.baseMae.toFixed(2) + " before) but was blocked by the overhaul freeze; active settings and canary retained.");
 } else if (c.baseMae != null && mae > c.baseMae + Math.max(.5, 1.5 * se)) {
-const served = Object.assign({ offense: .5, h2h: .35, recency: 1, window: "last10" }, S.core.applied[key]);
+const served = Object.assign({ offense: .5, h2h: .35, recency: 1, window: "last5" }, S.core.applied[key]);
 const h = S.core.history.find(x => x && x.mkt === key);
 const prior = h && h.from ? Object.assign({
 offense: .5,
 h2h: .35,
 recency: 1,
-window: "last10"
+window: "last5"
 }, h.from, {
 at: nowMs(),
 rolledBack: true
 }) : null;
-if (prior && (prior.offense !== .5 || prior.h2h !== .35 || prior.recency !== 1 || prior.window !== "last10")) S.core.applied[key] = prior; else delete S.core.applied[key];
+if (prior && (prior.offense !== .5 || prior.h2h !== .35 || prior.recency !== 1 || prior.window !== "last5")) S.core.applied[key] = prior; else delete S.core.applied[key];
 S.core.history.unshift({
 at: nowMs(),
 mkt: key,
@@ -36,7 +36,7 @@ to: prior ? { offense: prior.offense, h2h: prior.h2h, recency: prior.recency, wi
 offense: .5,
 h2h: .35,
 recency: 1,
-window: "last10"
+window: "last5"
 },
 why: "Canary rollback: forward holdout deterioration exceeded the rollback threshold."
 });

@@ -7,7 +7,7 @@ if (!(inj < 1) || !Number.isFinite(inj) || !Number.isFinite(f)) return 1;
 if (typeof injMult === "boolean") return 1;
 return 1 + Math.max(0, Math.min(.2, (1 - inj) * f));
 }
-/* Design: Every league uses the last 10 games everywhere live; H2H keeps its own window. */
+/* Design: Every league uses the last 5 games everywhere live; H2H keeps its own window. */
 var BB_LIVE_FORM_WINDOW = 5;
 function resolveFtSeries(side, ctx, opts) {
 opts = opts || {};

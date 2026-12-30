@@ -101,7 +101,7 @@
     return { known: true, moved: true, version: v, steps: steps, mainLine: ml, mainEdge: me, mainPick: f.bbBufMidPick ? String(f.bbBufMidPick) : null, atMs: num(f.bbBufAt) };
   }
 
-  var RECON_OK = { "BB-L10-RECONSTRUCT-V4": 1 };
+  var RECON_OK = { "BB-L5-RECONSTRUCT-V4": 1 };
   function reconstructionUsable(b) {
     if (!b || b.reconstructed !== true) return true;
     var v = b.reconstructionVersion || (b.reconstruction && b.reconstruction.version) || "";
