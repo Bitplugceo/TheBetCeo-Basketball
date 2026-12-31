@@ -443,7 +443,7 @@ The big files `index.html`, `new-worker.js`, `shared/bb-evidence-engine.js` are 
 | 366 | `parts/13-background-brain/18-evidence-promotion.js` | 248 | bbEvidencePromotionInstall, add, E, lower, killed, resting, parseSeries, seriesFor and 18 more | 3, 8, 116, 120, 122, 221, 309, 314, 361, 364 | open |
 | 367 | `parts/13-background-brain/19-specials.js` | 39 | pull, fresh, good, pair, sure, rowOf, facing, picksFor and 4 more | 3, 35, 133, 201, 203, 215, 247, 304, 349, 355 | open |
 | 368 | `parts/13-background-brain/20-fast-repredict.js` | 300 | bbFastRepredictInstall, fieldEls, marketEls, jclone, jsonOf, plainOf, baseline, storeSlice and 41 more | 35, 50, 120, 130, 136, 215, 303, 316, 370, 371 | open |
-| 369 | `parts/13-background-brain/21-ready.js` | 156 | bbReadyInstall, disk, take, use, join, joined, deleted, extra and 12 more | 9, 34, 35, 36, 195, 202, 265, 379, 380, 386 | open |
+| 369 | `parts/13-background-brain/21-ready.js` | 158 | bbReadyInstall, disk, take, use, join, joined, deleted, extra and 13 more | 9, 34, 35, 36, 195, 202, 265, 379, 380, 386 | open |
 | 370 | `parts/13-background-brain/22-shadow-slate-1-book-plan.js` | 235 | bbShadowSlateInstall, save, log, sleep, waitFor, withTimeout, lk, providerFor and 34 more | 3, 8, 35, 47, 114, 215, 303, 349, 368, 371 | open |
 | 371 | `parts/13-background-brain/23-shadow-slate-2-main.js` | 265 | main, nearWorkerCap, collectCapHit, finishSlate, predictAndUpload, awaitFastVerdicts, learnedSettings, verifyFast and 12 more | 3, 56, 114, 115, 120, 142, 193, 349, 368, 370 | open |
 
@@ -459,7 +459,7 @@ The big files `index.html`, `new-worker.js`, `shared/bb-evidence-engine.js` are 
 | 377 | `parts/14-auto-parlay/06-draw-leagues-all.js` | 331 | matchSportyTournamentToLeague, spCache, spBase, spFresh, allFresh, spDayKeyOfMs, bbMatchBookTournamentToLeague, bbAllLeaguesForDay and 52 more | 3, 47, 106, 376, 378, 380, 386, 387, 390, 465 | open |
 | 378 | `parts/14-auto-parlay/07-predict-one-now.js` | 316 | leagueLabel, readFixtureOptions, hasFixture, ensureFixtures, apFindSameGame, apOfDay, apToDay, discover and 46 more | 9, 114, 199, 373, 377, 379, 380, 381, 386, 387 | open |
 | 379 | `parts/14-auto-parlay/08-ap-tracked-picks-for.js` | 294 | apHasLines, apNoLineGame, apKeepReady, apBookTurn, go, apFinishGame, apTrackedPicksFor, apShadowNormalizeName and 40 more | 36, 202, 212, 369, 374, 375, 378, 380, 381, 387 | open |
-| 380 | `parts/14-auto-parlay/09-ap-shadow-slate-picks-for.js` | 263 | apShadowHasLine, apLoadShadowFastDay, apRowUsable, apReadyGames, apReadyLeagues, apBrokenGame, apNoAnswer, apReadyBeats and 19 more | 202, 212, 265, 374, 378, 379, 381, 386, 387, 457 | open |
+| 380 | `parts/14-auto-parlay/09-ap-shadow-slate-picks-for.js` | 266 | apShadowHasLine, apLoadShadowFastDay, apRowUsable, apReadyGames, apReadyLeagues, apBrokenGame, apNoAnswer, apReadyBeats and 19 more | 202, 212, 369, 374, 378, 379, 381, 386, 387, 457 | open |
 | 381 | `parts/14-auto-parlay/10-run-loop.js` | 339 | apIntentGet, apAutoResume, apAutoResumeSoon, apNotifyDone, apAskNotifyOnce, runLoop, pauseRun, counts and 37 more | 47, 215, 295, 313, 378, 379, 380, 382, 386, 387 | open |
 | 382 | `parts/14-auto-parlay/11-render-all-games.js` | 324 | lineOf, apStoredHasH2HFail, apNoGamesText, renderAllGames, candidates, addCandidate, candidateRank, liveStatusRows and 60 more | 44, 185, 373, 374, 376, 381, 383, 384, 385, 387 | open |
 | 383 | `parts/14-auto-parlay/12-sporty-validate-live-selection.js` 🔒 | 303 | slipStats, parlayText, bbSportyValidateLiveSelection, bookBaseUrl, legName, usedAlready, bookIdOf, skipHtmlOf and 59 more | 44, 103, 104, 105, 112, 374, 384, 385, 387, 469 | open |
@@ -663,7 +663,7 @@ The big files `index.html`, `new-worker.js`, `shared/bb-evidence-engine.js` are 
 | 536 | `tools/ratings-bench.mjs` | 46 | bench, judge, run, text, ALONE, used, GROUPS, WAYS | 497, 508, 535, 537, 543, 556 | open |
 | 537 | `tools/ratings-core.mjs` | 81 | prepare, track, blend, trackParts, follow, TOTAL, LEVEL, RATING and 2 more | 509, 513, 523, 525, 531, 536, 538, 545, 549, 551 | open |
 | 538 | `tools/ratings-job.mjs` | 112 | pastMiss, rateSaved, rateNext, baseSums, basesOf, seasonsMissing, playedBets, addMoney and 6 more | 477, 497, 498, 506, 508, 522, 535, 537, 543, 552 | open |
-| 539 | `tools/ready-job.mjs` | 152 | newest, readyRow, openInputs, pack, unpack, stepsOf, readSlate, lineAt and 14 more | 457, 458, 477, 499, 508, 516, 527, 531, 535, 540 | open |
+| 539 | `tools/ready-job.mjs` | 157 | newest, readyRow, openInputs, pack, unpack, stepsOf, readSlate, lineAt and 14 more | 457, 458, 477, 499, 508, 516, 527, 531, 535, 540 | open |
 | 540 | `tools/record-job.mjs` | 46 | balanced, middle, besideMain, besideSporty, wonAt, run, E, tell | 477, 535, 539, 562 | open |
 | 541 | `tools/record-pack.js` | 44 | finished, empty, read, add, keepOnly, wants, write, path and 3 more |  | open |
 | 542 | `tools/run-end.js` | 25 | runFault, endRun, watchOwn, FEW | 547 | open |

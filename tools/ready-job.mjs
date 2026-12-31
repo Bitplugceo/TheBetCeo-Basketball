@@ -26,9 +26,10 @@ export function newest(rows, now) {
   return [...one.values()].flat().sort((a, b) => Number(a.eventDateMs) - Number(b.eventDateMs) || (String(a.id) < String(b.id) ? -1 : 1));
 }
 /* one record as the app takes it: the small copy, its picks for the tracker, and a mark when checked inputs lie beside it */
-export function readyRow(b, now) {
+/* first: when a team of this game plays another game before it (lineBook). From the end of that game on the app shows this prediction no more: it was made without it. */
+export function readyRow(b, now, first) {
   const row = BBCompact.compact(b, null, now), inputs = b.fastInputs && b.fastInputs.verified === true; delete row.fastInputs; delete row.fastInputsRejected;
-  if (Array.isArray(b.autoTrackedPicks) && b.autoTrackedPicks.length) row.autoTrackedPicks = b.autoTrackedPicks; if (inputs) row.readyInputs = Number(b.fastInputs.at) || 1; return row;
+  if (Array.isArray(b.autoTrackedPicks) && b.autoTrackedPicks.length) row.autoTrackedPicks = b.autoTrackedPicks; if (inputs) row.readyInputs = Number(b.fastInputs.at) || 1; if (first > 0) row.playsFirst = first; return row;
 }
 /* the inputs as the app takes them: a record holds them packed, the file of one game holds them open, because the storage packs that file as a whole */
 export function openInputs(x) { if (!x || !x.gz) return x; return Object.assign(JSON.parse(zlib.gunzipSync(Buffer.from(x.gz, "base64")).toString("utf8")), { verified: x.verified === true, verifiedAt: x.verifiedAt }); }
@@ -72,14 +73,15 @@ export function movedSince(books, at) {
    so the lists are searched one by one) */
 export function lineBook(files, play) {
   const missing = (g) => { const x = ((play && play.games) || []).find((p) => { const has = (l, t) => (l || []).map(String).includes(String(t)); return Math.abs(p.start * 1000 - g.t) < 3 * HOUR && g.hi && g.ai && (has(p.h, g.hi) && has(p.a, g.ai) || has(p.h, g.ai) && has(p.a, g.hi)); }); return (x && Number(x.since)) || 0; };
-  const games = files.flatMap((f) => Object.entries((f && f.games) || {}).map(([id, g]) => Object.assign({ id }, g))), byId = new Map(games.map((g) => [g.id, g])), names = (n, own) => [...new Set([own, ...(n ? [n[1], n[0]] : [])].filter(Boolean))], lastEnd = new Map();
+  const games = files.flatMap((f) => Object.entries((f && f.games) || {}).map(([id, g]) => Object.assign({ id }, g))), byId = new Map(games.map((g) => [g.id, g])), starts = new Map(), names = (n, own) => [...new Set([own, ...(n ? [n[1], n[0]] : [])].filter(Boolean))], lastEnd = new Map();
+  for (const g of games) for (const t of [g.hi, g.ai]) if (t) starts.set(t, (starts.get(t) || []).concat(g.t));
   for (const g of games) if (g.r) for (const t of [g.hi, g.ai]) if (t) lastEnd.set(t, Math.max(lastEnd.get(t) || 0, g.t + 2.5 * HOUR));
   const lists = ["bb", "sb", "sp"].map((k) => games.filter((g) => g[k]).map((g) => ({ g, t: g.t, h: names(g.hn, g.h), a: names(g.an, g.a), ha: g.hn && g.hn[3], aa: g.an && g.an[3], w: WOMEN.test(g.l || "") })));
   return (b) => {
     const at = Number(b.eventDateMs), made = Number(b.capturedAtMs), eid = String(b.eventId || ""), num = (/^(?:sr:match:)?(\d+)$/.exec(eid) || [])[1], own = byId.get(eid) || (num && byId.get(num)), x = { t: at, h: b.homeTeam, a: b.awayTeam, w: WOMEN.test(b.league || "") };
     const found = new Set(lists.map((l) => T.findGame(l.filter((g) => Math.abs(g.t - at) < 3 * HOUR), x, {})).filter(Boolean).map((hit) => hit.g.g)); if (own && Math.abs(own.t - at) < 12 * HOUR) found.add(own);
     const books = [...found].flatMap((g) => [g.bb, g.sb, g.sp]).filter(Boolean); if (!books.length) return null;
-    return { line: books.some((k) => lineAt(k, "225", Infinity) !== null || lineAt(k, "223", Infinity) !== null), moved: movedSince(books, made), played: [...found].flatMap((g) => [g.hi, g.ai]).some((t) => t && (lastEnd.get(t) || 0) > made), missing: Math.max(0, ...[...found].map(missing)) };
+    return { line: books.some((k) => lineAt(k, "225", Infinity) !== null || lineAt(k, "223", Infinity) !== null), moved: movedSince(books, made), played: [...found].flatMap((g) => [g.hi, g.ai]).some((t) => t && (lastEnd.get(t) || 0) > made), first: Math.min(...[...found].flatMap((g) => [g.hi, g.ai]).flatMap((t) => (t && starts.get(t)) || []).filter((t) => t + 2.5 * HOUR > made && t < at - 3 * HOUR)), missing: Math.max(0, ...[...found].map(missing)) };
   };
 }
 /* { record id: [reason, when that prediction was made] } */
@@ -104,8 +106,8 @@ export async function linesNow(store, now) {
   for (let i = 0; i < keys.length; i += 6) for (const text of await Promise.all(keys.slice(i, i + 6).map((k) => store.get(k).then((b) => (b ? b.toString("utf8") : null), () => null)))) try { const p = JSON.parse(text); if (p && p.v === 1 && Array.isArray(p.g)) { foldPiece(st, p); n++; } } catch (_e) { /* left out */ }
   return { files: [...st.days.values()].map((games) => ({ games })), pieces: n };
 }
-async function writeAgain(store, base, rows, now, write, status) {
-  const { files, pieces } = await linesNow(store, now), a = againOf(rows, lineBook(files, await store.json(PLAY).catch(() => null)), now);
+async function writeAgain(store, base, rows, now, write, status, look) {
+  const { find, pieces } = look, a = againOf(rows, find, now);
   const had = await store.json(base + "again.json").catch(() => null), tried = triedOf(had && had.tried, status, now);
   if (write) await store.save(base + "again.json", { ok: true, v: 1, at: now, ids: a.ids, tried });
   console.log("To be predicted once more: " + Object.keys(a.ids).length + " games " + JSON.stringify(a.why) + "; new pieces of the recorder: " + pieces + "; the recorder knows " + a.known + " of " + rows.length + "; tried without a result a short time ago: " + Object.keys(tried).length + ".");
@@ -117,7 +119,10 @@ export async function once(store, write, user = engineUser(), seen, status) {
   const { rows, bad, listed } = await readSlate(store, user, now, 4, seen), base = "learn/" + user + "/ready/", have = new Set(rows.map((b) => String(b.id))), lost = new Set(bad.length ? listed.filter((id) => !have.has(String(id))) : []);
   /* a listed record the storage does not give: its row of the last file stays */
   const kept = lost.size ? (await (store.get ? store.get(base + "all.json.gz") : Promise.resolve(null)).then((b) => b ? unpack(b).rows : [], () => [])).filter((r) => lost.has(String(r.id)) && Number(r.eventDateMs) > now - DAY) : [];
-  const games = newest(rows, now), small = games.map((b) => readyRow(b, now)).concat(kept), gz = pack(small, now);
+  /* a fault in the recorder's files never holds up the ready file: it is told after that one is written */
+  let pieces = 0, find = () => null, fault = null; try { const l = await linesNow(store, now); pieces = l.pieces; find = lineBook(l.files, await store.json(PLAY).catch(() => null)); } catch (e) { fault = e; }
+  const firstOf = (b) => { const f = Number((find(b) || {}).first); return Number.isFinite(f) ? f : 0; };
+  const games = newest(rows, now), small = games.map((b) => readyRow(b, now, firstOf(b))).concat(kept), gz = pack(small, now);
   const inputs = games.filter((b) => b.fastInputs && b.fastInputs.verified === true), perDay = {}; let step = []; games.forEach((b) => { const d = day(Number(b.eventDateMs)); perDay[d] = (perDay[d] || 0) + 1; });
   /* a storage that answers with nothing is a fault, not an empty slate: the file that stands there stays */
   if (!rows.length) { const h = await store.json(base + "hist.json.gz").catch(() => null), last = Array.isArray(h) && h[h.length - 1]; if (last && now - last.at < 3 * HOUR && Object.keys(last.sums).length) throw new Error("the storage lists no prediction, and the file written a short time ago holds " + Object.keys(last.sums).length); }
@@ -132,7 +137,7 @@ export async function once(store, write, user = engineUser(), seen, status) {
     await Promise.all(Object.entries(way.steps).map(([t, part]) => store.raw(name(t), part, "application/gzip"))); await Promise.all(old.filter((k) => !names.includes(k)).map((k) => store.remove(k))); await store.save(base + "hist.json.gz", way.hist);
   }
   console.log((write ? "Ready file written: " : "Ready file (not written): ") + games.length + " games (" + (Object.keys(perDay).sort().map((d) => d + " " + perDay[d]).join(", ") || "none") + "), " + small.reduce((n, r) => n + (r.autoTrackedPicks || []).length, 0) + " picks for the tracker, checked inputs of " + inputs.length + " games, " + kb(gz.length) + " packed (" + kb(small.reduce((n, r) => n + JSON.stringify(r).length, 0)) + " open)." + (step.length ? " For phones that hold one of the last " + step.length + " files: " + kb(Math.min(...step)) + " to " + kb(Math.max(...step)) + "." : ""));
-  await writeAgain(store, base, games, now, write, status);
+  if (fault) throw fault; await writeAgain(store, base, games, now, write, status, { find, pieces });
 }
 /* the question of a phone */
 async function ask() {
