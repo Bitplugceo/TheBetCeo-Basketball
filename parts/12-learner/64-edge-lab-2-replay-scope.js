@@ -228,7 +228,7 @@ scope: "unknown",
 label: "Auto-pause",
 reason: "it could not be worked out, so picks are held as NO PLAY until it can"
 };
-var lm = map.get("lm|" + lg + "|" + mk), gm = map.get("gm||" + mk), lgs = map.get("lg|" + lg + "|"), young = window.bbNewLeagues ? window.bbNewLeagues.hold(lg, lgs && lgs.decidedTotal) : null;
+var lm = map.get("lm|" + lg + "|" + mk), gm = map.get("gm||" + mk), lgs = map.get("lg|" + lg + "|"), young = typeof window === "object" && window.bbNewLeagues ? window.bbNewLeagues.hold(lg, lgs && lgs.decidedTotal) : null;
 if (young) return { paused: true, scope: "lg|" + lg + "|", label: "This league", reason: young };
 if (lm && lm.status === "PAUSED") return {
 paused: true,
