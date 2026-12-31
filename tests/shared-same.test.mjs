@@ -4,22 +4,22 @@ import fs from "node:fs"; import { createHash } from "node:crypto";
 const SAME = {
   "absences.js": "d04facc1852e6b01",
   "brain-watch.js": "29efbd5d9d96102b",
-  "data-quality.js": "a7b74870cd8c74a4",
+  "data-quality.js": "e03df868f81f52d6",
   "decided.js": "a21dd1a77e67b883",
   "edge-lab.js": "f8cb416e6b2f54e7",
-  "games-used.js": "ffc75a74d6bc8e1b",
-  "line-watch.js": "86a941e49066480f",
+  "games-used.js": "eca878fc8c3dccde",
+  "line-watch.js": "3c8b5a46ee8aaa0a",
   "look.css": "32478d97c03f0c09",
   "look.js": "e0dd49b824183bdc",
   "match-list.js": "4da663fccb807356",
   "match-open.js": "2b9ae95bab0faddd",
-  "one-rule.js": "12ec3e8860e315ed",
+  "one-rule.js": "95d2847d201df1ea",
   "phone-room.js": "dc040d4a6b09e1bc",
   "price-rule.js": "e867182cb3a61aea",
   "push-all.js": "542b988a6f60b6cb",
   "raid.js": "0892f5dbef2e2fa6",
-  "slip-book.js": "8cf5c3a811113425",
-  "table-view.js": "2dc146e42c3ab81b",
+  "slip-book.js": "45e4b0ec0576cce7",
+  "table-view.js": "7b47a3bc29ece8cc",
 };
 const dir = new URL("../shared/", import.meta.url), print = (f) => createHash("sha256").update(fs.readFileSync(new URL(f, dir))).digest("hex").slice(0, 16), here = fs.readdirSync(dir).filter((f) => f in SAME); let bad = 0;
 /* the shared files this engine has: one that is gone, or a new one, is told */
