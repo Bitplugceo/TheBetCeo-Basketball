@@ -41,7 +41,7 @@ function formulaHtml(r) {
 }
 /* Design: how far the private brain on the server is with its own test (shared/brain-watch.js); it changes no pick */
 function brainHtml() {
-  var R; try { R = window.engineBrain.rows(); } catch (_e) { return ""; }
+  var R; try { R = window.engineBrain.rows().concat(window.engineSwitches.rows()); } catch (_e) { return ""; }
   return '<details data-evk="brain" style="margin-top:8px"><summary style="cursor:pointer;font-weight:800">The brain on the server' + (R.length > 1 ? ": " + (/^PROVEN/.test(R[0][1]) ? "proven" : "testing") + ", " + esc(R[1][1]) + " games" : "") + '</summary><div style="font-size:11px;margin-top:4px">' + R.map(function (x) { return '<div style="display:flex;justify-content:space-between;gap:12px;border-top:1px solid #1d2c44;padding:4px 0"><span style="color:#99a8ba">' + esc(x[0]) + '</span><span style="text-align:right">' + esc(x[1]) + "</span></div>"; }).join("") + "</div></details>";
 }
 /* Design: What the stored past seasons say about the live formula, one line per market, and how much nearer another setting would have been. */

@@ -27,11 +27,11 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 | 17 | **Phone app: messages, storage, refresh, cloud copy** | [`parts/17-phone-app`](parts/17-phone-app) | 10 |
 | 18 | **Look: colours, sizes, places** | [`parts/18-look`](parts/18-look) | 12 |
 | 19 | **Server** | [`parts/19-server`](parts/19-server) | 27 |
-| 20 | **Files that all six engines share** | [`shared`](shared) | 21 |
+| 20 | **Files that all six engines share** | [`shared`](shared) | 22 |
 | 21 | **Server: its other files** | [`worker`](worker) | 6 |
 | 22 | **App: service worker and small pages** | [`american-football`](american-football), [`baseball`](baseball), [`football`](football), [`functions`](functions), [`functions/american-football`](functions/american-football), [`functions/baseball`](functions/baseball), [`functions/football`](functions/football), [`functions/ice-hockey`](functions/ice-hockey), [`functions/tennis`](functions/tennis), [`ice-hockey`](ice-hockey), [`tennis`](tennis) | 12 |
-| 23 | **Jobs and tools that run on GitHub** | [`tools`](tools) | 63 |
-| 24 | **Timers on GitHub** | [`.github/workflows`](.github/workflows) | 12 |
+| 23 | **Jobs and tools that run on GitHub** | [`tools`](tools) | 65 |
+| 24 | **Timers on GitHub** | [`.github/workflows`](.github/workflows) | 13 |
 
 ### Every file
 
@@ -605,7 +605,7 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 </details>
 
 <details>
-<summary><b>20. Files that all six engines share</b> (21)</summary>
+<summary><b>20. Files that all six engines share</b> (22)</summary>
 
 - [shared/absences.js](shared/absences.js)
 - [shared/bb-compact.js](shared/bb-compact.js)
@@ -627,6 +627,7 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 - [shared/raid.js](shared/raid.js)
 - [shared/slip-book.js](shared/slip-book.js)
 - [shared/slip-mix.js](shared/slip-mix.js)
+- [shared/switches.js](shared/switches.js)
 - [shared/table-view.js](shared/table-view.js)
 
 </details>
@@ -662,7 +663,7 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 </details>
 
 <details>
-<summary><b>23. Jobs and tools that run on GitHub</b> (63)</summary>
+<summary><b>23. Jobs and tools that run on GitHub</b> (65)</summary>
 
 - [tools/audit.mjs](tools/audit.mjs)
 - [tools/autopause-sim.js](tools/autopause-sim.js)
@@ -724,6 +725,8 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 - [tools/slate-report.mjs](tools/slate-report.mjs)
 - [tools/specials-core.mjs](tools/specials-core.mjs)
 - [tools/specials-job.mjs](tools/specials-job.mjs)
+- [tools/switches-sport.mjs](tools/switches-sport.mjs)
+- [tools/switches.mjs](tools/switches.mjs)
 - [tools/waiting-games.mjs](tools/waiting-games.mjs)
 - [tools/window-job.mjs](tools/window-job.mjs)
 - [tools/worker-lock.js](tools/worker-lock.js)
@@ -731,7 +734,7 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 </details>
 
 <details>
-<summary><b>24. Timers on GitHub</b> (12)</summary>
+<summary><b>24. Timers on GitHub</b> (13)</summary>
 
 - [.github/workflows/backtest.yml](.github/workflows/backtest.yml)
 - [.github/workflows/brain.yml](.github/workflows/brain.yml)
@@ -745,6 +748,7 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 - [.github/workflows/r2-cleanup.yml](.github/workflows/r2-cleanup.yml)
 - [.github/workflows/shadow-slate.yml](.github/workflows/shadow-slate.yml)
 - [.github/workflows/slate-report.yml](.github/workflows/slate-report.yml)
+- [.github/workflows/switches.yml](.github/workflows/switches.yml)
 
 </details>
 
