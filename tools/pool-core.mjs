@@ -12,12 +12,12 @@ export function levels() { const m = new Map(), get = (l, t) => { let x = m.get(
 const cell = () => ({ n: 0, day: new Map() }), put = (c, t, d) => { c.n++; const k = Math.floor(t / DAY), x = c.day.get(k) || c.day.set(k, [0, 0]).get(k); x[0] += d; x[1]++; };
 export function read(c) { if (!c.n) return { n: 0, m: null, se: null }; const s = [...c.day.values()], m = s.reduce((a, x) => a + x[0], 0) / c.n; return { n: c.n, m, se: Math.sqrt(s.reduce((a, x) => a + (x[0] - m * x[1]) ** 2, 0)) / c.n }; }
 /* files: the stored competitions. Every game, in order of time over all of them */
-export function pool(files, { from = LATER_FROM, now = Infinity } = {}) {
+export function pool(files, { from = LATER_FROM, now = Infinity, coming = false } = {}) {
   const C = files.map((f) => { const P = prepare(f), ids = new Array(P.team.size); for (const [id, i] of P.team) ids[i] = id; return { ut: String(f.ut), P, K: follow(P), ids, count: new Int32Array(P.team.size), done: 0, last: new Int32Array(P.team.size).fill(-1) }; }), clubs = new Map(); C.forEach((c, ci) => c.ids.forEach((id, i) => { (clubs.get(id) || clubs.set(id, []).get(id)).push([ci, i]); }));
   const go = (c, t) => { const ok = c.K.until(t); for (; c.done < c.K.known; c.done++) { const g = c.P.rows[c.done]; for (const x of [g.a, g.b]) { c.count[x]++; c.last[x] = g.season; } } return ok; };
   /* the club's own league: where it has played most by now, this competition left out; its place there, on margin and total */
   const league = (id, ci, t) => { let best = null; for (const [cj, i] of clubs.get(id) || []) { if (cj === ci) continue; const c = C[cj]; if (!go(c, t) || c.count[i] < OWN_LEAGUE) continue; if (!best || c.count[i] > C[best[0]].count[best[1]]) best = [cj, i]; } if (!best) return null; const c = C[best[0]], q = { t, a: best[1], b: -1, season: c.last[best[1]], neutral: 1 }; return { l: best[0], d: c.K.D.before(q).y, t: c.K.T.before(q).y - c.K.T.base }; };
-  const all = C.flatMap((c, ci) => c.P.rows.map((g, i) => [g.t, ci, i])).sort((x, y) => x[0] - y[0]), L = [levels(), levels()], open = [], out = { games: 0, both: 0, club: {}, court: {} }, at = (o, stat, k, part) => { const w = stat + "|" + k + "|" + part; return o[w] || (o[w] = cell()); }; let done = 0, courts = [0, 0, -1];
+  const all = C.flatMap((c, ci) => c.P.rows.map((g, i) => [g.t, ci, i])).sort((x, y) => x[0] - y[0]), L = [levels(), levels()], open = [], out = { games: 0, both: 0, club: {}, court: {}, coming: [] }, at = (o, stat, k, part) => { const w = stat + "|" + k + "|" + part; return o[w] || (o[w] = cell()); }; let done = 0, courts = [0, 0, -1];
   const end = Math.min(now, all.length ? all[all.length - 1][0] : 0), mid = (from + end) / 2, part = (t) => (t < from ? "before" : t < mid ? "since1" : "since2");
   for (const [t, ci, i] of all) {
     for (; done < open.length && open[done].k <= t; done++) { const q = open[done]; L[0].learn(q.A.l, q.B.l, -1, q.e[0], q.luck[0], q.k); L[1].learn(q.A.l, q.B.l, 1, q.e[1], q.luck[1], q.k); }
@@ -27,12 +27,16 @@ export function pool(files, { from = LATER_FROM, now = Infinity } = {}) {
     const A = league(c.ids[g.a], ci, t), B = league(c.ids[g.b], ci, t); if (!A || !B) continue; out.both++; const away = [base[0] + A.d - B.d + L[0].of(A.l) - L[0].of(B.l), base[1] + A.t + B.t + L[1].of(A.l) + L[1].of(B.l)];
     ["margin", "total"].forEach((stat, s) => { for (const k of CLUB) { const e = own[s] + k / (n + k || 1) * (away[s] - own[s]), d = Math.abs(real[s] - e) - Math.abs(real[s] - own[s]); put(at(out.club, stat, k, part(t)), t, d); if (n < 10) put(at(out.club, stat + ", clubs new here", k, part(t)), t, d); } });
     open.push({ k: t + c.P.wait, A, B, e: [real[0] - away[0], real[1] - away[1]], luck: [0.0072 * real[1] ** 2, 0.011 * real[1] ** 2] });
-  } return out;
+  }
+  /* the games to come: how far the club's own league stands from this competition's number of the margin */
+  if (coming) { for (; done < open.length && open[done].k <= now; done++) { const q = open[done]; L[0].learn(q.A.l, q.B.l, -1, q.e[0], q.luck[0], q.k); }
+    files.forEach((f, ci) => { const c = C[ci]; if (!go(c, now)) return; for (const x of f.next || []) { if (!(x[1] > now)) continue; const A = league(x[2], ci, now), B = league(x[3], ci, now); if (!A || !B) continue; const id = (t) => (c.P.team.has(t) ? c.P.team.get(t) : -1), a = id(x[2]), b = id(x[3]), g = { t: x[1], a, b, neutral: x[6], season: c.P.season.has(x[7]) ? c.P.season.get(x[7]) : c.P.season.size }; out.coming.push({ ut: c.ut, id: x[0], n: Math.min(a < 0 ? 0 : c.count[a], b < 0 ? 0 : c.count[b]), gap: (x[6] ? 0 : c.K.D.base) + A.d - B.d + L[0].of(A.l) - L[0].of(B.l) - c.K.D.before(g).y }); } }); }
+  return out;
 }
-/* the league's average: a typed number until 40 games are in, or that number mixed with what the games show from the first one on: (points + 60 x typed) / (sides + 60). Only games of such a young league count */
+/* the league's average until 40 games are in: the typed number mixed with what the games show (levelOf in tools/backtest-core.mjs, live), held against the typed number alone. Minus: the mix is nearer. Only games of such a young league count */
 export function baseMix(file, rules, out = {}) {
-  let own = 0, seen = 0; const typed = rules.base((file.keys && file.keys[0]) || "unknown"); replay(file, rules, (t) => { const L = t.level; own = L.n ? 2 * L.sum[0] / L.n : 0; seen = L.n / 2; if (L.n >= 80) return; const form = Object.assign({}, t.game.form); ["ft", "h1", "h2"].forEach((p, i) => { if (form[p]) form[p] = Object.assign({}, form[p], { b: (L.sum[i] + 60 * typed / (i ? 4 : 2)) / (L.n + 60) }); }); const u = under({ form, series: t.game.series }, LIVE); if (!u) return;
-    for (const m of ["ft", "team_a", "h1"]) { const real = t.real[MARKETS.indexOf(m)], a = Math.abs(real - E.marketNumber(t.live, t.s, m)), b = Math.abs(real - E.marketNumber(u, t.s, m)); if (a >= 0 && b >= 0) put(out[m] || (out[m] = cell()), t.g[1], b - a); } }, [LIVE]);
+  let own = 0, seen = 0; const typed = rules.base((file.keys && file.keys[0]) || "unknown"); replay(file, rules, (t) => { const L = t.level; own = L.n ? 2 * L.sum[0] / L.n : 0; seen = L.n / 2; if (L.n >= 80) return; const form = Object.assign({}, t.game.form); ["ft", "h1", "h2"].forEach((p, i) => { if (form[p]) form[p] = Object.assign({}, form[p], { b: typed / (i ? 4 : 2) }); }); const u = under({ form, series: t.game.series }, LIVE); if (!u) return;
+    for (const m of ["ft", "team_a", "h1"]) { const real = t.real[MARKETS.indexOf(m)], a = Math.abs(real - E.marketNumber(t.live, t.s, m)), b = Math.abs(real - E.marketNumber(u, t.s, m)); if (a >= 0 && b >= 0) put(out[m] || (out[m] = cell()), t.g[1], a - b); } }, [LIVE]);
   return { typed, own, seen, out };
 }
 const join = (a, b) => { const c = cell(); for (const x of [a, b]) if (x) { c.n += x.n; for (const [d, v] of x.day) c.day.set(d, v); } return c; };

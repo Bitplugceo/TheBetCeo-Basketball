@@ -26,6 +26,11 @@ export function appRules(html) {
   return new Function(text)();
 }
 
+/* Design (owner's yes of 31 December 2026 to the plan): the average of a team in a league with fewer than 40 games in 150 days: its typed number counts like 30 games beside the ones that are there. A
+   typed number alone was 5.3 points off in such leagues; on 13,604 of their games the mix was nearer by 0.054 points of the total (+-0.006). sum: points of all sides in the game and its halves, n: sides */
+export const YOUNG = 80, TYPED = 60;
+export const levelOf = (sum, n, typed) => sum.map((x, i) => (n >= YOUNG ? x / n : n > 0 && typed > 0 ? (x + TYPED * typed / (i ? 4 : 2)) / (n + TYPED) : 0));
+
 /* one game before it began. past: both teams' games, newest first; met: their games against each other, newest first; level: the league's average team */
 export function formBefore(rules, league, at, pastA, pastB, met, level, points) {
   const form = {}, series = {}, take = (list, k, p) => list.slice(0, FULL).map((g) => g[k][p]), base = rules.base(league);
@@ -62,7 +67,7 @@ export function replay(file, rules, each, settings = SETTINGS) {
     const A = teams.get(g[2]) || [], B = teams.get(g[3]) || []; if (A.length < FULL || B.length < FULL) continue; /* a game is judged as soon as both teams have their last five */
     const met = (pairs.get(Math.min(g[2], g[3]) + "/" + Math.max(g[2], g[3])) || []).filter((m) => m.t * 1000 >= rules.metFrom).map((m) => (m.home === g[2] ? { t: m.t, a: m.h, b: m.a } : { t: m.t, a: m.a, b: m.h }));
     const rest = [A, B].map((x) => Math.round((g[1] - x[0].t) / DAY) - 1), tired = rest.map((r) => (r === 0 ? rules.param("fatigueB2BPenalty") : 0)), points = tired[0] || tired[1] ? [tired, tired.map((x) => x / 2), tired.map((x) => x / 2)] : null;
-    const game = formBefore(rules, league, g[1], A, B, met, level.n >= 80 ? level.sum.map((x) => x / level.n) : [0, 0, 0], points); if (!game || !game.form.h1 || !game.form.h2) continue;
+    const game = formBefore(rules, league, g[1], A, B, met, levelOf(level.sum, level.n, rules.base(league)), points); if (!game || !game.form.h1 || !game.form.h2) continue;
     const four = g[4].length === 4, q = level.q, share = four && q[0] + q[1] > 0 && q[2] + q[3] > 0 ? [q[0] / (q[0] + q[1]), q[2] / (q[2] + q[3])] : null, s = share ? [share[0], share[1], share[0], share[1]] : null, p = parts(g);
     const real = [g[6] + g[7], g[6], g[7], g[6] - g[7], p.h[1] + p.a[1], p.h[1], p.a[1], p.h[2] + p.a[2]].concat(four ? [...g[4].map((x, i) => x + g[5][i]), g[4][0], g[5][0]] : [NaN, NaN, NaN, NaN, NaN, NaN]), block = g[1] >= LATER_FROM ? 1 : 0, wk = Math.floor(g[1] / (7 * DAY));
     if (!group || wk !== week || group.block !== block) { close(); week = wk; group = { block, n: new Float64Array(M), d: new Float64Array(M * S), cn: new Float64Array(M * S) }; }

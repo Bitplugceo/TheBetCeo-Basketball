@@ -222,7 +222,7 @@
     if (!(Math.abs(r.edge) >= t)) return 0;
     var o = sideOutcome(r);
     if (!o || o === "PUSH") return 0;
-    return lineScore(o);
+    return lineScore(o, paidOf(r));
   }
   function scopeRows(rows, scope) {
     var parts = String(scope).split("|"), lg = parts[0], mk = parts[1];

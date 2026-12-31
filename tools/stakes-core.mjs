@@ -27,6 +27,15 @@ export function rowsOf(list, facts, own, line, nba) {
     if (h[0] !== null && a[0] !== null) { x.luck_total = h[0] + h[1] + a[0] + a[1]; x.luck_margin = h[0] - h[1] - a[0] + a[1]; } if (nba) { const p = T.out(g[2], s), q = T.out(g[3], s); x.out_margin = p - q; x.out_total = p + q; }
     rows.push({ t: g[1], x, y: { total: g[4] + g[5] - o.total, margin: g[4] - g[5] - o.margin }, yl: { total: Number.isFinite(l.total) ? g[4] + g[5] - l.total : null, margin: Number.isFinite(l.margin) ? g[4] - g[5] - l.margin : null } }); } return rows;
 }
+/* Design: teams that are out hold their best players back, and the layer "who plays" knows a part of that already. So here only what is LEFT after that layer is measured (rows: [start, real margin less rating
+   less who plays, out of the home side less out of the away side]). It counts when it is more than three times its uncertainty and shows in both halves of the time, and then with the careful end of its
+   range only: size + 1.645 x uncertainty. Found on 31 December 2026 on 5,618 NBA games: 4.0 +-0.9 points worse than the rating before who plays was taken out. */
+export function leftOut(rows) {
+  const l = rows.map(([t, e, x]) => ({ t, x: { o: x }, y: { m: e } })).sort((p, q) => p.t - q.t), X = (q) => q.x.o, Y = (q) => q.y.m, used = l.filter((q) => q.x.o).length, all = slope(l, X, Y), H = [l.slice(0, l.length >> 1), l.slice(l.length >> 1)].map((h) => slope(h, X, Y).b), sure = used >= 100 && all.t !== null && all.t < -HARD && H.every((b) => b !== null && b < 0);
+  return { n: used, b: r(all.b), se: r(all.se), halves: H.map(r), size: sure ? r(all.b + 1.645 * all.se) : 0 };
+}
+/* the games of the list in order of time: out(game) says who was out before it; at the end the table stands as of now */
+export function standings(list) { const S = seasons(list), T = table(), done = [], out = new Map(); let i = 0; for (const g of list) { for (; i < done.length && done[i][1] + WAIT <= g[1]; i++) { const q = done[i]; T.learn(q[2], q[3], S.get(q[0]), q[4], q[5]); } done.push(g); out.set(g[0], T.out(g[2], S.get(g[0])) - T.out(g[3], S.get(g[0]))); } for (; i < done.length; i++) { const q = done[i]; T.learn(q[2], q[3], S.get(q[0]), q[4], q[5]); } const s = list.length ? S.get(list[list.length - 1][0]) : 0; return { out, now: (t) => T.out(t, s) }; }
 const r = (v) => (Number.isFinite(v) ? Math.round(v * 1000) / 1000 : null);
 export function judge(rows) {
   const cut = rows.length ? rows[rows.length >> 1].t : 0, half = [rows.filter((q) => q.t < cut), rows.filter((q) => q.t >= cut)]; return QUESTIONS.map((a) => {

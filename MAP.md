@@ -432,7 +432,7 @@ The big files `index.html`, `new-worker.js`, `shared/bb-evidence-engine.js` are 
 | 355 | `parts/13-background-brain/06-flatten.js` | 268 | sideOf, gradeOf, pickActual, savedPickOf, actualOf, pairClean, seriesOf, seriesDepth and 14 more | 109, 186, 239, 304, 354, 356, 357, 358, 360, 366 | open |
 | 356 | `parts/13-background-brain/07-coverage-matrix.js` | 287 | tierOf, coverageMatrix, bucket, recencyBlendMean, coreProjection, wavg, fin, h2hWeight and 14 more | 1, 48, 53, 55, 57, 150, 355, 357, 361, 366 | open |
 | 357 | `parts/13-background-brain/08-complete-games.js` | 244 | rawOf, deltaReplay, codeId, plus, formOf, median, averagesOf, completeGames and 19 more | 67, 96, 355, 356, 358, 359, 360, 361, 363, 366 | open |
-| 358 | `parts/13-background-brain/09-projection-experiment.js` | 234 | projectionPrior, uniqEvents, exclusionTally, fingerprintOf, dataFingerprint, stampExperiment, frozenOf, hypothesisOf and 12 more | 57, 155, 195, 354, 355, 357, 359, 360, 361, 366 | open |
+| 358 | `parts/13-background-brain/09-projection-experiment.js` | 243 | projectionPrior, uniqEvents, exclusionTally, fingerprintOf, dataFingerprint, stampExperiment, frozenOf, hypothesisOf and 14 more | 57, 155, 195, 354, 355, 357, 359, 360, 361, 366 | open |
 | 359 | `parts/13-background-brain/10-threshold-experiment.js` | 210 | thresholdExperiment, gains, advReplay, advancedExperiment, err, diffs, thresholdMultExperiment, calibrationLab and 3 more | 57, 186, 195, 200, 234, 354, 357, 358, 361, 366 | open |
 | 360 | `parts/13-background-brain/11-canary-monitor.js` | 261 | teamMarketMemory, shadowVetoLab, slimFeatures, slimBatch, mixtureRho, asObs, clusteredSigma2, harmSequence and 17 more | 109, 145, 304, 354, 355, 357, 358, 361, 366, 367 | open |
 | 361 | `parts/13-background-brain/12-advance-promotions.js` | 257 | incumbentOf, incumbentKey, freshDiffs, scopeWho, promotionExplain, syncMirror, newEntry, validateRegistry and 10 more | 1, 7, 9, 356, 357, 358, 359, 360, 366, 367 | open |
@@ -628,7 +628,7 @@ The big files `index.html`, `new-worker.js`, `shared/bb-evidence-engine.js` are 
 |---|---|---|---|---|---|
 | 502 | `tools/audit.mjs` | 70 | files, links, paths, map, front, at, SUBJECTS, PATHS and 4 more | 510 | open |
 | 503 | `tools/autopause-sim.js` | 99 | cut, loadEdgeLab, bbEdgeLabModule, rng, checkOpt, oneRun, simulate, args and 2 more |  | open |
-| 504 | `tools/backtest-core.mjs` | 118 | under, appRules, getParam, normalizeLeagueKey, bbHistoricalCutoffActive, formBefore, addCells, replay and 10 more | 505, 524, 531, 534, 536, 540, 542, 544, 545, 550 | open |
+| 504 | `tools/backtest-core.mjs` | 123 | under, appRules, getParam, normalizeLeagueKey, bbHistoricalCutoffActive, formBefore, addCells, replay and 12 more | 505, 524, 531, 534, 536, 540, 542, 544, 545, 550 | open |
 | 505 | `tools/backtest-job.mjs` | 140 | appLeagues, onDay, runFill, factsOf, runReplay, runCheck, arg, note and 5 more | 485, 504, 517, 521, 549, 552, 560, 576 | open |
 | 506 | `tools/book-check.mjs` | 51 | look, boxesOf, leagueTable, muteLine, menuLines, run, num, LINE_NO | 517, 549, 553, 575, 588 | open |
 | 507 | `tools/books-core.mjs` | 53 | came, compare, reference, quietOf, readBooks, NEAR_MS, add, HCP and 4 more | 484, 515, 527, 552 | open |
@@ -667,8 +667,8 @@ The big files `index.html`, `new-worker.js`, `shared/bb-evidence-engine.js` are 
 | 540 | `tools/players-job.mjs` | 37 | run, r4, looksOf | 504, 535, 537, 539, 541, 542, 549, 576, 579 | open |
 | 541 | `tools/players-read.mjs` | 19 | minutes, readBox, readOut, readBoxes, SITE, column | 540, 542, 543 | open |
 | 542 | `tools/players-sport.mjs` | 16 | misses, appRows, STEP, LEAGUES, readTeam | 504, 537, 540, 541, 543, 551, 553, 560, 569 | open |
-| 543 | `tools/players-value.mjs` | 58 | readMaybe, lineups, watch, lastOnly, valueLayer, VALUE, readValue, points | 482, 539, 541, 542, 560, 571 | open |
-| 544 | `tools/pool-core.mjs` | 42 | levels, read, pool, baseMix, verdict, tellPool, CLUB, cell and 1 more | 504, 545, 551 | open |
+| 543 | `tools/players-value.mjs` | 59 | readMaybe, lineups, watch, lastOnly, valueLayer, VALUE, readValue, points | 482, 539, 541, 542, 560, 570, 571 | open |
+| 544 | `tools/pool-core.mjs` | 46 | levels, read, pool, baseMix, verdict, tellPool, CLUB, cell and 1 more | 504, 545, 551, 552 | open |
 | 545 | `tools/pool-job.mjs` | 8 | store | 504, 544, 549, 560, 576 | open |
 | 546 | `tools/pooling-sim.js` | 94 | rng, gauss, league, truth, one, ci, meanCI, simulate and 6 more |  | open |
 | 547 | `tools/r2-cleanup.py` | 152 |  | 585 | open |
@@ -676,7 +676,7 @@ The big files `index.html`, `new-worker.js`, `shared/bb-evidence-engine.js` are 
 | 549 | `tools/r2-store.mjs` | 26 | openStore | 505, 506, 509, 517, 518, 521, 522, 524, 531, 534 | open |
 | 550 | `tools/ratings-bench.mjs` | 46 | bench, judge, run, text, ALONE, used, GROUPS, WAYS | 504, 517, 549, 551, 560, 576 | open |
 | 551 | `tools/ratings-core.mjs` | 96 | trackRest, prepare, track, blend, trackParts, follow, TOTAL, LEVEL and 5 more | 514, 518, 524, 534, 536, 542, 544, 550, 552, 557 | open |
-| 552 | `tools/ratings-job.mjs` | 138 | pastMiss, rateSaved, restOf, rateNext, baseSums, basesOf, seasonsMissing, addBooks and 12 more | 484, 504, 505, 507, 513, 515, 517, 533, 549, 551 | open |
+| 552 | `tools/ratings-job.mjs` | 147 | pastMiss, rateSaved, restOf, rateNext, baseSums, basesOf, seasonsMissing, addBooks and 13 more | 484, 504, 505, 507, 513, 515, 517, 533, 544, 549 | open |
 | 553 | `tools/ready-job.mjs` | 157 | newest, readyRow, openInputs, pack, unpack, stepsOf, readSlate, lineAt and 14 more | 463, 464, 484, 506, 517, 527, 538, 542, 549, 554 | open |
 | 554 | `tools/record-job.mjs` | 46 | balanced, middle, besideMain, besideSporty, wonAt, run, E, tell | 484, 549, 553, 582 | open |
 | 555 | `tools/record-pack.js` | 44 | finished, empty, read, add, keepOnly, wants, write, path and 3 more |  | open |
@@ -694,7 +694,7 @@ The big files `index.html`, `new-worker.js`, `shared/bb-evidence-engine.js` are 
 | 567 | `tools/slate-report.mjs` | 55 | reasonOf, priceCount, gates, summary, run, few, top | 463, 538, 549, 553, 587, 588 | open |
 | 568 | `tools/specials-core.mjs` | 50 | bell, groupChances, backed, runsOf, walk, picksOf, settle, runLines and 6 more | 476, 551, 569 | open |
 | 569 | `tools/specials-job.mjs` | 56 | readRuns, runsFor, boxFor, endedOf, past, comingOf, keep, run and 2 more | 488, 504, 508, 535, 537, 542, 549, 552, 560, 568 | open |
-| 570 | `tools/stakes-core.mjs` | 36 | luck, table, rowsOf, judge, HARD, QUESTIONS, r, tellStakes | 519, 565, 566 | open |
+| 570 | `tools/stakes-core.mjs` | 45 | luck, table, rowsOf, leftOut, standings, judge, HARD, QUESTIONS and 2 more | 519, 543, 565, 566 | open |
 | 571 | `tools/switches-sport.mjs` | 2 | KEY | 543, 572 | open |
 | 572 | `tools/switches.mjs` | 14 | lines, main, S | 482, 549, 571, 589 | open |
 | 573 | `tools/waiting-games.mjs` | 36 | store | 517, 549, 582 | open |

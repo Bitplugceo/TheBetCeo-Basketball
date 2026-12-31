@@ -2,7 +2,7 @@
    brings the average it was made with; a league the server does not know, and a look back, go on as before. Also the job's own sums. Test data only; no
    real network. Run: node tests/bb-page-league-base.test.mjs */
 import { createRequire } from "module"; const require = createRequire(import.meta.url); const { chromium } = require("playwright");
-import path from "path"; import zlib from "zlib"; import { fileURLToPath } from "url"; import { baseSums, basesOf } from "../tools/ratings-job.mjs";
+import path from "path"; import zlib from "zlib"; import { fileURLToPath } from "url"; import { baseSums, basesOf } from "../tools/ratings-job.mjs"; import { levelOf } from "../tools/backtest-core.mjs";
 const dir = path.dirname(fileURLToPath(import.meta.url)); let pass = 0, fail = 0; const ok = (n, c, x) => { if (c) pass++; else { fail++; console.log("  FAIL " + n + (x === undefined ? "" : " — " + JSON.stringify(x).slice(0, 500))); } }, near = (a, b, d = 0.006) => Math.abs(a - b) <= d;
 const NOW = Date.now(), DAY = 86400, s = (days) => Math.floor(NOW / 1000 - days * DAY), sum = (v) => v.reduce((x, y) => x + y, 0);
 
@@ -13,10 +13,11 @@ const NOW = Date.now(), DAY = 86400, s = (days) => Math.floor(NOW / 1000 - days 
   ok("average of a team in regular time and in both halves; the overtime points, an old game and one still running do not count", one[0] === 60 && near(one[1], (94 + 70) / 2) && near(one[2], (42 + 35) / 2) && near(one[3], (52 + 35) / 2), one);
   ok("the spread is that of each team around its own average", near(one[4], Math.sqrt(60 * 16 / (59 + 59)), 0.01), [one[4], Math.sqrt(60 * 16 / 118)]);
   const second = Array.from({ length: 20 }, (_, i) => row(100 + i, s(50 - i), 1, 2, [30, 30, 30, 30], [25, 25, 25, 25])), two = basesOf([[["x"], b], [["x", "y"], baseSums({ games: second }, NOW)]]); ok("two competitions under one league are put together; a league with few games gives only their number", two.x[0] === 80 && near(two.x[1], 89) && near(two.x[2], 42.63, 0.01) && near(two.x[3], 46.38, 0.01) && near(two.x[4], 2.48, 0.01) && two.y.length === 1 && two.y[0] === 20, two);
+  const young = basesOf([[["y"], baseSums({ games: second }, NOW)], [["none"], baseSums({ games: [] }, NOW)]], () => 160), old = basesOf([[["x"], b]], () => 160).x; ok("a league with few games: its games mixed with the typed average, which counts like 30 games; no game, no row", near(young.y[1], (20 * 110 + 30 * 80) / 50) && near(young.y[2], (20 * 55 + 30 * 40) / 50) && young.y[4] === 0 && young.none.length === 1, young); ok("30 games at 170 with a typed 160 give 165", near(2 * levelOf([30 * 170, 0, 0], 60, 160)[0], 165)); ok("with 40 games the typed average is out", near(old[1], 82), old);
   const half = basesOf([[["z"], baseSums({ games: games.map((g) => [g[0], g[1], g[2], g[3], [40, 50], [35, 35], 0, 0, 0, 1]) }, NOW)]]).z; ok("a league that plays two halves", near(half[1], 80) && near(half[2], 37.5) && near(half[3], 42.5), half);
 }
 
-const bases = { italy_a2: [300, 78.5, 38.25, 40.25, 12.5], cba: [160, 101, 52, 49, 10.3], poland_1liga: [12], nba: [434, 112.17, 56.3, 55.87, 11.59] };
+const bases = { italy_a2: [300, 78.5, 38.25, 40.25, 12.5], cba: [160, 101, 52, 49, 10.3], poland_1liga: [12], hungary_magyar_kupa: [12, 81.5, 40, 41.5, 0], nba: [434, 112.17, 56.3, 55.87, 11.59] };
 const file = { v: 1, id: "1/x", at: NOW, leagues: {}, bases, joined: [{ ut: 777777, name: "Testland - Superliga", sids: [55], periods: 4 }] }, CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" }, browser = await chromium.launch(), errors = [];
 /* a phone; pace: how its games score; answer: what the server says to the question for the file */
 const phone = async (pace, answer, stored) => {
@@ -47,6 +48,7 @@ const [a, b, n] = await Promise.all([read(A, LG), read(B, LG), read(N, LG)]), F 
 ok("with it both give the same average for the game and both halves", JSON.stringify(a.italy_a2) === JSON.stringify(b.italy_a2) && a.italy_a2.slice(0, 3).join() === "78.5,38.25,40.25" && a.cba.slice(0, 3).join() === "101,52,49", [a.italy_a2, b.italy_a2]);
 ok("and the same spread, from the league's own games", near(a.italy_a2[3], 12.5 * F, 0.002) && near(a.cba[3], 10.3 * F, 0.002), [a.italy_a2[3], 12.5 * F]);
 ok("a league with few games: the app's fixed average on both, not what the phone has loaded", a.poland_1liga.slice(0, 3).join() === "70,35,35" && JSON.stringify(a.poland_1liga) === JSON.stringify(b.poland_1liga), [a.poland_1liga, b.poland_1liga]);
+{ const y = await Promise.all([read(A, ["hungary_magyar_kupa"]), read(B, ["hungary_magyar_kupa"])]); ok("a league with few games takes the mixed average the server gives", y[0].hungary_magyar_kupa.slice(0, 3).join() === "81.5,40,41.5" && JSON.stringify(y[0]) === JSON.stringify(y[1]) && y[0].hungary_magyar_kupa[3] > 0, y); }
 ok("a league the file does not know goes on as before", a.norway_blno[0] !== b.norway_blno[0] && a.norway_blno[0] > 0 && a.norway_blno[3] !== b.norway_blno[3], [a.norway_blno, b.norway_blno]);
 ok("a league with a fixed spread keeps it", a.nba[3] === b.nba[3] && near(a.nba[3], 12 * F, 0.002) && a.nba[0] === 112.17, a.nba);
 { const was = await N.page.evaluate(async () => { for (let i = 0; i < 3; i++) await window.bbTeamRatings.ready(); }).then(() => N.hits.n), quick = await N.page.evaluate(async () => { const t = Date.now(); await window.bbTeamRatings.ready(); return Date.now() - t < 200; });

@@ -59,15 +59,15 @@
     res.forward = { n: f.n, hitRate: round(f.hitRate, 4), score: round(f.score, 4), gainPerEvent: round(fg.mean, 4), gainCI: [round(fg.lo, 4), round(fg.hi, 4)],
       candidate: policyMetrics(split.forward, chosen), incumbent: policyMetrics(split.forward, inc) };
     res.test = { p: pGain, family: 1, searched: GRID.length };
-    /* Design: a lower threshold adds plays, so it must itself win at least the minimum rate on both unseen periods; a
-       higher one only removes plays, so beating the incumbent is enough. */
-    var adds = chosen < inc, belowMin = adds && !(v.hitRate >= MIN_WIN_RATE && f.hitRate >= MIN_WIN_RATE), pctMin = round(MIN_WIN_RATE * 100, 1) + "%";
+    /* Design: a lower threshold adds plays, so the added ones must have earned money at their real prices, over the whole time and in both halves of it; how often they were right alone opens
+       nothing. A higher one only removes plays, so beating the incumbent is enough. */
+    var adds = chosen < inc, money = adds ? moneyProof(pop, chosen, inc) : null, belowMin = adds && !money.ok; if (money) res.money = money;
     if (v.n < 20) { res.status = vg.mean > 0 ? PROMOTION.PROMISING : PROMOTION.INSUFFICIENT_EVIDENCE; res.reasons.push("too few validation plays (" + v.n + ")" + (vg.mean > 0 ? "" : "; not ahead of the incumbent on them")); }
     else if (!(vg.mean > 0)) { res.status = PROMOTION.REJECTED; res.reasons.push("not better than the incumbent " + inc + " on the unseen validation games (score " + round(vg.mean, 4) + " per game)"); }
     else if (vg.mean < MIN_PRACTICAL[kind]) { res.status = PROMOTION.PROMISING; res.reasons.push("better than the incumbent by " + round(vg.mean, 4) + " score per game; the practical minimum is " + MIN_PRACTICAL[kind]); }
     else if (pGain > ALPHA) { res.status = PROMOTION.PROMISING; res.reasons.push("gain over the incumbent not yet significant (p=" + round(pGain, 4) + ")"); }
     else if (!(f.n >= 15 && fg.mean > 0)) { res.status = PROMOTION.PROMISING; res.reasons.push("forward period not yet confirming the gain over the incumbent"); }
-    else if (belowMin) { res.status = PROMOTION.PROMISING; res.reasons.push("a lower threshold must win at least " + pctMin + " on the unseen games (validation " + round(v.hitRate * 100, 1) + "%, forward " + round(f.hitRate * 100, 1) + "%)"); }
+    else if (belowMin) { res.status = PROMOTION.PROMISING; res.reasons.push("the plays a lower threshold adds must have earned money at real prices: " + money.n + " of " + money.need + " priced so far" + (money.n ? ", 100 on each brought back " + money.back + " +-" + money.se : "")); }
     else if (nEvents < TIERS.validation) { res.status = PROMOTION.PROMISING; res.reasons.push("passed every statistical test but the scope has " + nEvents + " gate-verified events; VALIDATED needs >= " + TIERS.validation); }
     else { res.status = PROMOTION.VALIDATED; res.reasons.push("beat the incumbent " + inc + " by " + round(vg.mean, 4) + " score per game on unseen validation games (p=" + round(pGain, 4) + "), won " + round(v.hitRate * 100, 1) + "% of " + v.n + " plays there, and held on the forward games"); }
     return res;

@@ -157,7 +157,7 @@
     shadowVetoLab: shadowVetoLab, slimBatch: slimBatch, pickActual: pickActual,
     canaryMonitor: canaryMonitor,
     PROMOTION_POLICY: PROMOTION_POLICY, canaryArm: canaryArm, advancePromotions: advancePromotions, PAST_POLICY: PAST_POLICY, pastVerdict: pastVerdict, livePromotionFor: livePromotionFor, promotionExplain: promotionExplain, sameCfg: sameCfg, cfgId: cfgId,
-    MIN_WIN_RATE: MIN_WIN_RATE, lineScore: lineScore,
+    MIN_WIN_RATE: MIN_WIN_RATE, lineScore: lineScore, paidOf: paidOf, moneyProof: moneyProof, MONEY_NEED: MONEY_NEED,
     MIN_PRACTICAL: MIN_PRACTICAL, LOOK_POLICY: LOOK_POLICY, CANARY_POLICY: CANARY_POLICY, REGISTRY_VERSION: REGISTRY_VERSION, BUFFER_RELEASE_MS: BUFFER_RELEASE_MS,
     spendAlpha: spendAlpha, championMonitor: championMonitor, harmSequence: harmSequence, clusteredSigma2: clusteredSigma2, MONITOR_POLICY: MONITOR_POLICY, seqTest: seqTest, migrateRegistry: migrateRegistry, validateRegistry: validateRegistry, incumbentOf: incumbentOf, incumbentKey: incumbentKey,
     windowOk: windowOk, dedupeGames: dedupeGames, projectionPrior: projectionPrior, POOLING: POOLING,

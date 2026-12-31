@@ -241,9 +241,9 @@ Now: The owner said no on 29 December 2026 to a mark for picks really played wit
 Where: `index.html`  
 Behaviour test: `tests/order2.test.mjs`
 
-**#41 Design choice of the owner: the learners judge the line at 55%**  
-Before: Reviews wanted the learners to judge by the money that came back.  
-Now: The owner's rule stays: the learners judge the line alone, 55% at the least. A price only serves the pick of the moment, when there is one, and is recorded.  
+**#41 Design choice of the owner: a market opens by the money it brought back**  
+Before: The learners judged the line alone, 55% right at the least, whatever was paid.  
+Now: Owner's yes of 31 December 2026 to the plan, decision 8: 55% right loses at a price of 1.70 and earns at 1.90, so a lower limit goes live only when the picks it adds earned money at their real prices: at least 1,146 of them, surely above the stake, and in both halves of the time. A play without a saved price still counts with the old score, where 55% is worth nothing and costs nothing, but opens no market. The pause of a losing market is as it was.  
 Where: `index.html`  
 Behaviour test: `tests/order2.test.mjs`
 

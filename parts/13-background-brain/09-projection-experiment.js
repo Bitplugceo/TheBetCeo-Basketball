@@ -153,12 +153,21 @@
   }
 
   var THRESHOLD_GRID = [0,0.5,1,1.5,2,2.5,3,3.5,4,4.5,5,5.5,6,6.5,7,7.5,8,9,10,12];
-  /* Design: results are judged on the line alone, never on a bookmaker price. A win counts (1 - m) / m, a loss -1 and a
-     push 0, where m is the minimum win rate. Summed over the plays this is plays x (win rate - m) / m, so a threshold
-     is best when it keeps many plays winning above the minimum: neither a few lucky picks nor volume at a losing rate. */
+  /* Design (owner's yes of 31 December 2026 to the plan, decision 8): a play with a real price counts by its money: a win earns the price less the stake, a loss costs the stake, a push nothing. So 55% at 1.70
+     is a loss and 35% at 3.20 is a gain. A play without a saved price counts as before: a win (1 - m) / m, a loss -1, where m is the minimum win rate. A market is opened only by moneyProof below: real prices alone. */
   var MIN_WIN_RATE = 0.55;
   var WIN_SCORE = (1 - MIN_WIN_RATE) / MIN_WIN_RATE;
-  function lineScore(o) { return o === "WIN" ? WIN_SCORE : o === "LOSS" ? -1 : 0; }
+  /* the price of the side that is judged, or null: a moved line has another price, and a price of the other side says nothing */
+  function paidOf(r) { var o = Number(r && r.paid), s = String(r && r.side || "").toUpperCase(), up = s === "OVER" || s === "TEAM_A" || s === "A", down = s === "UNDER" || s === "TEAM_B" || s === "B"; return o > 1 && o < 100 && r.bufferedLine === undefined && (up && r.edge > 0 || down && r.edge < 0) ? o : null; }
+  function lineScore(o, paid) { return o === "WIN" ? paid > 1 ? paid - 1 : WIN_SCORE : o === "LOSS" ? -1 : 0; }
+  /* what the plays from an edge of t up to an edge of below brought back at their real prices. Games count together, both halves of the time must stand above the stake */
+  var MONEY_NEED = 1146;
+  function moneyProof(rows, t, below) {
+    var by = {}, list = []; rows.forEach(function (r) { var e = Math.abs(r.edge), o = sideOutcome(r), paid = paidOf(r); if (!(e >= t && e < below) || !o || paid === null) return; var g = by[r.eventKey]; if (!g) { g = by[r.eventKey] = { t: r.eventMs, s: 0, n: 0 }; list.push(g); } g.s += o === "PUSH" ? 1 : o === "WIN" ? paid : 0; g.n++; });
+    var sum = function (l) { var n = 0, s = 0; l.forEach(function (g) { n += g.n; s += g.s; }); return { n: n, back: n ? s / n : NaN }; }, all = sum(list), v = 0; list.forEach(function (g) { v += Math.pow(g.s - all.back * g.n, 2); });
+    var se = all.n ? Math.sqrt(v) / all.n : NaN; list.sort(function (a, b) { return a.t - b.t; }); var h = list.length >> 1, one = sum(list.slice(0, h)), two = sum(list.slice(h));
+    return { n: all.n, need: MONEY_NEED, back: round(100 * all.back, 1), se: round(100 * se, 1), halves: [round(100 * one.back, 1), round(100 * two.back, 1)], ok: all.n >= MONEY_NEED && all.back - 1.645 * se > 1 && one.back > 1 && two.back > 1 };
+  }
 
   function policyStats(rows, t) {
     var w = 0, l = 0, p = 0, total = 0, perEv = {};
@@ -168,7 +177,7 @@
       if (!o) return;
       if (o === "PUSH") { p++; return; }
       if (o === "WIN") w++; else l++;
-      var ret = lineScore(o), e = perEv[r.eventKey] || (perEv[r.eventKey] = { s: 0, n: 0 });
+      var ret = lineScore(o, paidOf(r)), e = perEv[r.eventKey] || (perEv[r.eventKey] = { s: 0, n: 0 });
       total += ret; e.s += ret; e.n++;
     });
     var n = w + l;
@@ -199,7 +208,7 @@
       var o = sideOutcome(r);
       if (!o) return;
       if (o === "PUSH") { p++; return; }
-      var win = o === "WIN", ret = lineScore(o), side = win ? "wins" : "losses";
+      var win = o === "WIN", ret = lineScore(o, paidOf(r)), side = win ? "wins" : "losses";
       var lg = byLeague[r.league] || (byLeague[r.league] = { plays: 0, wins: 0, losses: 0 });
       var mo = new Date(r.eventMs).toISOString().slice(0, 7), mm = byMonth[mo] || (byMonth[mo] = { plays: 0, wins: 0, losses: 0 });
       if (win) w++; else l++;
