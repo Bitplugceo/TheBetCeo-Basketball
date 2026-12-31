@@ -14,15 +14,29 @@ const LEVEL = { level: 5e-5, levelNew: 0.02, known: 0 }, COURT = { level: 0, lev
 export const RATING = [memories([[0.2, 600, 0.9], [0.2, 300, 0.95], [0.2, 1200, 0.8], [0.12, 600, 0.9], [0.12, 2400, 0.95]], LEVEL), memories([[0.35, 1600, 0.85], [0.5, 800, 0.8], [0.7, 2400, 0.95], [0.7, 4000, 0.95], [1, 4000, 0.95]], COURT)];
 const DAY = 86400, add = (v) => v.reduce((x, y) => x + y, 0);
 
+/* Design (owner, 31 Dec 2026): a team that played the day before scores less, and its opponent scores more. Both amounts are learnt for each competition from the games in which only one team was tired; they
+   start at what the NBA showed (1.1 less, 1.0 more) and need about 150 such games to be mostly their own. The ratings learn from every game without them, so that a tired evening makes no team weaker. */
+export const REST = Object.freeze({ hours: 30, own: -1.1, other: 1, prior: 150, cut: 30 });
+export const isTired = (last, t) => last > 0 && t > last && t - last <= REST.hours * 3600;
+export function trackRest() {
+  const S = { n: 0, own: REST.own, other: REST.other };
+  /* what both teams' points are moved by: [first team, second team] */
+  S.move = (tired) => { const [a, b] = tired || []; return [(a ? S.own : 0) + (b ? S.other : 0), (b ? S.own : 0) + (a ? S.other : 0)]; };
+  /* miss: how many points more than the ratings said, [first team, second team] */
+  S.learn = (tired, miss) => { if (!tired || tired[0] === tired[1]) return; const i = tired[0] ? 0 : 1, c = (v) => Math.max(-REST.cut, Math.min(REST.cut, v)), k = 1 / (REST.prior + ++S.n); S.own += k * (c(miss[i]) - S.own); S.other += k * (c(miss[1 - i]) - S.other); };
+  return S;
+}
+
 /* the games of one competition as plain numbers: rows for the whole of regular time, first for its first half */
 export function prepare(file) {
-  const team = new Map(), season = new Map(), no = (m, k) => (m.has(k) ? m.get(k) : (m.set(k, m.size), m.size - 1)), rows = [], first = [];
+  const seen = [], team = new Map(), season = new Map(), no = (m, k) => (m.has(k) ? m.get(k) : (m.set(k, m.size), m.size - 1)), rows = [], first = [];
   for (const g of file.games) {
     const n = g[4].length, h = add(g[4]), a = add(g[5]), h1 = add(g[4].slice(0, n / 2)), a1 = add(g[5].slice(0, n / 2)), x = { id: g[0], t: g[1], a: no(team, g[2]), b: no(team, g[3]), neutral: g[8] & 1, season: no(season, g[9]) };
+    x.tired = [x.a, x.b].map((i) => isTired(seen[i], x.t)); seen[x.a] = Math.max(seen[x.a] || 0, x.t); seen[x.b] = Math.max(seen[x.b] || 0, x.t);
     rows.push(Object.assign({ y: [h + a, h - a], half: h1 + a1, quarters: n === 4 ? g[4].map((v, i) => v + g[5][i]) : null }, x)); first.push(Object.assign({ y: [h1 + a1, h1 - a1] }, x));
   }
   /* a list that gives only the day of a game says midnight for all of them; then a game counts from the next day on */
-  return { rows, first, team, season, wait: rows.filter((g) => g.t % DAY === 0).length > 0.6 * rows.length ? DAY : 3.5 * 3600 };
+  return { keys: file.keys, rows, first, team, season, wait: rows.filter((g) => g.t % DAY === 0).length > 0.6 * rows.length ? DAY : 3.5 * 3600 };
 }
 
 /* one of the two numbers for all teams of a competition, with one memory */
@@ -73,9 +87,10 @@ export function trackParts() {
 /* the ratings of one competition moved on through time. until(t): takes in every game that had ended by then, true when there is enough to go by;
    rate(g, flip): the numbers of a game before it began, as ratedNumbers wants them; flip: the first team is the away side */
 export function follow(P) {
-  const n = P.team.size, T = blend(n, TOTAL), D = blend(n, MARGIN), F = blend(n, TOTAL), M = blend(n, MARGIN), S = trackParts(), r = (x, d) => Math.round(x * d) / d, K = { known: 0, T, D };
-  K.until = (t) => { for (; K.known < P.rows.length && P.rows[K.known].t + P.wait <= t; K.known++) { const g = P.rows[K.known], half = P.first[K.known]; T.learn(g); D.learn(g); F.learn(half); M.learn(half); S.learn(g); } return T.games >= 10; };
-  K.rate = (g, flip) => { const side = flip ? -1 : 1, p = S.now(), out = { t: r(T.before(g).y, 100), d: r(side * D.before(g).y, 100), f: r(F.before(g).y, 100), m: r(side * M.before(g).y, 100), h: r(p.h, 1e5) }; if (g.quarters) out.q = p.q.map((x) => r(x, 1e5)); return out; };
+  const n = P.team.size, T = blend(n, TOTAL), D = blend(n, MARGIN), F = blend(n, TOTAL), M = blend(n, MARGIN), S = trackParts(), W = trackRest(), r = (x, d) => Math.round(x * d) / d, K = { known: 0, T, D, W };
+  const without = (g, half, m) => Object.assign({}, g, { y: [g.y[TOTAL] - half * (m[0] + m[1]), g.y[MARGIN] - half * (m[0] - m[1])] });
+  K.until = (t) => { for (; K.known < P.rows.length && P.rows[K.known].t + P.wait <= t; K.known++) { const g = P.rows[K.known], half = P.first[K.known]; if (g.tired[0] || g.tired[1]) { const m = W.move(g.tired), t0 = g.y[TOTAL] - T.before(g).y, d0 = g.y[MARGIN] - D.before(g).y; if (T.games >= 30) W.learn(g.tired, [(t0 + d0) / 2, (t0 - d0) / 2]); T.learn(without(g, 1, m)); D.learn(without(g, 1, m)); F.learn(without(half, 0.5, m)); M.learn(without(half, 0.5, m)); } else { T.learn(g); D.learn(g); F.learn(half); M.learn(half); } S.learn(g); } return T.games >= 10; };
+  K.rate = (g, flip, fresh) => { const side = flip ? -1 : 1, p = S.now(), [x, y] = fresh ? [0, 0] : W.move(g.tired), out = { t: r(T.before(g).y + x + y, 100), d: r(side * (D.before(g).y + x - y), 100), f: r(F.before(g).y + (x + y) / 2, 100), m: r(side * (M.before(g).y + (x - y) / 2), 100), h: r(p.h, 1e5) }; if (g.quarters) out.q = p.q.map((x) => r(x, 1e5)); return out; };
   return K;
 }
-export const RATING_ID = E.codeId([RATING, prepare, track, blend, trackParts, follow]);
+export const RATING_ID = E.codeId([RATING, REST, isTired, trackRest, prepare, track, blend, trackParts, follow]);
