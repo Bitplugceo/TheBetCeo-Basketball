@@ -124,7 +124,7 @@ export async function sportyHealth(read, now) {
     "SportyBet aimed reads (the games starting soon): " + (m.soon ? (m.soon.unknown ? "NOT understood, the answer was kept as page 1" : "window " + m.soon.h + " h, " + m.soon.n + " games") + ", " + ago(m.soon.at) : "none yet") + "; turn " + (m.turn === undefined ? "none" : m.turn),
     "SportyBet reads: " + log.slice(-40).map((x) => new Date(x.at).toISOString().slice(5, 16) + " page " + x.page + " " + (x.error || x.limited ? "FAILED " + (x.error || "limit") : x.rows + " games" + (x.more >= 0 && x.more !== null ? " (" + x.more + " with a newer market)" : ""))).join(" | "),
     /* the newer markets come in the same question; when SportyBet does not take the longer one, only the usual ones are asked for a day */
-    "SportyBet newer markets: " + (bbsMoreOn(m, now) ? "asked" : "NOT asked since " + ago(m.moreOffAt)) + "; games that have them, by market: " + (await moreCounts(get, i))];
+    "SportyBet newer markets: " + (bbsMoreOn(m, now) ? "asked" : "NOT asked" + (m.moreOffAt ? " since " + ago(m.moreOffAt) : ", only the usual ones")) + "; games that have them, by market: " + (await moreCounts(get, i))];
 }
 export async function moreCounts(get, index) {
   const by = {}; for (let p = 1; p <= (Number(index.pages) || 0); p++) { const x = await get("bb-sb-snapshot/v1/" + (index.gen || "") + "list-" + p + ".json"); for (const e of (x && x.events) || []) for (const id of new Set((e.markets || []).map((k) => String(k.id)))) if (BBS_MORE.includes(id)) by[id] = (by[id] || 0) + 1; }
