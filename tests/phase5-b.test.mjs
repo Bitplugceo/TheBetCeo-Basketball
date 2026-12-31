@@ -128,14 +128,16 @@ ok(html.includes("and every six hours on the server.</div>") && !html.includes("
   const now = Date.now();
   const market = (side) => ({ marketKey: "ft", pick: side + " 81.5", side: side.toLowerCase(), line: 81.5,
     sevenTen: { form: { A: { decided: 5, hits: 3 }, B: { decided: 5, hits: 4 } }, h2h: { decided: 5, hits: 3 } } });
-  const row = (side) => [{ eventId: "123", capturedAtMs: now, rule: "meetings-form-1", markets: [market(side)] }];
+  const row = (side) => [{ eventId: "123", capturedAtMs: now, rule: "meetings-form-last5-1", markets: [market(side)] }];
   const pick = (side) => [{ eventId: "123", marketKey: "ft", side, line: 81.5, resultStatus: "pending", eventDate: new Date(now + 3600e3).toISOString() }];
   const other = judge(pick("over"), row("UNDER"), now);
   ok(other.onWhy["the newest answer plays the other side, the page will follow with NO PLAY"] === 1 && !other.met["meetings and form"], "270 OVER pick vs UNDER answer counted as other side", other);
   const same = judge(pick("under"), row("UNDER"), now);
   ok(same.onWhy["plays, and passes the rule when counted again"] === 1 && same.met["meetings and form"] === 1, "270 UNDER pick vs UNDER answer still passes", same);
-  const team = judge([{ ...pick("team_a")[0], marketKey: "handicap" }], [{ eventId: "123", capturedAtMs: now, rule: "meetings-form-1", markets: [{ marketKey: "handicap", pick: "AWAY -3.5", side: "away", line: -3.5, sevenTen: market("OVER").sevenTen }] }], now);
+  const team = judge([{ ...pick("team_a")[0], marketKey: "handicap" }], [{ eventId: "123", capturedAtMs: now, rule: "meetings-form-last5-1", markets: [{ marketKey: "handicap", pick: "AWAY -3.5", side: "away", line: -3.5, sevenTen: market("OVER").sevenTen }] }], now);
   ok(team.on === 1 && team.onWhy["the newest answer plays the other side, the page will follow with NO PLAY"] === 1, "270 team_a vs away is the other side", team);
+  const oldRule = judge(pick("under"), [{ ...row("UNDER")[0], rule: "meetings-form-1" }], now);
+  ok(oldRule.on === 1 && oldRule.old === 1 && oldRule.onWhy["waits to be predicted again under the rule"] === 1 && !oldRule.met["meetings and form"], "270 answer under the old rule waits to be predicted again, never passes as current", oldRule);
 }
 
 /* final-gate reasons carry the codes the learner groups by */
