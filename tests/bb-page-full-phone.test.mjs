@@ -44,7 +44,9 @@ ok("a save on a full phone does not fail and is read back", !saved.threw && save
 await open(); /* loaded again */ const again1 = await page.evaluate(() => localStorage.length > 0); await reopen();
 ok("a reload keeps the values", again1);
 ok("it is still there after the app was closed", await page.evaluate(() => localStorage.getItem("BB_OLD_SETTING") === "new " + "n".repeat(5e4)));
-ok("and nothing of it stays marked once it fits again", await page.evaluate(() => { for (let i = localStorage.length - 1; i >= 0; i--) if (/^OTHER_|^BB_FILL_/.test(localStorage.key(i))) localStorage.removeItem(localStorage.key(i)); localStorage.setItem("BB_OLD_SETTING", "fits"); return localStorage.getItem("BB_OLD_SETTING") === "fits" && localStorage.getItem("BB_DUR_LARGE_ONLY") === null; }));
+/* the mark is a list of all values that only fit in the large storage: another one, which the page saves at this moment, may stand in it; this one may not */
+{ const was = await page.evaluate(() => (localStorage.getItem("BB_DUR_LARGE_ONLY") || "").includes("BB_OLD_SETTING")), left = await page.evaluate(() => { for (let i = localStorage.length - 1; i >= 0; i--) if (/^OTHER_|^BB_FILL_/.test(localStorage.key(i))) localStorage.removeItem(localStorage.key(i)); localStorage.setItem("BB_OLD_SETTING", "fits"); return { value: localStorage.getItem("BB_OLD_SETTING"), marked: JSON.parse(localStorage.getItem("BB_DUR_LARGE_ONLY") || "[]") }; });
+  ok("and nothing of it stays marked once it fits again", left.value === "fits" && !left.marked.includes("BB_OLD_SETTING"), { was, left }); console.log("  marked before: " + was + ", still marked: " + JSON.stringify(left.marked)); }
 /* a cache moves to the large storage when a pick needs the room, and is read from there */
 const moved = await page.evaluate(async () => {
   localStorage.setItem("BB_SPORTY_MATCHES", JSON.stringify({ x: "m".repeat(6e5) })); await window.bbDurable.flush();
