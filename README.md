@@ -27,10 +27,10 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 | 17 | **Phone app: messages, storage, refresh, cloud copy** | [`parts/17-phone-app`](parts/17-phone-app) | 10 |
 | 18 | **Look: colours, sizes, places** | [`parts/18-look`](parts/18-look) | 12 |
 | 19 | **Server** | [`parts/19-server`](parts/19-server) | 27 |
-| 20 | **Files that all six engines share** | [`shared`](shared) | 20 |
+| 20 | **Files that all six engines share** | [`shared`](shared) | 21 |
 | 21 | **Server: its other files** | [`worker`](worker) | 6 |
 | 22 | **App: service worker and small pages** | [`american-football`](american-football), [`baseball`](baseball), [`football`](football), [`functions`](functions), [`functions/american-football`](functions/american-football), [`functions/baseball`](functions/baseball), [`functions/football`](functions/football), [`functions/ice-hockey`](functions/ice-hockey), [`functions/tennis`](functions/tennis), [`ice-hockey`](ice-hockey), [`tennis`](tennis) | 12 |
-| 23 | **Jobs and tools that run on GitHub** | [`tools`](tools) | 56 |
+| 23 | **Jobs and tools that run on GitHub** | [`tools`](tools) | 61 |
 | 24 | **Timers on GitHub** | [`.github/workflows`](.github/workflows) | 12 |
 
 ### Every file
@@ -605,7 +605,7 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 </details>
 
 <details>
-<summary><b>20. Files that all six engines share</b> (20)</summary>
+<summary><b>20. Files that all six engines share</b> (21)</summary>
 
 - [shared/absences.js](shared/absences.js)
 - [shared/bb-compact.js](shared/bb-compact.js)
@@ -614,6 +614,7 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 - [shared/data-quality.js](shared/data-quality.js)
 - [shared/decided.js](shared/decided.js)
 - [shared/games-used.js](shared/games-used.js)
+- [shared/learner-honest.js](shared/learner-honest.js)
 - [shared/line-watch.js](shared/line-watch.js)
 - [shared/look.css](shared/look.css)
 - [shared/look.js](shared/look.js)
@@ -661,7 +662,7 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 </details>
 
 <details>
-<summary><b>23. Jobs and tools that run on GitHub</b> (56)</summary>
+<summary><b>23. Jobs and tools that run on GitHub</b> (61)</summary>
 
 - [tools/audit.mjs](tools/audit.mjs)
 - [tools/autopause-sim.js](tools/autopause-sim.js)
@@ -673,10 +674,12 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 - [tools/build.mjs](tools/build.mjs)
 - [tools/cf-usage.py](tools/cf-usage.py)
 - [tools/clock.mjs](tools/clock.mjs)
+- [tools/early-core.mjs](tools/early-core.mjs)
 - [tools/ev-lab.mjs](tools/ev-lab.mjs)
 - [tools/every-ten.mjs](tools/every-ten.mjs)
 - [tools/evidence-job.js](tools/evidence-job.js)
 - [tools/example-job.mjs](tools/example-job.mjs)
+- [tools/facts-core.mjs](tools/facts-core.mjs)
 - [tools/games-core.mjs](tools/games-core.mjs)
 - [tools/games-job.mjs](tools/games-job.mjs)
 - [tools/home-job.mjs](tools/home-job.mjs)
@@ -687,6 +690,7 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 - [tools/lock-inputs.mjs](tools/lock-inputs.mjs)
 - [tools/locked-notes.mjs](tools/locked-notes.mjs)
 - [tools/meetings-job.mjs](tools/meetings-job.mjs)
+- [tools/mismatch-core.mjs](tools/mismatch-core.mjs)
 - [tools/money-core.mjs](tools/money-core.mjs)
 - [tools/overtime-job.mjs](tools/overtime-job.mjs)
 - [tools/past-lines-ask.mjs](tools/past-lines-ask.mjs)
@@ -713,6 +717,8 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 - [tools/settings-job.mjs](tools/settings-job.mjs)
 - [tools/settings-run.mjs](tools/settings-run.mjs)
 - [tools/shadow-slate-job.js](tools/shadow-slate-job.js)
+- [tools/signals-core.mjs](tools/signals-core.mjs)
+- [tools/signals-job.mjs](tools/signals-job.mjs)
 - [tools/slate-report.mjs](tools/slate-report.mjs)
 - [tools/specials-core.mjs](tools/specials-core.mjs)
 - [tools/specials-job.mjs](tools/specials-job.mjs)

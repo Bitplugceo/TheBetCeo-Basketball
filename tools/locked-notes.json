@@ -1044,5 +1044,29 @@
    "SlipMix.MAX"
   ],
   "test": "tests/slip-mix.test.mjs"
+ },
+ {
+  "n": 95,
+  "title": "What the learners really did stands on top of the Learning page (owner, 31 Dec 2026)",
+  "was": "The page counted the live changes in one of its boxes; what the last change was had to be looked up in the logs further down.",
+  "now": "Owner's order of 31 December 2026 (\"fix / implement everything 100%\", Part 13 of the owner's document): the first lines of the Learning page say whether anything learned plays now (TESTING, LIVE or OFF), how many learned changes are applied, and the last one with its day and its number of games. The count is the same as in the box below. Nothing is rounded up: 0 stays 0, a day or a number that was not recorded is said to be so, a count that could not be read is NaN. It shows only; no learner changes anything it did not change before. The same text in all six engines (shared/learner-honest.js).",
+  "file": "index.html",
+  "has": [
+   "LEARNER-HONEST BEGIN",
+   "LearnerHonest.html({"
+  ],
+  "test": "tests/learner-honest.test.mjs"
+ },
+ {
+  "n": 96,
+  "title": "Early lines, college mismatches, pace and efficiency, referees and travel are tested in the shadow only (owner, 31 Dec 2026)",
+  "was": "None of these was measured; whether they would help was a matter of belief.",
+  "now": "Owner's order of 31 December 2026 (\"NCAA mismatch shadow first; advanced stats NBA/WNBA first; referees/travel measure only; early totals and ratings in shadow\"): tools/signals-job.mjs measures them once a day out of what is stored already and ESPN's box scores, and asks no bookmaker anything. A first line is written down before the game and never changed; it counts only with both real prices. Each league, market, side and bookmaker is a cell of its own and needs 1,146 claims, 1% or more against the last price in both halves of the time, before it may be shown to the owner, who alone switches it on. The college detector writes a receipt and changes nothing. The questions about pace, referees, travel and arenas were fixed before the first look; checks that must find nothing stand beside them. No number, grade, pick, slip or learner reads any of it; the Learning page shows the counts.",
+  "file": "tools/signals-job.mjs",
+  "has": [
+   "bb-shadow/v1/",
+   "bookmakers 0 times"
+  ],
+  "test": "tests/shadow-tests.test.mjs"
  }
 ]

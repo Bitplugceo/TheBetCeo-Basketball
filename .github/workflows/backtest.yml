@@ -13,6 +13,11 @@ on:
       - "tools/backtest-job.mjs"
       - "tools/ratings-core.mjs"
       - "tools/ratings-job.mjs"
+      - "tools/signals-job.mjs"
+      - "tools/signals-core.mjs"
+      - "tools/facts-core.mjs"
+      - "tools/early-core.mjs"
+      - "tools/mismatch-core.mjs"
   workflow_dispatch:
     inputs:
       what:
@@ -20,7 +25,7 @@ on:
         required: false
         default: "replay"
         type: choice
-        options: ["replay", "daily", "fill", "both", "check", "specials", "ratings", "own", "bench", "settings", "lines", "example", "picks", "meetings", "window", "overtime", "home", "players"]
+        options: ["replay", "daily", "fill", "both", "check", "specials", "ratings", "own", "bench", "settings", "lines", "example", "picks", "meetings", "window", "overtime", "home", "players", "signals"]
       mode:
         description: "dry (stores nothing) or write"
         required: false
@@ -73,7 +78,8 @@ jobs:
           set -- "--max=$MAX"; W=""; bad=0
           case "$WHAT" in fill) set -- "$@" --fill;; replay) set -- "$@" --replay;; check) set -- "$@" --check;; daily) set -- "$@" --fill --replay --check;; *) set -- "$@" --fill --replay;; esac
           if [ "$MODE" = "write" ]; then W="--write"; fi
-          if [ "$WHAT" != "ratings" ]; then node tools/backtest-job.mjs "$@" $W || bad=1; fi
-          case "$WHAT" in ratings|replay|daily) node tools/ratings-job.mjs $W || bad=1;; esac
+          if [ "$WHAT" != "ratings" ] && [ "$WHAT" != "signals" ]; then node tools/backtest-job.mjs "$@" $W || bad=1; fi
+          case "$WHAT" in signals) node --max-old-space-size=6000 tools/signals-job.mjs $W "--max=$MAX" || bad=1;; daily) node --max-old-space-size=6000 tools/signals-job.mjs $W || bad=1;; esac
+          case "$WHAT" in signals|ratings|replay|daily) node tools/ratings-job.mjs $W || bad=1;; esac
           if [ "$WHAT" = "daily" ]; then node tools/players-job.mjs $W --max=400 || bad=1; node tools/specials-job.mjs $W || bad=1; fi
           exit $bad

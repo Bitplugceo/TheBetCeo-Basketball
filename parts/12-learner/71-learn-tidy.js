@@ -22,7 +22,7 @@ function glance() {
     });
   });
   var tile = function (label, value, note) { return '<div class="bbg-t"><span>' + label + '</span><b>' + value + '</b>' + (note ? '<i>' + note + '</i>' : '') + '</div>'; };
-  return '<div class="bbg-h">At a glance</div><div class="bbg-g">' +
+  return honestTop() + '<div class="bbg-h">At a glance</div><div class="bbg-g">' +
     tile("Predictions saved", rows.toLocaleString(), noPlay.toLocaleString() + " NO PLAY included") +
     tile("Settled", settled.toLocaleString(), "graded and cross-checked") +
     tile("Waiting for results", Object.keys(waitGames).length.toLocaleString() + (Object.keys(waitGames).length === 1 ? " game" : " games"), "results checked every 5 min from 2 h after tip-off") +
@@ -30,12 +30,22 @@ function glance() {
     automationTiles() +
     '</div><div class="bbg-n">Everything here runs automatically: learning, backtests, settlement and market pauses/releases. Nothing needs your permission. Tap any box below to open it.</div>';
 }
+function liveEntries() { try { return (window.bbEvPromotions && typeof window.bbEvPromotions.liveEntries === "function" ? window.bbEvPromotions.liveEntries() : []).filter(function (e) { return e && (e.state === "CANARY" || e.state === "CHAMPION"); }); } catch (_l) { return []; } }
+/* one count and one last change, from the same lists the boxes below show (shared/learner-honest.js) */
+function honestTop() {
+  var on = liveEntries(), hist = [], H = null; try { hist = JSON.parse(localStorage.getItem("BB_TUNER_APPLY_HISTORY_V2") || "[]"); } catch (_h) { hist = []; } if (!Array.isArray(hist)) hist = [];
+  try { H = window.bbEvPromotions.state.registry.honest || null; } catch (_r) { H = null; }
+  var changes = on.map(function (e) { var c = e.challenger || e.champion || {}; return { what: String(e.kind || "setting").replace(/_/g, " ") + " of " + (e.scope || e.key || "?"), at: c.sinceMs, n: c.evidence && c.evidence.events }; })
+    .concat(hist.filter(Boolean).map(function (r) { return { what: "minimum edge of " + [r.league, r.marketKey].filter(Boolean).join(" ") + " by the tuner", at: r.appliedAt, n: Number(r.sampleCount) }; }));
+  if (H && H.state === "LIVE") changes.push({ what: "honest win chance went live", at: H.liveSinceMs, n: H.test && Number(H.test.games) });
+  return LearnerHonest.html({ live: on.length, changes: changes, parts: [["Promotions", on.length ? on.length + " play now" : "none, all in shadow"], ["Tuner", hist.length ? hist.length + " changes so far, listed in the change report" : "has changed nothing yet"], ["Honest win chance", H ? (H.state === "LIVE" ? "LIVE" : "TESTING, the shown chance is the engine's own") : "not read yet"], LearnerHonest.brain()] });
+}
 function automationTiles() {
   var tile = function (label, value, note) { return '<div class="bbg-t"><span>' + label + '</span><b>' + value + '</b>' + (note ? '<i>' + note + '</i>' : '') + '</div>'; };
   var armed = false, paused = 0, scopesN = 0, live = 0;
   try { armed = Number(localStorage.getItem("BB_SETTLE_SERVER_ENABLE_AT_V1") || 0) > 0; } catch (_a) {}
   try { if (window.bbEdgeLab && typeof window.bbEdgeLab.scopes === "function") window.bbEdgeLab.scopes(false).forEach(function (s) { scopesN++; if (s && s.status === "PAUSED") paused++; }); } catch (_p) {}
-  try { (window.bbEvPromotions && typeof window.bbEvPromotions.liveEntries === "function" ? window.bbEvPromotions.liveEntries() : []).forEach(function (e) { if (e && (e.state === "CANARY" || e.state === "CHAMPION")) live++; }); } catch (_l) {}
+  live = liveEntries().length;
   return tile(armed ? "24/7 server settler" : "Server settler: not armed yet", armed ? "ARMED" : "arming…", armed ? "finished games settle even when the app is closed" : "arms itself on the next sync") +
     tile("Paused markets", String(paused), paused ? "still predicted and graded; each reopens by itself once its shadow picks recover" : "of " + scopesN + " watched") +
     tile("Live learned changes", String(live), "validated promotions, auto-pause and the tuner can change live picks");
