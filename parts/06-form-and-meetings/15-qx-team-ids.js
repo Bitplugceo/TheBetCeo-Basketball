@@ -163,7 +163,7 @@ A: [],
 B: []
 }, h2h = [];
 [ ids.A, ids.B ].forEach(function(id) {
-var _tgs = bbQxTeamGames(idx, id, (typeof BB_LIVE_FORM_WINDOW === "number" ? BB_LIVE_FORM_WINDOW : 10), cutoffMs);
+var _tgs = bbQxTeamGames(idx, id, (typeof BB_LIVE_FORM_WINDOW === "number" ? BB_LIVE_FORM_WINDOW : 5), cutoffMs);
 _tgs.forEach(function(g) {
 var _pv = bbQxActualFromQuarters(mk, g.tot);
 if (Number.isFinite(_pv) && _pv > 0) perTeam[id === ids.A ? "A" : "B"].push(_pv);

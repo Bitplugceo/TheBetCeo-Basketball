@@ -22,7 +22,7 @@ ok("the live formula stands first, then every other setting once", E.sameCfg(SET
 
 /* by hand: the last five games of both teams, the league's level, rest, and their games against each other */
 const file = league(7), one = run(file), hand = (g) => {
-  const before = file.games.filter((x) => x[1] + 3.5 * 3600 <= g[1]), of = (id) => before.filter((x) => x[2] === id || x[3] === id).reverse(), pts = (x, id, mine) => sum((x[2] === id) === mine ? x[4] : x[5]), A = of(g[2]), B = of(g[3]), mean = (L, id, mine) => E.recencyBlendMean(L.slice(0, 10).map((x) => pts(x, id, mine)), 0.8);
+  const before = file.games.filter((x) => x[1] + 3.5 * 3600 <= g[1]), of = (id) => before.filter((x) => x[2] === id || x[3] === id).reverse(), pts = (x, id, mine) => sum((x[2] === id) === mine ? x[4] : x[5]), A = of(g[2]), B = of(g[3]), mean = (L, id, mine) => E.recencyBlendMean(L.slice(0, 5).map((x) => pts(x, id, mine)), 0.8);
   const lately = before.filter((x) => x[1] >= g[1] - 150 * DAY), level = lately.length >= 40 ? lately.reduce((x, y) => x + sum(y[4]) + sum(y[5]), 0) / (2 * lately.length) : rules.base("acb") / 2, tired = [A, B].map((L) => (Math.round((g[1] - L[0][1]) / DAY) - 1 === 0 ? rules.param("fatigueB2BPenalty") : 0)), met = A.filter((x) => (x[2] === g[3] || x[3] === g[3]) && x[1] * 1000 >= rules.metFrom).slice(0, rules.meetings);
   return { v: [mean(A, g[2], true), mean(B, g[3], false), mean(B, g[3], true), mean(A, g[2], false)], b: level, tired, met: met.length, hw: met.length >= 2 ? (() => { const w = rules.age(met.map((x) => ({ ms: x[1] * 1000 })), g[1] * 1000).weights; return met.reduce((t, x, i) => t + pts(x, g[2], true) * w[i], 0) / w.reduce((t, y) => t + y, 0); })() : null };
 };
@@ -39,14 +39,14 @@ ok("a game's number does not change when later scores change", early.length > 20
 ok("but games after them do", late.length > 100 && late.every((g) => two.seen.get(g[0]).a !== one.seen.get(g[0]).a));
 
 /* a list without hours: games of the same day are not used */
-const dayFile = league(11, { dayOnly: true }), day = run(dayFile, [LIVE]), g0 = dayFile.games.filter((g) => day.seen.has(g[0]))[50], before = dayFile.games.filter((x) => x[1] < g0[1] && (x[2] === g0[2] || x[3] === g0[2])).reverse().slice(0, 10).map((x) => sum(x[2] === g0[2] ? x[4] : x[5]));
+const dayFile = league(11, { dayOnly: true }), day = run(dayFile, [LIVE]), g0 = dayFile.games.filter((g) => day.seen.has(g[0]))[50], before = dayFile.games.filter((x) => x[1] < g0[1] && (x[2] === g0[2] || x[3] === g0[2])).reverse().slice(0, 5).map((x) => sum(x[2] === g0[2] ? x[4] : x[5]));
 ok("where a list gives only the day, a game counts from the next day on", near(day.seen.get(g0[0]).form.ft.v[0], E.recencyBlendMean(before, 0.8)));
 /* two halves only */
 const half = run(league(13, { halves: true })); const H = readCells(half.r.cells); ok("a league with two halves has no quarters to judge", half.r.judged > 600 && !H.q1 && H.h1.n === half.r.judged && H.h2.n === half.r.judged);
 
 /* the sums, counted again game by game */
 const T = readCells(one.r.cells), pick = [0, 7, 40, SETTINGS.length - 1], byWeek = {}, tot = pick.map(() => 0); let missAll = 0, n = 0;
-for (const g of file.games) { const x = one.seen.get(g[0]); if (!x) continue; const A = file.games.filter((y) => y[1] + 3.5 * 3600 <= g[1]), list = (id, mine) => A.filter((y) => y[2] === id || y[3] === id).reverse().slice(0, 10).map((y) => { const w = (y[2] === id) === mine ? y[4] : y[5]; return [sum(w), w[0] + w[1], w[2] + w[3]]; });
+for (const g of file.games) { const x = one.seen.get(g[0]); if (!x) continue; const A = file.games.filter((y) => y[1] + 3.5 * 3600 <= g[1]), list = (id, mine) => A.filter((y) => y[2] === id || y[3] === id).reverse().slice(0, 5).map((y) => { const w = (y[2] === id) === mine ? y[4] : y[5]; return [sum(w), w[0] + w[1], w[2] + w[3]]; });
   const L = [list(g[2], true), list(g[3], false), list(g[3], true), list(g[2], false)], series = {}; ["ft", "h1", "h2"].forEach((p, k) => { series[p] = { aS: L[0].map((v) => v[k]), bA: L[1].map((v) => v[k]), bS: L[2].map((v) => v[k]), aA: L[3].map((v) => v[k]) }; });
   const e = pick.map((c) => Math.abs(E.marketNumber(under({ form: x.form, series }, SETTINGS[c]), null, "ft") - g[6] - g[7])), wk = x.block + "|" + Math.floor(g[1] / (7 * DAY)), w = byWeek[wk] || (byWeek[wk] = { n: 0, d: pick.map(() => 0) }); n++; missAll += e[0]; w.n++; pick.forEach((_, i) => { tot[i] += e[i] - e[0]; w.d[i] += e[i] - e[0]; }); }
 ok("the average miss and what each setting changes are right", T.ft.n === n && near(T.ft.miss, missAll / n) && pick.every((c, i) => Math.abs(T.ft.set[c].d - tot[i] / n) < 1e-6), [T.ft.miss, missAll / n, pick.map((c, i) => [T.ft.set[c].d, tot[i] / n])]);
@@ -55,7 +55,7 @@ const a = readCells(one.r.cells, [0]), b = readCells(one.r.cells, [1]); ok("olde
 const both = addCells(addCells(newCells(), one.r.cells), half.r.cells), W = readCells(both); ok("competitions add up", W.ft.n === n + half.r.judged && near(W.ft.miss, (T.ft.miss * n + H.ft.miss * half.r.judged) / W.ft.n));
 ok("every market is judged, quarters as soon as the league has quarters behind it", MARKETS.every((m) => T[m] && T[m].set.length === SETTINGS.length && (/^q/.test(m) ? T[m].n > 0.98 * n && T[m].n <= n : T[m].n === n)), MARKETS.map((m) => [m, T[m] && T[m].n, n]));
 /* what is stored is what the learner asks for */
-const onTrial = { window: 10, wOff: 0.4, hCap: 0.5, lam: 0 }, all = SETTINGS.concat([onTrial]), R3 = run(file, all).r, stored = JSON.parse(JSON.stringify(resultOf(R3.cells, { acb: R3.cells, small: newCells(all.length) }, all, { at: 1, games: R3.judged, leagues: 1 }))), T3 = readCells(R3.cells, [0, 1], all), nr = 7, id = E.cfgId(SETTINGS[nr]);
+const onTrial = { window: 5, wOff: 0.4, hCap: 0.5, lam: 0 }, all = SETTINGS.concat([onTrial]), R3 = run(file, all).r, stored = JSON.parse(JSON.stringify(resultOf(R3.cells, { acb: R3.cells, small: newCells(all.length) }, all, { at: 1, games: R3.judged, leagues: 1 }))), T3 = readCells(R3.cells, [0, 1], all), nr = 7, id = E.cfgId(SETTINGS[nr]);
 const say = (scope, c) => E.pastVerdict(stored, scope, c, E.cfgId(LIVE)), x = say("ALL|ft", id), y = say("acb|h1", id), z = say("ALL|h1", E.cfgId(onTrial));
 ok("the learner reads the stored result: every market, the league's own games, the settings on trial", !x.wait && x.n === n && Math.abs(x.d - T3.ft.set[nr].d) < 6e-4 && !x.league && y.league && Math.abs(y.d - T3.h1.set[nr].d) < 6e-4 && !z.wait && z.d === stored.all.h1.d[all.length - 1] && !stored.per.small && MARKETS.every((m) => !say("ALL|" + m, id).wait), [x, y, z]);
 const S = stored.summary.ft, chosen = all.findIndex((c) => E.cfgId(c) === E.cfgId(S.cfg)), A0 = readCells(R3.cells, [0], all).ft, A1 = readCells(R3.cells, [1], all).ft;

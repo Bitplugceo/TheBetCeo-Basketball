@@ -72,7 +72,7 @@ if (runBtn) runBtn.disabled = false;
 if (table) {
 table.style.display = "table";
 table.removeAttribute("aria-busy");
-table.innerHTML = bbNoDataResultsHtml("Last-10 input validation — " + _last5BeforeRun[0], league);
+table.innerHTML = bbNoDataResultsHtml("Last-5 input validation — " + _last5BeforeRun[0], league);
 }
 return;
 }

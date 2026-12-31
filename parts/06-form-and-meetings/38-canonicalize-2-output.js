@@ -189,7 +189,7 @@ h2GameRows5: halfRows,
 qGameRows5: periods === 4 ? quarterRows : [],
 sameEventSample: true,
 periods: periods,
-reason: rows.length === 5 ? (periods === 4 ? quarterRows.length : halfRows.length) === 5 ? "all markets share the same 5 verified event IDs" : "full-game sample verified; period series cover " + (periods === 4 ? quarterRows.length : halfRows.length) + "/10 verified games" : "only " + rows.length + " complete same-event regulation records available"
+reason: rows.length === 5 ? (periods === 4 ? quarterRows.length : halfRows.length) === 5 ? "all markets share the same 5 verified event IDs" : "full-game sample verified; period series cover " + (periods === 4 ? quarterRows.length : halfRows.length) + "/5 verified games" : "only " + rows.length + " complete same-event regulation records available"
 },
 canonicalSampleEventIds: pick("eventId"),
 lastGameDate: rows[0] && rows[0].date || ""

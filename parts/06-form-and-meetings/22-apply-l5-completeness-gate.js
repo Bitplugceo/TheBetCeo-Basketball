@@ -49,7 +49,7 @@ const nameEl = _doc.getElementById(pair[1]);
 const teamName = nameEl && nameEl.value ? String(nameEl.value).trim() : "Team " + prefix.toUpperCase();
 _gateFields.forEach(field => {
 const n = _countOf(prefix + field[0], field[1]);
-if (n != null && n < required) missing.push(teamName + " " + field[0] + " (" + n + "/10)");
+if (n != null && n < required) missing.push(teamName + " " + field[0] + " (" + n + "/5)");
 });
 });
 try {
@@ -82,7 +82,7 @@ missing.push(teamName + ": verified L5 record missing");
 return;
 }
 const ids = Array.isArray(s.ids) ? s.ids.map(x => String(x)).filter(Boolean) : [];
-if (ids.length !== 10) missing.push(teamName + " canonical game IDs (" + ids.length + "/10)");
+if (ids.length !== required) missing.push(teamName + " canonical game IDs (" + ids.length + "/5)");
 else if (new Set(ids).size !== ids.length) missing.push(teamName + " duplicate game IDs in verified window");
 if (!s.seasonId) missing.push(teamName + " season identity unverified");
 if (s.status !== "CURRENT_SEASON_ONLY") missing.push(teamName + " season window not current-season-only (" + String(s.status || "unknown") + ")");

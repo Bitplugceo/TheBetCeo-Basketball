@@ -143,7 +143,7 @@ const run = (code, ctx = {}) => { const c = vm.createContext(Object.assign({ con
 
 /* / PREDICTIONS design choice: standing facts. */
 ok("recencyWeightsOverride is gone", !html.includes("recencyWeightsOverride"));
-ok("formula number is 4", html.includes("var FORMULA_NO = 4, FORMULA_ID = FORMULA_NO"));
+ok("formula number is 5", html.includes("var FORMULA_NO = 5, FORMULA_ID = FORMULA_NO"));
 ok("the four leagues that shared a number are deleted (owner, 25 December 2026)",
   !html.includes("international_fiba_asia_champions_cup") && !html.includes("international_fiba_oceania_championship") && !html.includes("portugal_taca"));
 ok("PREDICTIONS button is the lock button (design choice)",

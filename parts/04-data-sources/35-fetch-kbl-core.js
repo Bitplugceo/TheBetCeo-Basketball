@@ -38,7 +38,7 @@ if (String(teamAId) === String(teamBId)) throw new Error("Team A and Team B cann
 selectedTeamIds.A = String(teamAId);
 selectedTeamIds.B = String(teamBId);
 (allGames0 || []).forEach(g => bbKnowBoth(league, g, g.home, g.away, kblGameIsPlayed(g) || String(g.status || "").toLowerCase() === "result", false));
-setStatusHTML('<span class="spinner"></span>Building recent games for Last-10 form from KBL match list...', "loading");
+setStatusHTML('<span class="spinner"></span>Building recent games for Last-5 form from KBL match list...', "loading");
 /* every team gets its own thirty newest games, and older ones as long as fewer than twenty are complete */
 const _played = (allGames0 || []).filter(g => g && (kblGameIsPlayed(g) || String(g?.status || "").toLowerCase() === "result")).sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
 const _has = (g, id) => String(g?.home?.code || "") === String(id) || String(g?.away?.code || "") === String(id);

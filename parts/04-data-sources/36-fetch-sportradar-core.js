@@ -33,7 +33,7 @@ if (String(teamAId) === String(teamBId)) throw new Error("Team A and Team B cann
 if (!_stillValid()) return;
 selectedTeamIds.A = String(teamAId);
 selectedTeamIds.B = String(teamBId);
-setStatusHTML('<span class="spinner"></span>Building recent games for Last-10 form from Sportradar results...', "loading");
+setStatusHTML('<span class="spinner"></span>Building recent games for Last-5 form from Sportradar results...', "loading");
 const allGames = allGames0 || []; /* every game the source gave */
 if (!_stillValid(teamAId, teamBId)) return;
 const selectedFixture = getSelectedFixtureOption();

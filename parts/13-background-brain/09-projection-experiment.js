@@ -70,7 +70,7 @@
     if (nEvents < TIERS.research) { result.reasons.push("needs >= " + TIERS.research + " gate-verified settled events with captured inputs (has " + nEvents + ")"); return stampExperiment(result, "projection", usable, incumbentKey("projection", { cfg: champion }), null); }
     var split = chronoSplit(usable, frozenOf(opts, "projection", scopeLabel, incumbentKey("projection", { cfg: champion })));
     var grid = (opts.grid || candidateGrid()).filter(function (c) { return !sameCfg(c, champion); });
-    var needs10 = split.train.filter(function (r) { return r.seriesDepth >= 10; }).length;
+    var needs5 = split.train.filter(function (r) { return r.seriesDepth >= 5; }).length;
     function absErr(r, c) { return absErrCached(r, c); }
     function pairedDiffs(part, c) {
       return perEvent(part, function (r) {
@@ -98,8 +98,8 @@
     var shortlist = scored.slice(0, 3);
     result.searched = grid.length;
     result.trainBaselineMae = round(baseTrainMae, 3);
-    result.window10CoverageTrainRows = needs10;
-    result.windowEvidence = { last5Events: uniqEvents(usable.filter(function (r) { return r.seriesDepth >= 10; })), last5OnlyEvents: uniqEvents(usable.filter(function (r) { return r.seriesDepth >= 5 && r.seriesDepth < 10; })) };
+    result.window5CoverageTrainRows = needs5;
+    result.windowEvidence = { last5Events: uniqEvents(usable.filter(function (r) { return r.seriesDepth >= 5; })), last5OnlyEvents: uniqEvents(usable.filter(function (r) { return r.seriesDepth === 5; })) };
     result.pooling = prior ? { used: prior.used, parentEvents: prior.events, parentLeagues: prior.leagues.length, excludedLeagues: prior.excludedLeagues, k: prior.k, cutoffMs: split.boundaries.trainEndMs } : { used: false, reason: opts.league ? "no parent evidence" : "pooled scope" };
     stampExperiment(result, "projection", usable, incumbentKey("projection", { cfg: champion }), split);
     if (!shortlist.length) { result.status = PROMOTION.REJECTED; result.reasons.push("no candidate beat the incumbent " + cfgId(champion) + " on the training games" + (prior && prior.used ? " (after partial pooling)" : "")); return result; }

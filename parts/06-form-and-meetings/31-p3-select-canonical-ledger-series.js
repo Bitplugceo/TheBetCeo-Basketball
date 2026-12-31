@@ -337,7 +337,7 @@ let _fw = p.formWindowDiagnostics;
 if (!(_fw && _fw.A && _fw.B && _fw.A.last5 && _fw.B.last5) && !/^(winner|handicap)$/.test(_mkLower)) {
 try {
 const _fwLine = Number(p.line != null ? p.line : p.displayLineUsed);
-const _fwBuilt = bb710BuildFormWindowDiagnostics(_mkLower, _fwLine, p.pick, bb710FormSeries(_mkLower, (typeof BB_LIVE_FORM_WINDOW === "number" ? BB_LIVE_FORM_WINDOW : 10)));
+const _fwBuilt = bb710BuildFormWindowDiagnostics(_mkLower, _fwLine, p.pick, bb710FormSeries(_mkLower, (typeof BB_LIVE_FORM_WINDOW === "number" ? BB_LIVE_FORM_WINDOW : 5)));
 if (_fwBuilt && _fwBuilt.A && _fwBuilt.B && _fwBuilt.A.last5 && _fwBuilt.A.last5.used > 0 && _fwBuilt.B.last5 && _fwBuilt.B.last5.used > 0) _fw = _fwBuilt;
 } catch (_fwBuildErr) { _fw = p.formWindowDiagnostics; }
 }
@@ -349,11 +349,11 @@ return Number.isFinite(used) && used > 0 && Number.isFinite(mean) ? "avg " + mea
 };
 if (_fw && _fw.A && _fw.B && _fw.A.last5 && _fw.B.last5) {
 const _a = _summarize(_fw.A), _b = _summarize(_fw.B);
-if (_mkLower === "team_a") { if (_a) _formBits.push(_labelA + " Last-10: " + _a); }
-else if (_mkLower === "team_b") { if (_b) _formBits.push(_labelB + " Last-10: " + _b); }
+if (_mkLower === "team_a") { if (_a) _formBits.push(_labelA + " Last-5: " + _a); }
+else if (_mkLower === "team_b") { if (_b) _formBits.push(_labelB + " Last-5: " + _b); }
 else {
-if (_a) _formBits.push(_labelA + " Last-10: " + _a);
-if (_b) _formBits.push(_labelB + " Last-10: " + _b);
+if (_a) _formBits.push(_labelA + " Last-5: " + _a);
+if (_b) _formBits.push(_labelB + " Last-5: " + _b);
 }
 }
 const _st = p.sevenTen;
@@ -365,7 +365,7 @@ _h2hBits = "head-to-head series qualified and was blended into the projection";
 _h2hBits = "no qualified head-to-head series — projection leans on recent form only";
 }
 if (_formBits.length) return "FORM & H2H: " + _formBits.join(" · ") + "; " + _h2hBits + ".";
-return "FORM & H2H: Last-10 form series unavailable for this market; " + _h2hBits + ".";
+return "FORM & H2H: Last-5 form series unavailable for this market; " + _h2hBits + ".";
 } catch (_fwErr) {
 return "FORM & H2H: unavailable for this pick.";
 }

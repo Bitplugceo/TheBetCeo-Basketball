@@ -1,5 +1,5 @@
 /* PART of index.html. */
-const BB_H2_MODEL_SAMPLE_SIZE = (typeof BB_LIVE_FORM_WINDOW === "number" ? BB_LIVE_FORM_WINDOW : 10);
+const BB_H2_MODEL_SAMPLE_SIZE = (typeof BB_LIVE_FORM_WINDOW === "number" ? BB_LIVE_FORM_WINDOW : 5);
 const BB_H2_DISPLAY_SAMPLE_SIZE = BB_H2_MODEL_SAMPLE_SIZE;
 function bbH2ModelRows(rows) {
 return Array.isArray(rows) ? rows.slice(0, BB_H2_MODEL_SAMPLE_SIZE) : [];
@@ -103,7 +103,7 @@ if (el && String(el.value || "").trim()) return true;
 return false;
 }
 function bbH2Take(limit) {
-const most = (typeof BB_LIVE_FORM_WINDOW === "number" ? BB_LIVE_FORM_WINDOW : 10);
+const most = (typeof BB_LIVE_FORM_WINDOW === "number" ? BB_LIVE_FORM_WINDOW : 5);
 return Math.min(most, Number.isSafeInteger(limit) && limit > 0 ? limit : most);
 }
 function bbNCAASecondHalfSeriesForSide(side, contextData, cutoffMs, limit = BB_H2_MODEL_SAMPLE_SIZE) {

@@ -32,7 +32,7 @@ if (have === 0 && fb && fb[k]) {
 var alt = bb710Valid(fb[k]).length;
 if (alt > 0) {
 out[k] = fb[k];
-out.source[k] = "last-10 boxes (no stored same-competition games)";
+out.source[k] = "last-5 boxes (no stored same-competition games)";
 }
 }
 });

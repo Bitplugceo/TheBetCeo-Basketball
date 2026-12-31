@@ -122,7 +122,7 @@ key: "oppQ4"
 };
 const verifyRows = (side, metric, rows, teamId) => {
 if (!Array.isArray(rows) || !rows.length) return null;
-const latest = rows.slice(0, 10), ids = latest.map(r => String(r && (r.eventId || r.id) || "")), dates = latest.map(r => Date.parse(String(r && r.date || "")));
+const latest = rows.slice(0, 5), ids = latest.map(r => String(r && (r.eventId || r.id) || "")), dates = latest.map(r => Date.parse(String(r && r.date || "")));
 if (ids.some(x => !x) || new Set(ids).size !== latest.length) issues.push("⚠️ Team " + side + " " + metric + ": history contains missing or duplicate event IDs.");
 if (dates.some(d => !Number.isFinite(d)) || dates.some((d, i) => i > 0 && d > dates[i - 1])) issues.push("⚠️ Team " + side + " " + metric + ": dates are missing, invalid or not newest first.");
 if (latest.some(r => !r || r.regulationScoreVerified !== true)) issues.push("⚠️ Team " + side + " " + metric + ": history lacks verified regulation-score provenance.");

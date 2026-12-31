@@ -103,7 +103,7 @@ out.sort(function(a, b) {
 return b.t - a.t;
 });
 var _requestedLimit = Number(limit);
-var _lim = Math.max(1, Math.min((typeof BB_LIVE_FORM_WINDOW === "number" ? BB_LIVE_FORM_WINDOW : 10), Math.floor(Number.isFinite(_requestedLimit) && _requestedLimit > 0 ? _requestedLimit : Number(BB_QX.teamWindow) || 5)));
+var _lim = Math.max(1, Math.min((typeof BB_LIVE_FORM_WINDOW === "number" ? BB_LIVE_FORM_WINDOW : 5), Math.floor(Number.isFinite(_requestedLimit) && _requestedLimit > 0 ? _requestedLimit : Number(BB_QX.teamWindow) || 5)));
 return out.slice(0, _lim);
 }
 function bbQxLeagueSample(idx, gA, gB, poolA, poolB, cutoffMs) {

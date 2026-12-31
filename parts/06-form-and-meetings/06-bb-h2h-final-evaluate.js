@@ -101,7 +101,7 @@ ts: ms
 meetings.sort(function(a, b) {
 return b.ts - a.ts;
 });
-return all ? meetings : meetings.slice(0, BB_H2H_FINAL.window); /* all: the reader stops at ten with a score for its market */
+return all ? meetings : meetings.slice(0, BB_H2H_FINAL.window); /* all: the reader stops at five with a score for its market */
 }
 function bbH2HFinalManual(mk) {
 var N = bb710BoxNums, out = [];

@@ -1,6 +1,6 @@
 /* PART of index.html. */
 var BB_710 = {
-/* Design: H2H uses the newest ten meetings since BB_H2H_FROM_ISO: the check, the projection and the screen count the same meetings. */
+/* Design: H2H uses the newest five meetings since BB_H2H_FROM_ISO: the check, the projection and the screen count the same meetings. */
 h2hWindow: BB_H2H_WINDOW,
 h2hMinMeetings: 2,
 h2hMinShare: .6

@@ -19,8 +19,8 @@
   /* Design: What was left out of that code: every number and function here plays a part too. The last word is the code of their text of today, so nothing that was
      learnt is lost now, and any change of them from now on makes a new version. */
   function plus(id, more, known) { var c = codeId(more); return c === known ? id : id + "." + c; }
-  var FORMULA_NO = 4, FORMULA_ID = FORMULA_NO + "." + codeId([LIVE_BASELINE, teamPoints, h2hWeight, fitGame, withShift, marketNumber, recencyBlendMean]);
-  FORMULA_ID = plus(FORMULA_ID, [rawNumbers, withAverages, gameUnder, settingShift, replayWith, MAX_SHIFT], "kqweap");
+  var FORMULA_NO = 5, FORMULA_ID = FORMULA_NO + "." + codeId([LIVE_BASELINE, teamPoints, h2hWeight, fitGame, withShift, marketNumber, recencyBlendMean]);
+  FORMULA_ID = plus(FORMULA_ID, [rawNumbers, withAverages, gameUnder, settingShift, replayWith, MAX_SHIFT], "objv8w");
   var OLD_FORMULA = Object.freeze(Object.assign({}, LIVE_BASELINE, { g: 0.5 })), SECOND_FORMULA = Object.freeze(Object.assign({}, LIVE_BASELINE, { g: 1 })), OLD_UNTIL_MS = Date.UTC(2026, 11, 16, 20, 26), LIVE_FROM_MS = Date.UTC(2026, 11, 16, 20, 29);
   /* the pick's number is the average of 6,000 simulated games, so luck alone moves it by up to about 0.6 */
   var PERIODS = ["ft", "h1", "h2"], SAME_POINTS = 0.75, SAME_FORMULA = 0.05;
@@ -198,7 +198,7 @@
 
   function candidateGrid() {
     var out = [];
-    [5, 10].forEach(function (w) {
+    [5].forEach(function (w) {
       [0.4, 0.5, 0.6].forEach(function (o) {
         [0, 0.2, 0.35].forEach(function (h) {
           [0, 0.8].forEach(function (lam) {
@@ -212,8 +212,8 @@
   function cfgId(c) { return (c.f === 2 ? "f2_g" + c.g + "_" : "") + "w" + c.window + "_off" + c.wOff + "_h2h" + c.hCap + "_lam" + (c.lam || 0); }
   function sameCfg(a, b) { return a.window === b.window && a.wOff === b.wOff && a.hCap === b.hCap && (a.lam || 0) === (b.lam || 0) && (a.f || 0) === (b.f || 0) && (a.g || 0) === (b.g || 0); }
 
-  /* Design: Only two form windows exist, last 5 and last 5; a window is judged only on games where it is full. */
-  function windowOk(r, c) { return !!(r && r.series && c && (c.window === 5 || c.window === 10) && r.seriesDepth >= c.window); }
+  /* Design: Only one form window exists, last 5; a window is judged only on games where it is full. */
+  function windowOk(r, c) { return !!(r && r.series && c && c.window === 5 && r.seriesDepth >= c.window); }
 
   var POOLING = Object.freeze({ priorEvents: PRIOR_STRENGTH_EVENTS, formatRatio: Object.freeze([0.8, 1.25]), minLeagueEvents: 10, minParentEvents: 30 });
   function poolingK(m) { return m > 0 ? POOLING.priorEvents * m / (m + POOLING.priorEvents) : 0; }

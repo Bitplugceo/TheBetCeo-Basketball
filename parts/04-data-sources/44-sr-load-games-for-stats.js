@@ -260,7 +260,7 @@ const h = Number(g.home && g.home.score), a = Number(g.away && g.away.score);
 return isTarget && Number.isInteger(h) && Number.isInteger(a) && h > 0 && a > 0;
 }).length;
 const needMore = [];
-/* the first question brings five games; when ten are not there, twenty are asked for */
+/* the first question brings five games; when five are not there, twenty are asked for */
 if (idA && countFor(idA) < 5) needMore.push([ "A", idA ]);
 if (idB && countFor(idB) < 5) needMore.push([ "B", idB ]);
 let _deepAdded = 0;

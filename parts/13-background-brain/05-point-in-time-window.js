@@ -11,7 +11,7 @@
 
 
   var COMPLETION_BOUND_MS = 3.5 * 3600 * 1000;
-  var WINDOW = 10;
+  var WINDOW = 5;
 
   var SPLIT = { train: 0.6, validation: 0.2, forward: 0.2 };
 

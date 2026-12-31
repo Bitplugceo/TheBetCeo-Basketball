@@ -80,8 +80,8 @@
       split: SPLIT,
       liveBaseline: LIVE_BASELINE,
       governance: { minPractical: MIN_PRACTICAL, lookPolicy: LOOK_POLICY, canaryPolicy: CANARY_POLICY, monitorPolicy: MONITOR_POLICY, promotionPolicy: PROMOTION_POLICY, pastPolicy: PAST_POLICY, alpha: ALPHA, registryVersion: REGISTRY_VERSION, acceptance: ACCEPTANCE,
-        /* Design: Only two form windows exist; a window is judged only on games where it is full. */
-        windows: { allowed: [5, 10], rule: "Last-5 and Last-10 only; a setting is scored on a game only when every team series of that game holds at least its window of verified games" },
+        /* Design: Only one form window exists; a window is judged only on games where it is full. */
+        windows: { allowed: [5], rule: "Last-5 only; a setting is scored on a game only when every team series of that game holds at least its window of verified games" },
         pooling: { rule: "league x market searches shrink each candidate's training score toward the same market in other leagues of a compatible format (mean final within 0.8-1.25x), using only games up to the league's training cut-off; weight of local evidence n/(n+k); validation and forward tests use the league's own games only. A league with no champion of its own uses the pooled ALL x market champion, else the default.", policy: POOLING } },
       coverage: coverage,
       replayParity: parity,
@@ -105,7 +105,7 @@
         rr.forEach(function (r) { ev[r.eventKey] = 1; });
         var vg = {}, vf = {};
         rr.forEach(function (r) { if (r.venue) { vg[r.eventKey] = 1; if (r.venue.used && r.venue.used.full) vf[r.eventKey] = 1; } });
-        return { rows: rr.length, games: Object.keys(ev).length, observedRows: rr.filter(function (r) { return r.observed; }).length, complete10Rows: rr.filter(function (r) { return r.seriesDepth >= 10; }).length, gamesWithVenueWindows: Object.keys(vg).length, gamesWithFullVenueWindows: Object.keys(vf).length };
+        return { rows: rr.length, games: Object.keys(ev).length, observedRows: rr.filter(function (r) { return r.observed; }).length, complete5Rows: rr.filter(function (r) { return r.seriesDepth >= 5; }).length, gamesWithVenueWindows: Object.keys(vg).length, gamesWithFullVenueWindows: Object.keys(vf).length };
       })(),
       shadowSlate: (function () {
         var sr = rows.filter(function (r) { return r.shadowSlate; }), ev = {}, lg = {};

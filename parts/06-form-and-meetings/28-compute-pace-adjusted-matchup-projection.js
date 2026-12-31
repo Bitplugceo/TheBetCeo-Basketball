@@ -1,7 +1,7 @@
 /* PART of index.html. */
 const BB_P2_PERIOD_OBSERVATION_MAX_RATING_PER100 = 300;
 function bbComputePaceAdjustedMatchupProjection(aSeries, bSeries, regulationMinutes, contextRoot = null, horizonMarketKey = "") {
-const clean = arr => Array.isArray(arr) ? arr.slice(0, (typeof BB_LIVE_FORM_WINDOW === "number" ? BB_LIVE_FORM_WINDOW : 10)).map(Number) : [];
+const clean = arr => Array.isArray(arr) ? arr.slice(0, (typeof BB_LIVE_FORM_WINDOW === "number" ? BB_LIVE_FORM_WINDOW : 5)).map(Number) : [];
 const _seriesAligned = sr => {
 if (!sr || !Array.isArray(sr.ortg) || !Array.isArray(sr.drtg) || !Array.isArray(sr.pace)) return false;
 const n = Math.min(sr.ortg.length, sr.drtg.length, sr.pace.length);
@@ -73,8 +73,8 @@ conflictingEventKey: String(bKeys[i]).trim()
 }
 const paceByEvent = new Map;
 for (const [series, sideLabel] of [ [ aSeries, "A" ], [ bSeries, "B" ] ]) {
-const ids = Array.isArray(series && series.eventKeys) && series.eventKeys.length ? series.eventKeys.slice(0, (typeof BB_LIVE_FORM_WINDOW === "number" ? BB_LIVE_FORM_WINDOW : 10)) : Array.isArray(series && series.eventIds) ? series.eventIds.slice(0, (typeof BB_LIVE_FORM_WINDOW === "number" ? BB_LIVE_FORM_WINDOW : 10)) : [];
-const values = Array.isArray(series && series.pace) ? series.pace.slice(0, (typeof BB_LIVE_FORM_WINDOW === "number" ? BB_LIVE_FORM_WINDOW : 10)) : [];
+const ids = Array.isArray(series && series.eventKeys) && series.eventKeys.length ? series.eventKeys.slice(0, (typeof BB_LIVE_FORM_WINDOW === "number" ? BB_LIVE_FORM_WINDOW : 5)) : Array.isArray(series && series.eventIds) ? series.eventIds.slice(0, (typeof BB_LIVE_FORM_WINDOW === "number" ? BB_LIVE_FORM_WINDOW : 5)) : [];
+const values = Array.isArray(series && series.pace) ? series.pace.slice(0, (typeof BB_LIVE_FORM_WINDOW === "number" ? BB_LIVE_FORM_WINDOW : 5)) : [];
 if (ids.length !== values.length || !ids.length) return {
 eligible: false,
 reason: "pace_event_identity_unaligned",

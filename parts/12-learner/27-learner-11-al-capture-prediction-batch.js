@@ -111,7 +111,7 @@ maxNodes: 300
 try {
 const fwd = features.formWindowDiagnostics;
 if (!(fwd && fwd.A && fwd.B) && mk !== "winner" && mk !== "handicap" && typeof bb710BuildFormWindowDiagnostics === "function" && typeof bb710FormSeries === "function") {
-const fwBuilt = bb710BuildFormWindowDiagnostics(rawMarketKey, line, pick, bb710FormSeries(rawMarketKey, typeof BB_LIVE_FORM_WINDOW === "number" ? BB_LIVE_FORM_WINDOW : 10));
+const fwBuilt = bb710BuildFormWindowDiagnostics(rawMarketKey, line, pick, bb710FormSeries(rawMarketKey, typeof BB_LIVE_FORM_WINDOW === "number" ? BB_LIVE_FORM_WINDOW : 5));
 if (fwBuilt && fwBuilt.A && fwBuilt.B && fwBuilt.A.last5 && fwBuilt.B.last5) features.formWindowDiagnostics = Object.assign({}, fwd || {}, { direction: fwBuilt.direction, line: fwBuilt.line, A: fwBuilt.A, B: fwBuilt.B });
 }
 } catch (_fwCaptureError) {}

@@ -102,15 +102,15 @@ function thrRec(i, edge, win, start, league) {
   const d = E.freshDiffs(E.flatten([two]), "threshold", "l1|ft", { value: 6 }, { value: 4 }, 0);
   ok(d.length === 1, "monitoring takes one value per game");
 }
-/* ---------- D4: Last-5 / Last-10 only; a short history is never treated as ten ---------- */
+/* ---------- D4: Last-5 only; no other window exists or can be judged ---------- */
 {
-  ok(E.candidateGrid().every((c) => c.window === 5 || c.window === 10) && new Set(E.candidateGrid().map((c) => c.window)).size === 2, "the search has exactly two windows: 5 and 10");
+  ok(E.candidateGrid().every((c) => c.window === 5) && new Set(E.candidateGrid().map((c) => c.window)).size === 1 && E.WINDOW === 5 && E.LIVE_BASELINE.window === 5, "the search has exactly one window: 5");
   const six = { series: { aS: [1, 2, 3, 4, 5, 6], aA: [1, 2, 3, 4, 5, 6], bS: [1, 2, 3, 4, 5, 6], bA: [1, 2, 3, 4, 5, 6], aH: [], bH: [] }, seriesDepth: 6 };
-  ok(E.windowOk(six, { window: 5 }) && !E.windowOk(six, { window: 10 }) && !E.windowOk(six, { window: 15 }), "six games: Last-5 can be judged, Last-10 cannot (and no other window exists)");
+  ok(E.windowOk(six, { window: 5 }) && !E.windowOk(six, { window: 10 }) && !E.windowOk(six, { window: 15 }) && !E.windowOk({ series: six.series, seriesDepth: 20 }, { window: 10 }), "Last-5 can be judged; any other window is refused however deep the history");
   const rep = E.runAll([], { promotions: null, nowMs: T0 });
-  ok(JSON.stringify(rep.governance.windows.allowed) === "[5,10]" && !/last15|last20|Last-15|Last-20/i.test(JSON.stringify(rep.governance)), "the report names only Last-5 and Last-10");
-  /* a league where the last five games carry the truth (teams changed level five games ago) -> Last-5 wins;
-     a stable league -> Last-10 wins. Same market, same search, decided per league. */
+  ok(JSON.stringify(rep.governance.windows.allowed) === "[5]" && !/last[- ]?(10|15|20)/i.test(JSON.stringify(rep.governance)), "the report names only Last-5");
+  /* a league where the last five games carry the truth (teams changed level five games ago): the
+     candidate, if any, is still a Last-5 setting; a stable league can never learn another window. */
   function lg(name, shift, n, seed) {
     const r = rng(seed), out = [];
     for (let i = 0; i < n; i++) {
@@ -124,15 +124,15 @@ function thrRec(i, edge, win, start, league) {
     return out;
   }
   const grid = E.candidateGrid().filter((c) => c.wOff === 0.5 && c.hCap === 0.35);
-  const shifted = E.projectionExperiment(E.flatten(lg("ls", 25, 500, 3)), "ls|ft", { grid: grid });
-  ok(shifted.candidateCfg && shifted.candidateCfg.window === 5, "league whose older games are stale learns Last-5 (" + shifted.status + " " + shifted.candidate + ")");
+  const shifted = E.projectionExperiment(E.flatten(lg("ls", 25, 500, 3)), "ls|ft", { grid: grid, baseline: { window: 5, wOff: 0.5, hCap: 0.35, lam: 0 } });
+  ok(!(shifted.candidateCfg && shifted.candidateCfg.window !== 5) && !(shifted.validation || []).some((v) => v.cfg.window !== 5), "league whose older games are stale: no candidate outside Last-5 (" + shifted.status + " " + shifted.candidate + ")");
   const stable = E.flatten(lg("lt", 0, 500, 4));
   const st = E.projectionExperiment(stable, "lt|ft", { grid: grid, baseline: { window: 5, wOff: 0.5, hCap: 0.35, lam: 0.8 } });
-  ok(st.candidateCfg && st.candidateCfg.window === 10, "stable league with a Last-5 incumbent learns Last-10 (" + st.status + " " + st.candidate + ")");
-  /* a league where every team has only six games: Last-10 is never judged; no Last-10 candidate is preferred on them */
+  ok(!(st.candidateCfg && st.candidateCfg.window !== 5) && !(st.validation || []).some((v) => v.cfg.window !== 5), "stable league: no candidate outside Last-5 (" + st.status + " " + st.candidate + ")");
+  /* a league where every team has only six games: the full Last-5 window is judged on all of them */
   const short = E.flatten(lg("lu", 0, 300, 5).map((b) => { const s = b.omegaCtx.series.ft; ["aS", "aA", "bS", "bA"].forEach((k) => (s[k] = s[k].slice(0, 6))); return b; }));
   const sx = E.projectionExperiment(short, "lu|ft", { grid: grid, baseline: { window: 5, wOff: 0.5, hCap: 0.35, lam: 0.8 } });
-  ok(sx.windowEvidence.last5Events === 0 && sx.windowEvidence.last5OnlyEvents === 300 && !(sx.candidateCfg && sx.candidateCfg.window === 10) && !(sx.validation || []).some((v) => v.cfg.window === 10), "six-game histories: zero Last-10 evidence and no Last-10 candidate (" + JSON.stringify(sx.windowEvidence) + ")");
+  ok(sx.windowEvidence.last5Events === 300 && sx.windowEvidence.last5OnlyEvents === 0 && !(sx.candidateCfg && sx.candidateCfg.window !== 5) && !(sx.validation || []).some((v) => v.cfg.window !== 5), "six-game histories: full Last-5 evidence and no candidate outside Last-5 (" + JSON.stringify(sx.windowEvidence) + ")");
 }
 /* ---------- D5: partial pooling is real, training-only, format-aware ---------- */
 {

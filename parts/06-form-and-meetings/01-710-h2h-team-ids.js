@@ -1,5 +1,5 @@
 /* PART of index.html. */
-/* Design: the owner's order of 24 Dec 2026: no season limit. The rule, the projection and the last check count the very meetings that stand in the boxes, the newest ten since this day, in every league. */
+/* Design: the owner's order of 24 Dec 2026: no season limit. The rule, the projection and the last check count the very meetings that stand in the boxes, the newest five since this day, in every league. */
 function bb710H2HFromMs() {
 return bbParseEventTimeMs(BB_H2H_FROM_ISO);
 }
@@ -100,7 +100,7 @@ const root = typeof AppState !== "undefined" && AppState.context && AppState.con
 const side = teamId === "A" || teamId === "B" ? teamId : "";
 if (!root || !side || !Number.isFinite(cutoffMs)) return [];
 const rows = root[side]?.overall?.overallGameRows5 || [];
-const max = Number.isFinite(Number(limit)) && Number(limit) > 0 ? Math.min((typeof BB_LIVE_FORM_WINDOW === "number" ? BB_LIVE_FORM_WINDOW : 10), Math.floor(Number(limit))) : 5;
+const max = Number.isFinite(Number(limit)) && Number(limit) > 0 ? Math.min((typeof BB_LIVE_FORM_WINDOW === "number" ? BB_LIVE_FORM_WINDOW : 5), Math.floor(Number(limit))) : 5;
 return rows.filter(r => r && r.regulationScoreVerified === true && Number.isSafeInteger(r.myFT) && Number.isSafeInteger(r.oppFT) && Number.isFinite(bbParseEventTimeMs(r.date)) && bbParseEventTimeMs(r.date) < cutoffMs).slice(0, max).map(r => ({
 fixtureId: String(r.eventId),
 timestamp: bbParseEventTimeMs(r.date),

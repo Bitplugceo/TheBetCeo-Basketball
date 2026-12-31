@@ -58,16 +58,16 @@ if (list.length) {
 document.body.classList.add("bb-last5-alert");
 if (banner) {
 banner.classList.add("visible");
-banner.textContent = "⚠ LAST-10 INPUT CHECK — " + list.length + " paired field issue(s). " + list[0];
+banner.textContent = "⚠ LAST-5 INPUT CHECK — " + list.length + " paired field issue(s). " + list[0];
 }
-if (typeof setStatusText === "function") setStatusText("⚠ Last-10 input validation: " + list.length + " paired field issue(s).", "err");
+if (typeof setStatusText === "function") setStatusText("⚠ Last-5 input validation: " + list.length + " paired field issue(s).", "err");
 } else {
 document.body.classList.remove("bb-last5-alert");
 if (banner) {
 banner.classList.remove("visible");
 banner.textContent = "";
 }
-if (/^⚠ Last-10 input validation:/.test(String(document.getElementById("fetchStatus")?.textContent || "")) && typeof setStatusText === "function") setStatusText("", "");
+if (/^⚠ Last-5 input validation:/.test(String(document.getElementById("fetchStatus")?.textContent || "")) && typeof setStatusText === "function") setStatusText("", "");
 }
 return list;
 }

@@ -58,7 +58,7 @@ function game(no, r, opt = {}) {
 const r = rng(7), games = Array.from({ length: 160 }, (_, i) => game(i, r)), copy = (x) => JSON.parse(JSON.stringify(x));
 const slim = (list) => list.map((b) => E.slimBatch(copy(b))), rows = E.flatten(slim(games.map((g) => g.batch))), rep = E.formulaReport(rows);
 ok("every saved game gives its own number again, in every market", rep.games === 160 && rep.same === 160 && rep.rate === 1 && rows.filter((x) => x.replayable).length === 160 * 13, rep);
-ok("the version is the formula's own code and is kept with the pick", /^4\.[a-z0-9]+$/.test(E.FORMULA_ID) && rep.id === E.FORMULA_ID && rep.versions.length === 1 && rep.versions[0].id === E.FORMULA_ID && slim([games[0].batch])[0].markets.every((m) => m.features.bbEvFormula === E.FORMULA_ID), rep.versions);
+ok("the version is the formula's own code and is kept with the pick", /^5\.[a-z0-9]+$/.test(E.FORMULA_ID) && rep.id === E.FORMULA_ID && rep.versions.length === 1 && rep.versions[0].id === E.FORMULA_ID && slim([games[0].batch])[0].markets.every((m) => m.features.bbEvFormula === E.FORMULA_ID), rep.versions);
 ok("the points added by the simulation are measured", rep.simulationShift.games === 40 && isFinite(rep.simulationShift.missChange), rep.simulationShift);
 {
   const bad = copy(games.map((g) => g.batch)); [3, 50, 90].forEach((i) => { bad[i].omegaCtx.form.n[0] += 1; }); [7, 70].forEach((i) => { bad[i].markets.forEach((m) => { if (m.marketKey === "h1") { m.projection += 2; m.baseProjection += 2; } }); });
@@ -68,7 +68,7 @@ ok("the points added by the simulation are measured", rep.simulationShift.games 
   ok("the report names the games left out", ex.exclusions.formula_does_not_give_its_number === 5 && y.formula.same === 155 && y.replayParity.h1.withinTolerance === 158 && y.replayParity.h1.n === 160, [ex.exclusions, y.replayParity.h1]);
 }
 /* ---------- 4. a setting: the app adds exactly what the learner judged ---------- */
-const NEW = [{ f: 2, window: 10, wOff: 0.5, hCap: 0.35, lam: 0.8, g: 1 }, { f: 2, window: 5, wOff: 0.6, hCap: 0.2, lam: 0, g: 0.85 }], OLDER = [{ window: 10, wOff: 0.6, hCap: 0.2, lam: 0 }, { window: 5, wOff: 0.5, hCap: 0.35, lam: 0.8 }];
+const NEW = [{ f: 2, window: 5, wOff: 0.5, hCap: 0.35, lam: 0.8, g: 1 }, { f: 2, window: 5, wOff: 0.6, hCap: 0.2, lam: 0, g: 0.85 }], OLDER = [{ window: 5, wOff: 0.6, hCap: 0.2, lam: 0 }, { window: 5, wOff: 0.5, hCap: 0.35, lam: 0 }];
 const gameOf = (list, row) => list.find((g) => g.batch.eventId === row.eventKey.split("|")[1]);
 {
   let worst = 0, n = 0, moved = 0;
@@ -112,7 +112,7 @@ const gameOf = (list, row) => list.find((g) => g.batch.eventId === row.eventKey.
   const html = fs.readFileSync(path.join(dir, "..", "index.html"), "utf8"), i = html.indexOf('id="bb-evidence-engine-v1"'), from = html.indexOf(">", i) + 1, box = { window: {}, self: undefined }; box.window = box; vm.runInNewContext(html.slice(from, html.indexOf("</script>", from)), box);
   ok("the app's copy has the same version", box.BBEvidence && box.BBEvidence.FORMULA_ID === E.FORMULA_ID, box.BBEvidence && box.BBEvidence.FORMULA_ID);
   /* A changed formula gets a new FORMULA_NO and its code is added here: never change the code of a number already used. */
-  const CODES = { 2: "gjk508", 3: "thc8en", 4: "xht58b" };
+  const CODES = { 2: "gjk508", 3: "thc8en", 4: "xht58b", 5: "1rn59f9" };
   ok("a changed formula carries a new number", CODES[E.FORMULA_NO] === E.FORMULA_ID.split(".")[1], E.FORMULA_ID);
 }
 console.log("one formula: " + pass + " passed, " + fail + " failed"); process.exit(fail ? 1 : 0);

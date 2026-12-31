@@ -6,7 +6,7 @@
   "use strict";
   /* the name of stored data: it holds the last 5 games (MAX_WINDOW), not 20; a new name would lose what is saved */
   var LS_KEY = "BB_LAST20_V1";
-  var MAX_WINDOW = 10, MAX_TEAMS = 60;
+  var MAX_WINDOW = 5, MAX_TEAMS = 60;
   var SCHEMA = "bb-last20-v1";
 
   function emptyState() { return { schema: SCHEMA, teams: {} }; }
@@ -16,7 +16,7 @@
       var raw = root.localStorage ? root.localStorage.getItem(LS_KEY) : null;
       var s = raw ? JSON.parse(raw) : null;
       if (s && typeof s === "object" && s.schema === SCHEMA && s.teams && typeof s.teams === "object" && !Array.isArray(s.teams)) {
-        Object.keys(s.teams).forEach(function (k) { if (!Array.isArray(s.teams[k])) delete s.teams[k]; else s.teams[k] = s.teams[k].filter(function (g) { return g && typeof g === "object" && typeof g.id === "string" && [g.homeScore, g.awayScore, g.playedAt].every(function (v) { return typeof v === "number" && isFinite(v); }) && [g.homeScore, g.awayScore].every(function (v) { return Number.isSafeInteger(v) && v > 0; }) && g.playedAt >= 631152000000; }); });
+        Object.keys(s.teams).forEach(function (k) { if (!Array.isArray(s.teams[k])) delete s.teams[k]; else s.teams[k] = s.teams[k].slice(0, MAX_WINDOW).filter(function (g) { return g && typeof g === "object" && typeof g.id === "string" && [g.homeScore, g.awayScore, g.playedAt].every(function (v) { return typeof v === "number" && isFinite(v); }) && [g.homeScore, g.awayScore].every(function (v) { return Number.isSafeInteger(v) && v > 0; }) && g.playedAt >= 631152000000; }); });
         if (!s.at || typeof s.at !== "object" || Array.isArray(s.at)) s.at = {};
         return s;
       }
@@ -112,7 +112,7 @@
 
   function getWindow(leagueKey, teamId) {
     var arr = state.teams[slotKey(leagueKey, teamId)];
-    return Array.isArray(arr) ? arr.slice() : [];
+    return Array.isArray(arr) ? arr.slice(0, MAX_WINDOW) : [];
   }
 
 

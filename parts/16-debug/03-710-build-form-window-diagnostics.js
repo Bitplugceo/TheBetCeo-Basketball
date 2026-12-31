@@ -10,7 +10,7 @@ const value = bb710Value(r), id = isRecord ? String(r.fixtureId || "").trim() : 
 if (!Number.isFinite(value) || value < 0 || isRecord && !id || id && seen.has(id)) return false;
 if (id) seen.add(id);
 return true;
-}).slice(0, (typeof BB_LIVE_FORM_WINDOW === "number" ? BB_LIVE_FORM_WINDOW : 10));
+}).slice(0, (typeof BB_LIVE_FORM_WINDOW === "number" ? BB_LIVE_FORM_WINDOW : 5));
 const values = valid.map(bb710Value);
 let support = 0, push = 0, against = 0;
 values.forEach(function(v) {

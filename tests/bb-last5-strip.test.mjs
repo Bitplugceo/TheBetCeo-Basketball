@@ -1,9 +1,17 @@
 import "./no-pin-open.mjs";
 import fs from "node:fs"; import path from "node:path"; import { fileURLToPath } from "node:url";
-const root = path.join(path.dirname(fileURLToPath(import.meta.url)), ".."), page = fs.readFileSync(path.join(root, "index.html"), "utf8");
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), ".."), page = fs.readFileSync(path.join(root, "index.html"), "utf8"), worker = fs.readFileSync(path.join(root, "new-worker.js"), "utf8"), players = fs.readFileSync(path.join(root, "tools/players-core.mjs"), "utf8");
+import { createRequire } from "node:module"; const E = createRequire(import.meta.url)("../shared/bb-evidence-engine.js");
 let pass=0, fail=0; const ok=(n,c)=>{if(c)pass++;else{fail++;console.log("FAIL "+n);}};
 ok("form window 5", /var BB_LIVE_FORM_WINDOW = 5;/.test(page));
 ok("h2h window 5", /const BB_H2H_WINDOW = 5;/.test(page));
 ok("one rule last5", /MEETINGS = 5, FORM = 5/.test(page));
 ok("no window shadow lane", !/windowSha+dow/.test(page));
+ok("no old-window label in page or worker", !new RegExp("last[-_ ]?" + "10", "i").test(page) && !new RegExp("last[-_ ]?" + "10", "i").test(worker));
+ok("no 10 fallback for form window", !/BB_LIVE_FORM_WINDOW === "number" \? BB_LIVE_FORM_WINDOW : 10/.test(page));
+ok("input repair window 5", /const BB_INPUT_REPAIR_WINDOW = 5;/.test(page) && /var SB_REPAIR_WINDOW = 5;/.test(worker) && /var SB_REPAIR_MIN_GAMES = 5;/.test(worker));
+ok("players LAST 5", /export const LAST = 5,/.test(players));
+ok("completeness gate exact 5 ids", /ids\.length !== required/.test(page) && !/canonical game IDs \(" \+ ids\.length \+ "\/10"\)/.test(page));
+ok("brain window 5 only", E.WINDOW === 5 && E.LIVE_BASELINE.window === 5 && E.OLD_BASELINE.window === 5 && E.candidateGrid().every((c) => c.window === 5));
+ok("brain refuses other windows", E.windowOk({ series: {}, seriesDepth: 20 }, { window: 5 }) && !E.windowOk({ series: {}, seriesDepth: 20 }, { window: 10 }));
 console.log(`last5 strip tests: ${pass} passed, ${fail} failed`); if(fail)process.exit(1);

@@ -101,7 +101,7 @@ let status = "NO_STORED_SERIES";
 if (ds.length) status = Math.max.apply(null, ds) <= BB_INPUT_REPAIR_TOLERANCE_PTS ? "OK" : "MISMATCH_CORRECTED";
 const complete = tA.n >= BB_INPUT_REPAIR_WINDOW && tB.n >= BB_INPUT_REPAIR_WINDOW;
 counts.marketsRepaired = (counts.marketsRepaired || 0) + 1;
-if (complete) counts.complete10 = (counts.complete10 || 0) + 1; else counts.partial = (counts.partial || 0) + 1;
+if (complete) counts.complete5 = (counts.complete5 || 0) + 1; else counts.partial = (counts.partial || 0) + 1;
 if (status === "MISMATCH_CORRECTED") counts.mismatches = (counts.mismatches || 0) + 1;
 m.repairedInputs = {
 version: BB_INPUT_REPAIR_VERSION,

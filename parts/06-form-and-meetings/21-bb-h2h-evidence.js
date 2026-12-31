@@ -115,7 +115,7 @@ value: Number(v),
 tag: t,
 index: i
 });
-if (same.length >= (typeof BB_LIVE_FORM_WINDOW === "number" ? BB_LIVE_FORM_WINDOW : 10)) break;
+if (same.length >= (typeof BB_LIVE_FORM_WINDOW === "number" ? BB_LIVE_FORM_WINDOW : 5)) break;
 }
 const out = same.map(x => x.value);
 out.__bbSameCompetitionCount = same.length;

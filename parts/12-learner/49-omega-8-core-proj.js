@@ -170,7 +170,7 @@ opp: opp
 });
 });
 arr.sort((x, y) => y.t - x.t);
-return arr.slice(0, typeof BB_LIVE_FORM_WINDOW === "number" ? BB_LIVE_FORM_WINDOW : 10);
+return arr.slice(0, typeof BB_LIVE_FORM_WINDOW === "number" ? BB_LIVE_FORM_WINDOW : 5);
 };
 const A = side(an), B = side(bn);
 if (A.length < 3 || B.length < 3) return null;
@@ -258,8 +258,8 @@ vs += w * x;
 });
 return vs / ws;
 };
-const avg = a => wavg(a, typeof BB_LIVE_FORM_WINDOW === "number" ? BB_LIVE_FORM_WINDOW : 10);
-const _win = typeof BB_LIVE_FORM_WINDOW === "number" ? BB_LIVE_FORM_WINDOW : 10, _mkey = r + "|" + _win;
+const avg = a => wavg(a, typeof BB_LIVE_FORM_WINDOW === "number" ? BB_LIVE_FORM_WINDOW : 5);
+const _win = typeof BB_LIVE_FORM_WINDOW === "number" ? BB_LIVE_FORM_WINDOW : 5, _mkey = r + "|" + _win;
 const _vals = s ? [ s.aS, s.aA, s.bS, s.bA ].map(x => Array.isArray(x) ? x.join(",") : "").join("|") : "";
 let _memo = s && typeof s === "object" && _bbCoreProjMemo ? _bbCoreProjMemo.get(s) : null, _hit = null;
 if (_memo && _memo.aS === s.aS && _memo.aA === s.aA && _memo.bS === s.bS && _memo.bA === s.bA && _memo.vals === _vals) _hit = _memo.v[_mkey]; else _memo = null;
@@ -287,8 +287,8 @@ let A = wOff * aS + (1 - wOff) * bA, B = wOff * bS + (1 - wOff) * aA;
 const met = bbMeetPairs(s), hn = met.aH.length;
 if (hn >= 3) {
 const hs = hCap * (hn / (hn + 5));
-A = (1 - hs) * A + hs * mean(met.aH.slice(0, Math.min(10, hn)));
-B = (1 - hs) * B + hs * mean(met.bH.slice(0, Math.min(10, hn)));
+A = (1 - hs) * A + hs * mean(met.aH.slice(0, Math.min(5, hn)));
+B = (1 - hs) * B + hs * mean(met.bH.slice(0, Math.min(5, hn)));
 }
 const mk = String(marketKey || "ft").toLowerCase();
 if (/_team_a$/.test(mk) || mk === "team_a") return A;

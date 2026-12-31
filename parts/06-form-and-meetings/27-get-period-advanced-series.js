@@ -276,7 +276,7 @@ featuresB: featureB
 }
 });
 accepted.sort((a, b) => bbParseEventTimeMs(b.date) - bbParseEventTimeMs(a.date));
-const selected = accepted.slice(0, (typeof BB_LIVE_FORM_WINDOW === "number" ? BB_LIVE_FORM_WINDOW : 10));
+const selected = accepted.slice(0, (typeof BB_LIVE_FORM_WINDOW === "number" ? BB_LIVE_FORM_WINDOW : 5));
 featureAccepted.sort((a, b) => bbParseEventTimeMs(b.date) - bbParseEventTimeMs(a.date));
 const selectedFeatures = featureAccepted.slice(0, BB_LIVE_FORM_WINDOW);
 const sources = Array.from(new Set(selected.map(x => x.provider)));
@@ -313,6 +313,6 @@ horizons: {
 last5: Math.min(5, selected.length)
 },
 rejected: rej,
-reason: selected.length >= 5 ? "Independently validated, pregame, competition-matched possession observations; newest Last-10 window retained." : "Fewer than five validated observations (" + selected.length + " of " + rows.length + " games kept" + (Object.keys(rej).length ? "; left out: " + Object.keys(rej).map(k => k + " " + rej[k]).join(", ") : "") + "); score-input fallback retained. No older pace history is substituted."
+reason: selected.length >= 5 ? "Independently validated, pregame, competition-matched possession observations; newest Last-5 window retained." : "Fewer than five validated observations (" + selected.length + " of " + rows.length + " games kept" + (Object.keys(rej).length ? "; left out: " + Object.keys(rej).map(k => k + " " + rej[k]).join(", ") : "") + "); score-input fallback retained. No older pace history is substituted."
 };
 }

@@ -68,7 +68,7 @@ timestamp: ms
 meetings.sort(function(x, y) {
 return y.timestamp - x.timestamp;
 });
-var latest = meetings; /* all of them: the loop stops at ten with a score for this market */
+var latest = meetings; /* all of them: the loop stops at five with a score for this market */
 if (latest.length < BB_H2H_MIN_MEETINGS) return null;
 var out = [];
 for (var j = 0; j < latest.length && out.length < BB_H2H_WINDOW; j++) {

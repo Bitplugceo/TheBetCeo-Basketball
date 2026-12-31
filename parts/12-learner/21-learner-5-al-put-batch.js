@@ -89,11 +89,11 @@ batch.settledMarketCount = batch.markets.filter(m => !!m.result).length;
 batch.trainingEligibleCount = batch.markets.filter(m => bbALRecordPregameEligible(batch, m) && m.actualValue != null).length;
 batch.status = !batch.markets.length ? "NO MARKETS" : batch.markets.every(m => !!m.result || !!m.settlementNote) ? "SETTLED / REVIEWED" : batch.settledMarketCount ? "PARTLY SETTLED" : "PENDING";
 }
-const BB_INPUT_REPAIR_VERSION = 4;
+const BB_INPUT_REPAIR_VERSION = 5;
 const BB_INPUT_REPAIR_STATE_KEY = "BB_INPUT_REPAIR_STATE_V1";
 const BB_INPUT_REPAIR_TOLERANCE_PTS = 1;
 const BB_INPUT_REPAIR_MIN_GAMES = 1;
-const BB_INPUT_REPAIR_WINDOW = 10;
+const BB_INPUT_REPAIR_WINDOW = 5;
 const BB_INPUT_REPAIR_COMPLETION_BOUND_MS = 3.5 * 3600 * 1000;
 const BB_INPUT_REPAIR_MARKETS = [ "ft", "h1", "team_a", "team_b", "h1_team_a", "h1_team_b", "winner", "handicap" ];
 function bbIRLoadState() {

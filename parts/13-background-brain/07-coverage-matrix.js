@@ -94,7 +94,7 @@
   }
   function coreProjection(series, market, cfg) {
     if (!series) return NaN;
-    var win = cfg.window || 10, lam = cfg.lam > 0 ? cfg.lam : 0;
+    var win = 5, lam = cfg.lam > 0 ? cfg.lam : 0; /* last 5 only, whatever window a stored setting names */
     function wavg(a) { return recencyBlendMean(a.slice(0, win), lam); }
     var aS = wavg(series.aS), aA = wavg(series.aA), bS = wavg(series.bS), bA = wavg(series.bA);
     if (![aS, aA, bS, bA].every(isFinite)) return NaN;
@@ -102,8 +102,8 @@
     var hn = Math.min(series.aH.length, series.bH.length);
     if (hn >= 3 && cfg.hCap > 0) {
       var share = cfg.hCap * (hn / (hn + 5));
-      A = (1 - share) * A + share * mean(series.aH.slice(0, Math.min(10, hn)));
-      B = (1 - share) * B + share * mean(series.bH.slice(0, Math.min(10, hn)));
+      A = (1 - share) * A + share * mean(series.aH.slice(0, Math.min(5, hn)));
+      B = (1 - share) * B + share * mean(series.bH.slice(0, Math.min(5, hn)));
     }
     var mk = lower(market);
     if (/^(h1_|q1_)?team_a$/.test(mk)) return A;
@@ -122,8 +122,8 @@
      A setting: g = how much of a team's distance from the league average counts, wOff = own attack against the other
      defence, hCap = largest weight of the games against each other, lam = how much newer games count, window = games. */
   /* c stops damaged numbers, it is no limit for uneven games: with g = 0.6 it only comes into play when the total is more than 150 points (whole game) or 75 points (one half) away from twice the league's average team */
-  var LIVE_BASELINE = Object.freeze({ f: 2, window: 10, wOff: 0.5, hCap: 0.35, lam: 0.8, g: 0.6 });
-  var OLD_BASELINE = Object.freeze({ window: 10, wOff: 0.5, hCap: 0.35, lam: 0.8 });
+  var LIVE_BASELINE = Object.freeze({ f: 2, window: 5, wOff: 0.5, hCap: 0.35, lam: 0.8, g: 0.6 });
+  var OLD_BASELINE = Object.freeze({ window: 5, wOff: 0.5, hCap: 0.35, lam: 0.8 });
   function fin(v) { return typeof v === "number" && isFinite(v); }
   function h2hWeight(h, divergence, gap) {
     if (!h || !(h[2] > 0) || !(h[4] > 0)) return 0;
@@ -216,13 +216,13 @@
   /* Design: The averages of the game itself are used; only another window or another weight for newer games needs the list of
      scores, and then only the difference between the two averages is taken from it. */
   function withAverages(q, series, cfg, memo) {
-    if (!q || cfg.window === LIVE_BASELINE.window && (cfg.lam || 0) === LIVE_BASELINE.lam) return q;
+    if (!q || (cfg.lam || 0) === LIVE_BASELINE.lam) return q;
     if (!series) return null;
-    var id = cfg.window + "|" + (cfg.lam || 0), v = memo && memo[id];
+    var id = "5|" + (cfg.lam || 0), v = memo && memo[id];
     if (!v) {
       var at = [series.aS, series.bA, series.bS, series.aA];
       v = q.v.map(function (x, i) {
-        return x + recencyBlendMean((at[i] || []).slice(0, cfg.window), cfg.lam || 0) - recencyBlendMean((at[i] || []).slice(0, LIVE_BASELINE.window), LIVE_BASELINE.lam);
+        return x + recencyBlendMean((at[i] || []).slice(0, 5), cfg.lam || 0) - recencyBlendMean((at[i] || []).slice(0, 5), LIVE_BASELINE.lam);
       });
       if (memo) memo[id] = v;
     }

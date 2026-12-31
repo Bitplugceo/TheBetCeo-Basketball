@@ -13,7 +13,7 @@ A: null,
 B: null,
 h2h: null
 };
-const take = Number.isFinite(Number(limit)) && Number(limit) > 0 ? Math.min((typeof BB_LIVE_FORM_WINDOW === "number" ? BB_LIVE_FORM_WINDOW : 10), Math.floor(Number(limit))) : 5;
+const take = Number.isFinite(Number(limit)) && Number(limit) > 0 ? Math.min((typeof BB_LIVE_FORM_WINDOW === "number" ? BB_LIVE_FORM_WINDOW : 5), Math.floor(Number(limit))) : 5;
 const value = (r, side) => {
 if (mk === "h1") return r.h1 + r.oh1;
 if (mk === "h2") return r.h2 + r.oh2;
@@ -75,7 +75,7 @@ function bb710LastOwnHalfRows(teamId, cut, limit) {
 const root = typeof AppState !== "undefined" && AppState.context && AppState.context.data;
 const side = teamId === "A" || teamId === "B" ? teamId : "";
 if (!root || !side) return null;
-const take = Number.isFinite(Number(limit)) && Number(limit) > 0 ? Math.min((typeof BB_LIVE_FORM_WINDOW === "number" ? BB_LIVE_FORM_WINDOW : 10), Math.floor(Number(limit))) : 5;
+const take = Number.isFinite(Number(limit)) && Number(limit) > 0 ? Math.min((typeof BB_LIVE_FORM_WINDOW === "number" ? BB_LIVE_FORM_WINDOW : 5), Math.floor(Number(limit))) : 5;
 const rows = (root[side]?.overall?.overallGameRows5 || []).filter(r => r && Number.isSafeInteger(r.h1) && Number.isSafeInteger(r.oh1) && (!Number.isFinite(cut) || bbParseEventTimeMs(r.date) < cut)).slice(0, take);
 return {
 own: rows.map(r => ({

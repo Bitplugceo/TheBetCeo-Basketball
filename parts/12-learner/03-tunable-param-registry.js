@@ -184,7 +184,7 @@ max: 1,
 type: "scalar",
 scope: "global",
 appliesTo: [ "ft", "h1" ],
-description: "Weight per game by age (weight = decay^age, newest first). 1.0 is normal and uses the engine's own Last-10 weighting; any value below 1 switches that weighting off and uses only this decay.",
+description: "Weight per game by age (weight = decay^age, newest first). 1.0 is normal and uses the engine's own Last-5 weighting; any value below 1 switches that weighting off and uses only this decay.",
 lastVerifiedAt: null
 },
 venueReliabilityK: {
@@ -204,7 +204,7 @@ max: 20,
 type: "scalar",
 scope: "global",
 appliesTo: [ "ft", "h1", "h2" ],
-description: "H2H signal reliability constant (director order 2026-12-13, model adoption): the H2H blend share is R = n/(n+K) on the verified meeting count n, rising through the agreed 10-game maximum (2 -> 28.6%, 5 -> 50%, 10 -> 66.7% of the 35% cap). Default 5 is provisional — the learner/backtest should select K per league from out-of-sample improvement.",
+description: "H2H signal reliability constant (director order 2026-12-13, model adoption): the H2H blend share is R = n/(n+K) on the verified meeting count n, rising through the agreed 5-game maximum (2 -> 28.6%, 5 -> 50% of the 35% cap). Default 5 is provisional — the learner/backtest should select K per league from out-of-sample improvement.",
 lastVerifiedAt: null
 },
 recencyBlendLambda: {
@@ -214,7 +214,7 @@ max: .95,
 type: "scalar",
 scope: "global",
 appliesTo: [ "ft", "h1" ],
-description: "Last-10 projection blend (director order 2026-12-13): exponential recency weight (lambda^age, newest first) blended into the flat last-10 mean with small-sample shrinkage n/(n+2). Blends last-5 recent form with the last-10 base in one number; 0 restores the flat equal-per-game mean. Learner-tunable per league/market.",
+description: "Last-5 projection blend: exponential recency weight (lambda^age, newest first) blended into the flat last-5 mean with small-sample shrinkage n/(n+2), over the last five games only; 0 restores the flat equal-per-game mean. Learner-tunable per league/market.",
 lastVerifiedAt: null
 },
 marketCalibrationCorrection: {
@@ -325,7 +325,7 @@ max: 0,
 type: "scalar",
 scope: "global",
 appliesTo: [ "ft", "h1" ],
-description: "Weight applied to the venue-specific recent-form differential (venue-restricted scoring average vs overall scoring average from the canonical Last-10 history) on top of the base home-court points. Shrinkage grows with venue sample size. 0 disables the form modulation.",
+description: "Weight applied to the venue-specific recent-form differential (venue-restricted scoring average vs overall scoring average from the canonical Last-5 history) on top of the base home-court points. Shrinkage grows with venue sample size. 0 disables the form modulation.",
 lastVerifiedAt: null
 },
 homeCourtFormMaxPoints: {

@@ -1275,7 +1275,7 @@ assert(getLeagueFetchRulesForLeague(" USA_COLLEGE_BASKETBALL_CROWN ") === getLea
 assert(!getAllowedMarketsForLeague("__audit_unknown_format__").has("q1") && !getAllowedMarketsForLeague("__audit_unknown_format__").has("h1") && !getAllowedMarketsForLeague("__audit_unknown_format__").has("h1_team_a") && !getLeagueMarketEligibility("__audit_unknown_format__", "h1").playable && getAllowedMarketsForLeague("nba").has("h1") && getAllowedMarketsForLeague("USA_COLLEGE_BASKETBALL_CROWN").has("h1") && !getAllowedMarketsForLeague("USA_COLLEGE_BASKETBALL_CROWN").has("q1"), "unknown period format fails closed across UI/calculation eligibility while verified halves and quarters remain properly distinguished");
 assert([ ...getAllowedMarketsForLeague("ncaa") ].sort().join(",") === [ "ft", "h1", "h2", "team_a", "team_b", "handicap", "w_ou" ].concat(MoreMarkets.allowed(2)).sort().join(",") && getAllowedMarketsForLeague("ncaa").has("h2") && !getAllowedMarketsForLeague("ncaa").has("h1_team_a") && getAllowedMarketsForLeague("ncaaw").has("h2"), "NCAA men's market contract includes independent regulation 2H while preserving existing exclusions for 1H team totals and quarters; NCAA women's retains 2H");
 assert(bbNoDataResultsHtml("audit", "ncaa").includes("FT Total") && bbNoDataResultsHtml("audit", "ncaa").includes("1H Total") && bbNoDataResultsHtml("audit", "ncaa").includes("2H Total") && !bbNoDataResultsHtml("audit", "ncaa").includes("Team A 1H"), "NCAA men's no-data output includes independent regulation 2H and excludes unsupported 1H team-total markets");
-assert(bbResolveRecencyWeights(null, "nba", "ft").length === BB_LIVE_FORM_WINDOW && bbResolveRecencyWeights([ 1.35, 1.2, 1.05, .9 ], "nba", "ft").every(w => w === 1), "Priority 3 ignores legacy recency profiles and returns equal weights for the ten-game Last-10 horizon");
+assert(bbResolveRecencyWeights(null, "nba", "ft").length === BB_LIVE_FORM_WINDOW && bbResolveRecencyWeights([ 1.35, 1.2, 1.05, .9 ], "nba", "ft").every(w => w === 1), "Priority 3 ignores legacy recency profiles and returns equal weights for the ten-game Last-5 horizon");
 assert(!bbSettleGate({
 marketKey: "h1",
 league: "__audit_unknown_format__"
@@ -1967,7 +1967,7 @@ ok: !!ok,
 detail: detail === undefined ? null : detail
 });
 const pA = bbComputePaceAdjustedMatchupProjection(ser([ 120, 120, 120, 100, 100, 100 ], 110, [ 80, 80, 80, 120, 120, 120 ], "a"), ser(110, 110, 100, "b"), 48, root);
-check("Possession-weighted offenseA uses every observation in the Last-10 window (108)", pA.eligible && Math.abs(pA.offenseA - 108) < 1e-9, pA.offenseA);
+check("Possession-weighted offenseA uses every observation in the Last-5 window (108)", pA.eligible && Math.abs(pA.offenseA - 108) < 1e-9, pA.offenseA);
 const pConst = bbComputePaceAdjustedMatchupProjection(ser(105, 100, 98, "c"), ser(100, 100, 98, "d"), 48, root);
 check("Constant-pace offenseA leaves offenseA unchanged (105)", pConst.eligible && Math.abs(pConst.offenseA - 105) < 1e-9, pConst.offenseA);
 const ids = [ "e1", "e2", "e3", "e4", "e5", "e6" ];
@@ -1987,7 +1987,7 @@ check("Consistent shared-event ratings stay eligible", good.eligible === true, g
 const t5 = bbComputePaceAdjustedMatchupProjection(ser(130, 120, 100, "x", 5), ser(95, 100, 100, "y", 5), 48, root);
 const tExtra = bbComputePaceAdjustedMatchupProjection(ser(130, 120, 100, "x", 12), ser(95, 100, 100, "y", 12), 48, root);
 check("Five-game efficiency projection is consumed", t5.eligible === true && Number.isFinite(t5.projA) && t5.sampleA === 5 && t5.sampleB === 5, t5.reason || null);
-check("Longer provider arrays are truncated to the same Last-10 model input", tExtra.eligible === true && tExtra.sampleA === BB_LIVE_FORM_WINDOW && tExtra.sampleB === BB_LIVE_FORM_WINDOW && Math.abs(tExtra.projA - t5.projA) < 1e-9, {
+check("Longer provider arrays are truncated to the same Last-5 model input", tExtra.eligible === true && tExtra.sampleA === BB_LIVE_FORM_WINDOW && tExtra.sampleB === BB_LIVE_FORM_WINDOW && Math.abs(tExtra.projA - t5.projA) < 1e-9, {
 sampleA: tExtra.sampleA,
 sampleB: tExtra.sampleB
 });
@@ -2428,7 +2428,7 @@ length: 8
 }, (_, i) => "2026-10-" + String(20 - i).padStart(2, "0"))
 };
 const longP = bbComputePaceAdjustedMatchupProjection(longA, longB, 48, stage9Root);
-check("Priority 3 advanced efficiency and pace retain unweighted Last-10 window profiles and average the newest games without trimming", longP.eligible && Math.abs(longP.offenseA - 106.25) < 1e-9);
+check("Priority 3 advanced efficiency and pace retain unweighted Last-5 window profiles and average the newest games without trimming", longP.eligible && Math.abs(longP.offenseA - 106.25) < 1e-9);
 check("missing advanced series cannot create zero-valued fake features", !bbComputePaceAdjustedMatchupProjection({}, b, 48).eligible);
 return {
 version: "BB-STAGE9-ADVANCED-STATS-1",

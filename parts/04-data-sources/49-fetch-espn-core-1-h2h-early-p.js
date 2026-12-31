@@ -171,8 +171,8 @@ current: window.__espnCoreFetchGen
 });
 return;
 }
-if (aStats?.recencyGap) messages.push(safeText(teamAName) + ": newer game(s) not final at fetch time — last-10 may exclude the latest result; re-fetch in ~1 min ⚠");
-if (bStats?.recencyGap) messages.push(safeText(teamBName) + ": newer game(s) not final at fetch time — last-10 may exclude the latest result; re-fetch in ~1 min ⚠");
+if (aStats?.recencyGap) messages.push(safeText(teamAName) + ": newer game(s) not final at fetch time — last-5 may exclude the latest result; re-fetch in ~1 min ⚠");
+if (bStats?.recencyGap) messages.push(safeText(teamBName) + ": newer game(s) not final at fetch time — last-5 may exclude the latest result; re-fetch in ~1 min ⚠");
 if (aStats?.scored?.length > 0) {
 document.getElementById("aFTScored").value = aStats.scored.slice(0, 5).join(",");
 if (aStats.allowed?.length > 0) document.getElementById("aFTAllowed").value = aStats.allowed.slice(0, 5).join(",");
@@ -182,7 +182,7 @@ bbWriteH2InputSeries("a2HScored", Array.isArray(aStats.h2Scored) ? aStats.h2Scor
 bbWriteH2InputSeries("a2HAllowed", Array.isArray(aStats.h2Allowed) ? aStats.h2Allowed.slice(0, 5) : []);
 const aTag = document.getElementById("aAutoTag");
 if (aTag) aTag.style.display = aStats.scored.length >= 5 ? "inline" : "none";
-messages.push(`${safeText(teamAName)}: ${aStats.scored.length}/5 complete aligned games` + (Number.isFinite(aStats.completeGames) && aStats.completeGames < 10 ? ` ⚠ verified completed-game sample ${aStats.completeGames}/10 after checking ${aStats.summariesExamined} events — NO PLAY until 10/10` : " ✅"));
+messages.push(`${safeText(teamAName)}: ${aStats.scored.length}/5 complete aligned games` + (Number.isFinite(aStats.completeGames) && aStats.completeGames < 5 ? ` ⚠ verified completed-game sample ${aStats.completeGames}/5 after checking ${aStats.summariesExamined} events — NO PLAY until 5/5` : " ✅"));
 } else {
 const _aTagNone = document.getElementById("aAutoTag");
 if (_aTagNone) _aTagNone.style.display = "none";
@@ -197,7 +197,7 @@ bbWriteH2InputSeries("b2HScored", Array.isArray(bStats.h2Scored) ? bStats.h2Scor
 bbWriteH2InputSeries("b2HAllowed", Array.isArray(bStats.h2Allowed) ? bStats.h2Allowed.slice(0, 5) : []);
 const bTag = document.getElementById("bAutoTag");
 if (bTag) bTag.style.display = bStats.scored && bStats.scored.length >= 5 ? "inline" : "none";
-messages.push(`${safeText(teamBName)}: ${bStats.scored.length}/5 complete aligned games` + (Number.isFinite(bStats.completeGames) && bStats.completeGames < 10 ? ` ⚠ verified completed-game sample ${bStats.completeGames}/10 after checking ${bStats.summariesExamined} events — NO PLAY until 10/10` : " ✅"));
+messages.push(`${safeText(teamBName)}: ${bStats.scored.length}/5 complete aligned games` + (Number.isFinite(bStats.completeGames) && bStats.completeGames < 5 ? ` ⚠ verified completed-game sample ${bStats.completeGames}/5 after checking ${bStats.summariesExamined} events — NO PLAY until 5/5` : " ✅"));
 } else {
 const _bTagNone = document.getElementById("bAutoTag");
 if (_bTagNone) _bTagNone.style.display = "none";

@@ -158,7 +158,7 @@ const periodMinutes = bbPaceAuditPeriodDurationMinutes(league, marketKey);
 const both = a.ok && b.ok && Number.isFinite(periodMinutes);
 return {
 eligible: both,
-reason: both ? "Both teams have at least five aligned, accepted pregame possession observations for this period; the advanced-efficiency projection uses the latest ten of them." : [ !a.ok ? "Team A: " + a.reason : "", !b.ok ? "Team B: " + b.reason : "", !Number.isFinite(periodMinutes) ? "The competition does not have a verified duration for this market period." : "" ].filter(Boolean).map(x => x.replace(/\.+$/, "")).join("; ") + ".",
+reason: both ? "Both teams have at least five aligned, accepted pregame possession observations for this period; the advanced-efficiency projection uses the latest five of them." : [ !a.ok ? "Team A: " + a.reason : "", !b.ok ? "Team B: " + b.reason : "", !Number.isFinite(periodMinutes) ? "The competition does not have a verified duration for this market period." : "" ].filter(Boolean).map(x => x.replace(/\.+$/, "")).join("; ") + ".",
 market: String(marketKey || "ft").toLowerCase(),
 periodMinutes: periodMinutes,
 counts: {

@@ -37,7 +37,7 @@ if (!_qxHaveIds) {
 res.reason = "Quarter markets unavailable: team IDs could not be matched to verified period history, and complete fetched Q1-Q4 data is missing for one or both teams. FT, 1H and 2H remain unaffected.";
 return res;
 }
-var gA = _qxHaveIds ? bbQxTeamGames(idx, idA, (typeof BB_LIVE_FORM_WINDOW === "number" ? BB_LIVE_FORM_WINDOW : 10), cutoffMs) : [], gB = _qxHaveIds ? bbQxTeamGames(idx, idB, (typeof BB_LIVE_FORM_WINDOW === "number" ? BB_LIVE_FORM_WINDOW : 10), cutoffMs) : [];
+var gA = _qxHaveIds ? bbQxTeamGames(idx, idA, (typeof BB_LIVE_FORM_WINDOW === "number" ? BB_LIVE_FORM_WINDOW : 5), cutoffMs) : [], gB = _qxHaveIds ? bbQxTeamGames(idx, idB, (typeof BB_LIVE_FORM_WINDOW === "number" ? BB_LIVE_FORM_WINDOW : 5), cutoffMs) : [];
 res.meta.nA = gA.length;
 res.meta.nB = gB.length;
 var lg = _qxHaveIds ? bbQxLeagueSample(idx, gA, gB, gA, gB, cutoffMs) : {

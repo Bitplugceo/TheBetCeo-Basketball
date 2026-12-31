@@ -72,7 +72,7 @@ const sides = euroleagueGameSides(g);
 return bbEuroGameSideCode(sides.home) === code || bbEuroGameSideCode(sides.away) === code;
 }).length;
 const _noDataMsg = (name, code) => safeText(name) + " (" + safeText(code) + "): only " + _playedCount(code) + " played game(s) found ❌";
-setStatusHTML('<span class="spinner"></span>Building recent games for Last-10 form from Incrowd feeds...', "loading");
+setStatusHTML('<span class="spinner"></span>Building recent games for Last-5 form from Incrowd feeds...', "loading");
 const selectedFixture = getSelectedFixtureOption();
 bbEuroGiveFeedIdentity(selectedFixture, league, teamAId, teamBId, allGames);
 const _asOfFixture = selectedFixture?.dataset?.eventDate || "";
@@ -135,7 +135,7 @@ _set("1HAllowed", stats.h1Allowed);
 };
 _write("a", _a2);
 _write("b", _b2);
-/* Design: the rows hold up to twenty games here. They are cut to the ten newest like after the first load, or the quarter boxes stay empty and every market ends as NO PLAY. */
+/* Design: the rows hold up to twenty games here. They are cut to the five newest like after the first load, or the quarter boxes stay empty and every market ends as NO PLAY. */
 if (typeof window.bb10NormalizeFetchedHistories === "function") window.bb10NormalizeFetchedHistories(league);
 try {
 bbQxSetDirect("A", teamAId, _a2);
