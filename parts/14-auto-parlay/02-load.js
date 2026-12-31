@@ -160,7 +160,7 @@ legs: 8,
 day: 0,
 leagues: [],
 minGrade: "C",
-rankBy: "WIN", ev: "OFF",
+rankBy: "WIN",
 gradeAC: 1
 };
 }
@@ -177,7 +177,7 @@ if (!s || typeof s !== "object" || s.v !== 1) s = {
 v: 1
 };
 s.cfg = Object.assign(freshCfg(), { gradeAC: s.cfg ? 0 : 1 }, s.cfg && typeof s.cfg === "object" ? s.cfg : {});
-s.cfg.legs = clampInt(s.cfg.legs, 1, 50, 8);
+s.cfg.legs = clampInt(s.cfg.legs, 1, SlipMix.MAX, SlipMix.MAX);
 s.cfg.day = s.cfg.day === 1 ? 1 : 0;
 if (s.cfg.allReady === true) s.cfg.leagues = Array.isArray(s.cfg.hand) ? s.cfg.hand.slice() : [];
 if (!Array.isArray(s.cfg.leagues)) s.cfg.leagues = [];
@@ -200,7 +200,7 @@ delete s.cfg.hand;
 delete s.cfg.skipNegEv;
 delete s.cfg.skipNegEvPolicyVersion;
 s.cfg.rankBy = [ "WIN", "TIME" ].includes(String(s.cfg.rankBy || "").toUpperCase()) ? String(s.cfg.rankBy).toUpperCase() : "WIN";
-s.cfg.ev = SlipMix.level(s.cfg.ev);
+delete s.cfg.ev;
 delete s.cfg.onlyPriced; delete s.cfg.minOdds; delete s.cfg.priceDriftMode; delete s.cfg.maxAdverseDriftPct; delete s.odds;
 if (!s.games || typeof s.games !== "object" || Array.isArray(s.games)) s.games = {};
 s.run = Object.assign({

@@ -223,17 +223,17 @@ function bbHcpPrices(markets, data, swapped) {
 try { var h = bbSportyResolveHandicapLine(markets, data.homeTeamName, data.awayTeamName, NaN); if (!h || h.suspended || !Number.isFinite(Number(h.line))) return null;
 return { line: swapped ? 0 - h.line : Number(h.line), a: PriceRule.price(swapped ? h.awayPrice : h.homePrice), b: PriceRule.price(swapped ? h.homePrice : h.awayPrice) }; } catch (_e) { return null; }
 }
-/* the price of each pick at its own line, when the bookmaker shows one; a pick it can not pay is NO PLAY (shared/price-rule.js). The chance is the one the pick is played on */
+/* the price of each pick at its own line; without a price, or when the price does not pay, it is NO PLAY (shared/price-rule.js). The chance is the one the pick is played on */
 function bbPricePass(picks, league) {
 var n = 0, now = null, e = null;
 if (!Array.isArray(picks)) return 0;
 now = bbLineStashNow(league); e = now.e;
-if (!e) { picks.forEach(function(p) { bbAttachMissingReceipt(p, now.why); }); return 0; }
+if (!e) { picks.forEach(function(p) { bbAttachMissingReceipt(p, now.why); if (p && p.isMore !== true) n += bbPriceStop(p, NaN); }); return n; }
 picks.forEach(function(p) {
 if (!p || typeof p !== "object" || p.isMore === true) return; /* those bring their own price (parts/08-engine/36-more-markets.js) */
 var mk = String(p.marketKey || "").toLowerCase(), play = !/^(NO PLAY|NAN|—|)$/i.test(String(p.pick || p.displayPick || "").trim()), text = String(play ? p.pick || p.displayPick : p.blockedPick || "").toUpperCase();
 var ln = Number(p.displayLineUsed != null && p.displayLineUsed !== "" ? p.displayLineUsed : p.line), paid = null, opposite = null, receiptSide = "", outcomeId = null, marketId = null, specifier = null, mainLine = null, reason = "PRICE_NOT_PUBLISHED";
-if (!Number.isFinite(ln) || p.line == null) { bbAttachMissingReceipt(p, "LINE_MISSING"); return; }
+if (!Number.isFinite(ln) || p.line == null) { bbAttachMissingReceipt(p, "LINE_MISSING"); n += bbPriceStop(p, NaN); return; }
 if (mk === "handicap") {
 var a = /\bTEAM A\b/.test(text), b = /\bTEAM B\b/.test(text);
 receiptSide = a && !b ? "home" : b && !a ? "away" : "";
@@ -241,6 +241,8 @@ if (!receiptSide) reason = "SIDE_UNKNOWN";
 else if (!e.hcp) reason = "HANDICAP_NOT_IN_STASH";
 else if (Math.abs(Math.abs(ln) - Math.abs(e.hcp.line)) >= 1e-6) reason = "LINE_NOT_IN_LADDER";
 else { paid = a ? e.hcp.a : e.hcp.b; opposite = a ? e.hcp.b : e.hcp.a; marketId = "223"; specifier = "hcp=" + e.hcp.line; mainLine = true; }
+} else if (mk === "w_ou") { /* the winner with the total: one price for both together (292), only at exactly this total */
+var w = bbWouPrice(e, ln, text); receiptSide = w.side; reason = w.reason; paid = w.price; marketId = w.marketId; specifier = w.specifier; outcomeId = w.outcomeId; mainLine = w.price === null ? null : true;
 } else {
 var rec = e.lines[BB_BUFFER_MARKETS[mk]], row = rec && (Math.abs(Number(rec.line) - ln) < 1e-6 ? rec : (rec.ladder || []).filter(function(x) { return Math.abs(Number(x.line) - ln) < 1e-6; })[0]), side = /\bOVER\b/.test(text) ? "12" : /\bUNDER\b/.test(text) ? "13" : "";
 receiptSide = side === "12" ? "over" : side === "13" ? "under" : "";
@@ -254,22 +256,35 @@ marketId = String(rec.marketId == null ? "" : rec.marketId); specifier = String(
 }
 }
 p.paid = paid;
-var from = mk === "handicap" ? e.hcpFrom : rec; /* each line knows its bookmaker and the time it was read */
+var from = mk === "handicap" ? e.hcpFrom : mk === "w_ou" ? w.from : rec; /* each line knows its bookmaker and the time it was read */
 p.priceReceipt = bbMakePriceReceipt({ book: from && from.book ? bbReceiptBook(from.book) : bbReceiptBook(e.provider), marketKey: mk, marketId: marketId, specifier: specifier, outcomeId: outcomeId, side: receiptSide, line: ln, price: paid, oppositePrice: opposite, mainLine: mainLine, quoteAt: Number(from && (from.quoteAt || from.book && from.at)) || Number(e.at) || null, sourceRoute: String(e.provider || "line-stash"), eventId: String(e.eventId || ""), reason: reason });
 p.shadowPrice = null; if (paid === null && typeof bbShadowPrice === "function") { try { p.shadowPrice = bbShadowPrice(e, mk, ln, text); } catch (_sp) {} }
 var push = Number(p.pushProbability) || 0, own = bbStrictFinite(p.bbEvOldWin) ? Number(p.bbEvOldWin) : bbStrictFinite(p.winProbability) ? Number(p.winProbability) / Math.max(1e-9, 1 - push) : NaN;
-if (!play || PriceRule.keeps(own, paid)) return;
-p.blockedPick = p.pick; p.pick = "NO PLAY"; p.displayPick = "NO PLAY"; p.bufferedPickText = "NO PLAY"; p.predictionText = "NO PLAY"; p.noPlayReason = PriceRule.WHY; p.whyPick = PriceRule.WHY;
-p.isLock = false; p.lockRestricted = true; p.status = "NO PLAY"; p.noPlay = true; p.note = null; p.intelligenceNote = null; p.reconNote = null;
-if (typeof bbSetFinalConfidenceGrade === "function") bbSetFinalConfidenceGrade(p, null);
-n++;
+n += bbPriceStop(p, own);
 });
 return n;
 }
+/* 1: it was a pick, and its price stops it */
+function bbPriceStop(p, own) {
+if (!p || /^(NO PLAY|NAN|—|)$/i.test(String(p.pick || p.displayPick || "").trim())) return 0;
+var why = PriceRule.stops(own, p.paid); if (!why) return 0;
+p.blockedPick = p.pick; p.pick = "NO PLAY"; p.displayPick = "NO PLAY"; p.bufferedPickText = "NO PLAY"; p.predictionText = "NO PLAY"; p.noPlayReason = why; p.whyPick = why;
+p.isLock = false; p.lockRestricted = true; p.status = "NO PLAY"; p.noPlay = true; p.note = null; p.intelligenceNote = null; p.reconNote = null;
+if (typeof bbSetFinalConfidenceGrade === "function") bbSetFinalConfidenceGrade(p, null);
+return 1;
+}
+/* winner and total in one bet: 973 home and over, 974 away and over, 975 home and under, 976 away and under */
+function bbWouPrice(e, line, text) {
+var none = function(reason, side) { return { side: side || "", reason: reason, price: null, marketId: null, specifier: null, outcomeId: null, from: null }; }, a = /\bTEAM A\b/.test(text), b = /\bTEAM B\b/.test(text), over = /\bOVER\b/.test(text), under = /\bUNDER\b/.test(text);
+if (a === b || over === under) return none("SIDE_UNKNOWN"); var side = (a ? "home" : "away") + "_" + (over ? "over" : "under"), rows = (Array.isArray(e.more) ? e.more : []).filter(function(m) { return m && String(m.id) === "292"; }); if (!rows.length) return none("MARKET_NOT_IN_STASH", side);
+var m = rows.filter(function(x) { var t = /total=(-?[\d.]+)/.exec(String(x.specifier || "")); return !!t && Math.abs(Number(t[1]) - line) < 1e-6; })[0]; if (!m) return none("LINE_NOT_IN_LADDER", side);
+var first = a !== (e.swapped === true), id = String(973 + (over ? 0 : 2) + (first ? 0 : 1)), price = PriceRule.of(PriceRule.list([m]), "292", m.specifier, id);
+return { side: side, reason: "PRICE_NOT_PUBLISHED", price: price, marketId: "292", specifier: String(m.specifier || ""), outcomeId: id, from: m };
+}
 /* Price receipt (owner's order of 30 Dec 2026): every pick keeps the book, market,
    line, both prices and quote time it was made against, or PRICE_MISSING with the
-   reason. Engine-only: no page shows it (locked #32). A missing price stops no
-   pick until the owner rules otherwise. */
+   reason. Engine-only: no page shows it (locked #32). Since her order of 31 Dec 2026
+   a pick without a price is NO PLAY. */
 function bbReceiptBook(provider) {
 var p = String(provider || "").toLowerCase();
 if (p.indexOf("sporty") >= 0) return "sportybet";

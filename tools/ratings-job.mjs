@@ -6,7 +6,7 @@
                                      bases: { "<app league>": [games, average points of a team in regular time, in the first half, in the second, spread of a team's points] } }
    CF_TOKEN=... CF_ACC=... node tools/ratings-job.mjs [--write] */
 import fs from "fs"; import { Worker, isMainThread, parentPort, workerData } from "worker_threads"; import { fileURLToPath } from "url"; import { createRequire } from "module"; const require = createRequire(import.meta.url), E = require("../shared/bb-evidence-engine.js");
-import { openStore } from "./r2-store.mjs"; import { SS_PREFIX } from "./season-store.mjs"; import { appRules, replay, linkSaved, LIVE, LATER_FROM, MARKETS } from "./backtest-core.mjs"; import { prepare, follow, RATING_ID } from "./ratings-core.mjs"; import { appLeagues } from "./backtest-job.mjs"; import { moneyOf, priceRule, readDays, tellMoney, tellRule } from "./money-core.mjs"; import { LH_PREFIX } from "../worker/bb-line-history.js";
+import { openStore } from "./r2-store.mjs"; import { SS_PREFIX } from "./season-store.mjs"; import { appRules, replay, linkSaved, LIVE, LATER_FROM, MARKETS } from "./backtest-core.mjs"; import { prepare, follow, RATING_ID } from "./ratings-core.mjs"; import { appLeagues } from "./backtest-job.mjs"; import { moneyOf, priceRule, readDays, tellMoney, tellRule } from "./money-core.mjs"; import { lab, tellLab } from "./ev-lab.mjs"; import { LH_PREFIX } from "../worker/bb-line-history.js";
 const add = (v) => v.reduce((x, y) => x + y, 0), r3 = (x) => Math.round(x * 1000) / 1000;
 
 /* the average miss of the live formula and of the ratings on the same past games: { market: [games, formula, ratings, the same three since July 2025] } */
@@ -59,13 +59,13 @@ export function seasonsMissing(leagues, app) {
 
 /* Design: the finished picks of the app as they were played, the newest one before the start for each market of a game, for the profit at real prices */
 const LINE_ID = { ft: "225", h1: "68", h2: "90", team_a: "227", team_b: "228", h1_team_a: "69", h1_team_b: "70", q1: "236.1", q2: "236.2", q3: "236.3", q4: "236.4", handicap: "223" };
-export function playedBets(rows) {
+export function playedBets(rows, all) { /* all: also the predictions that were no pick */
   const best = new Map(); for (const r of rows) { if (!LINE_ID[r.market] || !(r.capturedAtMs > 0) || !(r.capturedAtMs < r.eventMs) || !Number.isFinite(r.line)) continue; const k = r.eventKey + "|" + r.market, o = best.get(k); if (!o || r.capturedAtMs > o.capturedAtMs) best.set(k, r); }
-  return [...best.values()].filter((r) => r.decision === "PLAY" && Number.isFinite(r.actual)).map((r) => {
+  return [...best.values()].filter((r) => (all || r.decision === "PLAY") && Number.isFinite(r.actual)).map((r) => {
     /* the prices are saved for the real home and away team: a pick whose Team A is the guest is turned before its price is looked up */
     const back = (r.qualityReasons || []).includes("home_away_reversed_warning"), h = back && r.market === "handicap", d = r.market === "handicap" ? (r.actual + r.line) * (h ? -1 : 1) : r.actual - r.line;
     return { g: r.eventKey, k: back ? { team_a: "team_b", team_b: "team_a", h1_team_a: "h1_team_b", h1_team_b: "h1_team_a" }[r.market] || r.market : r.market,
-      side: (/^(OVER|TEAM_A|A|HOME)$/.test(r.side) ? 1 : /^(UNDER|TEAM_B|B|AWAY)$/.test(r.side) ? -1 : 0) * (h ? -1 : 1), line: h ? 0 - r.line : r.line, at: r.capturedAtMs, t: r.eventMs, won: Math.abs(d) < 1e-9 ? null : d > 0 ? 1 : 0, play: true, push: Math.abs(d) < 1e-9, paid: r.paid, c: r.honest > 0 ? r.honest : r.winProbability > 0 ? r.winProbability / (1 - (r.pushProbability || 0)) : null }; });
+      side: (/^(OVER|TEAM_A|A|HOME)$/.test(r.side) ? 1 : /^(UNDER|TEAM_B|B|AWAY)$/.test(r.side) ? -1 : 0) * (h ? -1 : 1), line: h ? 0 - r.line : r.line, at: r.capturedAtMs, t: r.eventMs, won: Math.abs(d) < 1e-9 ? null : d > 0 ? 1 : 0, play: r.decision === "PLAY", push: Math.abs(d) < 1e-9, paid: r.paid, c: r.honest > 0 ? r.honest : r.winProbability > 0 ? r.winProbability / (1 - (r.pushProbability || 0)) : null }; });
 }
 if (!isMainThread && workerData && workerData.rate) {
   const store = openStore(), rules = appRules(fs.readFileSync(new URL("../index.html", import.meta.url), "utf8")), base = await store.json("evidence/v1/" + require("./evidence-job.js").engineUser() + "/base.json.gz"), all = Object.values((base && base.batches) || {}), first = new Map(), per = {};
@@ -79,7 +79,7 @@ if (!isMainThread && workerData && workerData.rate) {
 }
 /* the profit at real prices, counted with the ratings and stored beside them; a failure is an error and fails the job, never a swallowed warning */
 export async function addMoney(store, now, next, say = console.log) {
-  try { const base = await store.json("evidence/v1/" + require("./evidence-job.js").engineUser() + "/base.json.gz"), bets = playedBets(E.flatten(Object.values((base && base.batches) || {}))), days = await readDays(store, LH_PREFIX, bets, now), rule = priceRule(bets, days, (b) => LINE_ID[b.k]); next.money = moneyOf(bets, days, (b) => LINE_ID[b.k]); say(tellMoney(next.money)); say((rule.proven ? "::warning::" : "") + tellRule(rule)); return true; }
+  try { const base = await store.json("evidence/v1/" + require("./evidence-job.js").engineUser() + "/base.json.gz"), rows = E.flatten(Object.values((base && base.batches) || {})), bets = playedBets(rows), days = await readDays(store, LH_PREFIX, bets, now), rule = priceRule(bets, days, (b) => LINE_ID[b.k]); next.money = moneyOf(bets, days, (b) => LINE_ID[b.k]); say(tellMoney(next.money)); say((rule.proven ? "::warning::" : "") + tellRule(rule)); const L = lab(playedBets(rows, true), days, (b) => LINE_ID[b.k]); next.levels = L; tellLab(L).forEach((x) => say(x)); return true; }
   catch (e) { say("::error::The profit at real prices could not be counted: " + String(e && e.message || e)); process.exitCode = 1; return false; }
 }
 async function run() {

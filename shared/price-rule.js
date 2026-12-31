@@ -1,14 +1,15 @@
 /* === PRICE-RULE BEGIN === */
 /* the same text in the five engines that predict lines: shared/price-rule.js */
-/* Design (owner's order of 29 Dec 2026): when the bookmaker shows a price it is kept and used, and it is known to the engine only: no page shows it.
-   A pick whose own win chance does not pay for itself at that price (chance times price below 1) is NO PLAY. A pick without a price is made as always.
+/* Design (owner's orders of 29 and 31 Dec 2026): when the bookmaker shows a price it is kept and used, and it is known to the engine only: no page shows it.
+   A pick stands only when its own win chance times that price is more than 1. A pick without a price is NO PLAY: "any pick without price is NO PLAY".
    chance: the win chance without the part that ends level, 0 to 1; list(): every open price of one game, by market, line and side */
 (function (root, make) { var m = make(); if (typeof module === "object" && module.exports) module.exports = m; root.PriceRule = m; })(typeof window !== "undefined" ? window : globalThis, function () {
   "use strict";
-  var WHY = "The bookmaker pays too little for this pick: at its own win chance it would lose money over time.";
+  var WHY = "The bookmaker pays too little for this pick: at its own win chance it would not earn money over time.", NO_PRICE = "No bookmaker shows a price for this pick now, so it is no pick.", NO_CHANCE = "The engine has no win chance for this pick, so it is no pick.";
   function price(v) { var n = typeof v === "number" || typeof v === "string" && v.trim() ? Number(v) : NaN; return n > 1 && n < 1000 ? n : null; }
   function shut(v) { return v === false || String(v) === "0" || String(v).toLowerCase() === "false"; }
-  function keeps(chance, paid) { var c = typeof chance === "number" ? chance : NaN, p = price(paid); return p === null || !(c > 0 && c <= 1) || c * p >= 1 - 1e-9; }
+  /* "": the pick stands; else why it is no pick, in words without a number */
+  function stops(chance, paid) { var c = typeof chance === "number" ? chance : NaN, p = price(paid); return p === null ? NO_PRICE : !(c > 0 && c <= 1) ? NO_CHANCE : c * p > 1 + 1e-9 ? "" : WHY; }
   function key(market, spec, outcome) { return [market, String(spec == null ? "" : spec).replace(/&/g, "|"), outcome].join("#"); }
   function list(markets) {
     var out = {};
@@ -22,6 +23,6 @@
     return out;
   }
   function of(prices, market, spec, outcome) { var k = key(market, spec, outcome); return prices && typeof prices === "object" && Object.prototype.hasOwnProperty.call(prices, k) ? price(prices[k]) : null; }
-  return { WHY: WHY, price: price, keeps: keeps, list: list, of: of };
+  return { WHY: WHY, NO_PRICE: NO_PRICE, NO_CHANCE: NO_CHANCE, price: price, stops: stops, list: list, of: of };
 });
 /* === PRICE-RULE END === */

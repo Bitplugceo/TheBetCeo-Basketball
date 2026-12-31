@@ -15,7 +15,7 @@ const SAME = {
   "match-open.js": "2b9ae95bab0faddd",
   "one-rule.js": "12ec3e8860e315ed",
   "phone-room.js": "dc040d4a6b09e1bc",
-  "price-rule.js": "e867182cb3a61aea",
+  "price-rule.js": "9099335ab519ab2d",
   "push-all.js": "542b988a6f60b6cb",
   "raid.js": "0892f5dbef2e2fa6",
   "slip-book.js": "8cf5c3a811113425",

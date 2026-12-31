@@ -1,6 +1,6 @@
 /* Design: Profit at real prices. The line recorder keeps the prices the bookmakers showed; here every finished pick that was played gets the price of its own line, the one seen
-   nearest to the time of the pick (SportyBet's, else Bangbet's, else Superbet's). A pick without a recorded price only stays out of the sum of money. The price is never shown beside a pick and
-   blocks none; whether it should is tested below. The same file stands in all five engines; what differs is the number a market has with the bookmaker.
+   nearest to the time of the pick (SportyBet's, else Bangbet's, else Superbet's). A pick without a recorded price only stays out of the sum of money. The price is never shown beside a pick;
+   since the owner's order of 31 December 2026 a pick without a price is no pick. What the rule brings is measured below. The same file stands in all five engines; what differs is the number a market has with the bookmaker.
    A bet: { g game, k market, side 1 over/home/first or -1, line, at (ms), t start (ms), won 1|0|null: the FIRST side won, play } */
 export const MONEY_DAYS = 60;
 /* the marks of the bookmakers in the day files: SportyBet, Bangbet, Superbet, and last the one that was read until 30 December 2026, for the picks of that time */
@@ -37,7 +37,7 @@ export function priceRule(bets, games, idOf) {
   const proven = games_ >= 300 && diff(l.filter((y) => y.t < half)) > 0 && diff(l.filter((y) => y.t >= half)) > 0 && d > 1.645 * se, r = (x) => (Number.isFinite(x) ? Math.round(x * 1e4) / 1e4 : null);
   return { n: l.length, games: games_, kept: kept.length, back: r(1 + mean(kept)), rest: r(1 + mean(out)), d: r(d), se: r(se), proven };
 }
-export const tellRule = (R) => (!R.n ? "The price rule (chance times price at least 1): no played pick with a chance and a price yet." : "The price rule (chance times price at least 1): it keeps " + R.kept + " of " + R.n + " picks (" + R.games + " games)" + (R.back === null || R.rest === null ? "" : "; 100 on each kept one brought back " + (100 * R.back).toFixed(1) + ", on each other one " + (100 * R.rest).toFixed(1)) + ". " + (R.proven ? "PROVEN: it may be switched on." : R.games < 300 ? "Too few games to judge (300 needed); no pick is dropped for its price." : "Not proven; no pick is dropped for its price."));
+export const tellRule = (R) => (!R.n ? "The price rule (chance times price at least 1): no played pick with a chance and a price yet." : "The price rule (chance times price at least 1): it keeps " + R.kept + " of " + R.n + " picks (" + R.games + " games)" + (R.back === null || R.rest === null ? "" : "; 100 on each kept one brought back " + (100 * R.back).toFixed(1) + ", on each other one " + (100 * R.rest).toFixed(1)) + ". " + "It is on by the owner's order. " + (R.proven ? "PROVEN on results." : R.games < 300 ? "Too few games to prove it on results (300 needed)." : "Not proven on results."));
 /* the recorded days of the played games, the last two months */
 export async function readDays(store, prefix, bets, now) {
   const days = [...new Set(bets.filter((b) => b.play && (b.won !== null || b.push === true) && b.t > now - MONEY_DAYS * 864e5 && b.t < now).flatMap((b) => [-1, 0, 1].map((d) => dayOf(b.t + d * 864e5))))].sort(), out = {}; /* a game that was moved over midnight stands in the day beside it */

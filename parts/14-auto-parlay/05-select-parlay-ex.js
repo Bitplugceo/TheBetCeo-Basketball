@@ -108,7 +108,7 @@ var dir = dirOfCand(c), cal = calibrate(T, g.league, c.marketKey, dir, Number(c.
 var pushProb = bbResolveKnownPushProbability(c);
 if (!Number.isFinite(pushProb)) return;
 var slipPart = { game: gameOf(g, gi), league: String(g.league || ""), market: String(c.marketKey || "").toLowerCase(), p: cal.p, price: Number(c.paid), push: pushProb };
-if (!SlipMix.allows(slipPart, opts.ev)) return;
+if (!SlipMix.allows(slipPart)) return;
 (admittedByGame[gameOf(g, gi)] = admittedByGame[gameOf(g, gi)] || []).push(c);
 pool.push({
 mix: slipPart,
@@ -184,7 +184,7 @@ cal: cal
 return leg;
 }
 /* LOCKED NOTE #94: chosen by the owner, see LOCKED-NOTES.md. */
-if (String(opts.rankBy || "WIN").toUpperCase() !== "TIME") { out.sel = SlipMix.pick(pool.map(function(x) { return x.mix; }), n, opts.ev).map(function(k) { return legOf(pool[k]); }); return out; }
+if (String(opts.rankBy || "WIN").toUpperCase() !== "TIME") { out.sel = SlipMix.pick(pool.map(function(x) { return x.mix; }), n).map(function(k) { return legOf(pool[k]); }); return out; }
 var usedG = {};
 for (var i = 0; i < pool.length && out.sel.length < n; i++) {
 var x = pool[i];

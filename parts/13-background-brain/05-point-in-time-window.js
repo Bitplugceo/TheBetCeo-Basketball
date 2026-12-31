@@ -53,6 +53,7 @@
   var NO_PLAY_CATEGORIES = [
     { id: "MEETINGS_FORM", learnable: false, re: /H2H_SUPPORT_FAIL|H2H_FAIL|FORM_FAIL/ },
     { id: "AUTO_PAUSE", learnable: true, re: /^auto-paused/i },
+    { id: "PRICE", learnable: false, re: /shows a price for this pick|pays too little for this pick/i }, /* the owner's price rule */
     { id: "LINE_MISSING", learnable: false, re: /no line|line missing|market line|no bookmaker|unpriced/i },
     { id: "BRAIN_VETO", learnable: true, re: /brain veto|validated trap|omega trap/i },
     { id: "THRESHOLD", learnable: true, re: /edge|threshold|did not clear|below required|absolute margin|minimum edge/i },
