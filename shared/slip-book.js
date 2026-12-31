@@ -114,7 +114,7 @@
   async function run(list, o) {
     var now = Date.now(), out = [], tries = 0, best = null, first = null, leave = function (v, why) { out.push(o.name(v) + " (" + why + ")"); };
     bad.forEach(function (t, k) { if (t < now) bad.delete(k); });
-    var others = function (v) { var l = []; try { l = o.others && o.others(v) || []; } catch (_o) {} return l.filter(function (x) { return !bad.has(keyOf(x)); }); };
+    var others = function (v) { var l = []; try { l = o.others && o.others(v) || []; } catch (_o) {} l = l.filter(function (x) { return !bad.has(keyOf(x)); }); var own = function (x) { return !!(o.sure && o.sure(x)); }; return l.filter(own).concat(l.filter(function (x) { return !own(x); })); }; /* the lines SportyBet shows itself come first */
     var legs = list.map(function (v) { if (!bad.has(keyOf(v))) return v; var x = others(v)[0]; if (!x) leave(v, WHY); return x; }).filter(Boolean);
     if (!legs.length) { var none = new Error("SportyBet does not take any of these selections now"); none.out = out; throw none; }
     if (legs.length > LIMIT) throw new Error(FULL + " (this slip has " + legs.length + ")");

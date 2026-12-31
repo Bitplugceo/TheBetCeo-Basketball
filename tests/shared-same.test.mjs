@@ -23,7 +23,7 @@ const SAME = {
   "raid.js": "0892f5dbef2e2fa6",
   "slip-bangbet.js": "41a1cedbda0d4e1f",
   "slip-mix.js": "6ac7c6955c15c49f",
-  "slip-book.js": "94c38955d168446a",
+  "slip-book.js": "8a0b4945dc1021d6",
   "switches.js": "8d3fdbebae883d27",
   "table-view.js": "7b47a3bc29ece8cc",
 };

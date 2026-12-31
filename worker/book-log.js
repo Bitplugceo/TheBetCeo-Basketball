@@ -1,10 +1,10 @@
 /* the same text in the engines that have it: worker/book-log.js */
 /* Design (owner's order of 31 Dec 2026: "fix this booking"): SportyBet refuses a whole slip and does not say for which leg. What it answered is kept, so the cause can be seen instead of guessed: when, its number and words, how many legs, and
-   for each leg the number of its market with + when SportyBet's own list shows that line and - when it does not. No game, no pick, no price and no code. The last 120 answers; nothing waits for it and nothing stops by it. */
+   for each leg the number of its market with + when SportyBet's own list shows that line and - when it does not, where the engine knows that. No game, no pick, no price and no code. The last 120 answers; nothing waits for it and nothing stops by it. */
 export const KEEP = 120;
 const text = (v) => String(v == null ? "" : v).replace(/\d{5,}/g, "#").slice(0, 90);
 export function bookEntry(selections, answer, now) {
-  const a = answer || {}, ok = a.ok === true, legs = (Array.isArray(selections) ? selections : []).slice(0, 50).map((s) => String(s && s.marketId || "?").slice(0, 12) + (s && s.own === true ? "+" : "-"));
+  const a = answer || {}, ok = a.ok === true, legs = (Array.isArray(selections) ? selections : []).slice(0, 50).map((s) => String(s && s.marketId || "?").slice(0, 12) + (s && s.own === true ? "+" : s && s.own === false ? "-" : ""));
   return { at: now, ok, n: legs.length, biz: a.bizCode == null ? null : Number(a.bizCode), say: ok ? "" : text(a.error || a.message || a.reason), legs };
 }
 export async function bookNote(bucket, key, selections, answer, now = Date.now()) {
