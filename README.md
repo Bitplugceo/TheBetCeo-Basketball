@@ -20,7 +20,7 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 | 10 | **Tracked Picks page** | [`parts/10-tracked-picks`](parts/10-tracked-picks) | 35 |
 | 11 | **Settling picks: win, loss, push** | [`parts/11-settle-picks`](parts/11-settle-picks) | 10 |
 | 12 | **Learner** | [`parts/12-learner`](parts/12-learner) | 71 |
-| 13 | **Brain that works in the background** | [`parts/13-background-brain`](parts/13-background-brain) | 28 |
+| 13 | **Brain that works in the background** | [`parts/13-background-brain`](parts/13-background-brain) | 29 |
 | 14 | **Auto Parlay** | [`parts/14-auto-parlay`](parts/14-auto-parlay) | 18 |
 | 15 | **Results by match and reports** | [`parts/15-results-and-reports`](parts/15-results-and-reports) | 1 |
 | 16 | **Debug** | [`parts/16-debug`](parts/16-debug) | 16 |
@@ -30,8 +30,8 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 | 20 | **Files that all six engines share** | [`shared`](shared) | 22 |
 | 21 | **Server: its other files** | [`worker`](worker) | 6 |
 | 22 | **App: service worker and small pages** | [`american-football`](american-football), [`baseball`](baseball), [`football`](football), [`functions`](functions), [`functions/american-football`](functions/american-football), [`functions/baseball`](functions/baseball), [`functions/football`](functions/football), [`functions/ice-hockey`](functions/ice-hockey), [`functions/tennis`](functions/tennis), [`ice-hockey`](ice-hockey), [`tennis`](tennis) | 12 |
-| 23 | **Jobs and tools that run on GitHub** | [`tools`](tools) | 67 |
-| 24 | **Timers on GitHub** | [`.github/workflows`](.github/workflows) | 13 |
+| 23 | **Jobs and tools that run on GitHub** | [`tools`](tools) | 69 |
+| 24 | **Timers on GitHub** | [`.github/workflows`](.github/workflows) | 14 |
 
 ### Every file
 
@@ -455,7 +455,7 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 </details>
 
 <details>
-<summary><b>13. Brain that works in the background</b> (28)</summary>
+<summary><b>13. Brain that works in the background</b> (29)</summary>
 
 - [parts/ORDER-shared-bb-evidence-engine.js](parts/ORDER-shared-bb-evidence-engine.js)
 - [parts/13-background-brain/01-shadow-slate-guard.js](parts/13-background-brain/01-shadow-slate-guard.js)
@@ -478,6 +478,7 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 - [parts/13-background-brain/16-evidence-runner-1-live-changes-html.js](parts/13-background-brain/16-evidence-runner-1-live-changes-html.js)
 - [parts/13-background-brain/16b-exam-html.js](parts/13-background-brain/16b-exam-html.js)
 - [parts/13-background-brain/16c-centre-html.js](parts/13-background-brain/16c-centre-html.js)
+- [parts/13-background-brain/16d-health-html.js](parts/13-background-brain/16d-health-html.js)
 - [parts/13-background-brain/17-evidence-runner-2-card-html.js](parts/13-background-brain/17-evidence-runner-2-card-html.js)
 - [parts/13-background-brain/18-evidence-promotion.js](parts/13-background-brain/18-evidence-promotion.js)
 - [parts/13-background-brain/19-specials.js](parts/13-background-brain/19-specials.js)
@@ -667,7 +668,7 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 </details>
 
 <details>
-<summary><b>23. Jobs and tools that run on GitHub</b> (67)</summary>
+<summary><b>23. Jobs and tools that run on GitHub</b> (69)</summary>
 
 - [tools/audit.mjs](tools/audit.mjs)
 - [tools/autopause-sim.js](tools/autopause-sim.js)
@@ -688,6 +689,8 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 - [tools/facts-core.mjs](tools/facts-core.mjs)
 - [tools/games-core.mjs](tools/games-core.mjs)
 - [tools/games-job.mjs](tools/games-job.mjs)
+- [tools/health-job.mjs](tools/health-job.mjs)
+- [tools/health-sport.mjs](tools/health-sport.mjs)
 - [tools/home-job.mjs](tools/home-job.mjs)
 - [tools/honest-lab.js](tools/honest-lab.js)
 - [tools/learner-sim.js](tools/learner-sim.js)
@@ -740,7 +743,7 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 </details>
 
 <details>
-<summary><b>24. Timers on GitHub</b> (13)</summary>
+<summary><b>24. Timers on GitHub</b> (14)</summary>
 
 - [.github/workflows/backtest.yml](.github/workflows/backtest.yml)
 - [.github/workflows/brain.yml](.github/workflows/brain.yml)
@@ -752,6 +755,7 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 - [.github/workflows/locked-inputs.yml](.github/workflows/locked-inputs.yml)
 - [.github/workflows/page-tests.yml](.github/workflows/page-tests.yml)
 - [.github/workflows/r2-cleanup.yml](.github/workflows/r2-cleanup.yml)
+- [.github/workflows/seal.yml](.github/workflows/seal.yml)
 - [.github/workflows/shadow-slate.yml](.github/workflows/shadow-slate.yml)
 - [.github/workflows/slate-report.yml](.github/workflows/slate-report.yml)
 - [.github/workflows/switches.yml](.github/workflows/switches.yml)
