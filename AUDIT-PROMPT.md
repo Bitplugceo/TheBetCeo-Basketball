@@ -227,4 +227,4 @@ Give the report to the owner as a file. Do not save it in the repository: it is 
 
 ## 9. What you change
 
-Nothing. This is an audit. Do not touch the code, not even for something small, until the owner says "fix". Then rule 1, rule 3, rule 4 and rule 5 of `CLAUDE.md` hold: a test that fails first, the fix in all six engines, the whole suite, and then `node tools/audit.mjs found FILE NUMBER` for a file with proven faults, or `node tools/audit.mjs clean FILE` for a file whose whole audit found nothing. A clean audit of a file and the second one that finishes it are two separate audits, made in two separate sessions.
+Nothing. This is an audit. Do not touch the code, not even for something small, until the owner says "fix". Then rule 1, rule 3, rule 4 and rule 5 of `CLAUDE.md` hold: a test that fails first, the fix in this engine only, the whole suite, and then `node tools/audit.mjs found FILE NUMBER` for a file with proven faults, or `node tools/audit.mjs clean FILE` for a file whose whole audit found nothing. A clean audit of a file and the second one that finishes it are two separate audits, made in two separate sessions.

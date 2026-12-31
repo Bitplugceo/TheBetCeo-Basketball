@@ -99,3 +99,4 @@ bbSetFinalConfidenceGrade(p, null);
 });
 }
 const _unifiedSimulationForRun = window.__bbUnifiedMarketSimulation || null;
+try{if(window.BBFullClose)BBFullClose.apply(finalPicksForDisplay,Date.now());}catch(e){}

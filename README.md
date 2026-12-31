@@ -15,7 +15,7 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 | 05 | **Games of the day and betting lines** | [`parts/05-games-and-lines`](parts/05-games-and-lines) | 53 |
 | 06 | **Last matches (form) and head to head** | [`parts/06-form-and-meetings`](parts/06-form-and-meetings) | 103 |
 | 07 | **Injuries and rest days** | [`parts/07-injuries-and-rest`](parts/07-injuries-and-rest) | 9 |
-| 08 | **The engine: the numbers behind a prediction** | [`parts/08-engine`](parts/08-engine) | 79 |
+| 08 | **The engine: the numbers behind a prediction** | [`parts/08-engine`](parts/08-engine) | 80 |
 | 09 | **Predict page: from the numbers to the pick** | [`parts/09-predict`](parts/09-predict) | 63 |
 | 10 | **Tracked Picks page** | [`parts/10-tracked-picks`](parts/10-tracked-picks) | 100 |
 | 11 | **Settling picks: win, loss, push** | [`parts/11-settle-picks`](parts/11-settle-picks) | 30 |
@@ -517,7 +517,7 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 </details>
 
 <details>
-<summary><b>08. The engine: the numbers behind a prediction</b> (79)</summary>
+<summary><b>08. The engine: the numbers behind a prediction</b> (80)</summary>
 
 - [parts/08-engine/01-wnba-family-and-math-02.js](parts/08-engine/01-wnba-family-and-math-02.js)
 - [parts/08-engine/01-wnba-family-and-math.js](parts/08-engine/01-wnba-family-and-math.js)
@@ -598,6 +598,7 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 - [parts/08-engine/34-team-ratings.js](parts/08-engine/34-team-ratings.js)
 - [parts/08-engine/35-one-pick.js](parts/08-engine/35-one-pick.js)
 - [parts/08-engine/36-more-markets.js](parts/08-engine/36-more-markets.js)
+- [parts/08-engine/37-bb-full-close.js](parts/08-engine/37-bb-full-close.js)
 
 </details>
 

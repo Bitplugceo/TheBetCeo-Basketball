@@ -91,12 +91,12 @@
  },
  {
   "n": 9,
-  "title": "Home-screen name is TheBetCeo 🏀",
+  "title": "Home-screen name is TheBetCeo \ud83c\udfc0",
   "was": "Add to Home Screen showed a different name (engine title/short name), so the owner had to rename it by hand on her phone.",
-  "now": "Owner order 26 Dec 2026: manifest name and short_name, apple-mobile-web-app-title and page title are all exactly \"TheBetCeo 🏀\", with the shared TheBetCeo engine icon, so Add to Home Screen shows that name and icon by itself. Existing home-screen icons keep their old name until removed and re-added.",
+  "now": "Owner order 26 Dec 2026: manifest name and short_name, apple-mobile-web-app-title and page title are all exactly \"TheBetCeo \ud83c\udfc0\", with the shared TheBetCeo engine icon, so Add to Home Screen shows that name and icon by itself. Existing home-screen icons keep their old name until removed and re-added.",
   "file": "index.html",
   "has": [
-   "content=\"TheBetCeo 🏀\""
+   "content=\"TheBetCeo \ud83c\udfc0\""
   ]
  },
  {
@@ -260,7 +260,7 @@
  {
   "n": 24,
   "title": "NaN where a value is missing is a locked design choice",
-  "was": "Missing values were shown with dash placeholders (\"—\", \"–\", \"--:--\" and \"-\" in report text), and an audit could report the word \"NaN\" as an issue.",
+  "was": "Missing values were shown with dash placeholders (\"\u2014\", \"\u2013\", \"--:--\" and \"-\" in report text), and an audit could report the word \"NaN\" as an issue.",
   "now": "Owner's order of 28 December 2026: remove all \"-\" placeholders, NaN back everywhere a missing value shows. This is a locked design choice in all engines: an audit must not report \"NaN\" where a value is missing, and must not reopen this choice. Only the owner can change it. Checks that read older records still accept both a dash and \"NaN\" as no value; separators, ranges, select labels and stored keys are unchanged.",
   "file": "shared/table-view.js",
   "has": [
@@ -899,7 +899,7 @@
   "now": "Owner's order of 30 December 2026: nine round keys as big as on the iPhone's own screen, a dot for each of the six digits, and the words of the lock above them. The key with the tick is the Unlock button, and the PIN is written nowhere. The same text in all six engines (shared/look.js and shared/look.css).",
   "file": "index.html",
   "has": [
-   "if (x === \"✓\") { var u = c.querySelector(\".engine-lock-btn, #engineLockBtn\"); if (u) u.click(); return; }",
+   "if (x === \"\u2713\") { var u = c.querySelector(\".engine-lock-btn, #engineLockBtn\"); if (u) u.click(); return; }",
    "--k:min(20.5vw,10.2vh,120px)"
   ],
   "test": "tests/look-page.test.mjs"
@@ -933,7 +933,7 @@
   "now": "Owner's order of 30 December 2026: with the old page its old name is back, on the button and in every message that names it. Football has no such button.",
   "file": "index.html",
   "has": [
-   "▶ Predict</button>"
+   "\u25b6 Predict</button>"
   ],
   "test": "tests/look-page.test.mjs"
  },
@@ -1113,5 +1113,17 @@
    "async function make(list, o)"
   ],
   "test": "tests/slip-bangbet.test.mjs"
+ },
+ {
+  "n": 101,
+  "title": "SportyBet-listed only, intervals lower-end (owner, 31 Dec 2026)",
+  "was": "Picks could stand on lines SportyBet did not list; chance shown without honest range.",
+  "now": "Owner: only SportyBet-listed games/markets/lines are predicted; Bangbet/Superbet fill only; not-listed/stale NO PLAY; 80% interval shown, grade/LOCK on lower end; price never shown.",
+  "file": "parts/08-engine/37-bb-full-close.js",
+  "has": [
+   "Bookable on SportyBet",
+   "Not offered on SportyBet"
+  ],
+  "test": "tests/bb-full-close.test.mjs"
  }
 ]

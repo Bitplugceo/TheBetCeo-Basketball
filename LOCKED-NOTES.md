@@ -575,3 +575,9 @@ Before: Auto Parlay booked at SportyBet only; when SportyBet paused or refused t
 Now: Owner's order of 31 December 2026: "there should be a backup. It should book on bang bet too and I will convert with the app I showed you". One tap makes both codes: the SportyBet code as before, and beside it a Bangbet code out of the same games, also for Split and Random codes. The page asks Bangbet itself, so the code comes also when SportyBet pauses, refuses or does not answer. It carries Bangbet's own lines and prices of now; a game or a line Bangbet does not have is left out and named, never made up. No account and no money.  
 Where: `shared/slip-bangbet.js`  
 Behaviour test: `tests/slip-bangbet.test.mjs`
+
+**#101 SportyBet-listed only, intervals lower-end (owner, 31 Dec 2026)**  
+Before: Picks could stand on lines SportyBet did not list; chance shown without honest range.  
+Now: Owner: only SportyBet-listed games/markets/lines are predicted; Bangbet/Superbet fill only; not-listed/stale NO PLAY; 80% interval shown, grade/LOCK on lower end; price never shown.  
+Where: `parts/08-engine/37-bb-full-close.js`  
+Behaviour test: `tests/bb-full-close.test.mjs`
