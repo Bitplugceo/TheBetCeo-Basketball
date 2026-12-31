@@ -97,7 +97,3 @@ if (overlay && overlay.classList.contains("open")) closeInfo();
 }
 });
 }
-let _rejCache = {
-sig: "",
-out: null
-};

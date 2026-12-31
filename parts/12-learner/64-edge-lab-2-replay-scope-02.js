@@ -1,0 +1,98 @@
+/* PART of index.html. Inside bbEdgeLabModule, piece 2 of 5. */
+function computeScopes(rows, nowMs) {
+var groups = new Map;
+rows.forEach(function(r) {
+var a = "lm|" + r.league + "|" + r.market, b = "gm||" + r.market, c = "lg|" + r.league + "|";
+if (!groups.has(c)) groups.set(c, {
+type: "lg",
+league: r.league,
+market: "",
+rows: []
+});
+groups.get(c).rows.push(r);
+if (!groups.has(a)) groups.set(a, {
+type: "lm",
+league: r.league,
+market: r.market,
+rows: []
+});
+if (!groups.has(b)) groups.set(b, {
+type: "gm",
+league: "",
+market: r.market,
+rows: []
+});
+groups.get(a).rows.push(r);
+groups.get(b).rows.push(r);
+});
+var out = new Map;
+groups.forEach(function(g, key) {
+g.rows.sort(function(x, y) {
+return x.settled - y.settled || x.t - y.t || x.cap - y.cap;
+});
+var st = replayScope(g.rows, g.type === "lm" ? CFG.lm : g.type === "lg" ? CFG.lg || CFG.lm : CFG.gm, nowMs);
+st.type = g.type;
+st.league = g.league;
+st.market = g.market;
+st.key = key;
+st.label = g.type === "lm" ? g.league.toUpperCase().replace(/_/g, " ") + " · " + label(g.market) : g.type === "lg" ? g.league.toUpperCase().replace(/_/g, " ") + " (whole league)" : label(g.market) + " (all leagues)";
+st.stats = tally(st.status === "PAUSED" ? st.win : st.win.length ? st.win : g.rows.slice(-20));
+st.shadowStats = tally(st.sh);
+delete st.win;
+delete st.sh;
+out.set(key, st);
+});
+return out;
+}
+var RELEASE_KEY = "BB_EDGELAB_RELEASE_ALL_V1";
+var RELEASE_ALL_EPOCH = 17961552e5;
+var SCOPE_REL_KEY = "BB_EDGELAB_RELEASE_SCOPES_V1";
+function releaseEpoch() {
+var n = 0;
+try {
+n = Number(localStorage.getItem(RELEASE_KEY)) || 0;
+} catch (e) {}
+return Math.max(n, RELEASE_ALL_EPOCH);
+}
+function relStore() {
+var o = {
+rev: 0,
+scopes: {}
+};
+try {
+var raw = JSON.parse(localStorage.getItem(SCOPE_REL_KEY) || "null");
+if (raw && typeof raw === "object" && raw.scopes && typeof raw.scopes === "object") {
+o.rev = Number(raw.rev) || 0;
+o.scopes = raw.scopes;
+}
+} catch (e) {}
+return o;
+}
+var sigMemo = null;
+function scopeSig() {
+var s = alState(), batches = s && Array.isArray(s.batches) ? s.batches : [];
+if (!(sigMemo && sigMemo.of === batches && sigMemo.n === batches.length && Date.now() - sigMemo.at >= 0 && Date.now() - sigMemo.at < 1000)) sigMemo = { of: batches, n: batches.length, at: Date.now(), sig: scopeSigNow(batches) };
+return sigMemo.sig + "@" + releaseEpoch() + "@" + relStore().rev;
+}
+function scopeSigNow(batches) {
+/* Design: each record gives a number; the numbers are added, so the order of the records does not count and nothing has to be sorted. */
+var one = 0, two = 0, n = 0;
+batches.forEach(function(b) {
+if (!b) return;
+var ms = Array.isArray(b.markets) ? b.markets : [], game = b.league + "|" + b.eventDateMs + "|" + b.eventDateVerified + "|" + b.eventIdVerified + "|" + b.eventIdentityVerified + "|" + b.homeAwayReversedWarning + "|" + (b.eventKey || b.eventId || "") + "|" + (b.capturedAtMs || "") + "|";
+ms.forEach(function(m) {
+if (!m) return;
+var t = game + m.line + "|" + m.pushProbability + "|" + m.confidence + "|" + m.edge + "|" + (m.marketKey || "") + "|" + (m.decision || "") + "|" + (m.gateClass || "") + "|" + (m.side || "") + "|" + (m.result || "") + "|" + (m.settledAt || "") + "|" + (m.actualValue == null ? "" : m.actualValue) + "|" + (m.winProbability == null ? "" : m.winProbability);
+var h1 = 3735928559, h2 = 1103547991;
+for (var i = 0; i < t.length; i++) {
+var c = t.charCodeAt(i);
+h1 = Math.imul(h1 ^ c, 2654435761);
+h2 = Math.imul(h2 ^ c, 1597334677);
+}
+one = one + (Math.imul(h1 ^ h1 >>> 15, 2246822519) >>> 0) >>> 0;
+two = two + (Math.imul(h2 ^ h2 >>> 13, 3266489917) >>> 0) >>> 0;
+n++;
+});
+});
+return batches.length + "@" + n + "." + one.toString(16) + "." + two.toString(16);
+}
