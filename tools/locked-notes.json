@@ -149,9 +149,9 @@
  },
  {
   "n": 14,
-  "title": "Last 5 or last 5 games: a backtest that can be asked again",
+  "title": "Last 5 games: a backtest that can be asked again",
   "was": "The engine works with the last five games. Only the number was tested with five, never the 60% rule.",
-  "now": "The run \"window\" of the backtest plays all stored past games with ten and with five, for the number and for the 60% rule, at the bookmakers' stored lines and at a stand-in line. It only reads and changes no prediction. Asked by the owner on 27 December 2026 for basketball; the other engines, football apart, have the test of all settings, which also tries other numbers of games.",
+  "now": "The run \"window\" of the backtest plays all stored past games with the last five only, for the number and for the 60% rule, at the bookmakers' stored lines and at a stand-in line, beside the same picks with the form not asked. It only reads and changes no prediction. Asked by the owner on 27 December 2026 for basketball; on 31 December 2026 she ordered last 5 only with zero trace of the old window, superseding every wider way this run once compared.",
   "file": "tools/window-job.mjs",
   "has": [
    "export const FIVE = Object.assign({}, LIVE, { window: 5 })"
@@ -693,7 +693,7 @@
   "now": "Counted on 25,000 past games. Totals: NBA first line 54.2% against 51.7%, last line 46.7% against 49.0%; men's college handicap 51.8% against 53.0%. It helps here and harms there; the owner's 60% rule stays as it is.",
   "file": "shared/one-rule.js",
   "has": [
-   "Math.ceil(0.6 * n - 1e-9)"
+   "function need(n) { n = Math.floor(Number(n)); return !(n >= 2) || n > 5 ? NaN : Math.min(Math.max(n - 1, 2), 3); }"
   ]
  },
  {

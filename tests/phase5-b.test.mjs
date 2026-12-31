@@ -127,7 +127,7 @@ ok(html.includes("and every six hours on the server.</div>") && !html.includes("
   const { judge } = await import("../tools/picks-job.mjs");
   const now = Date.now();
   const market = (side) => ({ marketKey: "ft", pick: side + " 81.5", side: side.toLowerCase(), line: 81.5,
-    sevenTen: { form: { A: { decided: 10, hits: 7 }, B: { decided: 10, hits: 8 } }, h2h: { decided: 6, hits: 4 } } });
+    sevenTen: { form: { A: { decided: 5, hits: 3 }, B: { decided: 5, hits: 4 } }, h2h: { decided: 5, hits: 3 } } });
   const row = (side) => [{ eventId: "123", capturedAtMs: now, rule: "meetings-form-1", markets: [market(side)] }];
   const pick = (side) => [{ eventId: "123", marketKey: "ft", side, line: 81.5, resultStatus: "pending", eventDate: new Date(now + 3600e3).toISOString() }];
   const other = judge(pick("over"), row("UNDER"), now);

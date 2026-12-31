@@ -8,7 +8,7 @@
   var low = function (v) { return String(v == null ? "" : v).toLowerCase(); }, TIERS = { full: 2, thin: 1, insufficient: 0 };
   function make(tier, met) { tier = low(tier); return Object.prototype.hasOwnProperty.call(TIERS, tier) ? [tier, met ? 1 : 0] : null; }
   /* from the number of recent games of the side with fewer of them */
-  function count(games, met, full) { return make(games >= (full || 8) ? "full" : games >= 5 ? "thin" : "insufficient", met); }
+  function count(games, met, full) { var need = Math.min(full || 5, 5); return make(games >= need ? "full" : games >= Math.max(need - 1, 1) ? "thin" : "insufficient", met); }
   /* what a pick carries, in any of the forms the engines keep it */
   function pack(p) {
     if (!p) return null; var d = Array.isArray(p.dq) ? make(p.dq[0], p.dq[1]) : null; if (d) return d; /* a note that can not be read hides no good one behind it */
@@ -18,7 +18,7 @@
     return make(tier, met);
   }
   function level(d) { if (!d) return ""; var n = TIERS[d[0]] + (d[1] ? 1 : 0); return !TIERS[d[0]] ? "LOW" : n >= 3 ? "HIGH" : n === 2 ? "MEDIUM" : "LOW"; }
-  function why(d) { var c = root.DATA_QUALITY_CFG || {}; return "Recent games: " + (d[0] === "full" ? (c.full || "5 for each") : d[0] === "thin" ? (c.thin || "few") : "too few") + " · Past meetings: " + (d[1] ? "yes" : "none recent"); }
+  function why(d) { var c = root.DATA_QUALITY_CFG || {}; return "Recent games: " + (d[0] === "full" ? (c.full || "5 for each") : d[0] === "thin" ? (c.thin || "4 (few)") : "too few") + " · Past meetings: " + (d[1] ? "yes" : "none recent"); }
   function html(p) { try { var d = pack(p), l = level(d); return l ? ' <span class="dq-badge dq-' + (l === "MEDIUM" ? "med" : low(l)) + '" title="' + why(d) + '">DQ ' + l.charAt(0) + "</span>" : ""; } catch (_e) { return ""; } }
   return { make: make, count: count, pack: pack, level: function (p) { return level(pack(p)); }, why: why, html: html };
 });

@@ -79,9 +79,9 @@ Now: The look is the same. A bigger area around each button reacts, as far as th
 Where: `index.html`  
 Behaviour test: `tests/touch-area-page.test.mjs`
 
-**#14 Last 5 or last 5 games: a backtest that can be asked again**  
+**#14 Last 5 games: a backtest that can be asked again**  
 Before: The engine works with the last five games. Only the number was tested with five, never the 60% rule.  
-Now: The run "window" of the backtest plays all stored past games with ten and with five, for the number and for the 60% rule, at the bookmakers' stored lines and at a stand-in line. It only reads and changes no prediction. Asked by the owner on 27 December 2026 for basketball; the other engines, football apart, have the test of all settings, which also tries other numbers of games.  
+Now: The run "window" of the backtest plays all stored past games with the last five only, for the number and for the 60% rule, at the bookmakers' stored lines and at a stand-in line, beside the same picks with the form not asked. It only reads and changes no prediction. Asked by the owner on 27 December 2026 for basketball; on 31 December 2026 she ordered last 5 only with zero trace of the old window, superseding every wider way this run once compared.  
 Where: `tools/window-job.mjs`  
 Behaviour test: `tests/bb-window.test.mjs`
 

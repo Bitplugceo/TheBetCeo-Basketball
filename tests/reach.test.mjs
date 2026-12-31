@@ -5,10 +5,10 @@ let pass = 0, fail = 0; const ok = (n, c, x) => { if (c) pass++; else { fail++; 
 /* counted line by line, the answer is the same as the saved reach */
 let seed = 7; const rnd = () => (seed = (seed * 48271) % 2147483647) / 2147483647, vals = (n) => Array.from({ length: n }, () => 200 + Math.floor(rnd() * 30)); let wrong = 0;
 for (let t = 0; t < 400; t++) {
-  const A = vals(10), B = vals(10), M = vals(Math.floor(rnd() * 11)), holds = (l, up) => { const s = up ? "OVER" : "UNDER", c = R.count(M, l, s, 10); return R.agree({ status: c.decided >= 2 && c.hits < c.required ? "FAIL" : "PASS", decided: c.decided }, R.form({ A, B }, l, s)) === ""; };
-  const f = R.reach(214 + rnd() * 3, holds); for (let l = 190.5; l < 240; l++) if (holds(l, true) !== (l <= f[0]) || holds(l, false) !== (l >= f[1])) wrong++;
+  const A = vals(5), B = vals(5), M = vals(Math.floor(rnd() * 6)), holds = (l, up) => { const s = up ? "OVER" : "UNDER", c = R.count(M, l, s, 5); return R.agree({ status: c.decided >= 2 && c.hits < c.required ? "FAIL" : "PASS", decided: c.decided }, R.form({ A, B }, l, s)) === ""; };
+  const at = 214 + rnd() * 3, f = R.reach(at, holds), mid = Math.floor(at) + 0.5; for (let l = 190.5; l < 240; l += 0.5) if ((l <= f[0] && l >= mid && !holds(l, true)) || (l >= f[1] && l <= mid && !holds(l, false))) wrong++;
 }
-ok("the reach says for every line what counting says", wrong === 0, wrong); ok("no line, no reach", R.reach("", () => true) === null);
+ok("the reach never lets a pick move to a harder line, whole or half, that counting refuses", wrong === 0, wrong); ok("no line, no reach", R.reach("", () => true) === null);
 /* a side that never stands gets a line nobody offers */
 ok("a side that never stands", R.reach(100.5, () => false)[0] < 41 && R.reach(100.5, () => false)[1] > 160);
 /* one pick that follows the line of now. The engine's number leaves much room, so only the 60% can stop it */

@@ -4,7 +4,7 @@
 import { createRequire } from "module"; const require = createRequire(import.meta.url), E = require("../shared/bb-evidence-engine.js");
 export const LIVE = E.LIVE_BASELINE, SETTINGS = [LIVE, ...E.candidateGrid().filter((c) => !E.sameCfg(c, LIVE))], MARKETS = ["ft", "team_a", "team_b", "winner", "h1", "h1_team_a", "h1_team_b", "h2", "q1", "q2", "q3", "q4", "q1_team_a", "q1_team_b"];
 export const LATER_FROM = Date.UTC(2025, 6, 1) / 1000; /* a setting is chosen on the seasons before this day and proved on the seasons after it */
-const DAY = 86400, LEVEL_DAYS = 150, FULL = 10, PERIODS = ["ft", "h1", "h2"];
+const DAY = 86400, LEVEL_DAYS = 150, FULL = 5, PERIODS = ["ft", "h1", "h2"];
 
 /* a game's numbers under a setting */
 export function under(game, cfg, memo) { const raw = E.rawNumbers(game.form, game.series, cfg, memo); return raw && E.fitGame(raw); }
@@ -49,7 +49,7 @@ const lists = (game, met, market) => { const p = /^q/.test(market) ? -1 : /^h1/.
 
 /* one competition, game by game in order of time. each() is called for every judged game; settings: the live formula first, then what is held against it */
 export function replay(file, rules, each, settings = SETTINGS) {
-  const rows = [...file.games].sort((a, b) => a[1] - b[1] || a[0] - b[0]), league = (file.keys && file.keys[0]) || "unknown", S = settings.length, cells = newCells(S), out = { cells, judged: 0, early: 0, games: rows.length, first: 0, last: 0 }; if (!rows.length) return out;
+  const rows = [...file.games].sort((a, b) => a[1] - b[1] || a[0] - b[0]), league = (file.keys && file.keys[0]) || "unknown", S = settings.length, cells = newCells(S), out = { cells, judged: 0, games: rows.length, first: 0, last: 0 }; if (!rows.length) return out;
   /* a list that gives only the day of a game says midnight for all of them; then a game counts from the next day on */
   const wait = rows.filter((g) => g[1] % DAY === 0).length > 0.6 * rows.length ? DAY : 3.5 * 3600, teams = new Map(), pairs = new Map(), level = { n: 0, sum: [0, 0, 0], q: [0, 0, 0, 0] }; let known = 0, gone = 0, week = -1, group = null;
   const parts = (g) => { const n = g[4].length, half = n / 2, h1 = add(g[4].slice(0, half)), a1 = add(g[5].slice(0, half)), h = add(g[4]), a = add(g[5]); return { h: [h, h1, h - h1], a: [a, a1, a - a1] }; };
@@ -59,7 +59,7 @@ export function replay(file, rules, each, settings = SETTINGS) {
   for (const g of rows) {
     while (known < rows.length && rows[known][1] + wait <= g[1]) learn(rows[known++]);
     while (gone < known && rows[gone][1] < g[1] - LEVEL_DAYS * DAY) count(rows[gone++], -1);
-    const A = teams.get(g[2]) || [], B = teams.get(g[3]) || []; if (A.length < FULL || B.length < FULL) { if (A.length >= 5 && B.length >= 5) out.early++; continue; }
+    const A = teams.get(g[2]) || [], B = teams.get(g[3]) || []; if (A.length < FULL || B.length < FULL) continue; /* a game is judged as soon as both teams have their last five */
     const met = (pairs.get(Math.min(g[2], g[3]) + "/" + Math.max(g[2], g[3])) || []).filter((m) => m.t * 1000 >= rules.metFrom).map((m) => (m.home === g[2] ? { t: m.t, a: m.h, b: m.a } : { t: m.t, a: m.a, b: m.h }));
     const rest = [A, B].map((x) => Math.round((g[1] - x[0].t) / DAY) - 1), tired = rest.map((r) => (r === 0 ? rules.param("fatigueB2BPenalty") : 0)), points = tired[0] || tired[1] ? [tired, tired.map((x) => x / 2), tired.map((x) => x / 2)] : null;
     const game = formBefore(rules, league, g[1], A, B, met, level.n >= 80 ? level.sum.map((x) => x / level.n) : [0, 0, 0], points); if (!game || !game.form.h1 || !game.form.h2) continue;
@@ -78,7 +78,7 @@ export function replay(file, rules, each, settings = SETTINGS) {
   close(); return out;
 }
 
-/* which stored game belongs to a saved prediction of the app: the one near that time whose teams had the same last five games. n: how many of the 40
+/* which stored game belongs to a saved prediction of the app: the one near that time whose teams had the same last five games. n: how many of the 20
    numbers are equal; flip: the app's first team was the away side there */
 export function linkSaved(file, rules, saved) {
   const best = new Map(), list = (L, k) => L.slice(0, FULL).map((g) => g[k][0]), same = (x, y) => { let n = 0; for (let i = 0; i < FULL; i++) if (x[i] === y[i]) n++; return n; };

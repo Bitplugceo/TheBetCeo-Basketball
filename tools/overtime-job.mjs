@@ -12,7 +12,7 @@ const add = (v) => v.reduce((x, y) => x + y, 0), num = (o, key) => E.marketNumbe
 export function overtimeOf(games) { const m = new Map(), key = (id, t, s, a) => id + "|" + t + "|" + s + "|" + a; for (const g of games) { const h = add(g[4]), a = add(g[5]), x = [g[6] - h, g[7] - a]; if (!x[0] && !x[1]) continue; m.set(key(g[2], g[1], h, a), x); m.set(key(g[3], g[1], a, h), [x[1], x[0]]); } return (id, t, s, a) => m.get(key(id, t, s, a)) || null; }
 /* the same game with overtime in what came before it; more: what overtime adds to the points of both teams on average */
 export function withOvertime(t, rules, look, more) {
-  const list = (L, id) => L.slice(0, 10).map((x) => { const o = look(id, x.t, x.s[0], x.a[0]); return o ? Object.assign({}, x, { s: [x.s[0] + o[0], ...x.s.slice(1)], a: [x.a[0] + o[1], ...x.a.slice(1)], ot: 1 }) : x; }), A = list(t.A, t.g[2]), B = list(t.B, t.g[3]), met = t.met.map((x) => { const o = look(t.g[2], x.t, x.a[0], x.b[0]); return o ? Object.assign({}, x, { a: [x.a[0] + o[0], ...x.a.slice(1)], b: [x.b[0] + o[1], ...x.b.slice(1)], ot: 1 }) : x; });
+  const list = (L, id) => L.slice(0, 5).map((x) => { const o = look(id, x.t, x.s[0], x.a[0]); return o ? Object.assign({}, x, { s: [x.s[0] + o[0], ...x.s.slice(1)], a: [x.a[0] + o[1], ...x.a.slice(1)], ot: 1 }) : x; }), A = list(t.A, t.g[2]), B = list(t.B, t.g[3]), met = t.met.map((x) => { const o = look(t.g[2], x.t, x.a[0], x.b[0]); return o ? Object.assign({}, x, { a: [x.a[0] + o[0], ...x.a.slice(1)], b: [x.b[0] + o[1], ...x.b.slice(1)], ot: 1 }) : x; });
   const q = t.game.form.ft, mean = (L, k) => E.recencyBlendMean(L.slice(0, LIVE.window).map((x) => x[k][0]), LIVE.lam), f = Object.assign({}, q, { v: [mean(A, "s"), mean(B, "a"), mean(B, "s"), mean(A, "a")], b: q.b + more / 2 });
   if (q.h) { const own = met.slice(0, rules.meetings), w = rules.age(own.map((x) => ({ ms: x.t * 1000 })), t.g[1] * 1000).weights, all = add(w), of = (k) => own.reduce((s, x, i) => s + x[k][0] * w[i], 0) / all; f.h = [of("a"), of("b"), ...q.h.slice(2)]; }
   return { A, B, met, touched: [...A, ...B, ...met.slice(0, rules.meetings)].some((x) => x.ot), live: under({ form: Object.assign({}, t.game.form, { ft: f }), series: t.game.series }, LIVE) };
@@ -22,7 +22,7 @@ export const joinCells = (to, from) => { for (const k of Object.keys(from)) { co
 export const readCell = (o, i) => { const d = o.d[i] / o.n; return { d, se: Math.sqrt(Math.max(0, o.ss[i] - 2 * d * o.sn[i] + d * d * o.nn)) / o.n, lean: o.e[i] / o.n }; };
 /* what each way does with one line: [side, gap, does the pick stay] */
 export function ruled(ns, line, see, seeOt) {
-  const one = (n, s) => { const side = n > line ? 1 : -1, v = s(side); return [side, Math.abs(n - line), meetOk(v.met, v.line, v.word) && formOk(v.teams, v.line, v.word, 10)]; }, a = one(ns[0], see), b = one(ns[0], seeOt);
+  const one = (n, s) => { const side = n > line ? 1 : -1, v = s(side); return [side, Math.abs(n - line), meetOk(v.met, v.line, v.word) && formOk(v.teams, v.line, v.word)]; }, a = one(ns[0], see), b = one(ns[0], seeOt);
   return [a, b, one(ns[1], see), one(ns[1], seeOt), one(ns[2], see), [a[0], a[1], a[2] && !b[2]], [a[0], a[1], b[2] && !a[2]]];
 }
 /* one competition; had: its stored bookmakers' lines or null */

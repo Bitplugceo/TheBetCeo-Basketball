@@ -21,7 +21,7 @@ export function pastMiss(file, rules, P = prepare(file)) {
 /* the saved predictions of one competition: [{ b: the saved record, at: when it was made (ms) }] -> its ratings, only from games that had ended by then */
 export function rateSaved(file, rules, saved, P = prepare(file)) {
   const K = follow(P), pos = new Map(P.rows.map((g, i) => [g.id, i])), when = new Map(saved.map((x) => [x.b, x.at])), use = [], out = new Map();
-  for (const [b, x] of linkSaved(file, rules, saved.map((y) => y.b))) { const i = pos.get(x.id); if (x.n >= 36 && i !== undefined) use.push({ b, x, g: P.rows[i], at: Math.min(P.rows[i].t, when.get(b) / 1000) }); }
+  for (const [b, x] of linkSaved(file, rules, saved.map((y) => y.b))) { const i = pos.get(x.id); if (x.n >= 18 && i !== undefined) use.push({ b, x, g: P.rows[i], at: Math.min(P.rows[i].t, when.get(b) / 1000) }); }
   for (const u of use.sort((p, q) => p.at - q.at)) if (K.until(u.at)) out.set(u.b, { n: u.x.n, id: u.x.id, rate: K.rate(u.g, u.x.flip) });
   return out;
 }
