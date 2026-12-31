@@ -551,3 +551,9 @@ Before: None of these was measured; whether they would help was a matter of beli
 Now: Owner's order of 31 December 2026 ("NCAA mismatch shadow first; advanced stats NBA/WNBA first; referees/travel measure only; early totals and ratings in shadow"): tools/signals-job.mjs measures them once a day out of what is stored already and ESPN's box scores, and asks no bookmaker anything. A first line is written down before the game and never changed; it counts only with both real prices. Each league, market, side and bookmaker is a cell of its own and needs 1,146 claims, 1% or more against the last price in both halves of the time, before it may be shown to the owner, who alone switches it on. The college detector writes a receipt and changes nothing. The questions about pace, referees, travel and arenas were fixed before the first look; checks that must find nothing stand beside them. No number, grade, pick, slip or learner reads any of it; the Learning page shows the counts.  
 Where: `tools/signals-job.mjs`  
 Behaviour test: `tests/shadow-tests.test.mjs`
+
+**#97 All six engines stripped to last 5 only (owner, 31 Dec 2026)**  
+Before: Form, meetings and inputs used a wider window in places.  
+Now: Every engine uses last 5 only: form, meetings, inputs, gates and presentation. Zero trace of the old window anywhere. Locked rules stay.  
+Where: `shared/one-rule.js`  
+Behaviour test: `tests/shared-same.test.mjs`

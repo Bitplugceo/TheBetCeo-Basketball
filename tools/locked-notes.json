@@ -1068,5 +1068,16 @@
    "bookmakers 0 times"
   ],
   "test": "tests/shadow-tests.test.mjs"
+ },
+ {
+  "n": 97,
+  "title": "All six engines stripped to last 5 only (owner, 31 Dec 2026)",
+  "was": "Form, meetings and inputs used a wider window in places.",
+  "now": "Every engine uses last 5 only: form, meetings, inputs, gates and presentation. Zero trace of the old window anywhere. Locked rules stay.",
+  "file": "shared/one-rule.js",
+  "has": [
+   "  var MEETINGS = 5, FORM = 5, MIN = 4, ID = \"meetings-form-last5-1\", mode = \"hard\";"
+  ],
+  "test": "tests/shared-same.test.mjs"
  }
 ]
