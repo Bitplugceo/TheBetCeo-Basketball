@@ -592,7 +592,7 @@ The big files `index.html`, `new-worker.js`, `shared/bb-evidence-engine.js` are 
 | No. | File | Lines | What stands in it | Works with | Audit |
 |---|---|---|---|---|---|
 | 477 | `worker/bb-line-history.js` | 129 | lhRow, lhMarkets, lhPackSporty, lhPackBook, lhPackScores, lhTick, lhBooks, lhScores and 11 more | 478, 516, 538, 539, 540, 549 | open |
-| 478 | `worker/bb-snapshot.js` 🔒 | 253 | bbsListPath, bbsBlocked, bbsMarket, bbsFewLines, bbsEvent, bbsRawCount, bbsMerge, bbsSoonFits and 29 more | 477, 498, 512 | open |
+| 478 | `worker/bb-snapshot.js` 🔒 | 253 | bbsListPath, bbsBlocked, bbsMarket, bbsFewLines, bbsEvent, bbsRawCount, bbsMerge, bbsSoonFits and 29 more | 477, 498, 512, 516 | open |
 | 479 | `worker/book-lines.js` | 61 | sportyCopy, mainKey, market, joinLines, joinGames, TIE_MS, boxOf, group and 1 more | 480, 481, 512 | open |
 | 480 | `worker/books-sport.js` | 33 | OU, GROUPS, PREFIX, AHEAD_H, MARKETS, NAMES, MORE, SPORT_NAME and 2 more | 479, 481 | open |
 | 481 | `worker/books.js` | 221 | keep, bangbetPrices, bangbetGames, superbetPrices, superbetGames, ask, nextGames, round and 29 more | 479, 480, 512, 516, 552 | open |
@@ -640,7 +640,7 @@ The big files `index.html`, `new-worker.js`, `shared/bb-evidence-engine.js` are 
 | 513 | `tools/home-job.mjs` | 56 | withHome, learn, numbers, judge, round, run, WAYS, num and 5 more | 497, 525, 526, 535, 537, 543, 554, 556 | open |
 | 514 | `tools/honest-lab.js` | 66 | slope, winRate, lab, path, E, r3, FORMULA_CHANGE_MS, by and 1 more |  | open |
 | 515 | `tools/learner-sim.js` | 120 | useEngine, rng, game, history, freshRows, runOne, runRepeated, checkOpt and 6 more |  | open |
-| 516 | `tools/line-history-job.mjs` | 206 | fairLine, look, turn, newStore, loadDay, gameAt, addLines, foldPiece and 20 more | 477, 481, 539, 559, 562 | open |
+| 516 | `tools/line-history-job.mjs` | 212 | fairLine, look, turn, newStore, loadDay, gameAt, addLines, foldPiece and 21 more | 477, 478, 481, 539, 559, 562 | open |
 | 517 | `tools/lines-lab.mjs` | 29 | trust, measure, lg, fair, cell, tell | 525 | open |
 | 518 | `tools/lock-inputs.mjs` 🔒 | 30 | read, lockedFiles, unread, check, root, sha, skip |  | open |
 | 519 | `tools/locked-notes.mjs` | 62 | check, markdown, ROOT, at, load, bare, bareOf |  | open |

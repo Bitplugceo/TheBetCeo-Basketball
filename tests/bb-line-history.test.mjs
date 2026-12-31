@@ -155,4 +155,8 @@ ok("coverage: first line two hours before, last line in the last 45 minutes, sco
   state(20, 0); again([]); const still = await job("--write"); ok("so does a score list that never came, also when no piece waits", still.code === 1 && /a score list was last saved never/.test(still.o), still.o);
   srv.close();
 }
+{ /* how many games of SportyBet's list bring each of the newer markets */
+  const now = 1.8e12, ev = (...ids) => ({ markets: ids.map((id) => ({ id })) }), file = { "meta.json": { lastAt: now, log: [{ at: now, page: 1, rows: 100, more: 7 }, { at: now, page: 2, rows: 50 }] }, "index.json": { gen: "b/", pages: 2, n: 3 }, "b/list-1.json": { events: [ev("225", "1174", "1174"), ev("225")] }, "b/list-2.json": { events: [ev("1174", "303")] } }, read = async (k) => JSON.stringify(file[k.replace("bb-sb-snapshot/v1/", "")]);
+  const on = await F.sportyHealth(read, now); file["meta.json"].moreOffAt = now - 36e5; const off = await F.sportyHealth(read, now);
+  ok("the report counts each newer market once per game, on every page", /newer markets: asked; .*\b303 1,.*\b1174 2,.*\b1178 0/.test(on[3]) && / 100 games \(7 with a newer market\) \|.* 50 games$/.test(on[2]), on); ok("and says when they are not asked", /NOT asked since 60 min ago/.test(off[3]), off[3]); }
 console.log(`bb line history tests: ${pass} passed, ${fail} failed`); if (fail) process.exit(1);
