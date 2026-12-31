@@ -18,7 +18,7 @@
     return make(tier, met);
   }
   function level(d) { if (!d) return ""; var n = TIERS[d[0]] + (d[1] ? 1 : 0); return !TIERS[d[0]] ? "LOW" : n >= 3 ? "HIGH" : n === 2 ? "MEDIUM" : "LOW"; }
-  function why(d) { var c = root.DATA_QUALITY_CFG || {}; return "Recent games: " + (d[0] === "full" ? (c.full || "8 or more for each") : d[0] === "thin" ? (c.thin || "5 to 7 (few)") : "too few") + " · Past meetings: " + (d[1] ? "yes" : "none recent"); }
+  function why(d) { var c = root.DATA_QUALITY_CFG || {}; return "Recent games: " + (d[0] === "full" ? (c.full || "5 for each") : d[0] === "thin" ? (c.thin || "few") : "too few") + " · Past meetings: " + (d[1] ? "yes" : "none recent"); }
   function html(p) { try { var d = pack(p), l = level(d); return l ? ' <span class="dq-badge dq-' + (l === "MEDIUM" ? "med" : low(l)) + '" title="' + why(d) + '">DQ ' + l.charAt(0) + "</span>" : ""; } catch (_e) { return ""; } }
   return { make: make, count: count, pack: pack, level: function (p) { return level(pack(p)); }, why: why, html: html };
 });
