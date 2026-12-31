@@ -1,0 +1,98 @@
+/* PART of index.html. */
+.tracker-line-name {
+color: var(--tracker-strong);
+font-size: 12px;
+font-weight: 800;
+}
+.tracker-line-meta {
+color: var(--tracker-subtext);
+font-size: 10px;
+font-weight: 700;
+}
+.tracker-line-track {
+height: 8px;
+border: 1px solid var(--table-border);
+background: var(--panel-soft);
+}
+.tracker-line-fill {
+height: 100%;
+background: linear-gradient(90deg, #4ea9ff 0%, #2976d6 100%);
+}
+@media (min-width: 720px) {
+.tracker-kpi-grid {
+grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.tracker-analytics-grid.two {
+grid-template-columns: 1.2fr 1fr;
+}
+}
+.tracker-panel.analytics-view #trackerSummary,
+.tracker-panel.analytics-view #trackerEmpty,
+.tracker-panel.analytics-view .tracker-table-wrap {
+display: none !important;
+}
+.tracker-panel.analytics-view #trackerAnalyticsPanel {
+display: block !important;
+}
+.tracker-panel:not(.analytics-view) #trackerAnalyticsPanel,
+.tracker-panel:not(.analytics-view) #trackerCopyDataBtn {
+display: none !important;
+}
+.tracker-panel:not(.health-view) #engineHealthBatteryWrap {
+display: none !important;
+}
+.tracker-panel.health-view #trackerMilitaryRaidBtn,
+.tracker-panel.health-view #trackerConfigBtn,
+.tracker-panel.health-view #trackerCopyDataBtn {
+display: none !important;
+}
+.tracker-analytics-panel {
+padding: 10px;
+border-bottom: 1px solid var(--panel-border);
+background: var(--tracker-summary-bg);
+}
+.tracker-analytics-shell {
+display: grid;
+gap: 10px;
+}
+.tracker-analytics-topbar {
+display: grid;
+gap: 4px;
+}
+.tracker-analytics-kicker {
+font-size: 10px;
+font-weight: 800;
+letter-spacing: 0.8px;
+text-transform: uppercase;
+color: var(--muted);
+}
+.tracker-analytics-title {
+margin: 0;
+color: var(--tracker-strong);
+font-size: 15px;
+font-weight: 900;
+line-height: 1.1;
+}
+.tracker-analytics-subtitle {
+margin: 0;
+color: var(--tracker-subtext);
+font-size: 10px;
+line-height: 1.35;
+font-weight: 700;
+}
+.tracker-summary-strip {
+display: grid;
+grid-template-columns: repeat(2, minmax(0, 1fr));
+gap: 8px;
+}
+.tracker-summary-cell {
+border: 1px solid var(--table-border);
+background: var(--panel);
+padding: 9px 10px;
+display: grid;
+gap: 3px;
+}
+.tracker-summary-cell.primary {
+background: linear-gradient(135deg, #147f35 0%, #0f6a2a 100%);
+border-color: #17973f;
+}

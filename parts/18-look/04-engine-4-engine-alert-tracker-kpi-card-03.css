@@ -1,0 +1,96 @@
+/* PART of index.html. */
+.tracker-summary {
+padding: 14px 16px;
+background: var(--tracker-summary-bg);
+color: var(--tracker-strong);
+border-bottom: 1px solid var(--panel-border);
+font-size: 12px;
+font-weight: 800;
+}
+.tracker-analytics-title {
+margin-bottom: 4px;
+letter-spacing: 0.2px;
+}
+.tracker-empty {
+padding: 18px 16px;
+color: var(--tracker-subtext);
+font-size: 12px;
+font-weight: 700;
+}
+.tracker-report-subtitle {
+margin: 0 0 10px 0;
+color: var(--tracker-subtext);
+font-size: 10px;
+line-height: 1.25;
+font-weight: 700;
+}
+.tracker-report-table-wrap {
+margin: 0;
+overflow-x: auto;
+}
+.tracker-analytics-table th,
+.tracker-analytics-table td {
+max-width: none;
+}
+.tracker-analytics-topbar {
+align-items: flex-start;
+justify-content: space-between;
+flex-wrap: wrap;
+}
+.tracker-kpi-grid {
+display: grid;
+grid-template-columns: repeat(2, minmax(0, 1fr));
+gap: 8px;
+}
+.tracker-kpi-card {
+border: 1px solid var(--table-border);
+background: var(--panel);
+padding: 10px;
+display: grid;
+gap: 4px;
+}
+.tracker-kpi-card.featured {
+background: linear-gradient(135deg, #147f35 0%, #0f6a2a 100%);
+border-color: #17973f;
+color: #fff;
+}
+body.dark-mode .tracker-kpi-card.featured {
+background: linear-gradient(135deg, #167d35 0%, #115f29 100%);
+border-color: #167d35;
+}
+.tracker-kpi-label {
+font-size: 10px;
+font-weight: 800;
+letter-spacing: 0.8px;
+text-transform: uppercase;
+color: var(--muted);
+}
+.tracker-kpi-card.featured .tracker-kpi-label,
+.tracker-kpi-card.featured .tracker-kpi-sub {
+color: rgba(255, 255, 255, 0.9);
+}
+.tracker-kpi-value {
+font-size: 22px;
+font-weight: 900;
+line-height: 1;
+color: var(--tracker-strong);
+}
+.tracker-kpi-card.featured .tracker-kpi-value {
+color: #fff;
+}
+.tracker-kpi-sub {
+font-size: 12px;
+font-weight: 700;
+color: var(--tracker-subtext);
+line-height: 1.25;
+overflow-wrap: anywhere;
+}
+.tracker-analytics-grid {
+display: grid;
+grid-template-columns: 1fr;
+gap: 8px;
+}
+.tracker-analytics-card {
+border: 1px solid var(--table-border);
+background: var(--panel);
+}

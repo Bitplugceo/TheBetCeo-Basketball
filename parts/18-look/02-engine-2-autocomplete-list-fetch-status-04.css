@@ -1,0 +1,21 @@
+/* PART of index.html. */
+.pred-under {
+background: #c91920 !important;
+color: #fff !important;
+font-weight: 800 !important;
+}
+.pred-home {
+background: #257a20 !important;
+color: #fff !important;
+font-weight: 800 !important;
+}
+.pred-away {
+background: #c91920 !important;
+color: #fff !important;
+font-weight: 800 !important;
+}
+.pred-noplay {
+background: transparent !important;
+color: var(--muted) !important;
+font-weight: 700 !important;
+}

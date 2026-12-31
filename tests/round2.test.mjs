@@ -1,8 +1,8 @@
 import "./no-pin-open.mjs";
 /* Checks for the fixes of the second round of audit issues. Each check runs the real function out of the engine's own file on made-up data. Nothing is sent anywhere. */
-import fs from "node:fs"; import { createRequire } from "node:module";
+import fs from "node:fs"; import { readSplit } from "../tools/split-text.mjs"; import { createRequire } from "node:module";
 await import("../shared/more-markets.js");
-const root = new URL("..", import.meta.url), require = createRequire(import.meta.url), file = (f) => fs.readFileSync(new URL(f, root), "utf8"), page = file("index.html"), worker = file("new-worker.js"); let good = 0, bad = 0;
+const root = new URL("..", import.meta.url), require = createRequire(import.meta.url), file = (f) => readSplit(f, true), page = file("index.html"), worker = file("new-worker.js"); let good = 0, bad = 0;
 const J = JSON.stringify, same = (name, got, want) => { if (J(got) === J(want)) good++; else { bad++; console.log("  FAIL " + name + " — got " + String(J(got)).slice(0, 400) + " want " + String(J(want)).slice(0, 300)); } }, yes = (name, c, got) => { if (c) good++; else { bad++; console.log("  FAIL " + name + " — " + String(J(got)).slice(0, 400)); } };
 /* one function out of a file, by its name; from: a text that stands before it, when the name comes more than once */
 const cut = (name, src = page, from = "") => { const s = from ? src.indexOf(from) : 0, re = new RegExp("(?:async\\s+)?function\\s*\\*?\\s*" + name.replace(/\$/g, "\\$") + "\\s*\\(", "g"); re.lastIndex = Math.max(0, s); const m = re.exec(src); if (!m || s < 0) throw new Error("no function " + name); for (let e = src.indexOf("}", m.index); e > 0 && e < m.index + 400000; e = src.indexOf("}", e + 1)) { const t = src.slice(m.index, e + 1); try { new Function("return (" + t + ")"); return t; } catch (_e) { /* not the end yet */ } } throw new Error("no end of " + name); };

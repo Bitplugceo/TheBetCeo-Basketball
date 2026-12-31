@@ -1,0 +1,97 @@
+/* PART of index.html. */
+@media (max-width: 380px) {
+.app-header { gap: 6px; }
+.brand-name { font-size: 18px; white-space: nowrap; }
+.header-center { position: static; transform: none; flex: 0 0 auto; }
+.brand-right { gap: 5px; white-space: nowrap; }
+.header-icon-btn { letter-spacing: .5px !important; }
+}
+.header-error-btn {
+background: none !important;
+border: none !important;
+box-shadow: none !important;
+padding: 0 !important;
+margin: 0 !important;
+font-size: 18px !important;
+line-height: 1 !important;
+cursor: pointer !important;
+opacity: 0; visibility: hidden;
+pointer-events: none;
+}
+.header-error-btn.active {
+opacity: 1; visibility: visible;
+pointer-events: auto;
+}
+.engine-battery {
+display: flex;
+align-items: center;
+gap: 5px;
+font-size: 10px;
+font-weight: 700;
+color: #fff;
+letter-spacing: 0.3px;
+}
+.engine-battery-shell {
+width: 22px;
+height: 11px;
+border: 1.5px solid rgba(255, 255, 255, 0.85);
+border-radius: 2px;
+position: relative;
+padding: 1px;
+}
+.engine-battery-shell::after {
+content: "";
+position: absolute;
+right: -3px;
+top: 3px;
+width: 2px;
+height: 5px;
+background: rgba(255, 255, 255, 0.85);
+border-radius: 0 1px 1px 0;
+}
+.engine-battery-fill {
+display: block;
+height: 100%;
+border-radius: 1px;
+background: #49d45f;
+transition:
+width 0.4s ease,
+background-color 0.4s ease;
+}
+.engine-battery-pct {
+min-width: 26px;
+text-align: left;
+}
+.wrapper {
+max-width: 760px;
+margin: 0 auto;
+padding: 10px 10px 0;
+background: var(--bg);
+}
+.section {
+border: 1px solid var(--panel-border);
+background: var(--panel);
+margin: 8px 0;
+width: 100%;
+box-sizing: border-box;
+box-shadow: var(--shadow);
+color: var(--text);
+}
+.section-toggle {
+width: 100%;
+background: none !important;
+border: none;
+padding: 12px 10px;
+margin: 0 !important;
+color: var(--section-toggle-text) !important;
+display: flex;
+align-items: center;
+justify-content: space-between;
+text-align: left;
+cursor: pointer;
+}
+.section-toggle .toggle-title {
+display: block;
+font-weight: 800;
+color: var(--section-toggle-text) !important;
+}

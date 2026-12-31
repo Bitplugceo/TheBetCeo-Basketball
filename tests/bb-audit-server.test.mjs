@@ -1,7 +1,7 @@
 /* The audit of 24 Dec 2026, server and tools: a game counts once, results are read when they come, a failed read is no loss, and the reports count the right team. Test data only, no network.
    Run: node tests/bb-audit-server.test.mjs */
-import fs from "fs"; import { createRequire } from "module"; import { SportyBetGate } from "../new-worker.js"; import { playedBets } from "../tools/ratings-job.mjs"; import { look } from "../tools/book-check.mjs";
-const require = createRequire(import.meta.url), E = require("../shared/bb-evidence-engine.js"), T = require("../shared/bb-teams.js"), rd = (f) => fs.readFileSync(new URL("../" + f, import.meta.url), "utf8"), H = 36e5, now = Date.now();
+import fs from "fs"; import { readSplit } from "../tools/split-text.mjs"; import { createRequire } from "module"; import { SportyBetGate } from "../new-worker.js"; import { playedBets } from "../tools/ratings-job.mjs"; import { look } from "../tools/book-check.mjs";
+const require = createRequire(import.meta.url), E = require("../shared/bb-evidence-engine.js"), T = require("../shared/bb-teams.js"), rd = (f) => readSplit(f, true), H = 36e5, now = Date.now();
 let pass = 0, fail = 0; const eq = (n, a, b) => { if (JSON.stringify(a) === JSON.stringify(b)) pass++; else { fail++; console.log("  FAIL " + n + " — " + JSON.stringify(a).slice(0, 700)); } };
 const U = "TEST_USER_KEY_1", P = "learn/" + U + "/b/", R = "learn/" + U + "/r/", store = new Map(), mem = new Map(); let refuse = new Set();
 const put = (k, v, at) => store.set(k, { v: typeof v === "string" ? v : JSON.stringify(v), at });

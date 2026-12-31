@@ -1,0 +1,44 @@
+/* PART of index.html. */
+.section-toggle .toggle-icon {
+font-size: 15px;
+line-height: 1;
+transition: transform 0.2s ease;
+}
+.section .section-toggle .toggle-icon {
+color: #e53935 !important;
+display: inline-block !important;
+}
+body.dark-mode input,
+body.dark-mode select,
+body.dark-mode .league-box {
+background: var(--input-bg) !important;
+border-color: var(--input-border) !important;
+color: var(--text) !important;
+}
+body.dark-mode input:focus,
+body.dark-mode select:focus {
+  border-color: #4aa346 !important;
+  box-shadow: 0 0 0 2px rgba(74, 163, 70, 0.45);
+}
+body.dark-mode input::placeholder {
+color: var(--muted) !important;
+opacity: 0.75;
+}
+body.dark-mode .section {
+background: var(--panel) !important;
+border-color: var(--panel-border) !important;
+color: var(--text) !important;
+}
+.section-body {
+padding: 0 10px 10px;
+margin-top: 0;
+}
+.section.collapsed .section-body {
+display: none;
+}
+.section.collapsed .section-toggle .toggle-icon {
+transform: rotate(-90deg);
+}
+.section.locked .section-body {
+display: none !important;
+}

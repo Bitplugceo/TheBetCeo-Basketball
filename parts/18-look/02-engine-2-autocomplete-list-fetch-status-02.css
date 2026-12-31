@@ -1,0 +1,90 @@
+/* PART of index.html. */
+.fixture-toolbar {
+display: flex;
+gap: 8px;
+margin: 10px 0 8px;
+flex-wrap: wrap;
+}
+.fixture-day {
+background: #eceff3 !important;
+color: #2a2f38 !important;
+border: 1px solid #d7dbe1 !important;
+padding: 6px 10px !important;
+font-size: 12px !important;
+font-weight: 700;
+margin: 0;
+min-width: 90px !important;
+text-align: center;
+}
+.fixture-day.active {
+background: #2e7d32 !important;
+color: #fff !important;
+border-color: #49a443 !important;
+}
+.autocomplete-wrap {
+position: relative;
+margin-bottom: 4px;
+}
+.autocomplete-wrap input {
+width: 100%;
+margin-bottom: 0;
+box-sizing: border-box;
+}
+.autocomplete-list {
+position: absolute;
+top: 100%;
+left: 0;
+right: 0;
+background: var(--panel);
+border: 1px solid var(--input-border);
+border-top: none;
+z-index: 999;
+max-height: 180px;
+overflow-y: auto;
+display: none;
+}
+.autocomplete-list div {
+padding: 6px 8px;
+font-size: 12px;
+cursor: pointer;
+color: var(--text);
+}
+.autocomplete-list div:hover,
+.autocomplete-list div.active {
+background: #2e7d32 !important;
+color: #fff !important;
+}
+.autocomplete-list div.group-label {
+color: var(--muted) !important;
+font-size: 10px;
+padding: 4px 8px;
+cursor: default;
+background: var(--panel-soft) !important;
+pointer-events: none;
+}
+.autocomplete-list strong {
+color: inherit;
+font-weight: 800;
+text-decoration: underline;
+}
+#fetchStatus {
+font-size: 10px;
+margin-top: 6px;
+min-height: 16px;
+}
+#fetchStatus.ok {
+color: #2f8f4a;
+}
+#fetchStatus.err {
+color: #d92d2a;
+}
+#fetchStatus.loading {
+color: #d98a00;
+}
+body.bb-last5-alert{
+background:#4a0d0d !important;
+}
+body.bb-last5-alert .wrapper{
+outline:4px solid #d92d2a;
+outline-offset:0;
+}

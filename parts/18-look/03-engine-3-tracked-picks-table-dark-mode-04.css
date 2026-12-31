@@ -1,0 +1,42 @@
+/* PART of index.html. */
+@media (max-width: 480px) {
+.manual-settle-card { padding: 16px 12px 12px; }
+.manual-settle-teams { gap: 8px; }
+.manual-settle-teams label { font-size: 12px; }
+.manual-settle-actions button { min-width: 90px; }
+}
+.tracker-debug-log {
+margin: 0;
+padding: 0;
+list-style: none;
+display: grid;
+gap: 5px;
+}
+.tracker-debug-log li {
+border: 1px solid var(--table-border);
+background: var(--panel);
+color: var(--text);
+padding: 7px 8px;
+font-size: 10px;
+line-height: 1.35;
+font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+white-space: pre-wrap;
+word-break: break-word;
+}
+.debug-ok {
+border-left: 3px solid #2f8f4a !important;
+}
+.debug-warn {
+border-left: 3px solid #d98a00 !important;
+color: #8a5a00 !important;
+background: rgba(217, 138, 0, 0.08) !important;
+}
+.debug-critical {
+border: 2px solid #ff0000 !important;
+border-left: 10px solid #ff0000 !important;
+background: #000000 !important;
+color: #ff0000 !important;
+font-weight: 900 !important;
+text-transform: uppercase;
+animation: pulse-red 1s infinite;
+}

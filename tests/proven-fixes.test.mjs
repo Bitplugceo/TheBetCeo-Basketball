@@ -1,9 +1,9 @@
 import "./no-pin-open.mjs";
 /* The faults that the audit of American football proved and that basketball had too, in the server and the tools: each check here was red before its fix.
    Made-up data only, no network. Run: node tests/proven-fixes.test.mjs */
-import fs from "node:fs"; import vm from "node:vm"; import { webcrypto } from "node:crypto"; globalThis.crypto ??= webcrypto; process.env.CF_TOKEN ??= "x"; process.env.R2_BUCKET ??= "x";
+import fs from "node:fs"; import { readSplit } from "../tools/split-text.mjs"; import vm from "node:vm"; import { webcrypto } from "node:crypto"; globalThis.crypto ??= webcrypto; process.env.CF_TOKEN ??= "x"; process.env.R2_BUCKET ??= "x";
 let pass = 0, fail = 0; const ok = (n, c, x) => { if (c) pass++; else { fail++; console.log("  FAIL " + n + (x === undefined ? "" : " — " + JSON.stringify(x).slice(0, 500))); } };
-const HERE = new URL("../", import.meta.url), text = (f) => fs.readFileSync(new URL(f, HERE), "utf8"), H = 36e5, DAY = 864e5, W = (await import("../new-worker.js")).default, ctx = { waitUntil() {}, passThroughOnException() {} };
+const HERE = new URL("../", import.meta.url), text = (f) => readSplit(f, true), H = 36e5, DAY = 864e5, W = (await import("../new-worker.js")).default, ctx = { waitUntil() {}, passThroughOnException() {} };
 /* a storage in memory that keeps the marks of a real one; `broken` reads break off in the middle */
 const m = new Map(); let no = 0, broken = 0, lazy = false; const slow = () => new Promise((r) => setTimeout(r, Math.random() * 6));
 const box = { async get(k) { if (lazy) await slow(); const o = m.get(k); return o ? { etag: o.etag, body: o.b, text: async () => { if (broken > 0) { broken--; throw new Error("Network connection lost."); } return o.b; } } : null; }, async put(k, b, o) { if (lazy) await slow(); const c = m.get(k), w = o && o.onlyIf; if (w && (w.etagDoesNotMatch === "*" && c || w.etagMatches && (!c || c.etag !== w.etagMatches))) return null; m.set(k, { b: String(b), etag: "e" + ++no }); return { etag: "e" + no }; },

@@ -1,0 +1,101 @@
+/* Split part 1 of 2 of tools/settings-core.mjs (maximum-split pilot; behaviour unchanged). */
+/* Design (owner's order of 23 Dec 2026, last five only since 31 Dec 2026): every setting that a hand-made formula from the last five games can have, tested on all stored seasons, for every market and every league on its own. How fast
+   older ones fade, whether the best and the worst are left out, whether a score is measured against that opponent, how much attack and how much
+   defence, how much the games against each other, the home or away games, a team's trend, tired teams, the pull to the league's average, and our ratings beside all of it. The weights are not
+   guessed: for each way of reading the last games the past games themselves say which weights come nearest. Nothing of a game is used before it was over.
+   Three pieces of time: weights are learnt on the first, the way is chosen on the second, and the proof is on the third, which nobody has looked at. The same with mixed-up results is the check: it
+   must find nothing. A league's own weights are held to the weights of all leagues by a number of games that the second piece chooses: a small league borrows, a large one goes its own way.
+   The same file stands in all five engines; tools/settings-job.mjs brings in the games of the sport and what its app says today.
+     comp: { key, name, years: how old a meeting may be (3), games: [{ t (s), known (s): from when it counts, a, b, neutral, y: [[total, margin] per part], now: the numbers that play in the app today, per part, or null, rate: the ratings' numbers per part or null, skip: learnt from but not judged,
+             old: the numbers of the app's formula from the last games, where the ratings play now, final: [total, margin] as the bookmaker counts it, with overtime, extra: what overtime adds on average,
+             line: { t: [first, last], d: [first, last] } or null }] in order of time } */
+export const DAY = 86400, FULL = 5, MIN = 5; export const WIN = [5], FADE = [1, 0.95, 0.9, 0.8], TRIM = ["none", "best and worst out", "the middle one"], ADJ = ["as it was", "against that opponent"];
+export const CFG = []; for (const w of WIN) for (const f of FADE) for (let c = 0; c < 3; c++) for (let a = 0; a < 2; a++) if (c < 2 || f === 1) CFG.push([w, f, c, a]);
+export const cfgText = (c) => "last " + c[0] + ", fade " + c[1] + ", " + TRIM[c[2]] + ", " + ADJ[c[3]];
+/* the inputs of one number. total: the sum over both teams; margin: the difference */
+export const INPUT = ["level", "attack", "defence", "meetings, last 5", "meetings, few count less", "home/away games", "trend", "tired", "ratings", "rest/level"], NF = INPUT.length, TRI = NF * (NF + 1) / 2, CELL = TRI + 2 * NF + 2; /* the products, with the result, with a mixed-up result, squared result, games */
+export const SETS = { "attack and defence": [0, 1, 2], "+ meetings, last 5": [0, 1, 2, 3], "+ meetings, few count less": [0, 1, 2, 4], "+ home/away games": [0, 1, 2, 5], "+ trend": [0, 1, 2, 6], "+ tired": [0, 1, 2, 7], "+ rest/level": [0, 1, 2, 9], "all but ratings": [0, 1, 2, 4, 5, 6, 7, 9], "ratings alone": [0, 8], "ratings + last games": [0, 1, 2, 8], "ratings + meetings": [0, 4, 8], "ratings + all": [0, 1, 2, 4, 5, 6, 7, 8, 9] };
+export const FORM = ["attack and defence", "+ meetings, last 5", "+ meetings, few count less", "+ home/away games", "+ trend", "+ tired", "+ rest/level", "all but ratings"], RATED = ["ratings alone", "ratings + last games", "ratings + meetings", "ratings + all"], LAMBDA = [50, 150, 500, 1500, 5000, 1e9];
+export const tri = (i, j) => (i <= j ? j * (j + 1) / 2 + i : i * (i + 1) / 2 + j);
+/* Gauss; m is square, with a small hold on the diagonal for inputs that never move */
+export function solve(m, b) { const n = b.length, A = m.map((r, i) => [...r, b[i]]); for (let i = 0; i < n; i++) A[i][i] += 1e-9 * (Math.abs(A[i][i]) + 1); for (let i = 0; i < n; i++) { let p = i; for (let r = i + 1; r < n; r++) if (Math.abs(A[r][i]) > Math.abs(A[p][i])) p = r; [A[i], A[p]] = [A[p], A[i]]; if (Math.abs(A[i][i]) < 1e-12) continue; for (let r = 0; r < n; r++) if (r !== i) { const f = A[r][i] / A[i][i]; if (f) for (let c = i; c <= n; c++) A[r][c] -= f * A[i][c]; } } return A.map((r, i) => (Math.abs(r[i]) < 1e-12 ? 0 : r[n] / r[i])); }
+/* the best weights for a set of inputs; hold: { l: games, S: sums over all leagues, w: their weights } holds them to those of all leagues */
+export function fit(c, o, set, hold, mixed) { const y = o + TRI + (mixed ? NF : 0), k = hold ? hold.l / Math.max(1, hold.c[hold.o + CELL - 1]) : 0, h = (i, j) => (hold ? k * hold.c[hold.o + tri(set[i], set[j])] : 0); return solve(set.map((_, i) => set.map((__, j) => c[o + tri(set[i], set[j])] + h(i, j))), set.map((x, i) => c[y + x] + (hold ? set.reduce((s, _, j) => s + h(i, j) * hold.w[j], 0) : 0))); }
+/* mixed: measured against the mixed-up results, without their own squares, which are the same for every way */
+export function miss2(c, o, set, w, mixed) { let s = mixed ? 0 : c[o + CELL - 2]; const y = o + TRI + (mixed ? NF : 0); for (let i = 0; i < set.length; i++) { s -= 2 * w[i] * c[y + set[i]]; for (let j = 0; j < set.length; j++) s += w[i] * w[j] * c[o + tri(set[i], set[j])]; } return s; }
+
+/* walks through a competition and hands over every game with everything known before it began. need: the ways of reading that are wanted (all when left out) */
+export function walk(comp, parts, each, need = CFG.map((_, i) => i)) {
+  const G = comp.games, late = G.slice().sort((x, y) => x.known - y.known), teams = new Map(), pairs = new Map(), P = parts.length, get = (m, k) => m.get(k) || (m.set(k, []), m.get(k)), pair = (a, b) => (a < b ? a + "/" + b : b + "/" + a), lev = { n: 0, home: 0, T: new Float64Array(P), D: new Float64Array(P) }, year = { n: 0, T: new Float64Array(P) }; let known = 0, gone = 0, goneY = 0;
+  /* in the order of play: the oldest leave the league average first, also when a score came in late */
+  const played = G.slice().sort((x, y) => x.t - y.t), place = new Map(played.map((g, i) => [g, i]));
+  const count = (g, k) => { lev.n += k; for (let p = 0; p < P; p++) lev.T[p] += k * g.y[p][0]; if (!g.neutral) { lev.home += k; for (let p = 0; p < P; p++) lev.D[p] += k * g.y[p][1]; } }, mean = (l, n, f) => { let s = 0; for (let i = 0; i < n; i++) s += f(l[i]); return s / n; };
+  const learn = (g) => {
+    const A = get(teams, g.a), B = get(teams, g.b), half = g.y.map((y) => [(y[0] + y[1]) / 2, (y[0] - y[1]) / 2]), L = Array.from(lev.T, (x) => (lev.n ? x / lev.n / 2 : 0)), before = (l) => (l.length && l[0].t >= g.t ? l.filter((x) => x.t < g.t) : l), usual = (l, k, p) => { const n = Math.min(5, l.length); return n < 3 ? 0 : (mean(l, n, (x) => x[k][p]) - L[p]) * n / (n + 4); };
+    /* what a team usually scores and lets in, before this game: the score is also kept as measured against that */
+    const one = (o, i, home) => ({ t: g.t, home, s: half.map((h) => h[i]), c: half.map((h) => h[1 - i]), S: half.map((h, p) => h[i] - usual(o, "c", p)), C: half.map((h, p) => h[1 - i] - usual(o, "s", p)) }), a = one(before(B), 0, !g.neutral), b = one(before(A), 1, false); if (g.neutral) a.home = b.home = null;
+    for (const [l, x] of [[A, a], [B, b]]) { l.unshift(x); for (let i = 1; i < l.length && l[i - 1].t < l[i].t; i++) [l[i - 1], l[i]] = [l[i], l[i - 1]]; if (l.length > 60) l.pop(); }
+    const m = get(pairs, pair(g.a, g.b)); m.unshift({ t: g.t, a: g.a, y: g.y }); for (let i = 1; i < m.length && m[i - 1].t < m[i].t; i++) [m[i - 1], m[i]] = [m[i], m[i - 1]]; /* an old one learnt late takes its own place */ if (m.length > 5) m.pop();
+    const at = place.get(g); if (at >= gone) count(g, 1); if (at >= goneY) { year.n++; for (let p = 0; p < P; p++) year.T[p] += g.y[p][0]; }
+  };
+  const M = [0, 1, 2, 3].map(() => [0, 1].map(() => parts.map(() => new Float64Array(CFG.length)))), use = [...need], byWin = WIN.map((w) => [w, use.filter((c) => CFG[c][0] === w)]).filter((x) => x[1].length);
+  const read = (l, key, adj, p, out) => { const v = l.slice(0, FULL).map((x) => x[key][p]); for (const [w, cs] of byWin) { const n = Math.min(w, v.length); let hi = 0, lo = 0; for (let i = 1; i < n; i++) { if (v[i] > v[hi]) hi = i; if (v[i] <= v[lo]) lo = i; } let mid = null; for (const c of cs) { const [, f, tr, ad] = CFG[c]; if (ad !== adj) continue; if (tr === 2) { if (mid === null) { const s = v.slice(0, n).sort((x, y) => x - y); mid = n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2; } out[c] = mid; continue; } let s = 0, b = 0, k = 1; for (let i = 0; i < n; i++, k *= f) { if (tr === 1 && n > 4 && (i === hi || i === lo)) continue; s += k * v[i]; b += k; } out[c] = s / b; } } };
+  for (const g of G) {
+    while (known < late.length && late[known].known <= g.t) learn(late[known++]); while (gone < played.length && played[gone].t < g.t - 150 * DAY && lev.n > 80) { const x = played[gone++]; if (x.known <= g.t) count(x, -1); } while (goneY < played.length && played[goneY].t < g.t - 500 * DAY && year.n > 80) { const x = played[goneY++]; if (!(x.known <= g.t)) continue; year.n--; for (let p = 0; p < P; p++) year.T[p] -= x.y[p][0]; }
+    const A = teams.get(g.a), B = teams.get(g.b); if (!A || !B || A.length < MIN || B.length < MIN || lev.n < 40 || g.skip) continue;
+    for (let adj = 0; adj < 2; adj++) if (use.some((c) => CFG[c][3] === adj)) for (let p = 0; p < P; p++) { read(A, adj ? "S" : "s", adj, p, M[0][adj][p]); read(A, adj ? "C" : "c", adj, p, M[1][adj][p]); read(B, adj ? "S" : "s", adj, p, M[2][adj][p]); read(B, adj ? "C" : "c", adj, p, M[3][adj][p]); }
+    const met = (pairs.get(pair(g.a, g.b)) || []).filter((x) => x.t > g.t - (comp.years || 3) * 365 * DAY), day = (l) => (g.t - l[0].t) / DAY, rA = day(A), rB = day(B), tired = [rA < 1.6 ? 1 : 0, rB < 1.6 ? 1 : 0], where = (l, home, k, p) => { const v = l.filter((x) => x.home === home).slice(0, 5), n = v.length; return g.neutral || n < 3 ? 0 : (mean(v, n, (x) => x[k][p]) - mean(l, MIN, (x) => x[k][p])) * n / (n + 3); }, trend = (l, k, p) => mean(l, 3, (x) => x[k][p]) - mean(l, MIN, (x) => x[k][p]);
+    const x = { g, A, B, met, L: [], fixed: [], M };
+    for (let p = 0; p < P; p++) {
+      const L = lev.T[p] / lev.n, H = lev.home > 20 ? lev.D[p] / lev.home : 0, home = g.neutral ? 0 : 1, h = met.map((m) => [m.y[p][0] - L, (m.a === g.a ? 1 : -1) * m.y[p][1]]), h5 = h.slice(0, 5), avg = (l, i) => (l.length ? l.reduce((s, v) => s + v[i], 0) / l.length : 0), R = g.rate && g.rate[p]; x.L[p] = [L, H * home];
+      x.fixed[p] = [[1, 0, 0, h5.length >= 2 ? avg(h5, 0) : null, h.length ? avg(h, 0) : null, where(A, true, "s", p) + where(A, true, "c", p) + where(B, false, "s", p) + where(B, false, "c", p), trend(A, "s", p) + trend(A, "c", p) + trend(B, "s", p) + trend(B, "c", p), tired[0] + tired[1], R && Number.isFinite(R[0]) ? R[0] - L : 0, year.n ? year.T[p] / year.n - L : 0],
+        [home, 0, 0, h5.length >= 2 ? avg(h5, 1) : null, h.length ? avg(h, 1) : null, where(A, true, "s", p) - where(A, true, "c", p) - where(B, false, "s", p) + where(B, false, "c", p), trend(A, "s", p) - trend(A, "c", p) - trend(B, "s", p) + trend(B, "c", p), tired[0] - tired[1], R && Number.isFinite(R[1]) ? R[1] - H * home : 0, Math.min(5, rA) - Math.min(5, rB)]]; x.few = h.length / (h.length + 6);
+    }
+    each(x);
+  }
+}
+/* the inputs of one number, for one way of reading the last games */
+export function row(x, p, stat, c, out) {
+  const ad = CFG[c][3], [sa, ca, sb, cb] = [0, 1, 2, 3].map((k) => x.M[k][ad][p][c]), L = x.L[p][0] / 2, F = x.fixed[p][stat]; for (let i = 0; i < NF; i++) out[i] = F[i];
+  if (stat === 0) { out[1] = sa + sb - 2 * L; out[2] = ca + cb - 2 * L; } else { out[1] = sa - sb; out[2] = cb - ca; } const form = (out[1] + out[2]) / 2 + (stat ? x.L[p][1] : 0);
+  /* a share for the games against each other takes the place of the same share of the last games */
+  out[3] = F[3] === null ? 0 : F[3] - form; out[4] = F[4] === null ? 0 : (F[4] - form) * x.few; return out;
+}
+export const phi = (x) => { const t = 1 / (1 + 0.2316419 * Math.abs(x)), d = Math.exp(-x * x / 2) / 2.5066282746, p = d * t * (0.31938153 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429)))); return x > 0 ? 1 - p : p; };
+export const blockOf = (t, T) => (t < T.valid ? 0 : t < T.later ? 1 : 2), at = (p, stat, c, b) => (((p * 2 + stat) * CFG.length + c) * 3 + b) * CELL;
+/* the sums stand twice: over all games, and behind them over the games that had a rating. The sets with the ratings learn from those alone; a game without a rating is no game of average teams */
+export const HALF = (parts) => at(parts - 1, 1, CFG.length - 1, 2) + CELL, seat = (C, p, s, c, b, kind) => at(p, s, c, b) + (kind === "rated" && [0, 1].every((x) => C[C.length / 2 + at(p, s, 0, x) + CELL - 1] > 0) ? C.length / 2 : 0);
+/* first round: the sums of one competition */
+export function sums(comp, parts, T) {
+  const H = HALF(parts.length), C = new Float64Array(2 * H), f = new Float64Array(NF); let n = 0, seed = 7; const rnd = () => (seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff) / 2147483648, old = [[], [], []];
+  walk(comp, parts, (x) => {
+    const b = blockOf(x.g.t, T), pool = old[b], from = pool.length ? pool : old[b - 1] || [], mix = from.length ? from[Math.floor(rnd() * from.length)] : null; /* the first game of a piece takes one of the piece before; only the very first of a league has none */ n++; const Y = parts.map((_, p) => [x.g.y[p][0] - x.L[p][0], x.g.y[p][1] - x.L[p][1]]); pool.push(Y); if (pool.length > 400) pool.shift();
+    for (let p = 0; p < parts.length; p++) for (let s = 0; s < 2; s++) { const y = Y[p][s], z = mix ? mix[p][s] : 0; if (!Number.isFinite(y)) continue; const R = x.g.rate && x.g.rate[p], to = R && Number.isFinite(R[s]) ? H : 0; for (let c = 0; c < CFG.length; c++) { row(x, p, s, c, f); const o = to + at(p, s, c, b); let k = o; for (let j = 0; j < NF; j++) { const v = f[j]; for (let i = 0; i <= j; i++) C[k++] += f[i] * v; } for (let i = 0; i < NF; i++) { C[k++] += f[i] * y; } for (let i = 0; i < NF; i++) C[k++] += f[i] * z; C[k++] += y * y; C[k]++; } }
+  });
+  for (let i = 0; i < H; i++) C[i] += C[H + i]; return n ? C : null;
+}
+export const both = (C, o) => { const out = new Float64Array(CELL); for (let i = 0; i < CELL; i++) out[i] = C[o + i] + C[o + CELL + i]; return out; };
+/* the choice of all leagues together: for every number the way and the set that were nearest on the second piece, with weights of the first */
+export function choose(C, parts, mixed) {
+  const out = []; for (let p = 0; p < parts.length; p++) for (let s = 0; s < 2; s++) for (const [kind, sets] of [["form", FORM], ["rated", RATED]]) {
+    let best = null; const all = []; for (const name of sets) for (let c = 0; c < CFG.length; c++) { if (name === "ratings alone" && c) continue; const o = seat(C, p, s, c, 0, kind), set = SETS[name]; if (!C[o + CELL - 1] || !C[o + 2 * CELL - 1]) continue; /* without games of the second piece nothing can be chosen */ const w = fit(C, o, set, null, mixed), m = miss2(C, o + CELL, set, w, mixed) / Math.max(1, C[o + 2 * CELL - 1]); all.push([name, c, m]); if (!best || m < best[2]) best = [name, c, m]; } if (!best) continue;
+    const o = seat(C, p, s, best[1], 0, kind), B = both(C, o); out.push({ p, s, kind, name: best[0], c: best[1], w0: fit(C, o, SETS[best[0]], null, mixed), w: fit(B, 0, SETS[best[0]], null, mixed), all });
+  } return out;
+}
+/* how strongly a league is held to all leagues: squared miss on the second piece for every hold */
+export function holds(C, glob, picks) { return picks.map((q) => LAMBDA.map((l) => { const o = seat(glob, q.p, q.s, q.c, 0, q.kind); if (!C[o + 2 * CELL - 1]) return 0; return miss2(C, o + CELL, SETS[q.name], fit(C, o, SETS[q.name], { l, c: glob, o, w: q.w0 })); })); }
+/* a league's own weights, and a league's own way of reading, both held */
+export function own(C, glob, picks, l) {
+  return picks.map((q, i) => {
+    const of = (c) => seat(glob, q.p, q.s, c, 0, q.kind), G = both(glob, of(q.c)), w = fit(both(C, of(q.c)), 0, SETS[q.name], { l: l[i], c: G, o: 0, w: q.w }); let best = null;
+    for (const [name, c] of q.all) { const o = of(c); if (!C[o + 2 * CELL - 1]) continue; const g0 = fit(glob, o, SETS[name]), m = miss2(C, o + CELL, SETS[name], fit(C, o, SETS[name], { l: l[i], c: glob, o, w: g0 })); if (!best || m < best[2]) best = [name, c, m]; }
+    if (!best) return { w, name: q.name, c: q.c, wo: w }; const G2 = both(glob, of(best[1])); return { w, name: best[0], c: best[1], wo: fit(both(C, of(best[1])), 0, SETS[best[0]], { l: l[i], c: G2, o: 0, w: fit(G2, 0, SETS[best[0]]) }) };
+  });
+}
+/* the rule on the games against each other as the app has it (2 of 2, 2 of 3, 3 of 4, 3 of 5), and the ones on the last five games */
+export const needOf = (n) => (n < 2 || n > 5 ? NaN : Math.min(Math.max(n - 1, 2), 3));
+export const sideCount = (v, line, side) => { let hit = 0, n = 0; for (const x of v) if (x !== line) { n++; if ((x - line) * side > 0) hit++; } return [hit, n]; };
+export const RULES = ["meetings: the rule holds (3 of 5)", "meetings: the rule does not hold", "meetings: 80% or more", "meetings: 20% or less", "last five, both teams 3 or more", "last five, both teams 4 or more", "last five, both teams 2 or fewer", "meetings and last five both for it"];
+/* Design: the owner's question of 23 Dec 2026: our own pick, kept only when the meetings AND the last five of both teams stand behind it, at 60, 70 and 80 of 100 */
+export const BOTH = ["last five 3+", "last five 4+", "both 60%", "both 70%", "both 80%", "both teams' form 60%, met less than twice"];
+export function both60(mh, mn, low) { const met = (q) => mn >= 5 && mh >= q * mn - 1e-9; return [low >= 3, low >= 4, mn >= 2 && mh >= needOf(mn) && low >= 3, met(0.7) && low >= 4, met(0.8) && low >= 4, mn < 2 && low >= 3]; }

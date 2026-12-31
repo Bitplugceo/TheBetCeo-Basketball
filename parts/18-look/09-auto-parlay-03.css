@@ -1,0 +1,85 @@
+/* PART of index.html. */
+.apFooterRow{
+display:flex;justify-content:space-between;gap:8px;
+}
+.apFooterBtn{
+margin:0;padding:8px 12px;border-radius:8px;
+border:1px solid #c62828;background:transparent;color:#c62828;
+font-size:11px;font-weight:900;cursor:pointer;
+}
+#apLeagueModal{position:fixed;inset:0;z-index:10060;background:rgba(0,0,0,.55);display:none}
+#apLeagueModal.open{display:block}
+#apLeagueSheet{
+position:absolute;left:0;right:0;bottom:0;top:8vh;
+  padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right);
+background:var(--panel,#fff);color:var(--text,#111);
+border-radius:14px 14px 0 0;display:flex;flex-direction:column;
+}
+#apLeagueHead{display:flex;gap:8px;padding:12px;border-bottom:1px solid var(--panel-border,#eee)}
+#apLeagueSearch{
+flex:1;max-width:none;font-size:16px;padding:10px 12px;border:1px solid var(--panel-border,#ccc);
+border-radius:10px;background:var(--panel-soft,#f6f7f9);color:inherit;margin:0;
+}
+#apLeagueHead button{
+margin:0;font-size:14px;padding:0 16px;border:0;border-radius:10px;
+background:#e41827;color:#fff;font-weight:900;cursor:pointer;
+}
+#apLeagueTools{display:flex;gap:8px;padding:10px 12px;border-bottom:1px solid var(--panel-border,#eee)}
+#apLeagueTools button{
+margin:0;font-size:12px;padding:8px 12px;border-radius:8px;
+border:1px solid var(--panel-border,#ccc);background:transparent;color:inherit;font-weight:800;cursor:pointer;
+}
+#apLeagueBody{flex:1;display:flex;min-height:0}
+#apLeagueList{flex:1;min-width:0;position:relative;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 6px 50px 10px;scroll-behavior:auto}
+#apLeagueList .aplh{position:sticky;top:0;z-index:2;background:var(--panel-soft,#f4f5f8);font-weight:700;padding:4px 8px;font-size:13px;color:var(--muted,#555)}
+#apLeagueList label{
+display:flex;align-items:center;gap:12px;padding:13px 8px;
+border-bottom:1px solid var(--panel-border,#f0f0f0);font-size:14px;cursor:pointer;margin:0;
+}
+#apLeagueList input{width:20px!important;height:20px!important;max-width:20px!important;max-height:20px!important;margin:0!important;flex-shrink:0}
+#apLeagueAZ{width:28px;display:flex;flex-direction:column;justify-content:space-between;align-items:center;padding:0;user-select:none;-webkit-user-select:none;touch-action:none;-webkit-touch-callout:none}
+#apLeagueAZ b{flex:1 1 0;min-height:0;display:flex;align-items:center;font-size:min(11px,2.6vh);line-height:1;padding:0 4px;color:#1a5fd0;cursor:pointer;font-weight:700}
+#apLeagueAZ b.off{color:#c3c6cc;pointer-events:none}
+body.dark-mode #apLeagueAZ b{color:#6ea8fe}
+body.dark-mode #apLeagueAZ b.off{color:#4a4d52}
+#apPill{
+position:fixed;left:50%;transform:translateX(-50%);
+bottom:calc(16px + env(safe-area-inset-bottom));z-index:10040;
+background:#187d43;color:#fff;font-weight:900;font-size:12px;
+padding:10px 18px;border-radius:999px;
+box-shadow:0 4px 18px rgba(31,157,85,.4);
+display:none;cursor:pointer;
+}
+#apPill.show{display:block}
+.apFooter{display:block!important}
+.apFooterRow{flex-wrap:nowrap!important;align-items:stretch!important;margin-top:6px!important}
+#apBookBar{flex:1 1 auto;min-width:0;display:flex}
+#apBookBar .apTool{width:100%;justify-content:center;padding:12px 10px;font-size:14px}
+#apForget{margin-left:auto;white-space:normal;}
+#apBookSum{font-size:13px;font-weight:800;color:var(--text,#111);padding:0 0 2px}
+#apBookOut{margin-top:8px}
+#apBookBar{gap:6px}
+#apBookBar #apCopySlip{width:auto;background:#2b2f3a;border-color:#2b2f3a;color:#fff;}
+#apAllTbl .apTop td:first-child{box-shadow:inset 3px 0 0 #1f9d55}
+.apSectionTitle .apTool{padding:4px 10px;font-size:11px;margin-left:6px}
+#apBookBar .apTool{line-height:1.15}
+#apBookBar #apBook{flex:1 1 auto;min-width:0;padding:11px 6px;font-size:12.5px;white-space:normal}
+#apBookBar #apCopySlip{flex:0 0 25%;padding:11px 4px;font-size:12px;white-space:normal}
+#apBookBar #apAllToggle{flex:0 0 25%;width:auto;min-width:0;padding:8px 7px;gap:2px;font-size:15px;line-height:1;background:#2b2f3a;border-color:#2b2f3a;color:#fff;flex-direction:column}
+#apBookBar #apAllToggle small{font-size:8.5px;font-weight:800;letter-spacing:.2px;line-height:1}
+#apBookBar #apAllToggle.on{background:#2563eb;border-color:#2563eb}
+#apForget{flex:0 1 auto;max-width:30%;font-size:12px}
+#apToolsRight{display:none;justify-content:flex-end;gap:4px;margin-top:6px}
+.apMini{width:22px;height:22px;min-width:0;padding:0;margin:0;border-radius:6px;border:1px solid #2b2f3a;background:#2b2f3a;color:#fff;font-size:11px;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+.apMini.on{background:#2563eb;border-color:#2563eb}
+.apMini:active{opacity:.85}
+#apMultiPanel{margin-top:8px;padding:10px;border:1px solid rgba(127,127,127,.4);border-radius:10px;background:rgba(127,127,127,.08);color:var(--text,#111)}
+.apMultiHead{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;font-size:13px}
+#apMultiX{margin:0;border:0;background:transparent;color:var(--muted,#555);font-size:16px;cursor:pointer;padding:2px 6px}
+.apMultiRow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;font-weight:800}
+#apMultiHint{margin-top:8px;line-height:1.4}
+.apCodeCard{color:var(--text,#111)}
+#apSplitOut .apNote,#apRandWrap .apNote{margin-left:0;margin-right:0}
+#apAllTbl.apFull tr.apMain td{border-top:2px solid #8a8f9c}
+#apAllTbl tr.apSub td{background:rgba(127,127,127,.10)}
+#apAllTbl tr.apSub td:first-child{font-weight:800;color:#6b7280;box-shadow:inset 3px 0 0 #9aa1ad}

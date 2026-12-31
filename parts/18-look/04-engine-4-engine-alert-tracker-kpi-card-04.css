@@ -1,0 +1,20 @@
+/* PART of index.html. */
+.tracker-analytics-card-head {
+padding: 9px 10px 8px;
+border-bottom: 1px solid var(--table-border);
+background: linear-gradient(90deg, var(--tracker-head-bg) 0%, #434b5a 100%);
+color: var(--tracker-head-text);
+display: flex;
+align-items: center;
+justify-content: space-between;
+gap: 8px;
+}
+body.dark-mode .tracker-analytics-card-head {
+background: linear-gradient(90deg, #111 0%, #1a1a1a 100%);
+}
+.tracker-analytics-card-title {
+font-size: 12px;
+font-weight: 900;
+letter-spacing: 0.9px;
+text-transform: uppercase;
+}

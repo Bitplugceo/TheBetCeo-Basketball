@@ -4,6 +4,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { readSplit } from "./split-text.mjs";
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const at = (f) => path.join(ROOT, f);
 export const load = () => JSON.parse(fs.readFileSync(at("tools/locked-notes.json"), "utf8"));
@@ -13,7 +14,7 @@ const bare = (k) => /^\s*(export\s+)?(default\s+)?(async\s+)?function\s*\*?\s*[\
 const bareOf = new Map(), lean = (s) => { if (!bareOf.has(s)) bareOf.set(s, s.replace(/\s+/g, "")); return bareOf.get(s); };
 export function check(notes = load()) {
   const bad = [], files = new Map(), seen = new Map();
-  const text = (f) => { if (!files.has(f)) { let t = null; try { t = typeof f === "string" && !path.isAbsolute(f) && !f.split(/[\\/]/).includes("..") && fs.existsSync(at(f)) ? fs.readFileSync(at(f), "utf8") : null; } catch (_e) { /* a folder, or a file that can not be read: told like a missing one */ } files.set(f, t); } return files.get(f); };
+  const text = (f) => { if (!files.has(f)) { let t = null; try { t = typeof f === "string" && !path.isAbsolute(f) && !f.split(/[\\/]/).includes("..") && fs.existsSync(at(f)) ? readSplit(f, true) : null; } catch (_e) { /* a folder, or a file that can not be read: told like a missing one */ } files.set(f, t); } return files.get(f); };
   if (!Array.isArray(notes)) return ["the locked notes list is not a list"];
   notes.forEach((x, i) => {
     if (!x || typeof x !== "object" || Array.isArray(x)) { bad.push(`#${i + 1}: a note must be an object`); return; }

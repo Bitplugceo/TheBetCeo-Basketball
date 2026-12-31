@@ -1,0 +1,26 @@
+/* PART of index.html. */
+#bbEdgeLab .el-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0; }
+#bbEdgeLab .el-grid div { background: var(--panel); border: 1px solid var(--panel-border); border-radius: 8px; padding: 8px; }
+#bbEdgeLab .el-grid span { display: block; font-size: 11px; color: var(--muted); }
+#bbEdgeLab .el-grid b { font-size: 17px; }
+#bbEdgeLab .el-wrap { overflow-x: auto; }
+#bbEdgeLab .el-tbl { width: 100%; border-collapse: collapse; font-size: 12px; }
+#bbEdgeLab .el-tbl th { text-align: left !important; padding: 6px !important; color: var(--muted); border-bottom: 1px solid var(--panel-border); white-space: nowrap; }
+#bbEdgeLab .el-tbl td { text-align: left !important; font-weight: 400 !important; padding: 6px !important; border-bottom: 1px solid var(--panel-border); vertical-align: top; }
+#bbEdgeLab .el-pos { color: var(--win-text); }
+#bbEdgeLab .el-neg { color: var(--loss-text); }
+#bbEdgeLab .el-btn { margin-top: 6px; border: none; background: var(--tracker-head-bg); color: var(--tracker-head-text); font-weight: 700; padding: 8px 14px; border-radius: 8px; cursor: pointer; }
+#bbEdgeLab .el-btn:disabled { opacity: 0.6; }
+#bbEdgeLab .el-bar { margin: 8px 0 12px 0; }
+#bbEdgeLab .el-bl { font-size: 12px; font-weight: 700; margin-bottom: 3px; }
+#bbEdgeLab .el-bv { font-size: 11px; color: var(--muted); margin-bottom: 4px; }
+#bbEdgeLab .el-track { height: 8px; background: var(--panel-border); border-radius: 4px; overflow: hidden; margin-bottom: 2px; }
+#bbEdgeLab .el-fill { height: 100%; }
+#bbEdgeLab .el-pred { background: #8a93a3; }
+#bbEdgeLab .el-act { background: #1f9d4d; }
+.dq-badge { display: inline-block; font-size: 9px; font-weight: 800; letter-spacing: 0.03em; padding: 1px 4px; border-radius: 4px; vertical-align: middle; }
+.dq-high { background: rgba(31, 157, 77, 0.18); color: var(--win-text); }
+.dq-med { background: rgba(217, 138, 0, 0.18); color: #b37400; }
+.dq-low { background: rgba(217, 45, 45, 0.16); color: #d92d2d; }
+#bbEdgeLab .el-chk { display: block; font-size: 13px; margin: 6px 0; }
+#bbEdgeLab .el-btn { margin-right: 6px; }

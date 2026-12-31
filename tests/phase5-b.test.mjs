@@ -1,11 +1,11 @@
 import "./no-pin-open.mjs";
 /* Phase 5 batch B: audit Issues 262-279. Made-up data only, no live services.
    Run: node tests/phase5-b.test.mjs */
-import fs from "node:fs";
+import fs from "node:fs"; import { readSplit } from "../tools/split-text.mjs";
 import vm from "node:vm";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
-const read = (p) => fs.readFileSync(new URL("../" + p, import.meta.url), "utf8");
+const read = (p) => readSplit(p, true);
 const html = read("index.html"), worker = read("new-worker.js");
 let pass = 0, fail = 0;
 const ok = (c, m, x) => { if (c) pass++; else { fail++; console.log("FAIL:", m, x === undefined ? "" : JSON.stringify(x)); } };

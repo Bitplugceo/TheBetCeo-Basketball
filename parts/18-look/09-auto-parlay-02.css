@@ -1,0 +1,101 @@
+/* PART of index.html. */
+/* the bar with the day menu lies above the status row that sticks below it */
+#apToolbar.v4-stick{z-index:21!important}
+#apDayMenu button{
+display:block;width:100%;margin:0;padding:11px 14px;border:0;
+background:transparent;color:#eee;font-size:13px;font-weight:800;
+text-align:left;cursor:pointer;
+}
+#apDayMenu button:active,#apDayMenu button.on{background:#e41827;color:#fff}
+#apStatus{
+padding:8px 12px;font-size:12px;font-weight:700;
+background:#141414;color:#bbb;border-bottom:1px solid #2a2a2a;
+flex-shrink:0;min-height:20px;
+}
+#apBar{
+height:4px;background:#222;flex-shrink:0;
+}
+#apStatusRow{background:#141414;padding-right:8px;display:flex;align-items:center;gap:7px;position:relative;z-index:1;flex-shrink:0}
+#apStatusRow #apStatus{flex:1 1 auto;min-width:0;padding-right:8px}
+#engineMode{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;min-width:52px;height:27px;margin:0;padding:0 9px;
+border:1px solid #73777d;border-radius:6px;background:#5b6066;color:#fff;font-size:10px;font-weight:900;line-height:1;
+cursor:pointer;white-space:nowrap;box-shadow:none;-webkit-appearance:none;appearance:none}
+#engineMode:active{background:#484d53}
+#engineMode:focus-visible{outline:2px solid #9ca3af;outline-offset:2px}
+#apSortTime{margin:0;position:static;flex:0 0 34px;transform:none;width:34px;height:28px;padding:0;
+border-radius:8px;border:1px solid #3a3f4b;background:#2b2f3a;color:#fff;font-size:15px;line-height:1;cursor:pointer}
+#apSortTime.on{background:#2563eb;border-color:#2563eb}
+#apBar i{
+display:block;height:100%;width:0%;
+background:linear-gradient(90deg,#1f9d55,#2ecc71);
+transition:width .25s ease;
+}
+#apSettings{
+display:none;padding:10px 12px;background:#121212;
+border-bottom:1px solid #2a2a2a;flex-shrink:0;
+}
+#apSettings.open{display:block}
+.apSetRow{
+display:flex;align-items:center;justify-content:space-between;gap:10px;
+margin:6px 0;
+}
+.apSetRow label,.apSetName{font-size:11px;font-weight:800!important;color:#aaa!important;margin:0}
+.apSeg{display:flex;gap:5px;flex-wrap:wrap}
+.apSeg button{
+margin:0;padding:6px 10px;border-radius:7px;
+border:1px solid #333;background:#1e1e1e;color:#ccc;
+font-size:11px;font-weight:800;cursor:pointer;
+}
+.apSeg button.on{background:#e41827;border-color:#e41827;color:#fff}
+#apBody{
+flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;
+padding:0 0 60px;background:var(--bg,#efefef);
+}
+body.dark-mode #apBody,html.dark-mode #apBody{background:#0c0c0c}
+.apSectionTitle{
+padding:10px 12px 6px;font-size:11px;font-weight:900;
+letter-spacing:.5px;text-transform:uppercase;color:var(--muted,#666c75);
+}
+.apTblWrap{width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+#apAllTbl{
+width:100%;border-collapse:collapse;table-layout:fixed;
+font-size:10px;background:var(--panel,#fff);
+}
+#apAllTbl th{
+background:#1a1a1a;color:#fff;font-weight:700;font-size:9px;
+padding:10px 2px;text-align:center;border:1px solid #2a2a2a;
+letter-spacing:.2px;text-transform:uppercase;
+}
+#apAllTbl td{
+background:var(--panel,#fff);color:var(--text,#1f2430);
+font-weight:600;font-size:10px;padding:10px 2px;
+text-align:center;vertical-align:middle;
+border:1px solid var(--panel-border,#e0e0e0);
+word-break:break-word;line-height:1.25;
+}
+#apAllTbl th:nth-child(1),#apAllTbl td:nth-child(1){width:11%}
+#apAllTbl th:nth-child(2),#apAllTbl td:nth-child(2){width:12%}
+#apAllTbl th:nth-child(3),#apAllTbl td:nth-child(3){width:18%}
+#apAllTbl th:nth-child(4),#apAllTbl td:nth-child(4){width:14%}
+#apAllTbl th:nth-child(5),#apAllTbl td:nth-child(5){width:9%}
+#apAllTbl th:nth-child(6),#apAllTbl td:nth-child(6){width:12%}
+#apAllTbl th:nth-child(7),#apAllTbl td:nth-child(7){width:10%}
+#apAllTbl th:nth-child(8),#apAllTbl td:nth-child(8){width:10%}
+#apAllTbl td:nth-child(3){font-weight:800;text-transform:uppercase}
+#apAllTbl td:nth-child(6){font-weight:900}
+body.dark-mode #apAllTbl td,
+html.dark-mode #apAllTbl td{
+background:#161616;color:#f2f2f2;border-color:#2a2a2a;
+}
+#apAllTbl .apMk{display:block;font-size:9px;opacity:.65;font-weight:700;margin-top:2px}
+.apEmpty{
+padding:28px 16px;text-align:center;font-size:13px;color:var(--muted,#666c75);font-weight:700;
+}
+.apNote{
+margin:8px 12px;padding:10px 12px;border-radius:8px;font-size:12px;
+background:rgba(228,24,39,.08);border:1px solid rgba(228,24,39,.28);line-height:1.4;
+}
+.apMuted{font-size:11px;opacity:.65}
+.apFooter{
+padding:12px;font-size:11px;color:var(--muted,#666c75);line-height:1.45;
+}

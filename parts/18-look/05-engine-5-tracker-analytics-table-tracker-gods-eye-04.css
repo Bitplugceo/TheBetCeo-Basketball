@@ -1,0 +1,17 @@
+/* PART of index.html. */
+body.dark-mode .tracker-summary-cell.primary {
+background: linear-gradient(135deg, #167d35 0%, #115f29 100%);
+border-color: #167d35;
+}
+.tracker-summary-label {
+font-size: 10px;
+font-weight: 800;
+letter-spacing: 0.7px;
+text-transform: uppercase;
+color: var(--muted);
+}
+.tracker-summary-cell.primary .tracker-summary-label,
+.tracker-summary-cell.primary .tracker-summary-sub,
+.tracker-summary-cell.primary .tracker-summary-value {
+color: #fff;
+}

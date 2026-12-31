@@ -1,0 +1,87 @@
+/* PART of index.html. */
+body {
+margin: 0;
+padding: 0;
+color: var(--text);
+font-family:
+-apple-system,
+BlinkMacSystemFont,
+"SF Pro Text",
+"Segoe UI",
+Roboto,
+Helvetica,
+Arial,
+sans-serif;
+-webkit-font-smoothing: antialiased;
+-moz-osx-font-smoothing: grayscale;
+-webkit-text-size-adjust: 100%;
+min-height: 100vh;
+min-height: -webkit-fill-available;
+padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+html {
+background: #f4f4f5;
+}
+body {
+background: #f4f4f5;
+}
+.app-header {
+position: relative;
+z-index: 50;
+display: flex;
+align-items: center;
+justify-content: space-between;
+margin: 0;
+padding-top: calc(12px + env(safe-area-inset-top, 0px));
+padding-left: max(14px, env(safe-area-inset-left));
+padding-right: max(14px, env(safe-area-inset-right));
+padding-bottom: 10px;
+min-height: 54px;
+background: #e41827;
+color: #fff;
+box-shadow: none;
+border-bottom: none;
+}
+.brand-name {
+font-family: Nunito, "Avenir Next", "Arial Black", sans-serif;
+font-size: 23px;
+font-weight: 900;
+font-style: italic;
+letter-spacing: -0.4px;
+color: #fff;
+line-height: 1;
+}
+.brand-right {
+display: flex;
+align-items: center;
+gap: 8px;
+font-size: 10px;
+font-weight: 700;
+letter-spacing: 1.5px;
+color: rgba(255, 255, 255, 0.85);
+text-transform: uppercase;
+}
+.header-icon-btn {
+background: none !important;
+border: none !important;
+box-shadow: none !important;
+padding: 0 !important;
+margin: 0 !important;
+font-size: 11px !important;
+font-weight: 700 !important;
+letter-spacing: 1.5px !important;
+color: rgba(255, 255, 255, 0.85) !important;
+text-transform: uppercase !important;
+cursor: pointer !important;
+opacity: 1 !important;
+}
+#engineRelockBtn { color: #fff !important; }
+.header-center {
+position: absolute;
+left: 50%;
+top: 50%;
+transform: translate(-50%, -50%);
+display: flex;
+align-items: center;
+gap: 10px;
+}
