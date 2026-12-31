@@ -42,4 +42,7 @@ ok("priced rate is measured from receipts", s.total === 4 && s.priced === 2 && s
 const reportSrc = cut("function bbShadowMeasurementReport", "function ensureTrackedPickKeys");
 const report = new Function(summarySrc + reportSrc + "\nreturn bbShadowMeasurementReport;")()([{ league: "nba", priceReceipt: r }], { today: 3, dailyCap: 400, log: [{ at: Date.UTC(2026, 11, 30, 10), limited: true }, { at: Date.UTC(2026, 11, 30, 10, 10), rows: 100 }] });
 ok("shadow report counts without showing a price", /Priced receipts: 1\/1/.test(report) && /refused\/failed 1 /.test(report) && !/1\.91/.test(report), report);
+/* the gain over the closing price counts only between two prices of the same bet with one known bookmaker */
+{ const a = page.indexOf("function bbSameBetPrice("), same = new Function("bbStrictFinite", page.slice(a, page.indexOf("\n}", a) + 2) + ";return bbSameBetPrice;")((v) => v !== null && v !== undefined && v !== "" && Number.isFinite(Number(v))), A = { status: "PRICED", book: "sportybet", side: "over", line: 160.5, price: 1.9 }, B = (x) => same(A, { ...A, price: 1.8, ...x });
+  ok("the same bookmaker, side and line are one bet", B({}) === true); ok("another line, side or bookmaker is another bet", [{ line: 161.5 }, { side: "under" }, { book: "bangbet" }].every((x) => B(x) !== true)); ok("an unknown bookmaker proves nothing", same({ ...A, book: "unknown" }, { ...A, book: "unknown" }) !== true && same(A, null) !== true); }
 console.log(`price receipt tests: ${pass} passed, ${fail} failed`); if (fail) process.exit(1);

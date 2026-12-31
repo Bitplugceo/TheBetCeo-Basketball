@@ -82,5 +82,5 @@ jobs:
           if [ "$WHAT" != "ratings" ] && [ "$WHAT" != "signals" ]; then node tools/backtest-job.mjs "$@" $W || bad=1; fi
           case "$WHAT" in signals) node --max-old-space-size=6000 tools/signals-job.mjs $W "--max=$MAX" || bad=1;; daily) node --max-old-space-size=6000 tools/signals-job.mjs $W || bad=1;; esac
           case "$WHAT" in signals|ratings|replay|daily) node tools/ratings-job.mjs $W || bad=1;; esac
-          if [ "$WHAT" = "daily" ]; then node tools/players-job.mjs $W --max=400 || bad=1; node tools/specials-job.mjs $W || bad=1; fi
+          if [ "$WHAT" = "daily" ]; then node tools/players-job.mjs $W --max=400 || bad=1; node tools/specials-job.mjs $W || bad=1; node --max-old-space-size=9000 tools/rules-job.mjs || bad=1; fi # every rule against the real prices, every day: the percent rule proves itself there or not
           exit $bad

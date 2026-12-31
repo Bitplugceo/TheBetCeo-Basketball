@@ -58,7 +58,6 @@ const previous = window.__bbTunerReplayOverrides;
 window.__bbTunerReplayOverrides = paramOverrides || null;
 try {
 const decision = getPick(edge, lineVal, league, mk, {
-underEdgeFactorOverride: paramOverrides?.underEdgeFactor,
 strictThreshold: true
 });
 if (decision === "NO PLAY") return noPlay;

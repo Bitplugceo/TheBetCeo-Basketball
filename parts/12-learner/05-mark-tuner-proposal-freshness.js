@@ -8,7 +8,7 @@ function getTunerScopeKey(league) {
 return typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(league || "global") : String(league || "global").toLowerCase().trim();
 }
 function getTunerConfigSnapshot(league, marketKey) {
-const keys = [ "teamWeightBase", "h2hFactor", "h2hMaxWeight", "h2hLookbackSeasons", "underEdgeFactor", "injuryOppBoostFactor", "edgeFTPointThreshold", "edgeH1PointThreshold", "edgeTeamPointThreshold", "gradeCutA", "gradeCutB", "edgeMult", "injuryMult", "h2hTierInsufficientPenalty", "h2hDivergenceThreshold", "h2hDivergenceSlope", "h2hInjuryRiskSlope", "h2hVolRiskSlope", "h2hBlowoutGapThreshold", "h2hBlowoutRisk" ];
+const keys = [ "teamWeightBase", "h2hFactor", "h2hMaxWeight", "h2hLookbackSeasons", "injuryOppBoostFactor", "edgeFTPointThreshold", "edgeH1PointThreshold", "edgeTeamPointThreshold", "gradeCutA", "gradeCutB", "edgeMult", "injuryMult", "h2hTierInsufficientPenalty", "h2hDivergenceThreshold", "h2hDivergenceSlope", "h2hInjuryRiskSlope", "h2hVolRiskSlope", "h2hBlowoutGapThreshold", "h2hBlowoutRisk" ];
 const out = {};
 keys.forEach(key => {
 const value = typeof getTunableParam === "function" ? getTunableParam(key, league, marketKey) : null;

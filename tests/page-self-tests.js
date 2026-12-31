@@ -1393,8 +1393,8 @@ const x = stripOTFromScores(90, 85, [ 44, 46 ], [ 42, 43 ], 2);
 return [ x.a, x.b, x.refused ];
 }()) === "[90,85,false]", "two-half league regulation scores remain unchanged");
 assert(bbStrictFinite(null) === false, "engine strict numeric boundary rejects null");
-assert(validateTunableParamValue("underEdgeFactor", null).ok === false && validateTunableParamValue("underEdgeFactor", "").ok === false && validateTunableParamValue("underEdgeFactor", 1).ok === true, "tuner validation rejects null/empty coercion but accepts a valid numeric value");
-assert(TUNABLE_PARAM_REGISTRY.underEdgeFactor.value >= TUNABLE_PARAM_REGISTRY.underEdgeFactor.min && TUNABLE_PARAM_REGISTRY.underEdgeFactor.value <= TUNABLE_PARAM_REGISTRY.underEdgeFactor.max, "underEdgeFactor registry default is inside its declared range");
+assert(validateTunableParamValue("gradeCutB", null).ok === false && validateTunableParamValue("gradeCutB", "").ok === false && validateTunableParamValue("gradeCutB", .58).ok === true, "tuner validation rejects null/empty coercion but accepts a valid numeric value");
+assert(TUNABLE_PARAM_REGISTRY.underEdgeFactor === undefined, "the factor for Unders that did nothing is gone from the settings");
 assert(Number.isNaN(getLeagueRegulationMinutes("unknown")) && Number.isNaN(getLeagueRegulationMinutes("default")), "unresolved regulation duration does not silently default to 40 minutes");
 assert(bbOtAllowance("unknown", "ft") === 0 && bbOtAllowance("__audit_unknown_format__", "ft") === 0 && calculateAdvancedMetrics({
 fieldGoalsAttempted: 90,

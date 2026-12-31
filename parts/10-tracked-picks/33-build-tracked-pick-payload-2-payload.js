@@ -169,10 +169,6 @@ uncertaintyCalibration: "PENDING_SETTLED_LEDGER_EVIDENCE"
 blockedPick: pickRow.blockedPick || null,
 noPlayReason: pickRow.noPlayReason || null,
 adjustmentDependence: pickRow.adjustmentDependence || null,
-underEdgeFactorUsed: (() => {
-const raw = typeof computeEffectivePointThreshold === "function" ? computeEffectivePointThreshold(league, marketKey, -1, {}).underFactor : getParam("underEdgeFactor", league, marketKey);
-return bbStrictFinite(raw) ? Math.max(1, Number(raw)) : bbUnderEdgeFactor(league, marketKey);
-})(),
 integrityDecisionPath: pickRow.marketIntegrity?.status || (pickRow.pick === "NO PLAY" ? "NO_PLAY" : "CLEAR"),
 h2hCompetition: window.__bbAutoH2H && normalizeLeagueKey(window.__bbAutoH2H.league) === normalizeLeagueKey(league) ? {
 strictCompetition: true,

@@ -238,7 +238,7 @@ The big files `index.html`, `new-worker.js`, `shared/bb-evidence-engine.js` are 
 | 186 | `parts/08-engine/19-bb-protected-edge-policy.js` | 65 | bbEdgeBucketForMarket, bbLeagueEdgeTierValue, mk, bucket, lk, read, v, own and 2 more | 12, 15, 36, 133, 143, 149, 188, 190, 193, 194 | open |
 | 187 | `parts/08-engine/20-calculate-advanced-metrics.js` | 47 | bbEstimateTeamPossessions, calculateAdvancedMetrics, BB_FT_POSSESSION_COEFFICIENT, mine, opponent, possM, possO, policy and 8 more | 62, 70, 150, 168, 298, 402, 403 | open |
 | 188 | `parts/08-engine/21-apply-sibling-market-contradiction-gate.js` | 271 | forcePickNoPlayWithNote, rangeStateOf, buildRangeState, isMarketInputBad, applySiblingMarketContradictionGate, applyTeamMarginConsistencyGate, bbMergeT6IntoIntegrity, bbRecentFormEvidence and 69 more | 8, 54, 69, 107, 128, 144, 185, 190, 217, 226 | open |
-| 189 | `parts/08-engine/22-trap-sample.js` | 146 | bbTrapSample, bbUnderEdgeFactor, bbShadowLog, root, single, src, vals, v and 39 more | 8, 47, 55, 137, 143, 153, 168, 190, 264, 279 | open |
+| 189 | `parts/08-engine/22-trap-sample.js` | 146 | bbTrapSample, bbUnderEdgeFactor, bbShadowLog, root, single, src, vals, v and 39 more | 8, 47, 55, 137, 143, 153, 168, 190, 279, 350 | open |
 | 190 | `parts/08-engine/23-apply-bb-market-gate.js` | 346 | applyBBMarketGate, getRawMarketInputMap, originalCandidatePick, mk, _volCapRaw, _volCap, VOL_CAP, txt and 52 more | 56, 69, 109, 143, 174, 188, 189, 193, 217, 402 | open |
 | 191 | `parts/08-engine/24-p3-legacy-equal-weight-average.js` | 153 | bbP3LegacyEqualWeightAverage, getDateAwareOrFallbackAverage, stdDev, safeArr, displayLine, formatProjectionWhole, formatPickLine, formatTrackedDate and 43 more | 8, 54, 122, 153, 168, 239, 250, 269, 330, 341 | open |
 | 192 | `parts/08-engine/25-resolve-q1-team-total-projection.js` | 72 | bbResolveQ1TeamTotalProjection, side, full, meta, bundle, rows, q1, toleranceRaw and 15 more | 168, 220, 323, 335, 356, 365, 402 | open |
@@ -323,7 +323,7 @@ The big files `index.html`, `new-worker.js`, `shared/bb-evidence-engine.js` are 
 | 261 | `parts/10-tracked-picks/30-tk3-push-delta-inner.js` | 279 | bbTk3PushDeltaInner, cache, _revBefore, _revSteps, _breath, idx, deletedList, items and 42 more | 3, 7, 212, 235, 238, 242, 243, 247, 251, 260 | open |
 | 262 | `parts/10-tracked-picks/31-live-fetch-json.js` 🔒 | 63 | bbLiveEspnDateKeys, bbLiveFetchJson, keys, addTs, d, parts, g, active and 4 more | 36, 42, 57, 58, 195, 235, 249, 310 | open |
 | 263 | `parts/10-tracked-picks/32-build-tracked-pick-payload-1-snapshot.js` | 238 | buildTrackedPickPayload, getSampleTierForMarket, getProjectionOnlyForMarket, getHasH2HForMarket, getVolatilityBucket, getInjuryBucketForPayload, getEdgeBucket, getLineBucket and 32 more | 8, 36, 47, 185, 196, 197, 212, 213, 264, 279 | open |
-| 264 | `parts/10-tracked-picks/33-build-tracked-pick-payload-2-payload.js` | 209 | getPaceRiskForMarket, getDefFloorForMarket, sampleTier, projectionOnly, hasH2H, volatilityValue, volatilityBucket, injuryBucket and 17 more | 116, 193, 224, 238, 239, 257, 263, 289, 303, 406 | open |
+| 264 | `parts/10-tracked-picks/33-build-tracked-pick-payload-2-payload.js` | 205 | getPaceRiskForMarket, getDefFloorForMarket, sampleTier, projectionOnly, hasH2H, volatilityValue, volatilityBucket, injuryBucket and 16 more | 116, 193, 224, 238, 239, 257, 263, 289, 303, 406 | open |
 | 265 | `parts/10-tracked-picks/34-auto-picks.js` | 132 | bbAutoPicksInstall, loadDone, saveDone, slotKey, onMain, relock, mainOf, toMainLine and 10 more | 3, 212, 239, 245, 247, 330, 369, 380, 398, 457 | open |
 | 266 | `parts/10-tracked-picks/35-tracker-fullscreen.js` | 148 | cs, alphaOf, isOpenStyle, stillOpen, sheetOf, opaque, isFullOverlay, lockedY and 16 more | 42, 185, 288, 310, 330, 381, 466 | open |
 
@@ -348,14 +348,14 @@ The big files `index.html`, `new-worker.js`, `shared/bb-evidence-engine.js` are 
 |---|---|---|---|---|---|
 | 277 | `parts/12-learner/01-learners-are-fully-automatic.js` | 93 | isActive, blocked, allowsMutation, ENABLED, VERSION, initAt, blockedLog, entry and 6 more | 103, 106, 119, 238, 252, 280, 282, 283, 310, 314 | open |
 | 278 | `parts/12-learner/02-get-market-calibration-correction.js` | 76 | bbGetMarketCalibrationCorrection, bbApplyMarketCalibrationBin, p, strength, _cutMs, _asOfActive, raw, map and 12 more | 8, 12, 36, 122, 168, 255, 265, 270, 280, 289 | open |
-| 279 | `parts/12-learner/03-tunable-param-registry.js` | 393 | injuryOpponentBoostMultiplier, resolveFtSeries, inj, f, BB_LIVE_FORM_WINDOW, limit, contextData, manual and 2 more | 67, 149, 153, 155, 164, 185, 193, 194, 196, 197 | open |
+| 279 | `parts/12-learner/03-tunable-param-registry.js` | 383 | injuryOpponentBoostMultiplier, resolveFtSeries, inj, f, BB_LIVE_FORM_WINDOW, limit, contextData, manual and 2 more | 67, 149, 153, 155, 164, 185, 193, 194, 196, 197 | open |
 | 280 | `parts/12-learner/04-set-tunable-param.js` | 308 | bbClampRegistryValue, loadTunableParamRegistryOverrides, saveTunableParamRegistryOverrides, loadTunableParamLeagueOverrides, saveTunableParamLeagueOverrides, bbStaticSeedVolLimit, pruneUnverifiedLeagueOverrideDrift, getTunableParam and 44 more | 15, 33, 34, 36, 54, 135, 281, 282, 287, 347 | open |
 | 281 | `parts/12-learner/05-mark-tuner-proposal-freshness.js` | 175 | getTunerScopeKey, getTunerConfigSnapshot, getConfigFingerprintSafe, getStoredTunerProposalRaw, markTunerProposalFreshness, getTunerProposalStatus, recordTunerAppliedHistory, createTunerProposalRecord and 26 more | 149, 211, 230, 279, 280, 282, 287, 289, 331, 346 | open |
-| 282 | `parts/12-learner/06-apply-tuner-proposal.js` | 295 | applyTunerProposal, getParam, initLeagueOverridesFromDefaults, _frzG18, scopeKey, rawProposal, proposal, forMarket and 31 more | 149, 264, 280, 281, 287, 310, 313, 327, 333, 347 | open |
+| 282 | `parts/12-learner/06-apply-tuner-proposal.js` | 295 | applyTunerProposal, getParam, initLeagueOverridesFromDefaults, _frzG18, scopeKey, rawProposal, proposal, forMarket and 31 more | 1, 149, 280, 281, 287, 310, 313, 327, 333, 347 | open |
 | 283 | `parts/12-learner/07-refresh-all-market-ece-from-tracker.js` | 172 | getTotalSettledCountForLeagueMarket, testConfigurationSignificance, calculateCalibrationMetrics, bbPlainStore, recordMarketECE, recordMarketCalibrationBins, refreshAllMarketECEFromTracker, all and 32 more | 1, 36, 70, 72, 149, 168, 230, 236, 254, 255 | open |
 | 284 | `parts/12-learner/08-edge-mining.js` | 210 | bbMatchupProfiles, bbEdgeMining, fin, wilson, p, out, list, buckets and 21 more | 168, 182, 285, 298, 310, 330, 335 | open |
 | 285 | `parts/12-learner/09-start-finish-tendency.js` | 229 | bbStartFinishTendency, updateEnginePerformanceScore, parseFinalScore, fin, wilson, p, tendOf, m and 33 more | 9, 47, 163, 168, 185, 236, 237, 238, 252, 335 | open |
-| 286 | `parts/12-learner/10-evaluate-pick-with-params.js` | 252 | actualForMarket, evaluatePickWithParams, buildRecordFromEval, _seededRandom, seededShuffle, assertInvariant, computeRMSE, pairedBootstrapTest and 59 more | 98, 129, 168, 196, 197, 230, 233, 239, 287, 302 | open |
+| 286 | `parts/12-learner/10-evaluate-pick-with-params.js` | 251 | actualForMarket, evaluatePickWithParams, buildRecordFromEval, _seededRandom, seededShuffle, assertInvariant, computeRMSE, pairedBootstrapTest and 59 more | 98, 129, 168, 196, 197, 230, 233, 239, 287, 302 | open |
 | 287 | `parts/12-learner/11-run-coordinate-ascent-tuner.js` | 300 | _getCanaryHealth, checkTunerCanaries, runCoordinateAscentTuner, getPhase2ActivationState, canaries, c, league, health and 68 more | 1, 236, 238, 252, 254, 275, 280, 281, 282, 286 | open |
 | 288 | `parts/12-learner/12-observed-league-margin-threshold.js` | 75 | bbVerifiedLeagueParam, bbProtectedEdgeFloor, bbObservedLeagueMarginThreshold, _bbLeagueFtEdge, _ro, lk, e, P and 26 more | 1, 7, 8, 15, 33, 36, 122, 217, 236, 287 | open |
 | 289 | `parts/12-learner/13-get-live-config-fingerprint.js` | 69 | normalizeModelVersion, getCurrentModelVersion, getCurrentPipelineCompatId, bbPipelineCompatIdOf, getLiveConfigFingerprint, djb2Hash, bbCanonicalJson, bbCyrb53 and 14 more | 35, 36, 169, 194, 221, 233, 236, 264, 281, 303 | open |
@@ -629,7 +629,7 @@ The big files `index.html`, `new-worker.js`, `shared/bb-evidence-engine.js` are 
 | 502 | `tools/build.mjs` | 38 | pieces, lost, where, ROOT, read, targets, bodyOf, build | 495, 558, 559, 561, 562, 563, 564, 565, 566, 568 | open |
 | 503 | `tools/cf-usage.py` | 139 |  | 560, 563, 568 | open |
 | 504 | `tools/clock.mjs` | 28 | late, main, HOUR, JOBS | 561, 568 | open |
-| 505 | `tools/early-core.mjs` | 61 | fitter, chances, firstOf, rowOf, closeOf, settle, keepRows, cells and 8 more | 506, 542, 550, 551, 558 | open |
+| 505 | `tools/early-core.mjs` | 62 | fitter, chances, firstOf, rowOf, closeOf, settle, keepRows, cells and 8 more | 506, 537, 542, 550, 551, 558 | open |
 | 506 | `tools/ev-lab.mjs` | 62 | fairOf, bothPrices, measure, sum, lab, tellLab, LEVELS, BOOK_MARKS and 5 more | 505, 538, 542 | open |
 | 507 | `tools/every-ten.mjs` | 19 | loop, EVERY_S, nextAt, run | 568 | open |
 | 508 | `tools/evidence-job.js` | 368 | workerBase, engineUser, leagueThresholdTable, thresholdMap, getJson, listRecords, readRecords, sendGz and 30 more | 498, 499, 512, 535, 536, 538, 539, 543, 555, 563 | open |
@@ -661,7 +661,7 @@ The big files `index.html`, `new-worker.js`, `shared/bb-evidence-engine.js` are 
 | 534 | `tools/r2-sizes.py` | 28 |  | 560 | open |
 | 535 | `tools/r2-store.mjs` | 26 | openStore | 498, 499, 501, 508, 509, 512, 513, 520, 523, 525 | open |
 | 536 | `tools/ratings-bench.mjs` | 46 | bench, judge, run, text, ALONE, used, GROUPS, WAYS | 497, 508, 535, 537, 545, 558 | open |
-| 537 | `tools/ratings-core.mjs` | 81 | prepare, track, blend, trackParts, follow, TOTAL, LEVEL, RATING and 2 more | 509, 513, 523, 525, 531, 536, 538, 542, 547, 551 | open |
+| 537 | `tools/ratings-core.mjs` | 81 | prepare, track, blend, trackParts, follow, TOTAL, LEVEL, RATING and 2 more | 505, 509, 513, 523, 525, 531, 536, 538, 542, 547 | open |
 | 538 | `tools/ratings-job.mjs` | 112 | pastMiss, rateSaved, rateNext, baseSums, basesOf, seasonsMissing, playedBets, addMoney and 6 more | 477, 497, 498, 506, 508, 522, 535, 537, 543, 545 | open |
 | 539 | `tools/ready-job.mjs` | 157 | newest, readyRow, openInputs, pack, unpack, stepsOf, readSlate, lineAt and 14 more | 457, 458, 477, 499, 508, 516, 527, 531, 535, 540 | open |
 | 540 | `tools/record-job.mjs` | 46 | balanced, middle, besideMain, besideSporty, wonAt, run, E, tell | 477, 535, 539, 564 | open |

@@ -5,7 +5,7 @@
    itself. Basketball only: the ratings and the recorded first lines of basketball stand behind it.
      row: { g, ut, lg, t start, b bookmaker, k "total" | "handicap", at seen, line, o: [price 1, price 2], pre: written before the start, r our rating, n games known, w, b, s, fit, c centre,
             p: [chance 1, chance 2, chance the stake comes back], ev: [,], pe: [,], no: [reasons], end: { why } | { at, o, clv: [,] }, res: { x, won: 1|0|null } }   side 1: over, home */
-import { createRequire } from "module"; const require = createRequire(import.meta.url), E = require("../shared/bb-evidence-engine.js"); import { fairOf } from "./ev-lab.mjs";
+import { createRequire } from "module"; const require = createRequire(import.meta.url), E = require("../shared/bb-evidence-engine.js"); import { fairOf } from "./ev-lab.mjs"; import { RATING_ID } from "./ratings-core.mjs";
 export const RULE = Object.freeze({ fit: 300, known: 5, capture: 0, claim: 0.05, close: 45 * 60e3, sum: 1.15, odd: { ev: 0.12, pe: 0.08, points: 10 }, need: 1146, clv: 0.01, primary: "nba|total" }), MARKETS = { total: "225", handicap: "223" }, BOOKS = { sb: "SportyBet", bb: "Bangbet", sp: "Superbet" };
 export const phi = (x) => { const t = 1 / (1 + 0.2316419 * Math.abs(x)), d = Math.exp(-x * x / 2) / 2.5066282746, p = d * t * (0.31938153 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429)))); return x > 0 ? 1 - p : p; };
 const ok = Number.isFinite, r = (x, d = 4) => (ok(x) ? Math.round(x * 10 ** d) / 10 ** d : null);
@@ -58,4 +58,5 @@ export function cells(rows) {
 }
 /* do the chances come true? [said, came true, sides] in steps of five from 50 */
 export function truth(rows) { const o = {}; for (const x of rows) if (x.p && x.res && x.res.won !== null && x.no.every((n) => n === "DISAGREEMENT_QUARANTINE")) { const i = x.p[0] >= x.p[1] ? 0 : 1, q = x.p[i] / (1 - x.p[2]), k = Math.min(70, 50 + 5 * Math.floor((q - 0.5) * 20)), c = o[k] || (o[k] = [0, 0, 0]); c[0] += q; c[1] += (x.res.won === 1) === (i === 0) ? 1 : 0; c[2]++; } return Object.fromEntries(Object.entries(o).map(([k, c]) => [k, [r(100 * c[0] / c[2], 1), r(100 * c[1] / c[2], 1), c[2]]])); }
-export const EARLY_ID = E.codeId([RULE, MARKETS, fitter, chances, firstOf, rowOf, closeOf, settle, cells]);
+/* our number comes out of the ratings: when their rule changes, a new count starts too */
+export const EARLY_ID = E.codeId([RATING_ID, RULE, MARKETS, fitter, chances, firstOf, rowOf, closeOf, settle, cells]);

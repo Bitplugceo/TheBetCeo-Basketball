@@ -257,16 +257,6 @@ appliesTo: [ "ft", "h1" ],
 description: "fetchInjuryMeta: fraction of an injured player's lost production assumed recaptured by teammates' usage bump, applied before the maxInjCap",
 lastVerifiedAt: null
 },
-underEdgeFactor: {
-value: 1,
-min: 1,
-max: 2.5,
-type: "scalar",
-scope: "global",
-appliesTo: [ "ft", "h1", "team_a", "team_b", "h1_team_a", "h1_team_b" ],
-description: "Compatibility-only legacy setting; the active calculation returns a neutral multiplier and Unders use the same threshold as Overs.",
-lastVerifiedAt: null
-},
 gradeCutB: {
 value: .58,
 min: .55,
