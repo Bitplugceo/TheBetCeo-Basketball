@@ -283,10 +283,10 @@ Before: The owner ordered on 29 December 2026: test these first and use only the
 Now: Picks that the trap check stopped in other markets won 52% of 230, the ones it let through 53%: it would not make this market better. What does is the 55% for both legs together.  
 Where: `index.html`
 
-**#49 Tested and not taken, returning players, a list of who was known to be out, and the three layers of absences**  
-Before: The owner ordered on 29 December 2026: test these first and use only the better ones.  
-Now: No list of who was known to be out before a past game exists, so nothing can be measured yet. The words of the feed are only Out and Day-To-Day. The number for missing players is the owner's order and stays.  
-Where: `tools/players-read.mjs`
+**#49 Design choice of the owner, order of 31 December 2026: who plays tonight moves the NBA margin**  
+Before: Tested on 29 December 2026 and not taken: no list of who was known to be out before a past game was found.  
+Now: The league's own reports from before each game do exist. On 8,518 NBA games one point of player value, tonight against the last five games, was worth 0.091 +-0.009 points of margin beyond the ratings, and nothing on the total. The owner said yes. Players who come back count too. The words of ESPN's list are Out and Day-To-Day. Other leagues keep the old way until they are measured. Switch "players".  
+Where: `tools/players-value.mjs`
 
 **#50 Tested and not taken, games typed by hand without full-game scores or with quarters only**  
 Before: The owner ordered on 29 December 2026: test these first and use only the better ones.  

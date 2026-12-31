@@ -127,7 +127,7 @@ const _fittedOwn = window.BBEvidence.fitGame(_runNumbers, _runCorrections);
 /* Design: the better number, four parts ratings and one part last five. The game moves as a whole; without the switch, or without a rating, nothing moves. */
 const _ownNumbers = { ft: _fittedOwn.A + _fittedOwn.B, team_a: _fittedOwn.A, team_b: _fittedOwn.B, handicap: _fittedOwn.A - _fittedOwn.B, winner: _fittedOwn.A - _fittedOwn.B, h1: _fittedOwn.a1 + _fittedOwn.b1, h2: _fittedOwn.a2 + _fittedOwn.b2, h1_team_a: _fittedOwn.a1, h1_team_b: _fittedOwn.b1 };
 let _better = null;
-try { _better = window.bbEvPromotions && typeof window.bbEvPromotions.better === "function" ? window.bbEvPromotions.better(_ownNumbers, league, _p10PreSimMeta) : null; } catch (_betterErr) { window.__bbBetterNow = null; engineDebug("better number unavailable", { error: String(_betterErr && _betterErr.message || _betterErr) }); }
+try { _better = window.bbEvPromotions && typeof window.bbEvPromotions.better === "function" ? window.bbEvPromotions.better(_ownNumbers, league, _p10PreSimMeta, bbAbsencePoints(1)) : null; } catch (_betterErr) { window.__bbBetterNow = null; engineDebug("better number unavailable", { error: String(_betterErr && _betterErr.message || _betterErr) }); }
 const _betterOn = !!(_better && _better.on), _betterFit = _better ? window.BBEvidence.betterGame(_fittedOwn, _better.shifts) : null, _fitted = _betterOn ? _betterFit : _fittedOwn;
 if (_betterOn || _runCorrections.team_a || _runCorrections.team_b || _runCorrections.ft) {
 ftCalc.projAFT = _fitted.A;

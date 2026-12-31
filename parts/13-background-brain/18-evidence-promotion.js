@@ -98,9 +98,10 @@ function preSimProjection(cands, league, meta) {
 
 /* Design: the better number of the open game, asked for before the simulation. own: the last-five numbers by market. It is worked out in shadow too and kept with the picks; it moves the game only when
    the switch "ratings" is on for the league. The switch of the whole game is the one of the full-game total. */
-function better(own, league, meta) {
+function better(own, league, meta, away) {
   window.__bbBetterNow = null; var ev = E(), sw = window.engineSwitches, lg = lower(league), word = sw ? sw.get("ratings", lg, "ft") : "off"; if (killed() || !ev || !ev.betterShifts || !window.bbTeamRatings) return null;
-  var rate = window.bbTeamRatings.find(league, meta), shifts = ev.betterShifts(rate, own); if (["ft", "team_a", "team_b", "handicap"].some(function (k) { return !isFinite(shifts[k]); })) return null;
+  var rate = window.bbTeamRatings.find(league, meta); if (rate && away) { /* who is missing tonight counts in both numbers, whole */ var T = away[0] + away[1], D = away[0] - away[1], and = function (v, x) { return isFinite(v) && v !== null ? v + x : v; }; rate = Object.assign({}, rate, { t: and(rate.t, T), d: and(rate.d, D), f: and(rate.f, T / 2), m: and(rate.m, D / 2) }); }
+  var shifts = ev.betterShifts(rate, own); if (["ft", "team_a", "team_b", "handicap"].some(function (k) { return !isFinite(shifts[k]); })) return null;
   if (isFinite(shifts.h1)) shifts.h2 = Math.round((shifts.ft - shifts.h1) * 1000) / 1000; /* the halves make the whole game */ shifts.hq = shifts.lq = Math.round(shifts.ft / 4 * 1000) / 1000; shifts.w_ou = shifts.ft; return window.__bbBetterNow = { on: word === "on", shifts: shifts, numbers: ev.ratedNumbers(rate), games: rate.n };
 }
 function postSim(picks, league, meta) {

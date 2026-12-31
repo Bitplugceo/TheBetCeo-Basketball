@@ -30,7 +30,7 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 | 20 | **Files that all six engines share** | [`shared`](shared) | 22 |
 | 21 | **Server: its other files** | [`worker`](worker) | 6 |
 | 22 | **App: service worker and small pages** | [`american-football`](american-football), [`baseball`](baseball), [`football`](football), [`functions`](functions), [`functions/american-football`](functions/american-football), [`functions/baseball`](functions/baseball), [`functions/football`](functions/football), [`functions/ice-hockey`](functions/ice-hockey), [`functions/tennis`](functions/tennis), [`ice-hockey`](ice-hockey), [`tennis`](tennis) | 12 |
-| 23 | **Jobs and tools that run on GitHub** | [`tools`](tools) | 66 |
+| 23 | **Jobs and tools that run on GitHub** | [`tools`](tools) | 67 |
 | 24 | **Timers on GitHub** | [`.github/workflows`](.github/workflows) | 13 |
 
 ### Every file
@@ -667,7 +667,7 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 </details>
 
 <details>
-<summary><b>23. Jobs and tools that run on GitHub</b> (66)</summary>
+<summary><b>23. Jobs and tools that run on GitHub</b> (67)</summary>
 
 - [tools/audit.mjs](tools/audit.mjs)
 - [tools/autopause-sim.js](tools/autopause-sim.js)
@@ -707,6 +707,7 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 - [tools/players-job.mjs](tools/players-job.mjs)
 - [tools/players-read.mjs](tools/players-read.mjs)
 - [tools/players-sport.mjs](tools/players-sport.mjs)
+- [tools/players-value.mjs](tools/players-value.mjs)
 - [tools/pooling-sim.js](tools/pooling-sim.js)
 - [tools/r2-cleanup.py](tools/r2-cleanup.py)
 - [tools/r2-sizes.py](tools/r2-sizes.py)
