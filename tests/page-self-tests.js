@@ -3945,6 +3945,7 @@ pick: "OVER 220.5",
 line: 220.5,
 grade: "A",
 win: .62,
+paid: 1.8,
 push: 0,
 lock: false,
 book: _iBk()

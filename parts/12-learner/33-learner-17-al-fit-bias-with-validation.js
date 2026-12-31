@@ -211,7 +211,7 @@ appliedBeforeSimulation: true
 }
 }
 });
-try { bbPricePass(picks, league); } catch (_price) {}
+try { bbPricePass(picks, league); } catch (_price) { picks.forEach(function(p) { if (p && p.isMore !== true) { p.paid = null; bbPriceStop(p, NaN); } }); } /* prices that could not be read are no prices */
 }
 function bbALApplyProjectionCorrectionsCore(picks, league, meta) {
 if (g_bbAL.mode !== "GUARD" || !Array.isArray(picks) || !picks.length) return;

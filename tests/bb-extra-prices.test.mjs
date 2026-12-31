@@ -18,10 +18,10 @@ const pick = (marketKey, line, text, more) => ({ marketKey, line, pick: text, wi
   const r = go([pick("ft", 160.5, "OVER 160.5"), pick("ft", 160.5, "UNDER 160.5"), pick("q3", 40.5, "UNDER 40.5"), pick("handicap", -4.5, "TEAM A -4.5"), pick("handicap", 4.5, "TEAM B +4.5"), pick("team_a", 82.5, "OVER 82.5"), pick("team_b", 78.5, "UNDER 78.5"), pick("w_ou", 160.5, "TEAM B & UNDER 160.5"), pick("hq", 46.5, "OVER 46.5")]);
   ok("the price of the same market, line and side of the other bookmaker, for every kind of market", JSON.stringify(r.map((x) => x.shadowPrice && x.shadowPrice.price)) === "[1.9,1.85,1.95,1.87,1.93,1.7,2,7,1.9]", r.map((x) => x.shadowPrice));
   ok("with the bookmaker's name, the other side and the age", sp(r).book === "bangbet" && sp(r).oppositePrice === 1.85 && sp(r).line === 160.5 && sp(r).ageMs >= 5 * M && sp(r).ageMs < 6 * M, sp(r));
-  ok("the pick, its line, its own price and its receipt stay as they were", r[0].pick === "OVER 160.5" && r[0].line === 160.5 && r[0].paid === null && r[0].priceReceipt.status === "PRICE_MISSING" && !r[0].noPlay, r[0]);
+  ok("the price of another moment is never taken as its own: no price, so NO PLAY, and the line and the receipt stay", r[0].pick === "NO PLAY" && r[0].blockedPick === "OVER 160.5" && r[0].line === 160.5 && r[0].paid === null && r[0].priceReceipt.status === "PRICE_MISSING", r[0]);
 }
 {
-  const bad = go([pick("ft", 160.5, "OVER 160.5", { winProbability: 0.3 })]); ok("a shadow price that does not pay never turns a pick into NO PLAY", sp(bad).price === 1.9 && bad[0].pick === "OVER 160.5" && !bad[0].noPlay, bad[0]);
+  const bad = go([pick("ft", 160.5, "OVER 160.5", { winProbability: 0.3 })]); ok("the shadow price decides nothing: the reason is that there is no price of its own", sp(bad).price === 1.9 && bad[0].noPlayReason === PriceRule.NO_PRICE, bad[0]);
   const own = go([pick("ft", 160.5, "OVER 160.5")], { prices: { "225#total=160.5#12": 1.95 } }); ok("a pick with a price of its own bookmaker is not looked up", own[0].paid === 1.95 && own[0].shadowPrice === null, own[0]);
   ok("half a point beside the line is no price", sp(go([pick("ft", 161.5, "OVER 161.5")])).reason === "LINE_NOT_LISTED");
 }

@@ -169,7 +169,7 @@ $("apClose").addEventListener("click", closePanel);
 $("apPill").addEventListener("click", openPanel);
 $("apPill").addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openPanel(); } });
 function setLegs(n) {
-S.cfg.legs = clampInt(n, 1, 50, S.cfg.legs);
+S.cfg.legs = clampInt(n, 1, SlipMix.MAX, S.cfg.legs);
 save();
 render();
 }
@@ -183,7 +183,7 @@ $("apLegs").addEventListener("input", function() {
 var raw = String($("apLegs").value || "").trim();
 if (!/^\d{1,2}$/.test(raw)) return;
 var n = parseInt(raw, 10);
-if (n >= 1 && n <= 50 && n !== S.cfg.legs) setLegs(n);
+if (n >= 1 && n <= SlipMix.MAX && n !== S.cfg.legs) setLegs(n);
 });
 $("apLegs").addEventListener("change", function() {
 setLegs($("apLegs").value);
@@ -270,7 +270,6 @@ S.cfg.minGrade = b.dataset.g;
 seg("apRankSeg", function(b) {
 S.cfg.rankBy = b.dataset.r === "TIME" ? "TIME" : "WIN" ;
 });
-    seg("apEvSeg", function (b) { S.cfg.ev = SlipMix.level(b.dataset.e); });
 $("apSortTime").addEventListener("click", function() {
 ctx.sortTime = ctx.sortTime !== true;
 $("apSortTime").classList.toggle("on", ctx.sortTime === true);

@@ -79,6 +79,11 @@
     /* the open pick that counts for a game and market: the one made first */
     function firstPick(ids, mk) { var f = firstOf(openOf(ids).filter(function (p) { return low(c.market(p)) === low(mk) && hard(c.side(p)) && num(c.line(p)) !== null; }).map(function (p) { return { at: c.at(p), p: p }; })); return f && f.p; }
     function opened(p) { return c.opened ? num(c.opened(p)) : null; }
+    /* Owner's order of 31 Dec 2026 ("any pick without price is NO PLAY", never a borrowed price): the price a pick was made at belongs to its first line. Once the pick has moved it has none until its new line shows one.
+       m.paidOf(line, side): the price that stands at a line now, when the page knows it, both as the pick itself writes them */
+    function paid(v) { v = num(v); return v !== null && v > 1 && v < 1000 ? v : null; }
+    function madeAt(p) { var o = opened(p); return isOff(p) || o !== null && Math.abs(o - num(c.line(p))) > EPS ? null : paid(p.paid) || paid(p.paidAtPick); }
+    function priceNow(m, f, own) { var l = num(c.line(f)), k = num(m.displayLineUsed) !== null ? num(m.displayLineUsed) * (num(m.line) && num(c.line(m)) === -num(m.line) ? -1 : 1) : num(c.line(m)), x = m.paidOf ? paid(m.paidOf(Number(f.line), String(f.side || "").toUpperCase())) : null; return x || (own ? madeAt(f) : low(c.side(m)) === low(c.side(f)) && l !== null && k !== null && Math.abs(k - l) < EPS ? paid(m.paid) : null) || undefined; }
     function isOff(p) { return !!(c.off && c.off(p)); }
     /* Design (owner's order of 23 Dec 2026): every game with a pick has ONE lock, on every screen. The lock the engine gave stays while its pick plays. When that pick is NO PLAY, deleted or
        never came into the tracker, the strongest pick of the game carries it; the winner market only when there is no other. Nothing is written into a pick for it: it is worked out from what
@@ -181,7 +186,7 @@
         if (!m) return m; var mk = low(c.market(m)), own = m.fromTracked === true, f = own ? m : firstPick(ids, mk), n = now ? now(mk) || null : undefined, w, out, t;
         if (!f) return m;
         if (!own && n && step(f, n)) changed();
-        w = watch(f, n); out = own ? Object.assign({}, m) : c.wear(m, f); out.published = true; out.lineNote = few(f); out.lineNoteLong = long(f, w);
+        w = watch(f, n); out = own ? Object.assign({}, m) : c.wear(m, f); out.paid = priceNow(m, f, own); out.published = true; out.lineNote = few(f); out.lineNoteLong = long(f, w);
         if (isOff(f) || w && !stand(w).play) { t = c.name(f); out = Object.assign(c.none(out), { pick: "NO PLAY", displayPick: "NO PLAY", heldPick: t, isLock: false }); out.noPlayReason = out.note = out.reason = t + ". " + (out.lineNoteLong || "NO PLAY at the line of now"); }
         else if (locked(f)) held = out;
         return out;
