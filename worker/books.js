@@ -19,16 +19,17 @@ const line = (v) => { const n = v == null || String(v).trim() === "" ? NaN : Num
    "223|-9.5": [home, away], "219|": [home, away] } */
 function keep(out, key, sides, n) { const p = []; for (let i = 0; i < n; i++) p.push(price(sides[i])); if (p.every((x) => x !== null)) out[key] = p; }
 
-/* Bangbet: the same market and outcome numbers as SportyBet. MARKETS: { number: [outcome numbers, name of the line or null, name of the part or null, what else has to stand there: { name: value }] } */
+/* Bangbet: the same market and outcome numbers as SportyBet. MARKETS: { number: [outcome numbers, name of the line or null, name of the part or null, what else has to stand there: { name: value }] }. A market with
+   two lines at once, a total and a handicap, has both names in a list, and its key has both: "1174|226.5,-4.5" */
 export function bangbetPrices(body, shut = {}) {
   const out = {}, groups = body && body.data && Array.isArray(body.data.marketList) ? body.data.marketList : [];
   const each = (m) => {
     if (!m || typeof m !== "object") return;
     if (!Array.isArray(m.outcomes)) { for (const k of Object.keys(m)) if (Array.isArray(m[k])) m[k].forEach(each); return; }
-    const M = own(MARKETS, String(m.id)); if (!M) return; const [ids, ln, part, set] = M;
+    const M = own(MARKETS, String(m.id)); if (!M) return; const [ids, ln, part, set] = M, all = ln ? [].concat(ln) : [];
     const spec = {}; for (const x of String(m.specifiers || "").split(/[&|]/)) { const at = x.indexOf("="); if (at > 0) spec[x.slice(0, at)] = x.slice(at + 1); }
-    if (Object.keys(spec).some((k) => k !== ln && k !== part && !(set && set[k] === spec[k])) || set && Object.keys(set).some((k) => spec[k] !== set[k])) return; /* a line of something else */
-    const l = ln ? line(spec[ln]) : "", q = part ? (/^[1-9]$/.exec(spec[part] || "") || [])[0] : ""; if (l === null || q === undefined) return;
+    if (Object.keys(spec).some((k) => !all.includes(k) && k !== part && !(set && set[k] === spec[k])) || set && Object.keys(set).some((k) => spec[k] !== set[k])) return; /* a line of something else */
+    const ls = all.map((k) => line(spec[k])), l = ls.includes(null) ? null : ls.join(","), q = part ? (/^[1-9]$/.exec(spec[part] || "") || [])[0] : ""; if (l === null || q === undefined) return;
     const key = m.id + (q ? ":" + q : "") + "|" + l, side = (id) => m.outcomes.find((x) => x && String(x.id) === id);
     if (m.active !== false) keep(out, key, ids.map((id) => { const o = side(id); return o && o.active !== false ? o.odds : null; }), ids.length);
     if (!out[key] && ids.every(side)) shut[key] = 1; /* closed for the moment: the line is known, a price is not */

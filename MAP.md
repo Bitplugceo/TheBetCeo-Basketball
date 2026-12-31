@@ -577,7 +577,7 @@ The big files `index.html`, `new-worker.js`, `shared/bb-evidence-engine.js` are 
 | 465 | `shared/look.js` | 253 | $, esc, get, put, chosen, phoneDark, isDark, mark and 42 more | 9, 35, 42, 46, 74, 80, 87, 185, 260, 381 | open |
 | 466 | `shared/match-list.js` | 60 | games, head, loading, known, row, draw, settle, choose and 4 more | 35, 80, 174, 185, 252, 264, 310, 339, 369, 381 | open |
 | 467 | `shared/match-open.js` | 64 | name, link, say, wait, open, choose, dayOf, start and 1 more | 35, 80, 199, 250, 310, 311, 339, 342, 378, 381 | open |
-| 468 | `shared/more-markets.js` | 89 | num, has, def, sign, group, allowed, text, parse and 11 more | 44, 70, 102, 133, 160, 212, 374, 375, 376, 383 | open |
+| 468 | `shared/more-markets.js` | 94 | num, has, def, sign, group, allowed, text, parse and 12 more | 44, 70, 102, 133, 160, 212, 374, 375, 376, 383 | open |
 | 469 | `shared/one-rule.js` | 56 | num, need, count, form, agree, reach, hard, paint and 2 more | 35, 128, 144, 170, 174, 202, 506, 522, 544, 547 | open |
 | 470 | `shared/price-rule.js` | 27 | price, shut, keeps, key, list, of, PriceRule | 35, 116, 117, 118, 203, 264, 277, 303, 374, 383 | open |
 | 471 | `shared/push-all.js` | 51 | get, put, bytes, pathOf, own, awake, note, ask and 4 more | 35, 87, 235, 247, 260, 265, 414, 465 | open |
@@ -591,10 +591,10 @@ The big files `index.html`, `new-worker.js`, `shared/bb-evidence-engine.js` are 
 | No. | File | Lines | What stands in it | Works with | Audit |
 |---|---|---|---|---|---|
 | 476 | `worker/bb-line-history.js` | 129 | lhRow, lhMarkets, lhPackSporty, lhPackBook, lhPackScores, lhTick, lhBooks, lhScores and 11 more | 477, 512, 533, 534, 535 | open |
-| 477 | `worker/bb-snapshot.js` 🔒 | 235 | bbsListPath, bbsBlocked, bbsMarket, bbsEvent, bbsRawCount, bbsMerge, bbsSoonFits, bbsMergeSoon and 25 more | 476, 497, 508 | open |
+| 477 | `worker/bb-snapshot.js` 🔒 | 253 | bbsListPath, bbsBlocked, bbsMarket, bbsFewLines, bbsEvent, bbsRawCount, bbsMerge, bbsSoonFits and 29 more | 476, 497, 508 | open |
 | 478 | `worker/book-lines.js` | 61 | sportyCopy, mainKey, market, joinLines, joinGames, TIE_MS, boxOf, group and 1 more | 479, 480, 508 | open |
-| 479 | `worker/books-sport.js` | 29 | OU, GROUPS, PREFIX, AHEAD_H, MARKETS, NAMES, MORE, SPORT_NAME and 2 more | 478, 480 | open |
-| 480 | `worker/books.js` | 220 | keep, bangbetPrices, bangbetGames, superbetPrices, superbetGames, ask, nextGames, round and 29 more | 478, 479, 508, 512, 545 | open |
+| 479 | `worker/books-sport.js` | 33 | OU, GROUPS, PREFIX, AHEAD_H, MARKETS, NAMES, MORE, SPORT_NAME and 2 more | 478, 480 | open |
+| 480 | `worker/books.js` | 221 | keep, bangbetPrices, bangbetGames, superbetPrices, superbetGames, ask, nextGames, round and 29 more | 478, 479, 508, 512, 545 | open |
 | 481 | `worker/usage.js` | 28 | readUsage, usageRoute, USAGE_CACHE_S, FREE_DAILY |  | open |
 
 ## 22. App: service worker and small pages
