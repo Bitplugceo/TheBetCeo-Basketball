@@ -87,6 +87,12 @@ jobs:
         continue-on-error: true
         timeout-minutes: 25
         run: node tools/brain-open.mjs basketball auto
+      - name: The silent list (one question, only a measure; it stops for good at the first refusal)
+        id: ref
+        if: steps.guard.outputs.skip != '1'
+        continue-on-error: true
+        timeout-minutes: 4
+        run: node tools/ref-job.mjs --write
       - name: Is everything alive (the health table of the Learning page)
         id: health
         if: steps.guard.outputs.skip != '1'
@@ -103,6 +109,6 @@ jobs:
           W=$(( ${T0:-0} + 3600 - $(date +%s) )); if [ "$W" -gt 0 ]; then sleep "$W"; fi
           gh workflow run clock.yml -R "$GITHUB_REPOSITORY" --ref main || echo "could not start the next hour (the background predictor will)"
       - name: Show a part that failed
-        if: steps.late.outcome == 'failure' || steps.names.outcome == 'failure' || steps.lines.outcome == 'failure' || steps.ready.outcome == 'failure' || steps.brain.outcome == 'failure' || steps.players.outcome == 'failure' || steps.specials.outcome == 'failure' || steps.health.outcome == 'failure'
+        if: steps.late.outcome == 'failure' || steps.names.outcome == 'failure' || steps.lines.outcome == 'failure' || steps.ready.outcome == 'failure' || steps.brain.outcome == 'failure' || steps.players.outcome == 'failure' || steps.specials.outcome == 'failure' || steps.health.outcome == 'failure' || steps.ref.outcome == 'failure'
         run: |
-          echo "late jobs: ${{ steps.late.outcome }}, names and scores: ${{ steps.names.outcome }}, ready predictions: ${{ steps.ready.outcome }}, lines: ${{ steps.lines.outcome }}, brain: ${{ steps.brain.outcome }}, missing players: ${{ steps.players.outcome }}, stand-alone markets: ${{ steps.specials.outcome }}, health: ${{ steps.health.outcome }}"; exit 1
+          echo "late jobs: ${{ steps.late.outcome }}, names and scores: ${{ steps.names.outcome }}, ready predictions: ${{ steps.ready.outcome }}, lines: ${{ steps.lines.outcome }}, brain: ${{ steps.brain.outcome }}, missing players: ${{ steps.players.outcome }}, stand-alone markets: ${{ steps.specials.outcome }}, health: ${{ steps.health.outcome }}, silent list: ${{ steps.ref.outcome }}"; exit 1
