@@ -10,7 +10,7 @@ await page.goto(file); await page.waitForFunction(() => typeof bb710ApplyGate ==
 const R = await page.evaluate(() => {
   const day = 864e5, now = Date.now(); let met = [], mar = [];
   bb710CutoffMs = () => now; getLeagueMarketEligibility = () => ({ playable: true, reason: "" }); bb710H2HMargins = () => mar; bb710H2H = () => met.map((v, i) => ({ fixtureId: "f" + i, timestamp: 9 - i, value: v }));
-  /* ten games of a team: own points, the other's points */
+  /* games of a team, more than the last-five window holds, so the window itself is what is tested: own points, the other's points */
   const games = (l) => ({ overall: { overallGameRows5: l.map((x, i) => ({ eventId: "g" + i, date: new Date(now - (i + 1) * day).toISOString(), myFT: x[0], oppFT: x[1], regulationScoreVerified: true })) } }), n = (k, a, b) => Array.from({ length: 10 }, (_, i) => (i < k ? a : b));
   const run = (p, A, B, m) => { AppState.context = Object.assign({}, AppState.context, { data: { A: games(A), B: games(B) } }); met = mar = m; const o = Object.assign({ league: "nba" }, p), hit = bb710ApplyGate(o, {}); return [hit, o.pick, o.sevenTen.code || "", bbShortWhyFactors(o).filter((t) => /check/.test(t)).join(" | ")]; };
   const over = [115, 110], under = [100, 99], ft = { marketKey: "ft", pick: "OVER 210.5", line: 210.5 }, ta = { marketKey: "team_a", pick: "UNDER 108.5", line: 108.5 }, hc = { marketKey: "handicap", pick: "TEAM A -5.5", line: -5.5 }, hb = { marketKey: "handicap", pick: "TEAM B +5.5", line: -5.5 }, w = { marketKey: "winner", pick: "TEAM B", line: null };

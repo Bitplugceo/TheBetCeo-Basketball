@@ -149,9 +149,9 @@
  },
  {
   "n": 14,
-  "title": "Last 5 or last 10 games: a backtest that can be asked again",
-  "was": "The engine works with the last ten games. Only the number was tested with five, never the 60% rule.",
-  "now": "The run \"window\" of the backtest plays all stored past games with ten and with five, for the number and for the 60% rule, at the bookmakers' stored lines and at a stand-in line. It only reads and changes no prediction. Asked by the owner on 27 December 2026 for basketball; the other engines, football apart, have the test of all settings, which also tries other numbers of games.",
+  "title": "Last 5 games: a backtest that can be asked again",
+  "was": "Only the number was tested with five, never the 60% rule.",
+  "now": "The run \"window\" of the backtest plays all stored past games with the last five, for the number and for the 60% rule, at the bookmakers' stored lines and at a stand-in line. It only reads and changes no prediction. Asked by the owner on 27 December 2026 for basketball; the other engines, football apart, have the test of all settings, which also tries other numbers of games. Superseded in number only by the owner's order of 31 December 2026: last 5 only, zero trace of the old window; the substance of this note stays.",
   "file": "tools/window-job.mjs",
   "has": [
    "export const FIVE = Object.assign({}, LIVE, { window: 5 })"
@@ -239,7 +239,7 @@
   "n": 22,
   "title": "Rest days count the games of every competition",
   "was": "A cup or European game the day before was not seen, so a team counted as rested.",
-  "now": "Owner's order of 27 December 2026: \"Yes, fix them all, then relock and push to main\". The last game in any competition sets the rest days. It never enters the last ten. In ice hockey the rest days are only kept for study. The formulas of baseball, tennis and football use no rest days, and American football's teams play in one competition only.",
+  "now": "Owner's order of 27 December 2026: \"Yes, fix them all, then relock and push to main\". The last game in any competition sets the rest days. It never enters the last five. In ice hockey the rest days are only kept for study. The formulas of baseball, tennis and football use no rest days, and American football's teams play in one competition only. Superseded in number only by the owner's order of 31 December 2026: last 5 only, zero trace of the old window; the substance of this note stays.",
   "file": "index.html",
   "has": [
    "if (start > 0) sd.restDays = GamesUsed.rest("
@@ -328,7 +328,7 @@
   "n": 30,
   "title": "The recent form counts games of this season and the last one, nothing older",
   "was": "Asked for all engines.",
-  "now": "Owner's order of 29 December 2026: \"Anything older than last season should be counted out but if it's still within the range of this current season and last then it's acceptable\". One shared rule in all engines: a game of the last twelve months always counts, one older than two years never, and between them the breaks between seasons are counted (tennis: calendar years). The meetings of the two teams have their own rule, and the team ratings weigh old games down by themselves. Basketball is stricter by an older order (notes an older note and #18): its last ten are of this season only.",
+  "now": "Owner's order of 29 December 2026: \"Anything older than last season should be counted out but if it's still within the range of this current season and last then it's acceptable\". One shared rule in all engines: a game of the last twelve months always counts, one older than two years never, and between them the breaks between seasons are counted (tennis: calendar years). The meetings of the two teams have their own rule, and the team ratings weigh old games down by themselves. Basketball is stricter by an older order (notes an older note and #18): its last five are of this season only. Superseded in number only by the owner's order of 31 December 2026: last 5 only, zero trace of the old window; the substance of this note stays.",
   "file": "index.html",
   "has": [
    "end - x <= 365 * DAY || end - x <= 730 * DAY && back < 2"

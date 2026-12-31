@@ -79,9 +79,9 @@ Now: The look is the same. A bigger area around each button reacts, as far as th
 Where: `index.html`  
 Behaviour test: `tests/touch-area-page.test.mjs`
 
-**#14 Last 5 or last 10 games: a backtest that can be asked again**  
-Before: The engine works with the last ten games. Only the number was tested with five, never the 60% rule.  
-Now: The run "window" of the backtest plays all stored past games with ten and with five, for the number and for the 60% rule, at the bookmakers' stored lines and at a stand-in line. It only reads and changes no prediction. Asked by the owner on 27 December 2026 for basketball; the other engines, football apart, have the test of all settings, which also tries other numbers of games.  
+**#14 Last 5 games: a backtest that can be asked again**  
+Before: Only the number was tested with five, never the 60% rule.  
+Now: The run "window" of the backtest plays all stored past games with the last five, for the number and for the 60% rule, at the bookmakers' stored lines and at a stand-in line. It only reads and changes no prediction. Asked by the owner on 27 December 2026 for basketball; the other engines, football apart, have the test of all settings, which also tries other numbers of games. Superseded in number only by the owner's order of 31 December 2026: last 5 only, zero trace of the old window; the substance of this note stays.  
 Where: `tools/window-job.mjs`  
 Behaviour test: `tests/bb-window.test.mjs`
 
@@ -129,7 +129,7 @@ Behaviour test: `tests/bb-page-games-used.test.mjs`
 
 **#22 Rest days count the games of every competition**  
 Before: A cup or European game the day before was not seen, so a team counted as rested.  
-Now: Owner's order of 27 December 2026: "Yes, fix them all, then relock and push to main". The last game in any competition sets the rest days. It never enters the last ten. In ice hockey the rest days are only kept for study. The formulas of baseball, tennis and football use no rest days, and American football's teams play in one competition only.  
+Now: Owner's order of 27 December 2026: "Yes, fix them all, then relock and push to main". The last game in any competition sets the rest days. It never enters the last five. In ice hockey the rest days are only kept for study. The formulas of baseball, tennis and football use no rest days, and American football's teams play in one competition only. Superseded in number only by the owner's order of 31 December 2026: last 5 only, zero trace of the old window; the substance of this note stays.  
 Where: `index.html`  
 Behaviour test: `tests/bb-page-games-used.test.mjs`
 
@@ -177,7 +177,7 @@ Behaviour test: `tests/order2.test.mjs`
 
 **#30 The recent form counts games of this season and the last one, nothing older**  
 Before: Asked for all engines.  
-Now: Owner's order of 29 December 2026: "Anything older than last season should be counted out but if it's still within the range of this current season and last then it's acceptable". One shared rule in all engines: a game of the last twelve months always counts, one older than two years never, and between them the breaks between seasons are counted (tennis: calendar years). The meetings of the two teams have their own rule, and the team ratings weigh old games down by themselves. Basketball is stricter by an older order (notes an older note and #18): its last ten are of this season only.  
+Now: Owner's order of 29 December 2026: "Anything older than last season should be counted out but if it's still within the range of this current season and last then it's acceptable". One shared rule in all engines: a game of the last twelve months always counts, one older than two years never, and between them the breaks between seasons are counted (tennis: calendar years). The meetings of the two teams have their own rule, and the team ratings weigh old games down by themselves. Basketball is stricter by an older order (notes an older note and #18): its last five are of this season only. Superseded in number only by the owner's order of 31 December 2026: last 5 only, zero trace of the old window; the substance of this note stays.  
 Where: `index.html`  
 Behaviour test: `tests/order2.test.mjs`
 
