@@ -1,8 +1,8 @@
 /* PART of index.html. */
-function bb710FormSeries(mk, limit) {
+function bbLast5FormSeries(mk, limit) {
 var S = null;
 try {
-S = bb710Series(mk, limit);
+S = bbLast5Series(mk, limit);
 } catch (_fs) {
 S = null;
 }
@@ -22,14 +22,14 @@ B: "stored games"
 };
 var fb = null;
 try {
-fb = bb710BoxFallback(mk);
+fb = bbLast5BoxFallback(mk);
 } catch (_fb) {
 fb = null;
 }
 [ "A", "B" ].forEach(function(k) {
-var have = bb710Valid(out[k] || []).length;
+var have = bbLast5Valid(out[k] || []).length;
 if (have === 0 && fb && fb[k]) {
-var alt = bb710Valid(fb[k]).length;
+var alt = bbLast5Valid(fb[k]).length;
 if (alt > 0) {
 out[k] = fb[k];
 out.source[k] = "last-5 boxes (no stored same-competition games)";
@@ -38,9 +38,9 @@ out.source[k] = "last-5 boxes (no stored same-competition games)";
 });
 return out;
 }
-function bb710H2HMargins() {
+function bbLast5H2HMargins() {
 try {
-var cut = bb710CutoffMs(), from = bb710H2HFromMs();
+var cut = bbLast5CutoffMs(), from = bbLast5H2HFromMs();
 if (!Number.isFinite(cut)) return null;
 var rows = window.__h2hGateRows, src = Array.isArray(rows) && rows.length ? rows : window.__h2hEntryCache || [], seen = new Set, seenFingerprints = new Set, meetings = [];
 var _mTargetPair = bbH2HTargetPair(typeof AppState !== "undefined" ? AppState.context?.data : null), _mTargetIds = bbH2HCurrentFixtureEventIds();
@@ -85,7 +85,7 @@ return x.m;
 return null;
 }
 }
-function bb710EvaluateMargin(p, mk) {
+function bbLast5EvaluateMargin(p, mk) {
 var txt = String(p.pick || p.displayPick || "").trim().toUpperCase(), pickA;
 if (/^TEAM A\b/.test(txt)) pickA = true; else if (/^TEAM B\b/.test(txt)) pickA = false; else if (/^(HOME|AWAY)\b/.test(txt)) {
 var roleA = "";

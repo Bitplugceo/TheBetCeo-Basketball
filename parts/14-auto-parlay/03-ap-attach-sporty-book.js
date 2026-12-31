@@ -207,7 +207,7 @@ lineNote: String(p.lineNote || ""),
 lineNoteLong: String(p.lineNoteLong || ""),
 h2hStatus: function() {
 try {
-var _st = p && p.sevenTen, _hh = _st && _st.h2h;
+var _st = p && p.lastFive, _hh = _st && _st.h2h;
 var _s = String(_st && _st.rule === "MEETINGS_AND_FORM" && _st.status || _hh && _hh.status || _st && _st.status || "").toUpperCase();
 return _s === "PASS" || _s === "FAIL" || _s === "UNAVAILABLE" ? _s : "";
 } catch (_h2hStatusErr) {

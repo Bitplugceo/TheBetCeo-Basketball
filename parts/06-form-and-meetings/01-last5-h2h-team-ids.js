@@ -1,10 +1,10 @@
 /* PART of index.html. */
 /* Design: the owner's order of 24 Dec 2026: no season limit. The rule, the projection and the last check count the very meetings that stand in the boxes, the newest five since this day, in every league. */
-function bb710H2HFromMs() {
+function bbLast5H2HFromMs() {
 return bbParseEventTimeMs(BB_H2H_FROM_ISO);
 }
-function bb710H2HTeamIds() {
-const league = typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(bb710LeagueKey()) : String(bb710LeagueKey() || "").toLowerCase().trim();
+function bbLast5H2HTeamIds() {
+const league = typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(bbLast5LeagueKey()) : String(bbLast5LeagueKey() || "").toLowerCase().trim();
 if (league !== "ncaa" && league !== "ncaaw") {
 try {
 return bbQxTeamIds();
@@ -82,20 +82,20 @@ via: "NCAA pair validation failed"
 };
 }
 }
-function bb710PrerequisiteReason(mk) {
+function bbLast5PrerequisiteReason(mk) {
 try {
 const quarterOnlyMarket = /^q[1-4]$/.test(mk) || /^q1_team_[ab]$/.test(mk) || mk === "hq" || mk === "lq";
 if (quarterOnlyMarket) {
-const periods = getLeagueRegulationPeriods(bb710LeagueKey());
+const periods = getLeagueRegulationPeriods(bbLast5LeagueKey());
 if (periods !== 4) return periods === 2 ? "LEAGUE_NOT_FOUR_PERIOD" : "LEAGUE_FORMAT_UNKNOWN";
 }
-const ids = bb710H2HTeamIds();
+const ids = bbLast5H2HTeamIds();
 if (!ids || !ids.A || !ids.B) return "TEAM_IDS_UNRESOLVED";
-if (!Number.isFinite(bb710CutoffMs())) return "CUTOFF_UNAVAILABLE";
-} catch (_e710Pre) {}
+if (!Number.isFinite(bbLast5CutoffMs())) return "CUTOFF_UNAVAILABLE";
+} catch (_eLast5Pre) {}
 return "";
 }
-function bb710RegulationRows(_idx, teamId, cutoffMs, limit, requireRegulation) {
+function bbLast5RegulationRows(_idx, teamId, cutoffMs, limit, requireRegulation) {
 const root = typeof AppState !== "undefined" && AppState.context && AppState.context.data;
 const side = teamId === "A" || teamId === "B" ? teamId : "";
 if (!root || !side || !Number.isFinite(cutoffMs)) return [];
@@ -114,14 +114,14 @@ ot: r.overtime === true,
 sameComp: true
 }));
 }
-function bb710FtSeries(limit) {
+function bbLast5FtSeries(limit) {
 const none = {
 A: null,
 B: null,
 h2h: null
 };
 try {
-const cutoffMs = bb710CutoffMs();
+const cutoffMs = bbLast5CutoffMs();
 if (!Number.isFinite(cutoffMs)) return none;
 const toSeries = function(rows) {
 return rows.map(function(r) {
@@ -132,7 +132,7 @@ value: r.fullTotal
 };
 });
 };
-const aRows = bb710RegulationRows(null, "A", cutoffMs, limit, false), bRows = bb710RegulationRows(null, "B", cutoffMs, limit, false);
+const aRows = bbLast5RegulationRows(null, "A", cutoffMs, limit, false), bRows = bbLast5RegulationRows(null, "B", cutoffMs, limit, false);
 const otCount = function(rows) {
 return rows.filter(function(r) {
 return r.ot;
@@ -156,7 +156,7 @@ A: otUnknown(aRows),
 B: otUnknown(bRows)
 }
 };
-} catch (_e710Ft) {
+} catch (_eLast5Ft) {
 return none;
 }
 }

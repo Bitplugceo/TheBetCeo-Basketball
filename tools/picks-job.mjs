@@ -5,7 +5,7 @@ import path from "path"; import { createRequire } from "module"; import { fileUR
 const need = createRequire(import.meta.url), BB = need("../shared/bb-compact.js"); need("../shared/one-rule.js"); const RULE = globalThis.engineRule;
 const bare = (v) => String(v || "").replace(/^.*?(\d+)$/, "$1"), low = (v) => String(v || "").toLowerCase(), add = (o, k) => { o[k] = (o[k] || 0) + 1; };
 /* what the one rule says about one market of a prediction, counted again from the hits saved with it: "" = the form backs it and the meetings are not against it, null = nothing saved */
-const parts = (m) => { const f = (m && m.features) || {}, s = (m && m.sevenTen) || {}; return { form: s.form || (f.formWindowDiagnostics && f.formWindowDiagnostics.form) || null, met: s.h2h || f.h2hFinalGate || null }; };
+const parts = (m) => { const f = (m && m.features) || {}, s = (m && m.lastFive) || {}; return { form: s.form || (f.formWindowDiagnostics && f.formWindowDiagnostics.form) || null, met: s.h2h || f.h2hFinalGate || null }; };
 export function ruleOf(m) {
   const { form, met } = parts(m); if (!form || !(form.A || form.B)) return null;
   const back = [form.A, form.B].filter(Boolean).every((t) => Number(t.decided) >= RULE.MIN && Number(t.hits) >= RULE.need(t.decided)), n = Number(met && met.decided) || 0;

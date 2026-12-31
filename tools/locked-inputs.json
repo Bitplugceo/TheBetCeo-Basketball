@@ -69,7 +69,7 @@
   "bbSlateEligible": "7b365d51705370f5aff1",
   "bbSlateFetch": "d9433e0dda81002b6938",
   "bbSlateTimer": "723d0b9759c86f8791f0",
-  "fetchScheduleCore": "f055593393bc85191887",
+  "fetchScheduleCore": "58d4e695864e346e4dc8",
   "bbFetchH2HWithRetry": "f9a566bea966203f35c7",
   "fetchH2HCore": "2be456ae961ac1569807",
   "euroleagueGamesUrl": "b7b100fff614685a4339",
@@ -160,7 +160,7 @@
   "fetchESPN_CORE": "9f36e52a91258c31d809",
   "resolveAutoFetchEventMeta": "89895021264d9ab19c26",
   "fetchESPNCore": "1115bc911c23e4d20bc5",
-  "getFetchedSeries": "6ee244f4916e8e775049",
+  "getFetchedSeries": "d70889238833188fc51d",
   "bbSportyValidateLiveSelection": "a100679076f667c71bb6",
   "bb10NormalizeFetchedHistories": "c4e478d97a1cf8203068",
   "srIdOf": "12c1b160f95c877972c5"

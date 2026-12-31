@@ -59,7 +59,7 @@ if (!ctx || !Array.isArray(arr) || !arr.length || !Array.isArray(dates) || dates
 const rows = bbP3RowsForSeries(ctx, marketKey || "ft");
 const tags = rows.length ? rows : Array.isArray(ctx.competitionTags5) && ctx.competitionTags5.length ? ctx.competitionTags5 : ctx.competitionTags;
 if (!Array.isArray(tags) || tags.length < arr.length) return null;
-const league = (typeof AppState !== "undefined" ? AppState.context?.data?.league || AppState.context?.data?.leagueKey : "") || (typeof bb710LeagueKey === "function" ? bb710LeagueKey() : "");
+const league = (typeof AppState !== "undefined" ? AppState.context?.data?.league || AppState.context?.data?.leagueKey : "") || (typeof bbLast5LeagueKey === "function" ? bbLast5LeagueKey() : "");
 const enrich = r => r ? {
 eventId: String(r.eventId || r.id || ""),
 date: r.date || null,
@@ -175,7 +175,7 @@ const fallback = bbP3SelectCanonicalLedgerSeries(side, ctx, root, marketKey, met
 return fallback.length ? fallback : [];
 }
 const values = arr.slice(0, 5), dateValues = dates.slice(0, 5), tags = bbTagsForSeries(ctx, values, dateValues, marketKey);
-let out = bbP3SelectValidatedHistory(values, dateValues, tags, root, 10, marketKey, bbP3ResolveTeamId(root, side), bbP3ResolveCompetitionId(root, side));
+let out = bbP3SelectValidatedHistory(values, dateValues, tags, root, 5, marketKey, bbP3ResolveTeamId(root, side), bbP3ResolveCompetitionId(root, side));
 if (!out.length) {
 const ledger = bbP3SelectCanonicalLedgerSeries(side, ctx, root, marketKey, metric, 10);
 if (ledger.length) out = ledger;
@@ -337,7 +337,7 @@ let _fw = p.formWindowDiagnostics;
 if (!(_fw && _fw.A && _fw.B && _fw.A.last5 && _fw.B.last5) && !/^(winner|handicap)$/.test(_mkLower)) {
 try {
 const _fwLine = Number(p.line != null ? p.line : p.displayLineUsed);
-const _fwBuilt = bb710BuildFormWindowDiagnostics(_mkLower, _fwLine, p.pick, bb710FormSeries(_mkLower, (typeof BB_LIVE_FORM_WINDOW === "number" ? BB_LIVE_FORM_WINDOW : 5)));
+const _fwBuilt = bbLast5BuildFormWindowDiagnostics(_mkLower, _fwLine, p.pick, bbLast5FormSeries(_mkLower, (typeof BB_LIVE_FORM_WINDOW === "number" ? BB_LIVE_FORM_WINDOW : 5)));
 if (_fwBuilt && _fwBuilt.A && _fwBuilt.B && _fwBuilt.A.last5 && _fwBuilt.A.last5.used > 0 && _fwBuilt.B.last5 && _fwBuilt.B.last5.used > 0) _fw = _fwBuilt;
 } catch (_fwBuildErr) { _fw = p.formWindowDiagnostics; }
 }
@@ -356,7 +356,7 @@ if (_a) _formBits.push(_labelA + " Last-5: " + _a);
 if (_b) _formBits.push(_labelB + " Last-5: " + _b);
 }
 }
-const _st = p.sevenTen;
+const _st = p.lastFive;
 if (_st && _st.h2h && Number(_st.h2h.used) > 0 && [ _st.h2h.hits, _st.h2h.requiredHits ].every(x => bbStrictFinite(x))) {
 _h2hBits = "same-market H2H " + Number(_st.h2h.hits) + "/" + Number(_st.h2h.used) + " qualifying meetings (needed " + Number(_st.h2h.requiredHits) + ", pushes excluded)" + (_st.h2h.status === "FAIL" ? " — did not qualify" : "");
 } else if (p.hasH2H === true && !(_st && _st.h2h)) {

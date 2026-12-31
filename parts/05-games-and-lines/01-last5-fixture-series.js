@@ -1,5 +1,5 @@
 /* PART of index.html. */
-function bb710FixtureSeries(mk, limit) {
+function bbLast5FixtureSeries(mk, limit) {
 const root = typeof AppState !== "undefined" && AppState.context && AppState.context.data;
 if (!root) return {
 A: null,
@@ -71,7 +71,7 @@ h2h: null,
 sameEventSample: true
 };
 }
-function bb710LastOwnHalfRows(teamId, cut, limit) {
+function bbLast5LastOwnHalfRows(teamId, cut, limit) {
 const root = typeof AppState !== "undefined" && AppState.context && AppState.context.data;
 const side = teamId === "A" || teamId === "B" ? teamId : "";
 if (!root || !side) return null;

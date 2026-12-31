@@ -52,7 +52,7 @@ if (bbMeetingFailed(allGames, tA, tB)) Object.defineProperty(_kblRes, "bbIncompl
 return _kblRes;
 }
 function bbMeetingFailed(games, a, b) {
-return (games || []).some(g => g && g.detailFailed === true && Date.parse(g.date || g.gameDate || "") >= bb710H2HFromMs() && [ g.home && g.home.code, g.away && g.away.code ].map(String).sort().join() === [ a, b ].map(String).sort().join());
+return (games || []).some(g => g && g.detailFailed === true && Date.parse(g.date || g.gameDate || "") >= bbLast5H2HFromMs() && [ g.home && g.home.code, g.away && g.away.code ].map(String).sort().join() === [ a, b ].map(String).sort().join());
 }
 function resolveKblTeamCode(nameOrCode, clubs, allGames) {
 const raw = String(nameOrCode || "").trim();

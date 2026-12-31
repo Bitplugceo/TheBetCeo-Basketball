@@ -161,7 +161,7 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 <details>
 <summary><b>05. Games of the day and betting lines</b> (23)</summary>
 
-- [parts/05-games-and-lines/01-710-fixture-series.js](parts/05-games-and-lines/01-710-fixture-series.js)
+- [parts/05-games-and-lines/01-last5-fixture-series.js](parts/05-games-and-lines/01-last5-fixture-series.js)
 - [parts/05-games-and-lines/02-sporty-phrases.js](parts/05-games-and-lines/02-sporty-phrases.js)
 - [parts/05-games-and-lines/03-sporty-match-event.js](parts/05-games-and-lines/03-sporty-match-event.js)
 - [parts/05-games-and-lines/04-sporty-main-line.js](parts/05-games-and-lines/04-sporty-main-line.js)
@@ -190,11 +190,11 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 <details>
 <summary><b>06. Last matches (form) and head to head</b> (40)</summary>
 
-- [parts/06-form-and-meetings/01-710-h2h-team-ids.js](parts/06-form-and-meetings/01-710-h2h-team-ids.js)
-- [parts/06-form-and-meetings/02-710-series.js](parts/06-form-and-meetings/02-710-series.js)
-- [parts/06-form-and-meetings/03-710-h2h.js](parts/06-form-and-meetings/03-710-h2h.js)
-- [parts/06-form-and-meetings/04-710-h2h-margins.js](parts/06-form-and-meetings/04-710-h2h-margins.js)
-- [parts/06-form-and-meetings/05-710-h2h-qualification.js](parts/06-form-and-meetings/05-710-h2h-qualification.js)
+- [parts/06-form-and-meetings/01-last5-h2h-team-ids.js](parts/06-form-and-meetings/01-last5-h2h-team-ids.js)
+- [parts/06-form-and-meetings/02-last5-series.js](parts/06-form-and-meetings/02-last5-series.js)
+- [parts/06-form-and-meetings/03-last5-h2h.js](parts/06-form-and-meetings/03-last5-h2h.js)
+- [parts/06-form-and-meetings/04-last5-h2h-margins.js](parts/06-form-and-meetings/04-last5-h2h-margins.js)
+- [parts/06-form-and-meetings/05-last5-h2h-qualification.js](parts/06-form-and-meetings/05-last5-h2h-qualification.js)
 - [parts/06-form-and-meetings/06-bb-h2h-final-evaluate.js](parts/06-form-and-meetings/06-bb-h2h-final-evaluate.js)
 - [parts/06-form-and-meetings/07-build-opponent-period-context.js](parts/06-form-and-meetings/07-build-opponent-period-context.js)
 - [parts/06-form-and-meetings/08-qx-league-sample.js](parts/06-form-and-meetings/08-qx-league-sample.js)
@@ -249,11 +249,11 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 
 - [parts/08-engine/01-wnba-family-and-math.js](parts/08-engine/01-wnba-family-and-math.js)
 - [parts/08-engine/02-signal-model-params.js](parts/08-engine/02-signal-model-params.js)
-- [parts/08-engine/03-710-cutoff-ms.js](parts/08-engine/03-710-cutoff-ms.js)
-- [parts/08-engine/04-710-gate-rows-from-games.js](parts/08-engine/04-710-gate-rows-from-games.js)
-- [parts/08-engine/05-710-box-fallback.js](parts/08-engine/05-710-box-fallback.js)
-- [parts/08-engine/06-710-margin-qualification.js](parts/08-engine/06-710-margin-qualification.js)
-- [parts/08-engine/07-710-apply-gate.js](parts/08-engine/07-710-apply-gate.js)
+- [parts/08-engine/03-last5-cutoff-ms.js](parts/08-engine/03-last5-cutoff-ms.js)
+- [parts/08-engine/04-last5-gate-rows-from-games.js](parts/08-engine/04-last5-gate-rows-from-games.js)
+- [parts/08-engine/05-last5-box-fallback.js](parts/08-engine/05-last5-box-fallback.js)
+- [parts/08-engine/06-last5-margin-qualification.js](parts/08-engine/06-last5-margin-qualification.js)
+- [parts/08-engine/07-last5-apply-gate.js](parts/08-engine/07-last5-apply-gate.js)
 - [parts/08-engine/08-eval-for-pick.js](parts/08-engine/08-eval-for-pick.js)
 - [parts/08-engine/09-per-val.js](parts/08-engine/09-per-val.js)
 - [parts/08-engine/10-fixture-start-ms.js](parts/08-engine/10-fixture-start-ms.js)
@@ -459,7 +459,7 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 
 - [parts/ORDER-shared-bb-evidence-engine.js](parts/ORDER-shared-bb-evidence-engine.js)
 - [parts/13-background-brain/01-shadow-slate-guard.js](parts/13-background-brain/01-shadow-slate-guard.js)
-- [parts/13-background-brain/02-710-shadow-log-veto.js](parts/13-background-brain/02-710-shadow-log-veto.js)
+- [parts/13-background-brain/02-last5-shadow-log-veto.js](parts/13-background-brain/02-last5-shadow-log-veto.js)
 - [parts/13-background-brain/03-resolve-team-venue-is-home.js](parts/13-background-brain/03-resolve-team-venue-is-home.js)
 - [parts/13-background-brain/04-shadow-veto-lab.js](parts/13-background-brain/04-shadow-veto-lab.js)
 - [parts/13-background-brain/05-point-in-time-window.js](parts/13-background-brain/05-point-in-time-window.js)
@@ -520,7 +520,7 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 
 - [parts/16-debug/01-cloudflare-count.js](parts/16-debug/01-cloudflare-count.js)
 - [parts/16-debug/02-early-debug.js](parts/16-debug/02-early-debug.js)
-- [parts/16-debug/03-710-build-form-window-diagnostics.js](parts/16-debug/03-710-build-form-window-diagnostics.js)
+- [parts/16-debug/03-last5-build-form-window-diagnostics.js](parts/16-debug/03-last5-build-form-window-diagnostics.js)
 - [parts/16-debug/04-classify-engine-diagnostic.js](parts/16-debug/04-classify-engine-diagnostic.js)
 - [parts/16-debug/05-loss-forensics.js](parts/16-debug/05-loss-forensics.js)
 - [parts/16-debug/06-tracker-debug.js](parts/16-debug/06-tracker-debug.js)

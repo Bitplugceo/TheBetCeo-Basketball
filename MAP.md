@@ -134,7 +134,7 @@ The big files `index.html`, `new-worker.js`, `shared/bb-evidence-engine.js` are 
 
 | No. | File | Lines | What stands in it | Works with | Audit |
 |---|---|---|---|---|---|
-| 100 | `parts/05-games-and-lines/01-710-fixture-series.js` | 92 | bb710FixtureSeries, bb710LastOwnHalfRows, root, periods, quarterMarket, take, value, q and 11 more | 8, 122, 124, 129, 240, 279 | open |
+| 100 | `parts/05-games-and-lines/01-last5-fixture-series.js` | 92 | bbLast5FixtureSeries, bbLast5LastOwnHalfRows, root, periods, quarterMarket, take, value, q and 11 more | 8, 122, 124, 129, 240, 279 | open |
 | 101 | `parts/05-games-and-lines/02-sporty-phrases.js` | 101 | bbStoreIndex, bbNormTeam, bbNameScore, s, games, raw, reg, idx and 8 more | 102, 129, 134, 136, 175, 176, 233, 246, 386, 408 | open |
 | 102 | `parts/05-games-and-lines/03-sporty-match-event.js` 🔒 | 288 | bbSportyDice, bbSportyCover, bbSportyNameScore2, bbStrictTeamNameMatch, bbGameSides, bbSportyLeagueBoost, bbSportyMatchEvent, wrongLeagueGender and 58 more | 42, 74, 80, 88, 101, 105, 111, 115, 120, 458 | open |
 | 103 | `parts/05-games-and-lines/04-sporty-main-line.js` 🔒 | 260 | bbSportyOutcomePrices, bbSportyOutcomeIds, bbSportyOutcomeSide, bbSportySidePrices, bbSportyIsEstimatedMarket, bbSportyMainLine, bbSportyPickLine, bbPickSide and 29 more | 36, 104, 105, 112, 116, 118, 119, 168, 341, 383 | open |
@@ -162,11 +162,11 @@ The big files `index.html`, `new-worker.js`, `shared/bb-evidence-engine.js` are 
 
 | No. | File | Lines | What stands in it | Works with | Audit |
 |---|---|---|---|---|---|
-| 123 | `parts/06-form-and-meetings/01-710-h2h-team-ids.js` | 162 | bb710H2HFromMs, bb710H2HTeamIds, bb710PrerequisiteReason, bb710RegulationRows, bb710FtSeries, league, pair, root and 36 more | 8, 12, 13, 36, 50, 54, 70, 124, 137, 170 | open |
-| 124 | `parts/06-form-and-meetings/02-710-series.js` | 63 | bb710TeamTotalSeries, bb710Series, cut, ar, rows, S, teamA | 100, 123, 126, 129, 170 | open |
-| 125 | `parts/06-form-and-meetings/03-710-h2h.js` | 132 | bbH2HGateRowCompetitionVerified, bbH2HPossible, bb710H2H, rawLeague, rawCurrent, league, current, ids and 21 more | 8, 12, 36, 54, 56, 122, 126, 128, 147, 170 | open |
-| 126 | `parts/06-form-and-meetings/04-710-h2h-margins.js` | 123 | bb710FormSeries, bb710H2HMargins, bb710EvaluateMargin, S, out, fb, have, alt and 15 more | 8, 12, 56, 70, 122, 123, 125, 147, 170, 174 | open |
-| 127 | `parts/06-form-and-meetings/05-710-h2h-qualification.js` | 46 | bb710H2HQualification, rows, values, n, c, hits, decided, requiredHits | 170, 174, 233 | open |
+| 123 | `parts/06-form-and-meetings/01-last5-h2h-team-ids.js` | 162 | bbLast5H2HFromMs, bbLast5H2HTeamIds, bbLast5PrerequisiteReason, bbLast5RegulationRows, bbLast5FtSeries, league, pair, root and 36 more | 8, 12, 13, 36, 50, 54, 70, 124, 137, 170 | open |
+| 124 | `parts/06-form-and-meetings/02-last5-series.js` | 63 | bbLast5TeamTotalSeries, bbLast5Series, cut, ar, rows, S, teamA | 100, 123, 126, 129, 170 | open |
+| 125 | `parts/06-form-and-meetings/03-last5-h2h.js` | 132 | bbH2HGateRowCompetitionVerified, bbH2HPossible, bbLast5H2H, rawLeague, rawCurrent, league, current, ids and 21 more | 8, 12, 36, 54, 56, 122, 126, 128, 147, 170 | open |
+| 126 | `parts/06-form-and-meetings/04-last5-h2h-margins.js` | 123 | bbLast5FormSeries, bbLast5H2HMargins, bbLast5EvaluateMargin, S, out, fb, have, alt and 15 more | 8, 12, 56, 70, 122, 123, 125, 147, 170, 174 | open |
+| 127 | `parts/06-form-and-meetings/05-last5-h2h-qualification.js` | 46 | bbLast5H2HQualification, rows, values, n, c, hits, decided, requiredHits | 170, 174, 233 | open |
 | 128 | `parts/06-form-and-meetings/06-bb-h2h-final-evaluate.js` | 367 | bbH2HFinalFin, bbH2HFinalQ4, bbH2HFinalFT, bbH2HFinalRowValue, bbH2HCurrentFixtureEventIds, bbH2HFinalMeetings, bbH2HFinalManual, bbH2HFinalObservations and 58 more | 8, 12, 56, 108, 122, 125, 147, 154, 170, 174 | open |
 | 129 | `parts/06-form-and-meetings/07-build-opponent-period-context.js` | 265 | bbBuildOpponentPeriodContext, seasonKeyOf, addTeam, bbOpponentPreviousSeasonKey, bbOpponentAdjustedPeriodValue, ctx, keys, seenByMarket and 46 more | 1, 100, 101, 104, 122, 123, 124, 132, 136, 176 | open |
 | 130 | `parts/06-form-and-meetings/08-qx-league-sample.js` | 226 | bbQxIsKey, bbQxName, bbQxRec4, bbQxGame, bbQxCurrentCompetitionIdentity, bbQxSameComp, bbQxTeamGames, bbQxLeagueSample and 34 more | 8, 47, 52, 54, 55, 122, 129, 132, 137, 368 | open |
@@ -219,11 +219,11 @@ The big files `index.html`, `new-worker.js`, `shared/bb-evidence-engine.js` are 
 |---|---|---|---|---|---|
 | 168 | `parts/08-engine/01-wnba-family-and-math.js` | 118 | bbStrictFinite, cleanSeries, _bbErfc, _normalCdf, BB_WNBA_FAMILY, text, x2, f and 7 more | 12, 34, 35, 36, 44, 54, 135, 169, 191, 217 | open |
 | 169 | `parts/08-engine/02-signal-model-params.js` | 190 | bbPickDir, bbAttachPlayReasons, bbSignalBucket, bbSignalModelParams, bbUnsupportedSplitSettlementLine, bbResolveKnownPushProbability, bbConditionalWinProbability, bbSignalOutcomeProbabilities and 47 more | 54, 116, 168, 175, 195, 197, 200, 225, 226, 374 | open |
-| 170 | `parts/08-engine/03-710-cutoff-ms.js` | 97 | bbH2HHides, bb710FormCheck, bb710MarginFormCheck, bb710H2HRequiredHits, bb710Parse, bb710Value, bb710Valid, bb710Count and 17 more | 12, 123, 125, 126, 127, 128, 148, 153, 154, 174 | open |
-| 171 | `parts/08-engine/04-710-gate-rows-from-games.js` | 131 | bbQuartersOf, bbQuartersFromArr, bb710FillQuarterBoxes, bbH2HStrictScoreInt, bbH2HValidatedQuarterPair, bb710GateRowsFromGames, q, v and 19 more | 12, 54, 67, 68, 70, 74, 78, 80, 148, 154 | open |
-| 172 | `parts/08-engine/05-710-box-fallback.js` | 48 | bb710BoxNums, bb710BoxPair, bb710BoxFallback, e, x, w, out, p and 3 more | 126, 128, 170 | open |
-| 173 | `parts/08-engine/06-710-margin-qualification.js` | 51 | bb710MarginQualification, rows, margins, n, hits, v, decided, requiredHits | 170, 174, 233 | open |
-| 174 | `parts/08-engine/07-710-apply-gate.js` | 112 | bb710H2HGap, bb710ApplyGate, g, old, y, mk, pickText, directionMatch and 13 more | 8, 44, 88, 126, 127, 128, 148, 170, 190, 383 | open |
+| 170 | `parts/08-engine/03-last5-cutoff-ms.js` | 97 | bbH2HHides, bbLast5FormCheck, bbLast5MarginFormCheck, bbLast5H2HRequiredHits, bbLast5Parse, bbLast5Value, bbLast5Valid, bbLast5Count and 17 more | 12, 123, 125, 126, 127, 128, 148, 153, 154, 174 | open |
+| 171 | `parts/08-engine/04-last5-gate-rows-from-games.js` | 131 | bbQuartersOf, bbQuartersFromArr, bbLast5FillQuarterBoxes, bbH2HStrictScoreInt, bbH2HValidatedQuarterPair, bbLast5GateRowsFromGames, q, v and 19 more | 12, 54, 67, 68, 70, 74, 78, 80, 148, 154 | open |
+| 172 | `parts/08-engine/05-last5-box-fallback.js` | 48 | bbLast5BoxNums, bbLast5BoxPair, bbLast5BoxFallback, e, x, w, out, p and 3 more | 126, 128, 170 | open |
+| 173 | `parts/08-engine/06-last5-margin-qualification.js` | 51 | bbLast5MarginQualification, rows, margins, n, hits, v, decided, requiredHits | 170, 174, 233 | open |
+| 174 | `parts/08-engine/07-last5-apply-gate.js` | 112 | bbLast5H2HGap, bbLast5ApplyGate, g, old, y, mk, pickText, directionMatch and 13 more | 8, 44, 88, 126, 127, 128, 148, 170, 190, 383 | open |
 | 175 | `parts/08-engine/08-eval-for-pick.js` | 76 | bbEvalForPick, bbPlayReasonText, bbStoreLoad, bbLsChars, mk, lg, edge, ctx and 8 more | 12, 101, 116, 144, 168, 169, 183, 193, 194, 225 | open |
 | 176 | `parts/08-engine/09-per-val.js` | 62 | bbIsOtEvent, bbSeasonKeyOf, bbPerVal, ft, p, g, reg, qIndex and 5 more | 5, 70, 87, 101, 129, 130, 136, 171, 304, 368 | open |
 | 177 | `parts/08-engine/10-fixture-start-ms.js` | 81 | relabel, bbCurLeague, bbFixtureStartMs, _origErr, _inHook, _args, _msg, a and 7 more | 47, 102, 106, 108, 120, 209, 355, 394 | open |
@@ -424,7 +424,7 @@ The big files `index.html`, `new-worker.js`, `shared/bb-evidence-engine.js` are 
 |---|---|---|---|---|---|
 | 348 | `parts/ORDER-shared-bb-evidence-engine.js` | 11 |  | 287, 298 | open |
 | 349 | `parts/13-background-brain/01-shadow-slate-guard.js` | 91 | bbShadowSlateGuard, markedUpload, allowed, workerRoute, unneeded, on, nativeFetch, verifyingOnly and 12 more | 1, 3, 7, 112, 118, 120, 260, 368, 370, 371 | open |
-| 350 | `parts/13-background-brain/02-710-shadow-log-veto.js` | 63 | bb710ShadowMarginSide, bb710ShadowLogVeto, roleA, pickA, form, entry, h2h, pickText and 2 more | 108, 122, 168, 170, 174, 189, 190, 233 | open |
+| 350 | `parts/13-background-brain/02-last5-shadow-log-veto.js` | 63 | bbLast5ShadowMarginSide, bbLast5ShadowLogVeto, roleA, pickA, form, entry, h2h, pickText and 2 more | 108, 122, 168, 170, 174, 189, 190, 233 | open |
 | 351 | `parts/13-background-brain/03-resolve-team-venue-is-home.js` 🔒 | 212 | bbPackFetchPair, bbSlateResetForLeague, bbSlateCollect, bbSlateEligible, bbSlateFetch, bbPreloadSlate, bbPackTouch, bbSlateTimer and 26 more | 3, 7, 36, 48, 53, 58, 59, 60, 62, 72 | open |
 | 352 | `parts/13-background-brain/04-shadow-veto-lab.js` | 105 | esc, readArr, agg, stats, table, renderTab, a, settled and 17 more | 190, 339, 342, 343, 368 | open |
 | 353 | `parts/13-background-brain/05-point-in-time-window.js` | 266 | spendAlpha, num, isMs, lower, normName, mean, sd, round and 19 more | 47, 54, 56, 298, 334, 354, 357, 358, 359, 363 | open |
@@ -482,7 +482,7 @@ The big files `index.html`, `new-worker.js`, `shared/bb-evidence-engine.js` are 
 |---|---|---|---|---|---|
 | 391 | `parts/16-debug/01-cloudflare-count.js` | 17 | bbUsageFmt, bbUsageBadgeHtml, bbUsageRefresh, g_bbUsage | 3, 120, 185, 377, 381, 397 | open |
 | 392 | `parts/16-debug/02-early-debug.js` | 78 | earlyEngineDebug, replay, bbToDate12, bbFmt12Time, bbFmt12DateTime, queue, attempts, BB_MON_SHORT and 13 more | 1, 8, 47, 62, 63, 149, 169, 191, 195, 216 | open |
-| 393 | `parts/16-debug/03-710-build-form-window-diagnostics.js` | 49 | bb710BuildFormWindowDiagnostics, dirWord, S, summarize, seen, valid, isRecord, value and 2 more | 1, 123, 129, 153, 170, 174, 238, 274, 279, 303 | open |
+| 393 | `parts/16-debug/03-last5-build-form-window-diagnostics.js` | 49 | bbLast5BuildFormWindowDiagnostics, dirWord, S, summarize, seen, valid, isRecord, value and 2 more | 1, 123, 129, 153, 170, 174, 238, 274, 279, 303 | open |
 | 394 | `parts/16-debug/04-classify-engine-diagnostic.js` | 140 | bbEngineDiagnosticContext, bbClassifyEngineDiagnostic, bbEngineDiagnosticSignature, bbCaptureEngineErrorNote, out, ls, fs, opt and 13 more | 7, 8, 56, 58, 66, 87, 104, 112, 383, 398 | open |
 | 395 | `parts/16-debug/05-loss-forensics.js` | 99 | bbLossForensics, fin, wilsonLow, p, out, list, plays, cats and 10 more | 168, 285, 330, 334, 335 | open |
 | 396 | `parts/16-debug/06-tracker-debug.js` | 63 | isTrackerPicksView, isTrackerReportView, isTrackerDebugView, isTrackerConfigsView, isTrackerHealthView, trackerDebug, renderTrackerDebugPanel, stamp and 8 more | 8, 9, 216, 238, 241, 243, 250, 397, 398, 400 | open |

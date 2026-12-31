@@ -23,7 +23,7 @@ contextContinuityStatus: "NOT_SUPPLIED_BY_CURRENT_HISTORY_FEEDS"
 }
 function bbValidatedH2HFallback(marketKey, context) {
 try {
-const ctx = context || {}, cut = Number.isFinite(Number(ctx.asOfMs)) ? Number(ctx.asOfMs) : bb710CutoffMs(), from = bb710H2HFromMs();
+const ctx = context || {}, cut = Number.isFinite(Number(ctx.asOfMs)) ? Number(ctx.asOfMs) : bbLast5CutoffMs(), from = bbLast5H2HFromMs();
 const targetPair = ctx.targetPair && ctx.targetPair.verified ? ctx.targetPair : null;
 const targetCompetition = String(ctx.competitionId || "").trim();
 const asOfScoped = Number.isFinite(Number(ctx.asOfMs));
@@ -176,7 +176,7 @@ A: [],
 B: []
 };
 }
-const _h2hFromMs = bb710H2HFromMs();
+const _h2hFromMs = bbLast5H2HFromMs();
 if (Number.isFinite(_h2hFromMs)) games = games.filter(g => {
 const ms = bbParseEventTimeMs(g?.date);
 return Number.isFinite(ms) && ms >= _h2hFromMs;

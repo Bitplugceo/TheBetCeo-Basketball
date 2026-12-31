@@ -71,7 +71,7 @@ if (!p) return [];
 const noPlay = !p.pick || p.pick === "NO PLAY" || p.pick === "NaN", more = [];
 const g = typeof bbCanonicalPredictionGrade === "function" ? bbCanonicalPredictionGrade(p) : bbNormalizeGradeLabel(p.confidence || p.confidenceGrade || "");
 let why1 = ""; if (noPlay) { try { why1 = String(typeof humanizeNoPlayReason === "function" ? humanizeNoPlayReason(p) : ""); } catch (_hr) { why1 = ""; } }
-const st = p.sevenTen, h = st && st.h2h;
+const st = p.lastFive, h = st && st.h2h;
 const mk = String(p.marketKey || "").toLowerCase(), side = MoreMarkets.has(mk) && MoreMarkets.def(mk).kind === "hcp", sided = mk === "winner" || mk === "handicap" || side, A = nameA && (nameA !== "—" && nameA !== "NaN") ? nameA : "Team A", B = nameB && (nameB !== "—" && nameB !== "NaN") ? nameB : "Team B";
 const proj = Number(p.marginProjection != null && sided ? p.marginProjection : p.proj != null ? p.proj : p.projection);
 const line = bbStrictFinite(p.line) ? Number(p.line) : bbStrictFinite(p.displayLineUsed) ? Number(p.displayLineUsed) : NaN;

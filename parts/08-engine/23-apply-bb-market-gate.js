@@ -5,7 +5,7 @@ picks.forEach(p => {
 try {
 if (!p || !p.marketKey || p.pick === "NO PLAY" || (p.pick === "—" || p.pick === "NaN")) return;
 const originalCandidatePick = p.pick;
-if (bb710ApplyGate(p, rawMarketInputs)) {
+if (bbLast5ApplyGate(p, rawMarketInputs)) {
 if (p.pick === "NO PLAY" || p.noPlay === true) {
 p.blockedPick = p.blockedPick || originalCandidatePick;
 p.marketIntegrityExpected = true;
@@ -62,11 +62,11 @@ baitAligned: false
 if (wstatus === "BLOCK") {
 const _why = mk.toUpperCase() + " VOL BLOCK: " + wsig.filter(x => x.level === "BLOCK").map(x => x.note).join("; ");
 let _mi = null;
-try { _mi = typeof bb710EvaluateMargin === "function" ? bb710EvaluateMargin(p, mk) : null; } catch (_miErr) {}
+try { _mi = typeof bbLast5EvaluateMargin === "function" ? bbLast5EvaluateMargin(p, mk) : null; } catch (_miErr) {}
 p.blockedPick = p.pick;
 forcePickNoPlayWithNote(p, _why);
 try {
-const _team = _mi && _mi.info && _mi.info.pickTeam, _side = _team && typeof bb710ShadowMarginSide === "function" ? bb710ShadowMarginSide(_team) : "";
+const _team = _mi && _mi.info && _mi.info.pickTeam, _side = _team && typeof bbLast5ShadowMarginSide === "function" ? bbLast5ShadowMarginSide(_team) : "";
 const _line = _team ? (_team === "A" ? 1 : -1) * Number(_mi.info.line || 0) : NaN;
 if (_side && bbStrictFinite(_line) && typeof bbShadowLog === "function") bbShadowLog({
 ts: Date.now(),

@@ -137,7 +137,7 @@ strictL5: {
 status: _bbStrictL5.status,
 seasonId: _bbStrictL5.seasonId,
 seasonResolution: _bbSeasonResolution,
-required: 10,
+required: 5,
 windowSize: _bbStrictL5.window.length,
 currentSeasonRefs: _bbStrictL5.currentSeasonGames,
 otherSeasonRefs: _bbStrictL5.previousSeasonGames,

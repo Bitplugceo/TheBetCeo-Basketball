@@ -249,8 +249,8 @@ p3HistoryIdentityStatus: "AMBIGUOUS_COMPETITION"
 }
 }, "A") === "");
 const selected = bbP3SelectValidatedHistory(values, dates, tags, root, 5, "ft", "team-1", "comp-1");
-check("validated history returns every eligible game up to ten, newest first", () => selected.length === 8 && selected[0] === 100 && selected[7] === 107 && selected.__bbP3Eligible === true);
-check("history selector records the ten-game maximum", () => selected.__bbP3Meta.requestedLimit === 10 && selected.__bbP3Meta.selectedCount === 8 && selected.__bbP3Meta.uniqueValidatedCount === 8);
+check("validated history returns every eligible game up to five, newest first", () => selected.length === 5 && selected[0] === 100 && selected[4] === 104 && selected.__bbP3Eligible === true);
+check("history selector records the five-game maximum", () => selected.__bbP3Meta.requestedLimit === 5 && selected.__bbP3Meta.selectedCount === 5 && selected.__bbP3Meta.uniqueValidatedCount === 8);
 check("fewer than five valid games remain partial without fabricated rows", () => bbP3SelectValidatedHistory(values.slice(0, 3), dates.slice(0, 3), tags.slice(0, 3), root, 5, "ft", "team-1", "comp-1").length === 3);
 check("future events are excluded", () => bbP3SelectValidatedHistory([ 99 ], [ new Date(cutoff + 1e3).toISOString() ], [ {
 ...tags[0],
@@ -428,7 +428,7 @@ window.__BB_RUN_MATH_TESTS__ = function __BB_RUN_MATH_TESTS__() {
 const fails = [];
 const shadowBefore = localStorage.getItem("BB_SHADOW_BLOCKED");
 const h2hCheck = (line, dir, h2h) => {
-const q = bb710H2HQualification(h2h, line, dir);
+const q = bbLast5H2HQualification(h2h, line, dir);
 return { ok: q.status !== "FAIL", info: { H2H: q } };
 };
 if (FIXED_BLEND.offenseWeight !== .5) fails.push("offenseWeight must be 0.50");
@@ -634,7 +634,7 @@ bFTH2H: [ 999, 999, 999 ]
 }, {
 h2hGames: [],
 league: "nba"
-}).A.length === 0 && bb710H2H("ft") === null, "typed H2H boxes never feed the projection or the retired hit-count gate");
+}).A.length === 0 && bbLast5H2H("ft") === null, "typed H2H boxes never feed the projection or the retired hit-count gate");
 const _T = Date.now() / 1e3 - 86400 * 30;
 window.__h2hGateRows = [ 0, 1, 2 ].map(i => ({
 id: "r" + i,
@@ -660,7 +660,7 @@ bFTH2H: [ 999 ]
 }, {
 h2hGames: [],
 league: "nba"
-}).A) === "[100,101,102]" && bb710H2H("ft").length === 3, "projection and gate read the same validated H2H rows");
+}).A) === "[100,101,102]" && bbLast5H2H("ft").length === 3, "projection and gate read the same validated H2H rows");
 } finally {
 window.__h2hGateRows = _sgr; selectedTeamIds.A = _ta0; selectedTeamIds.B = _tb0;
 window.__h2hEntryCache = _sec;
@@ -1198,7 +1198,7 @@ const _sg = window.__h2hGateRows, _se = window.__h2hEntryCache, _ta = selectedTe
 try {
 selectedTeamIds.A = "H2H-T-A";
 selectedTeamIds.B = "H2H-T-B";
-const _cut = bb710CutoffMs(), _ts = _cut - 864e5, mkRows = row => Array.from({
+const _cut = bbLast5CutoffMs(), _ts = _cut - 864e5, mkRows = row => Array.from({
 length: 5
 }, (_, i) => Object.assign({
 id: "h2-" + i,
@@ -1217,17 +1217,17 @@ aH1: 50,
 bH1: 45,
 hasH1: true
 });
-const _derived = bb710H2H("h2");
+const _derived = bbLast5H2H("h2");
 window.__h2hGateRows = mkRows({
 aH2: 26,
 bH2: 21
 });
-const _direct = bb710H2H("h2");
+const _direct = bbLast5H2H("h2");
 window.__h2hGateRows = mkRows({
 aQ: [ 20, 24, 26, 30 ],
 bQ: [ 20, 23, 21, 26 ]
 });
-const _q = bb710H2H("h2");
+const _q = bbLast5H2H("h2");
 const _missingNewest = mkRows({
 aH2: 26,
 bH2: 21
@@ -1244,7 +1244,7 @@ teamBId: "H2H-T-B",
 __bbH2HSelectedCompetitionIds: []
 };
 window.__h2hGateRows = _missingNewest;
-const _strictNewest = bb710H2H("h2");
+const _strictNewest = bbLast5H2H("h2");
 assert((_derived === null || Array.isArray(_derived) && _derived.length === 0) && _direct && _direct.length === 5 && _direct[0].value === 47 && _q && _q.length === 5 && _q[0].value === 103 && _strictNewest && _strictNewest.length === 4, "2H H2H uses direct H2 or verified Q3+Q4, never infers FT minus 1H, and skips a meeting with missing 2H data");
 } finally {
 window.__h2hGateRows = _sg;
@@ -1255,7 +1255,7 @@ selectedTeamIds.B = _tb;
 }
 {
 {
-const _rows = bb710GateRowsFromGames([ {
+const _rows = bbLast5GateRowsFromGames([ {
 id: "two-half-1",
 date: "2026-11-10T00:00:00Z",
 teamAId: "A",
@@ -1275,7 +1275,7 @@ assert(getLeagueFetchRulesForLeague(" USA_COLLEGE_BASKETBALL_CROWN ") === getLea
 assert(!getAllowedMarketsForLeague("__audit_unknown_format__").has("q1") && !getAllowedMarketsForLeague("__audit_unknown_format__").has("h1") && !getAllowedMarketsForLeague("__audit_unknown_format__").has("h1_team_a") && !getLeagueMarketEligibility("__audit_unknown_format__", "h1").playable && getAllowedMarketsForLeague("nba").has("h1") && getAllowedMarketsForLeague("USA_COLLEGE_BASKETBALL_CROWN").has("h1") && !getAllowedMarketsForLeague("USA_COLLEGE_BASKETBALL_CROWN").has("q1"), "unknown period format fails closed across UI/calculation eligibility while verified halves and quarters remain properly distinguished");
 assert([ ...getAllowedMarketsForLeague("ncaa") ].sort().join(",") === [ "ft", "h1", "h2", "team_a", "team_b", "handicap", "w_ou" ].concat(MoreMarkets.allowed(2)).sort().join(",") && getAllowedMarketsForLeague("ncaa").has("h2") && !getAllowedMarketsForLeague("ncaa").has("h1_team_a") && getAllowedMarketsForLeague("ncaaw").has("h2"), "NCAA men's market contract includes independent regulation 2H while preserving existing exclusions for 1H team totals and quarters; NCAA women's retains 2H");
 assert(bbNoDataResultsHtml("audit", "ncaa").includes("FT Total") && bbNoDataResultsHtml("audit", "ncaa").includes("1H Total") && bbNoDataResultsHtml("audit", "ncaa").includes("2H Total") && !bbNoDataResultsHtml("audit", "ncaa").includes("Team A 1H"), "NCAA men's no-data output includes independent regulation 2H and excludes unsupported 1H team-total markets");
-assert(bbResolveRecencyWeights(null, "nba", "ft").length === BB_LIVE_FORM_WINDOW && bbResolveRecencyWeights([ 1.35, 1.2, 1.05, .9 ], "nba", "ft").every(w => w === 1), "Priority 3 ignores legacy recency profiles and returns equal weights for the ten-game Last-5 horizon");
+assert(bbResolveRecencyWeights(null, "nba", "ft").length === BB_LIVE_FORM_WINDOW && bbResolveRecencyWeights([ 1.35, 1.2, 1.05, .9 ], "nba", "ft").every(w => w === 1), "Priority 3 ignores legacy recency profiles and returns equal weights for the last-five horizon");
 assert(!bbSettleGate({
 marketKey: "h1",
 league: "__audit_unknown_format__"
@@ -1292,7 +1292,7 @@ league: "wnba"
 }, {
 competitors: []
 }, false).ok, "settlement shares verified period/league-market eligibility and blocks unknown or unsupported markets");
-assert(bb710Valid([ 0, 20, NaN, -1, null, "", "0x10", "1e2", true ]).join(",") === "0,20", "historical numeric validation accepts legitimate zero and rejects missing, malformed, non-finite and negative scores");
+assert(bbLast5Valid([ 0, 20, NaN, -1, null, "", "0x10", "1e2", true ]).join(",") === "0,20", "historical numeric validation accepts legitimate zero and rejects missing, malformed, non-finite and negative scores");
 {
 const h = [ 220, 220, 220, 200, 200 ];
 const pass = h2hCheck(210.5, "OVER", h);
@@ -1461,12 +1461,12 @@ const _wipe = String(bbWipeMatchState), _fixture = String(pickFixture), _provide
 assert(_wipe.indexOf("h2Market") >= 0 && _fixture.indexOf('"h2Market"') >= 0 && _provider.indexOf('"h2Market"') >= 0, "match wipe, fixture selection and provider setup all clear the 2H combined line to prevent stale-market reuse");
 }
 {
-const oldCutoff = bb710CutoffMs, oldIds = bbQxTeamIds, oldEligibility = getLeagueMarketEligibility, oldH2H = bb710H2H, oldForm = bb710FormSeries;
+const oldCutoff = bbLast5CutoffMs, oldIds = bbQxTeamIds, oldEligibility = getLeagueMarketEligibility, oldH2H = bbLast5H2H, oldForm = bbLast5FormSeries;
 try {
-bb710FormSeries = function() {
+bbLast5FormSeries = function() {
 return { A: [ 220, 221, 222, 223, 224, 225, 200, 201, 202, 203 ], B: [ 220, 221, 222, 223, 224, 225, 226, 201, 202, 203 ] };
 };
-bb710CutoffMs = function() {
+bbLast5CutoffMs = function() {
 return Date.parse("2026-01-03T00:00:00Z");
 };
 bbQxTeamIds = function() {
@@ -1481,7 +1481,7 @@ playable: true,
 reason: ""
 };
 };
-bb710H2H = function() {
+bbLast5H2H = function() {
 return [ 220, 221, 222, 200, 200 ].map((value, i) => ({
 fixtureId: "h" + i,
 timestamp: 100 - i,
@@ -1498,16 +1498,16 @@ pick: "OVER 210.5",
 line: 210.5,
 league: "nba"
 };
-assert(bb710ApplyGate(noRecentData, raw) === false && noRecentData.pick === "OVER 210.5" && noRecentData.sevenTen.status === "PASS" && noRecentData.formWindowDiagnostics.status === "PASS" && noRecentData.sevenTen.form.A.hits === 5 && noRecentData.sevenTen.form.B.hits === 5 && noRecentData.sevenTen.form.A.decided === 5 && noRecentData.sevenTen.form.B.decided === 5, "3 of 5 meetings and 5 of the last 5 of both teams: the pick stays");
+assert(bbLast5ApplyGate(noRecentData, raw) === false && noRecentData.pick === "OVER 210.5" && noRecentData.lastFive.status === "PASS" && noRecentData.formWindowDiagnostics.status === "PASS" && noRecentData.lastFive.form.A.hits === 5 && noRecentData.lastFive.form.B.hits === 5 && noRecentData.lastFive.form.A.decided === 5 && noRecentData.lastFive.form.B.decided === 5, "3 of 5 meetings and 5 of the last 5 of both teams: the pick stays");
 const _form = (A, B) => {
-const was = bb710FormSeries;
-bb710FormSeries = () => ({ A: A, B: B });
-const c = { marketKey: "ft", pick: "OVER 210.5", line: 210.5, league: "nba" }, blocked = bb710ApplyGate(c, raw);
-bb710FormSeries = was;
+const was = bbLast5FormSeries;
+bbLast5FormSeries = () => ({ A: A, B: B });
+const c = { marketKey: "ft", pick: "OVER 210.5", line: 210.5, league: "nba" }, blocked = bbLast5ApplyGate(c, raw);
+bbLast5FormSeries = was;
 return { blocked: blocked, c: c };
 }, _o = (n, m) => Array(n).fill(220).concat(Array(m).fill(200));
-assert([ _form([ 200, 200, 200, 220, 220, 220, 220, 220, 220, 220 ], _o(5, 5)), _form(_o(5, 5), [ 200, 200, 200, 220, 220, 220, 220, 220, 220, 220 ]), _form(_o(3, 0), _o(5, 5)), _form(null, null) ].every(x => x.blocked === true && x.c.pick === "NO PLAY" && x.c.sevenTen.code === "FORM_FAIL" && x.c.sevenTen.h2h.status === "PASS"), "the meetings alone are not enough: 2 of the last 5 (older games cannot rescue it), or fewer than four decided games, is no play");
-bb710H2H = function() {
+assert([ _form([ 200, 200, 200, 220, 220, 220, 220, 220, 220, 220 ], _o(5, 5)), _form(_o(5, 5), [ 200, 200, 200, 220, 220, 220, 220, 220, 220, 220 ]), _form(_o(3, 0), _o(5, 5)), _form(null, null) ].every(x => x.blocked === true && x.c.pick === "NO PLAY" && x.c.lastFive.code === "FORM_FAIL" && x.c.lastFive.h2h.status === "PASS"), "the meetings alone are not enough: 2 of the last 5 (older games cannot rescue it), or fewer than four decided games, is no play");
+bbLast5H2H = function() {
 return [ 220, 221, 200, 200, 200 ].map((value, i) => ({
 fixtureId: "h" + i,
 timestamp: 100 - i,
@@ -1520,8 +1520,8 @@ pick: "OVER 210.5",
 line: 210.5,
 league: "nba"
 };
-assert(bb710ApplyGate(h2hFail, raw) === true && h2hFail.pick === "NO PLAY" && h2hFail.sevenTen.code === "H2H_SUPPORT_FAIL" && h2hFail.sevenTen.h2h.hits === 2, "five same-market H2H meetings below 3 of 5 remain a strict NO PLAY veto");
-bb710H2H = function() {
+assert(bbLast5ApplyGate(h2hFail, raw) === true && h2hFail.pick === "NO PLAY" && h2hFail.lastFive.code === "H2H_SUPPORT_FAIL" && h2hFail.lastFive.h2h.hits === 2, "five same-market H2H meetings below 3 of 5 remain a strict NO PLAY veto");
+bbLast5H2H = function() {
 return [ 220 ].map((value, i) => ({
 fixtureId: "h" + i,
 timestamp: 100 - i,
@@ -1534,9 +1534,9 @@ pick: "OVER 210.5",
 line: 210.5,
 league: "nba"
 };
-assert(bb710ApplyGate(shortH2H, raw) === false && shortH2H.pick === "OVER 210.5" && shortH2H.sevenTen.h2h.status === "UNAVAILABLE", "one same-market meeting says nothing: the recent form decides alone");
+assert(bbLast5ApplyGate(shortH2H, raw) === false && shortH2H.pick === "OVER 210.5" && shortH2H.lastFive.h2h.status === "UNAVAILABLE", "one same-market meeting says nothing: the recent form decides alone");
 const _hc = vals => {
-bb710H2H = function() {
+bbLast5H2H = function() {
 return vals.map((value, i) => ({
 fixtureId: "h" + i,
 timestamp: 100 - i,
@@ -1549,21 +1549,21 @@ pick: "OVER 210.5",
 line: 210.5,
 league: "nba"
 };
-const blocked = bb710ApplyGate(c, raw);
+const blocked = bbLast5ApplyGate(c, raw);
 return {
 blocked: blocked,
 c: c
 };
 };
 const a = _hc([ 220, 200 ]), b = _hc([ 200, 200 ]), c3 = _hc([ 220, 221, 200 ]), d3 = _hc([ 220, 200, 200 ]), e4 = _hc([ 220, 221, 222, 200 ]), f4 = _hc([ 220, 221, 200, 200 ]), g4 = _hc([ 220, 200, 200, 200 ]);
-assert([ c3, e4 ].every(x => x.blocked === false && x.c.pick === "OVER 210.5" && x.c.sevenTen.h2h.status === "PASS" && x.c.sevenTen.h2h.vetoApplied === true), "scaled H2H rule: 2/3 and 3/4 supporting meetings qualify the pick");
-assert([ a, b, d3, f4, g4 ].every(x => x.blocked === true && x.c.pick === "NO PLAY" && x.c.sevenTen.h2h.status === "FAIL" && x.c.sevenTen.h2h.vetoApplied === true), "scaled H2H rule: samples below 2/2, 2/3 or 3/4 support are a NO PLAY veto");
-assert([ a, b, c3, d3, e4, f4, g4 ].every(x => x.c.sevenTen.h2h.requiredHits === Math.min(Math.max(x.c.sevenTen.h2h.used - 1, 2), 3)), "the required support threshold scales with decided meetings (2 to 2, 3 to 2, 4 to 3) and caps at 3 of 5");
+assert([ c3, e4 ].every(x => x.blocked === false && x.c.pick === "OVER 210.5" && x.c.lastFive.h2h.status === "PASS" && x.c.lastFive.h2h.vetoApplied === true), "scaled H2H rule: 2/3 and 3/4 supporting meetings qualify the pick");
+assert([ a, b, d3, f4, g4 ].every(x => x.blocked === true && x.c.pick === "NO PLAY" && x.c.lastFive.h2h.status === "FAIL" && x.c.lastFive.h2h.vetoApplied === true), "scaled H2H rule: samples below 2/2, 2/3 or 3/4 support are a NO PLAY veto");
+assert([ a, b, c3, d3, e4, f4, g4 ].every(x => x.c.lastFive.h2h.requiredHits === Math.min(Math.max(x.c.lastFive.h2h.used - 1, 2), 3)), "the required support threshold scales with decided meetings (2 to 2, 3 to 2, 4 to 3) and caps at 3 of 5");
 const _pushAll = _hc([ 210.5, 210.5 ]);
-assert(_pushAll.blocked === false && _pushAll.c.pick === "OVER 210.5" && _pushAll.c.sevenTen.h2h.decided === 0 && _pushAll.c.sevenTen.h2h.reason === "FEWER_THAN_2_DECIDED_SAME_MARKET_MEETINGS_H2H_NOT_APPLIED", "meetings that all ended on the line say nothing: the recent form decides alone");
+assert(_pushAll.blocked === false && _pushAll.c.pick === "OVER 210.5" && _pushAll.c.lastFive.h2h.decided === 0 && _pushAll.c.lastFive.h2h.reason === "FEWER_THAN_2_DECIDED_SAME_MARKET_MEETINGS_H2H_NOT_APPLIED", "meetings that all ended on the line say nothing: the recent form decides alone");
 const _oneDecided = _hc([ 211, 210.5 ]);
-assert(_oneDecided.blocked === false && _oneDecided.c.pick === "OVER 210.5" && _oneDecided.c.sevenTen.h2h.decided === 1, "a push is left out: one meeting that decides says nothing, the recent form decides alone");
-bb710H2H = function() {
+assert(_oneDecided.blocked === false && _oneDecided.c.pick === "OVER 210.5" && _oneDecided.c.lastFive.h2h.decided === 1, "a push is left out: one meeting that decides says nothing, the recent form decides alone");
+bbLast5H2H = function() {
 return [ 220, 221, 222, 200, 200 ].map((value, i) => ({
 fixtureId: "h" + i,
 timestamp: 100 - i,
@@ -1576,20 +1576,20 @@ pick: "OVER 210.5",
 line: null,
 league: "nba"
 };
-assert(bb710ApplyGate(invalidLine, raw) === true && invalidLine.pick === "NO PLAY" && invalidLine.sevenTen.code === "LINE_INVALID", "strict H2H mode continues to reject invalid executable lines");
+assert(bbLast5ApplyGate(invalidLine, raw) === true && invalidLine.pick === "NO PLAY" && invalidLine.lastFive.code === "LINE_INVALID", "strict H2H mode continues to reject invalid executable lines");
 const noDirection = {
 marketKey: "ft",
 pick: "PLAY",
 line: 210.5,
 league: "nba"
 };
-assert(bb710ApplyGate(noDirection, raw) === true && noDirection.pick === "NO PLAY" && noDirection.sevenTen.code === "PICK_DIRECTION_UNRESOLVED", "strict H2H mode continues to reject unresolved total directions");
+assert(bbLast5ApplyGate(noDirection, raw) === true && noDirection.pick === "NO PLAY" && noDirection.lastFive.code === "PICK_DIRECTION_UNRESOLVED", "strict H2H mode continues to reject unresolved total directions");
 } finally {
-bb710CutoffMs = oldCutoff;
+bbLast5CutoffMs = oldCutoff;
 bbQxTeamIds = oldIds;
 getLeagueMarketEligibility = oldEligibility;
-bb710H2H = oldH2H;
-bb710FormSeries = oldForm;
+bbLast5H2H = oldH2H;
+bbLast5FormSeries = oldForm;
 }
 }
 {
@@ -1603,7 +1603,7 @@ useFTH2H: false
 }) === true && maybeReadH2HEnabled("h1", {
 use1HH2H: false
 }) === true, "H2H is permanently enabled and no H2H enable checkboxes exist");
-assert(!("minGames" in BB_710) && !("minHits" in BB_710) && BB_710.h2hWindow === BB_H2H_WINDOW && BB_710.h2hMinMeetings === 2 && BB_710.h2hMinShare === .6 && BB_710.h2hWindow === 5 && engineRule.MEETINGS === 5 && engineRule.FORM === 5 && [ 2, 3, 4, 5 ].map(bb710H2HRequiredHits).join() === "2,2,3,3" && [ 6, 10 ].every(n => Number.isNaN(bb710H2HRequiredHits(n))), "one rule: up to five meetings and the last five games, 60% each");
+assert(!("minGames" in BB_LAST5) && !("minHits" in BB_LAST5) && BB_LAST5.h2hWindow === BB_H2H_WINDOW && BB_LAST5.h2hMinMeetings === 2 && BB_LAST5.h2hMinShare === .6 && BB_LAST5.h2hWindow === 5 && engineRule.MEETINGS === 5 && engineRule.FORM === 5 && [ 2, 3, 4, 5 ].map(bbLast5H2HRequiredHits).join() === "2,2,3,3" && [ 6, 10 ].every(n => Number.isNaN(bbLast5H2HRequiredHits(n))), "one rule: up to five meetings and the last five games, 60% each");
 {
 const _w = (n, risk) => getH2HWeight(n, n, Object.assign({
 league: "nba",
@@ -1728,12 +1728,12 @@ bbApplyGradeGate(mixedLegacy);
 assert(ab && cPlays && oldDPlaysAsC && unratedBlocked && oldNoPlayC.pick === "NO PLAY" && oldNoPlayC.confidence === "C" && oldNoPlayC.confidenceGrade === "C" && oldNoPlayC.confidenceDisplay === "C" && oldNoPlayC.grade === "C" && mixedLegacy.pick === "NO PLAY" && mixedLegacy.confidence === "C" && mixedLegacy.confidenceGrade === "C" && mixedLegacy.confidenceDisplay === "C" && mixedLegacy.grade === "C", "grade gate: A, B and C all stay playable; legacy D/C+/C- normalize to C and stay playable; unrated is blocked; an existing NO PLAY stays NO PLAY");
 }
 {
-const _u = Array(14).fill(200), _w = BB_710.h2hWindow;
+const _u = Array(14).fill(200), _w = BB_LAST5.h2hWindow;
 const _r = h2hCheck(220.5, "OVER", _u);
-BB_710.h2hWindow = 5;
+BB_LAST5.h2hWindow = 5;
 const _rc = h2hCheck(220.5, "OVER", [ 230, 230, 200, 200, 200 ]);
 const _pass = h2hCheck(220.5, "OVER", [ 230, 230, 230, 200, 200 ]);
-BB_710.h2hWindow = _w;
+BB_LAST5.h2hWindow = _w;
 assert(_w === 5 && !_r.ok && _r.info.H2H.used === 5 && _r.info.H2H.vetoApplied === true, "#289 H2H tests only the newest five meetings and applies a mandatory support gate");
 assert(!_rc.ok && _pass.ok, "#289 H2H requires at least three of five meetings to support the selected direction");
 }
@@ -1752,7 +1752,7 @@ projBFT: 110
 }, "ft").noPlay !== true, "#293 infinite team edges are caught, NaN (no line) is allowed");
 assert(Math.abs(getMarketVolLimit("nba", "winner") - getLeagueVolLimit("nba") * Math.sqrt((1 - BB_TEAM_SCORING_CORRELATION) / (1 + BB_TEAM_SCORING_CORRELATION))) < 1e-9, "#294 margin volatility limit is on the margin-SD basis");
 {
-const _p = bb710Parse("1e2 0x10 220 abc"), _cap = bb710Parse("1 2 3 4 5 6 7 8 9 10 11 12"), _comma = bb710Parse("107,94,114,101,109");
+const _p = bbLast5Parse("1e2 0x10 220 abc"), _cap = bbLast5Parse("1 2 3 4 5 6 7 8 9 10 11 12"), _comma = bbLast5Parse("107,94,114,101,109");
 assert(_p.length === 4 && Number.isNaN(_p[0]) && Number.isNaN(_p[1]) && _p[2] === 220 && Number.isNaN(_p[3]) && _cap.join(",") === "1,2,3,4,5", "#295 fallback input parser rejects malformed tokens and caps every series at five values");
 assert(_comma.join(",") === "107,94,114,101,109" && countLast5Values("107,94,114,101,109") === 5, "#296 comma-separated Last-5 inputs are tokenized as five observations by parser and input-count guard");
 }
@@ -3621,7 +3621,7 @@ blowoutGap: 20
 blowoutGap: 5
 }).effective);
 t("FIX1: the gate reads pickBlowoutGapThreshold, not the H2H parameter", computeEffectivePointThreshold.toString().indexOf("h2hBlowoutGapThreshold") === -1 && computeEffectivePointThreshold.toString().indexOf("pickBlowoutGapThreshold") !== -1);
-t("FIX2 / Priority 3 (#194): legacy 5-entry recency vectors extend to the ten-game window by carrying the 5th weight forward; unset decay gives equal weights", bbResolveRecencyWeights([ 1.35, 1.2, 1, .85, .7 ], "nba").length === BB_LIVE_FORM_WINDOW && bbResolveRecencyWeights([ 1.35, 1.2, 1, .85, .7 ], "nba").slice(5).every(function(w) { return w === .7; }) && bbResolveRecencyWeights(null, "nba").every(function(w) {
+t("FIX2 / Priority 3 (#194): legacy 5-entry recency vectors extend to the last-five window by carrying the 5th weight forward; unset decay gives equal weights", bbResolveRecencyWeights([ 1.35, 1.2, 1, .85, .7 ], "nba").length === BB_LIVE_FORM_WINDOW && bbResolveRecencyWeights([ 1.35, 1.2, 1, .85, .7 ], "nba").slice(5).every(function(w) { return w === .7; }) && bbResolveRecencyWeights(null, "nba").every(function(w) {
 return w === 1;
 }) && bbResolveRecencyWeights([ 1, NaN, 2 ], "nba").every(function(w) {
 return w === 1;

@@ -30,7 +30,7 @@ if (!ctx) return [];
 const mk = String(marketKey || "ft").toLowerCase();
 const rowsKey = mk === "h1" ? "h1GameRows5" : mk === "h2" ? "h2GameRows5" : /^q[1-4]$/.test(mk) ? mk + "GameRows5" : "overallGameRows5";
 const direct = Array.isArray(ctx[rowsKey]) ? ctx[rowsKey] : [];
-const activeLeague = ctx && (ctx.league || ctx.leagueKey) || (typeof AppState !== "undefined" ? AppState.context?.data?.league || AppState.context?.data?.leagueKey : "") || (typeof bb710LeagueKey === "function" ? bb710LeagueKey() : "");
+const activeLeague = ctx && (ctx.league || ctx.leagueKey) || (typeof AppState !== "undefined" ? AppState.context?.data?.league || AppState.context?.data?.leagueKey : "") || (typeof bbLast5LeagueKey === "function" ? bbLast5LeagueKey() : "");
 const hasIdentity = rows => Array.isArray(rows) && rows.length > 0 && rows.every(r => r && String(r.eventId || r.id || "").trim() && r.date && !!String(r.competitionId || (typeof bbPaceAuditCompetitionIdentity === "function" ? bbPaceAuditCompetitionIdentity(r, activeLeague) : "") || "").trim() && String(r.teamId || "").trim() && String(r.opponentId || "").trim() && r.completed === true);
 const inQ = "opp" + mk.toUpperCase(), told = r => mk === "h1" ? bbStrictFinite(r.h1) && bbStrictFinite(r.oh1) : mk === "h2" ? bbStrictFinite(r.h2) && bbStrictFinite(r.oh2) : /^q[1-4]$/.test(mk) ? bbStrictFinite(r[mk]) && bbStrictFinite(r[inQ]) : true;
 const newestFive = rows => rows.filter(r => r && Number.isFinite(bbParseEventTimeMs(r.date)) && told(r)).sort((a, b) => bbParseEventTimeMs(b.date) - bbParseEventTimeMs(a.date)).slice(0, 20);
@@ -45,7 +45,7 @@ return newestFive(selected);
 }
 function bbP3SelectValidatedHistory(values, dates, tags, root, limit, marketKey = "ft", expectedTeamId = "", expectedCompetitionId = "") {
 const rawCount = Array.isArray(values) ? values.length : 0;
-const requestedLimit = 10;
+const requestedLimit = Math.min(Math.max(1, Number(limit) || 5), 5);
 const dropped = {};
 const reject = (reason, n = 1) => {
 dropped[reason] = (dropped[reason] || 0) + n;

@@ -182,7 +182,7 @@ var r = idx.games[k];
 if (!r || r.fr) return;
 if (!(r.hKey === ids.A && r.aKey === ids.B || r.hKey === ids.B && r.aKey === ids.A)) return;
 var _rtMs = bbParseEventTimeMs(r.t);
-if (!(Number.isFinite(_rtMs) && _rtMs >= bb710H2HFromMs()) || !bbEventStrictlyBeforeCutoff(Number(r.t), cutoffMs) || !bbQxSameComp(r, _qxCur)) return;
+if (!(Number.isFinite(_rtMs) && _rtMs >= bbLast5H2HFromMs()) || !bbEventStrictlyBeforeCutoff(Number(r.t), cutoffMs) || !bbQxSameComp(r, _qxCur)) return;
 var g = bbQxGame(r);
 if (!g) return;
 var v = bbQxActualFromQuarters(mk, g.tot);

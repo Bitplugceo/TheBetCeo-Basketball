@@ -73,7 +73,7 @@ const raw = ctx.ftScored5;
 const dates = ctx.ftScoredDates5;
 if (Array.isArray(raw) && raw.length && Array.isArray(dates) && dates.length === raw.length) {
 const values = raw.slice(0, 5), dateValues = dates.slice(0, 5), tags = bbTagsForSeries(ctx, values, dateValues, "ft");
-const selected = bbP3SelectValidatedHistory(values, dateValues, tags, root, 10, "ft", bbP3ResolveTeamId(root, side), bbP3ResolveCompetitionId(root, side));
+const selected = bbP3SelectValidatedHistory(values, dateValues, tags, root, 5, "ft", bbP3ResolveTeamId(root, side), bbP3ResolveCompetitionId(root, side));
 if (selected.length) return selected;
 }
 const ledger = typeof bbP3SelectCanonicalLedgerSeries === "function" ? bbP3SelectCanonicalLedgerSeries(side, ctx, root, "ft", "scored", 10) : [];

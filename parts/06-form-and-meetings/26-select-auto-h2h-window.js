@@ -31,7 +31,7 @@ const _curST = _currentComp && _currentComp.seasonType != null ? Number(_current
 const _curCID = bbH2HCleanId(_currentComp && _currentComp.competitionId);
 const _targetPair = bbH2HTargetPair(contextRoot);
 const _nowMs = Date.now();
-const _selectorCutoffMs = bb710CutoffMs();
+const _selectorCutoffMs = bbLast5CutoffMs();
 const _targetEventIds = bbH2HCurrentFixtureEventIds(contextRoot);
 const _feedSelectedIds = Array.isArray(games) && Array.isArray(games.bbSelectedCompetitionIds) ? games.bbSelectedCompetitionIds.map(bbH2HCleanId).filter(Boolean) : [];
 const _selectedIds = _curCID ? [ _curCID ] : _feedSelectedIds;
@@ -90,7 +90,7 @@ return { n: vals.length, mean: vals.length ? vals.reduce(function(s, v) {
 return s + v;
 }, 0) / vals.length : NaN };
 }
-let chosen = Math.min(BB_710.h2hWindow || 5, avail);
+let chosen = Math.min(BB_LAST5.h2hWindow || 5, avail);
 const m4 = meanN(Math.min(4, avail));
 let picked = pool.slice(0, Math.max(0, chosen));
 const _insufficient = list.length < 2 || picked.length < 2;
@@ -254,7 +254,7 @@ n: h1.A.length,
 of: picked.length
 };
 } catch (_eW) {}
-const qn = bb710FillQuarterBoxes(picked.map(function(g) {
+const qn = bbLast5FillQuarterBoxes(picked.map(function(g) {
 const A = isTeamA(g.teamAId);
 return {
 aQ: A ? g.qA : g.qB,
@@ -268,7 +268,7 @@ _twoHalfLg = getLeagueRegulationPeriods(String((document.getElementById("leagueS
 const qNote = qn >= 2 || _twoHalfLg ? "" : "Quarter H2H " + qn + "/" + picked.length + " ❌";
 try {
 const _pool = d && Array.isArray(d.sameCompetitionGames) && d.sameCompetitionGames.length ? d.sameCompetitionGames : picked;
-window.__h2hGateRows = bb710GateRowsFromGames(_pool, isTeamA, d);
+window.__h2hGateRows = bbLast5GateRowsFromGames(_pool, isTeamA, d);
 } catch (_eG) {
 window.__h2hGateRows = [];
 }

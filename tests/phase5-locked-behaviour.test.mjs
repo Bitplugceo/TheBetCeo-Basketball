@@ -30,8 +30,8 @@ const run = (code, ctx = {}) => { const c = vm.createContext(Object.assign({ con
     bbStrictFinite: (v) => typeof v === "number" && Number.isFinite(v),
     bbH2HFinalPickTeam: () => "",
     bbH2HFinalObservations: () => ({ obs: [{ id: 1, value: 180 }, { id: 2, value: 182 }, { id: 3, value: 181 }], inWindow: 3, skipped: 0, source: "test" }),
-    bb710H2HGap: () => gap,
-    bb710H2HRequiredHits: () => 2,
+    bbLast5H2HGap: () => gap,
+    bbLast5H2HRequiredHits: () => 2,
     bbFormFinalCheck: () => ({ status: "PASS", text: "form backs it" }),
     forcePickNoPlayWithNote: (p, why) => { p.pick = "NO PLAY"; p.forcedWhy = why; },
   });

@@ -1,11 +1,13 @@
 /* PART of index.html. */
-function bb710H2HQualification(series, line, direction) {
+function bbLast5MarginQualification(series, line, team, h2h) {
 const rows = Array.isArray(series) ? series : [];
-const values = rows.map(bb710Value).filter(function(v) {
-return Number.isFinite(v) && v >= 0;
-}).slice(0, BB_710.h2hWindow);
-const n = values.length;
-if (n < BB_710.h2hMinMeetings) return {
+const margins = rows.map(function(r) {
+return r && typeof r === "object" ? Number(r.m) : Number(r);
+}).filter(function(m) {
+return Number.isFinite(m);
+}).slice(0, BB_LAST5.h2hWindow);
+const n = margins.length;
+if (n < BB_LAST5.h2hMinMeetings) return {
 status: "UNAVAILABLE",
 eligible: rows.length,
 used: n,
@@ -16,28 +18,31 @@ decided: null,
 vetoApplied: false,
 reason: "FEWER_THAN_2_VALID_SAME_MARKET_MEETINGS_H2H_NOT_APPLIED"
 };
-const c = bb710Count(values, Number(line), values.length);
-const hits = direction === "OVER" ? c.over : c.under;
-const decided = c.over + c.under;
+let hits = 0, pushes = 0;
+margins.forEach(function(m) {
+const v = m + Number(line);
+if (v === 0) pushes++; else if (team === "A" ? v > 0 : v < 0) hits++;
+});
+const decided = n - pushes;
 if (decided < 2) return {
 status: "UNAVAILABLE",
 eligible: rows.length,
 used: n,
 hits: hits,
 requiredHits: null,
-pushes: c.push,
+pushes: pushes,
 decided: decided,
 vetoApplied: false,
 reason: "FEWER_THAN_2_DECIDED_SAME_MARKET_MEETINGS_H2H_NOT_APPLIED"
 };
-const requiredHits = bb710H2HRequiredHits(decided);
+const requiredHits = bbLast5H2HRequiredHits(decided);
 return {
 status: hits >= requiredHits ? "PASS" : "FAIL",
 eligible: rows.length,
 used: n,
 hits: hits,
 requiredHits: requiredHits,
-pushes: c.push,
+pushes: pushes,
 decided: decided,
 supportShare: hits / decided,
 vetoApplied: true,

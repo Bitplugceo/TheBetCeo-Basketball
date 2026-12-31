@@ -160,7 +160,7 @@ window.__bbSummaryFetchDiag = window.__bbSummaryFetchDiag || {};
 window.__bbSummaryFetchDiag[_historyDiagKey] = {
 teamId: tId,
 league: leagueKey,
-requiredCompleteGames: 10,
+requiredCompleteGames: 5,
 strictL5: {
 status: _bbStrictL5.status,
 seasonId: _bbStrictL5.seasonId,
@@ -185,7 +185,7 @@ _diag.selectedEventIds = summaries.map(g => String(g.eventId || ""));
 engineDebug("fetchScheduleCore complete-game sample", {
 teamId: tId,
 league: leagueKey,
-requiredCompleteGames: 10,
+requiredCompleteGames: 5,
 completeFound: _completeCount,
 h1CompleteFound: _h1CompleteCount,
 quarterCompleteFound: _qCompleteCount,

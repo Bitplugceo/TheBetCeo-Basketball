@@ -27,7 +27,7 @@ return Number.isSafeInteger(x) && x >= 0;
 })) return null;
 return Math.abs(arr[0] + arr[1] + arr[2] + arr[3] - Number(total)) < .5 ? arr : null;
 }
-function bb710FillQuarterBoxes(entries) {
+function bbLast5FillQuarterBoxes(entries) {
 var ok = (entries || []).filter(function(e) {
 return e && Array.isArray(e.aQ) && Array.isArray(e.bQ) && e.aQ.length === 4 && e.bQ.length === 4;
 });
@@ -83,7 +83,7 @@ regulationA: regA,
 regulationB: regB
 };
 }
-function bb710GateRowsFromGames(games, isTeamA, selectionMeta) {
+function bbLast5GateRowsFromGames(games, isTeamA, selectionMeta) {
 return (games || []).map(function(g, i) {
 var A = isTeamA(g.teamAId), n = function(x) {
 return bbStrictFinite(x) ? Number(x) : NaN;

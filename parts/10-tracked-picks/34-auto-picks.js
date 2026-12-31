@@ -27,7 +27,7 @@ function onMain(p, m) {
     edgeBucket: pct === null ? "unknown" : pct < 3 ? "micro" : pct < 5 ? "small" : pct < 7.5 ? "medium" : pct < 10 ? "strong" : "extreme", lineCorrected: { from: Number(p.line), win: fin(p.winProbability) ? Number(p.winProbability) : null, grade: p.confidenceGrade || null } });
   [ "pick", "displayPick" ].forEach(function (k) { if (k in n) n[k] = text; }); if ("displayLineUsed" in n) n.displayLineUsed = line;
   if (n.godsEyeMemory) n.godsEyeMemory = Object.assign({}, n.godsEyeMemory, { edgePct: pct, grade: grade, winProbability: win });
-  [ "signature", "pickId", "sportyBook", "sevenTen", "bbEvHonest", "bbEvHonestV", "bbEvOldWin", "snapshot", "dataSnapshotId", "_hasSnap" ].forEach(function (k) { delete n[k]; });
+  [ "signature", "pickId", "sportyBook", "lastFive", "bbEvHonest", "bbEvHonestV", "bbEvOldWin", "snapshot", "dataSnapshotId", "_hasSnap" ].forEach(function (k) { delete n[k]; });
   return n;
 }
 /* the strongest pick of a game whose lock went away gets it */

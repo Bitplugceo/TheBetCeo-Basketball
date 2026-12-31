@@ -112,7 +112,7 @@ var ko = startMs(g), h = tn(g.home), a = tn(g.away), byMk = {};
 rows.forEach(function(p) {
 /* Design: an automatic pick came from a ready prediction, and the newest of those shows every market with today's line. */
 if (!p || p.lean || p.isShadow === true || p.autoPick === true !== (autoOnly === true) || String(p.resultStatus || "pending").toLowerCase() !== "pending") return;
-if (engineRule.hard() && p.sevenTen && p.sevenTen.rule === "MEETINGS_AND_FORM" && p.sevenTen.status !== "PASS") return; /* made in Normal */
+if (engineRule.hard() && p.lastFive && p.lastFive.rule === "MEETINGS_AND_FORM" && p.lastFive.status !== "PASS") return; /* made in Normal */
 if (p.league && g.league && apLeagueKey(p.league) !== apLeagueKey(g.league)) return;
 var id = String(p.eventId == null ? "" : p.eventId).replace(/^sr:match:/i, "").trim();
 var same = id && ids.indexOf(id) >= 0;

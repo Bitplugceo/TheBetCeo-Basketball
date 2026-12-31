@@ -13,7 +13,7 @@ return { why: e ? "" : "EVENT_NOT_IN_LINE_STASH", e: e };
 }
 /* the last five games of both teams and the meetings, the points of Team A first */
 function bbMoreGames() {
-var root = typeof AppState !== "undefined" && AppState.context && AppState.context.data || {}, cut = bb710CutoffMs();
+var root = typeof AppState !== "undefined" && AppState.context && AppState.context.data || {}, cut = bbLast5CutoffMs();
 var whole = function(l) { return l.every(Number.isSafeInteger); }, make = function(own, opp, turn) { var two = function(a, b) { return whole([ a, b ]) ? turn ? [ b, a ] : [ a, b ] : null; }; return { ft: two(own.ft, opp.ft), h1: two(own.h1, opp.h1), h2: two(own.h2, opp.h2), q: whole(own.q.concat(opp.q)) && own.q.length === 4 && opp.q.length === 4 ? own.q.map(function(x, i) { return two(x, opp.q[i]); }) : null }; };
 var last = function(side) { var rows = root[side] && root[side].overall && root[side].overall.overallGameRows5 || []; return rows.filter(function(r) { var ms = r ? bbParseEventTimeMs(r.date) : NaN; return Number.isFinite(ms) && ms < cut; }).slice(0, 5).map(function(r) { return make({ ft: r.myFT, h1: r.h1, h2: r.h2, q: [ r.q1, r.q2, r.q3, r.q4 ] }, { ft: r.oppFT, h1: r.oh1, h2: r.oh2, q: [ r.oppQ1, r.oppQ2, r.oppQ3, r.oppQ4 ] }, side === "B"); }); };
 var met = (typeof bbH2HFinalMeetings === "function" ? bbH2HFinalMeetings(true) : null) || [];
@@ -32,7 +32,7 @@ return out;
 /* does the past stand behind it? the same rule as for every other market */
 function bbMoreBacked(k, sel, games) {
 var form = engineRule.form({ A: MoreMarkets.past(k, sel, games.A), B: MoreMarkets.past(k, sel, games.B) }, .5, "OVER"), c = engineRule.count(MoreMarkets.past(k, sel, games.M), .5, "OVER", engineRule.MEETINGS);
-var met = bb710H2HGap() ? { status: "GAP" } : { status: c.decided < 2 ? "UNAVAILABLE" : c.hits >= c.required ? "PASS" : "FAIL", used: c.used, hits: c.hits, decided: c.decided, requiredHits: c.required, pushes: c.pushes }; return { form: form, h2h: met, why: engineRule.agree(met, form) };
+var met = bbLast5H2HGap() ? { status: "GAP" } : { status: c.decided < 2 ? "UNAVAILABLE" : c.hits >= c.required ? "PASS" : "FAIL", used: c.used, hits: c.hits, decided: c.decided, requiredHits: c.required, pushes: c.pushes }; return { form: form, h2h: met, why: engineRule.agree(met, form) };
 }
 function bbMoreMean(list) { var n = 0, s = 0; list.forEach(function(v) { if (typeof v === "number" && isFinite(v)) { n++; s += v; } }); return n ? s / n : NaN; }
 function bbMoreBell(z) { return .5 * (1 + (z < 0 ? -1 : 1) * Math.sqrt(1 - Math.exp(-2 * z * z / Math.PI))); }
@@ -55,7 +55,7 @@ var sel = MoreMarkets.parse(d.k, best), paid = PriceRule.price(row.prices[best])
 p.paid = paid; p.priceReceipt = bbMakePriceReceipt({ book: bbReceiptBook(row.book), marketKey: d.k, marketId: d.id, specifier: row.spec, outcomeId: row.out[best] || null, side: side || best, line: p.line, price: paid, oppositePrice: d.kind === "hcp" || d.kind === "ou" ? PriceRule.price(row.prices[other[0]]) : null, mainLine: true, quoteAt: row.at || null, sourceRoute: String(c.e.provider || "line-stash") });
 var off = function(why) { p.blockedPick = best; return bbMmNoPlay(p, why); }; if (paid === null) return off(BB_MORE_NONE); if (chance < need) return off("The chance of " + best + " is " + pct(chance) + ", below the " + pct(need) + " a pick needs.");
 if (!said) { var past = d.stat ? st : null, games = past ? { A: past.A, B: past.B, M: past.M } : null; if (games) Object.keys(games).forEach(function(s) { games[s] = (games[s] || []).map(function(v) { var o = {}; o[d.stat] = v; return { stat: o }; }); });
-sure = bbMoreBacked(d.k, sel, games || c.games); p.sevenTen = { ok: !sure.why || !engineRule.hard(), status: sure.why ? "FAIL" : "PASS", rule: "MEETINGS_AND_FORM", market: d.k, form: sure.form, h2h: sure.h2h };
+sure = bbMoreBacked(d.k, sel, games || c.games); p.lastFive = { ok: !sure.why || !engineRule.hard(), status: sure.why ? "FAIL" : "PASS", rule: "MEETINGS_AND_FORM", market: d.k, form: sure.form, h2h: sure.h2h };
 if (sure.why && engineRule.hard()) return off(sure.why === "meetings" ? sure.h2h.status === "GAP" ? "The meetings of the two teams could not be read." : "The meetings do not back " + best + ": " + sure.h2h.hits + " of " + sure.h2h.decided + "." : "The last five games do not back " + best + ": " + sure.form.text + "."); }
 var stop = PriceRule.stops(chance, paid); if (stop) return off(stop);
 p.pick = best; p.side = side; p.winProbability = chance; p.pushProbability = 0; p.lossProbability = 1 - chance; p.probabilitySource = said ? "the server's rule, tested on past games" : d.stat ? "box scores" : "the engine's own played-through games";

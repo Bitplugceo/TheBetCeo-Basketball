@@ -12,9 +12,9 @@ if (!a || !b || a === b || !x || !y || x === y) return false;
 return x === a && y === b || x === b && y === a;
 }
 function bbH2HTargetPair(contextRoot) {
-var activeLeague = typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(document.getElementById("leagueSelect")?.value || (typeof bb710LeagueKey === "function" ? bb710LeagueKey() : "")) : String(document.getElementById("leagueSelect")?.value || "").toLowerCase();
-if ((activeLeague === "ncaa" || activeLeague === "ncaaw") && typeof bb710H2HTeamIds === "function") {
-var ncaaIds = bb710H2HTeamIds();
+var activeLeague = typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(document.getElementById("leagueSelect")?.value || (typeof bbLast5LeagueKey === "function" ? bbLast5LeagueKey() : "")) : String(document.getElementById("leagueSelect")?.value || "").toLowerCase();
+if ((activeLeague === "ncaa" || activeLeague === "ncaaw") && typeof bbLast5H2HTeamIds === "function") {
+var ncaaIds = bbLast5H2HTeamIds();
 if (ncaaIds && ncaaIds.A && ncaaIds.B) {
 return {
 teamAId: String(ncaaIds.A),

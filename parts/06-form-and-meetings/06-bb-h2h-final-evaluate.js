@@ -75,9 +75,9 @@ const given = meta && typeof meta === "object" ? meta : {};
 const ids = [ fixture.eventId, fixture.fixtureId, fixture.gameId, fixture.id, data.eventId, data.fixtureId, data.gameId, data.matchId, given.eventId, given.fixtureId, given.gameId, given.id, current.eventId, current.fixtureId, current.gameId, current.id, auto.eventId ];
 return new Set(ids.map(bbH2HCleanId).filter(Boolean));
 }
-/* Design: this second look runs only for a pick that comes here without a verdict of the first check (bb710ApplyGate). It is kept on purpose as a safety net. */
+/* Design: this second look runs only for a pick that comes here without a verdict of the first check (bbLast5ApplyGate). It is kept on purpose as a safety net. */
 function bbH2HFinalMeetings(all) {
-var cut = bb710CutoffMs(), from = bb710H2HFromMs();
+var cut = bbLast5CutoffMs(), from = bbLast5H2HFromMs();
 if (!Number.isFinite(cut) || !Number.isFinite(from)) return null;
 var rows = window.__h2hGateRows, src = Array.isArray(rows) && rows.length ? rows : window.__h2hEntryCache || [], seen = new Set, seenFingerprints = new Set, meetings = [];
 var targetIds = bbH2HCurrentFixtureEventIds(), targetPair = bbH2HTargetPair(typeof AppState !== "undefined" ? AppState.context?.data : null);
@@ -104,7 +104,7 @@ return b.ts - a.ts;
 return all ? meetings : meetings.slice(0, BB_H2H_FINAL.window); /* all: the reader stops at five with a score for its market */
 }
 function bbH2HFinalManual(mk) {
-var N = bb710BoxNums, out = [];
+var N = bbLast5BoxNums, out = [];
 var qm = /^q([1-4])$/.exec(mk), isMargin = mk === "w_ou" || mk === "winner" || mk === "handicap";
 var pick = function(idA, idB) {
 var x = N(idA), y = idB ? N(idB) : null;
@@ -244,7 +244,7 @@ res.inWindow = S.inWindow;
 res.skipped = S.skipped;
 res.source = S.source;
 res.used = obs.length;
-if (bb710H2HGap()) {
+if (bbLast5H2HGap()) {
 res.status = "GAP";
 res.vetoApplied = true;
 res.reason = "H2H_PROVIDER_INCOMPLETE";
@@ -292,7 +292,7 @@ res.vetoApplied = false;
 res.reason = "FEWER_THAN_2_DECIDED_SAME_MARKET_MEETINGS_H2H_NOT_APPLIED";
 return res;
 }
-res.required = bb710H2HRequiredHits(decided);
+res.required = bbLast5H2HRequiredHits(decided);
 res.supportShare = hits / decided;
 res.vetoApplied = true;
 res.status = hits >= res.required ? "PASS" : "FAIL";
@@ -304,12 +304,12 @@ function bbFormFinalCheck(p) {
 const mk = String(p.marketKey || "").toLowerCase().trim(), line = Number(bbStrictFinite(p.displayLineUsed) ? p.displayLineUsed : p.line);
 if (mk === "winner" || mk === "handicap") {
 const team = bbH2HFinalPickTeam(p);
-return team ? bb710MarginFormCheck(team, mk === "handicap" ? line : 0) : engineRule.form(null, 0, "");
+return team ? bbLast5MarginFormCheck(team, mk === "handicap" ? line : 0) : engineRule.form(null, 0, "");
 }
 const dir = /\b(OVER|UNDER)\b/i.exec(String(p.pick || p.displayPick || ""));
-const tot = bb710FormCheck(mk, line, dir ? dir[1] : p.wouDir);
+const tot = bbLast5FormCheck(mk, line, dir ? dir[1] : p.wouDir);
 if (mk !== "w_ou") return tot;
-const wt = bbH2HFinalPickTeam(p), win = wt ? bb710MarginFormCheck(wt, 0) : engineRule.form(null, 0, "");
+const wt = bbH2HFinalPickTeam(p), win = wt ? bbLast5MarginFormCheck(wt, 0) : engineRule.form(null, 0, "");
 return Object.assign({}, tot, { status: tot.status === "FAIL" || win.status === "FAIL" ? "FAIL" : tot.status === "PASS" && win.status === "PASS" ? "PASS" : "UNAVAILABLE", text: "total: " + tot.text + "; winner: " + win.text, winner: win });
 }
 function bbH2HFinalGate(picks, league) {
@@ -321,7 +321,7 @@ var cur = String(p.pick == null ? "" : p.pick).trim();
 if (!cur || cur === "NO PLAY" || cur === "—" || cur === "NaN") return;
 var lineChecked = String(p.displayLineUsed != null ? p.displayLineUsed : p.line);
 if (p.h2hFinalGate && p.h2hFinalGate.pickChecked === cur && p.h2hFinalGate.lineChecked === lineChecked) return;
-var q = p.sevenTen && p.sevenTen.rule === "MEETINGS_AND_FORM" && p.sevenTen.form && p.sevenTen.form.status === "PASS" && p.sevenTen.h2h ? p.sevenTen.h2h : null;
+var q = p.lastFive && p.lastFive.rule === "MEETINGS_AND_FORM" && p.lastFive.form && p.lastFive.form.status === "PASS" && p.lastFive.h2h ? p.lastFive.h2h : null;
 if (q && q.status === "PASS") {
 p.h2hFinalGate = { rule: "MEETINGS_AND_FORM", status: "PASS", vetoApplied: true, sharedWithQualification: true, hits: q.hits, used: q.used, required: q.requiredHits, pushes: q.pushes, decided: q.decided, pickChecked: cur, lineChecked: lineChecked, summary: "H2H supports " + q.hits + " of " + (q.decided != null ? q.decided : q.used) + " decided meetings (need " + q.requiredHits + ")" };
 return;

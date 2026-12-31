@@ -2,7 +2,7 @@
 function bbH2HGateRowCompetitionVerified(e) {
 if (!e || typeof e !== "object" || e.h2hSelectionVerified !== true) return false;
 const rawLeague = String(e.selectedLeague || e.__bbH2HSelectedLeague || "").toLowerCase();
-const rawCurrent = String(typeof bb710LeagueKey === "function" ? bb710LeagueKey() : document.getElementById("leagueSelect")?.value || "").toLowerCase();
+const rawCurrent = String(typeof bbLast5LeagueKey === "function" ? bbLast5LeagueKey() : document.getElementById("leagueSelect")?.value || "").toLowerCase();
 const league = typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(rawLeague) : rawLeague;
 const current = typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(rawCurrent) : rawCurrent;
 if (!league || current && league !== current) return false;
@@ -20,9 +20,9 @@ const has = v => bbStrictFinite(v), ok = v => !has(v) || Number.isSafeInteger(Nu
 if (![ e.aFT, e.bFT, e.aH1, e.bH1, e.aH2, e.bH2 ].every(ok)) return false;
 return [ [ e.aFT, e.aH1, e.aH2 ], [ e.bFT, e.bH1, e.bH2 ] ].every(([ f, x, y ]) => !has(f) || (!has(x) || Number(x) <= Number(f)) && (!has(y) || Number(y) <= Number(f)) && (!has(x) || !has(y) || Number(x) + Number(y) === Number(f)));
 }
-function bb710H2H(mk) {
+function bbLast5H2H(mk) {
 try {
-var cut = bb710CutoffMs(), from = bb710H2HFromMs(), map = {
+var cut = bbLast5CutoffMs(), from = bbLast5H2HFromMs(), map = {
 ft: "f",
 team_a: "f",
 team_b: "f",
