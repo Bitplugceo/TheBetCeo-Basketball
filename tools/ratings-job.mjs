@@ -6,7 +6,7 @@
                                      bases: { "<app league>": [games, average points of a team in regular time, in the first half, in the second, spread of a team's points] } }
    CF_TOKEN=... CF_ACC=... node tools/ratings-job.mjs [--write] */
 import fs from "fs"; import { Worker, isMainThread, parentPort, workerData } from "worker_threads"; import { fileURLToPath } from "url"; import { createRequire } from "module"; const require = createRequire(import.meta.url), E = require("../shared/bb-evidence-engine.js");
-import { openStore } from "./r2-store.mjs"; import { doorBets, door, tellDoor } from "./door-core.mjs"; import { SS_PREFIX } from "./season-store.mjs"; import { appRules, replay, linkSaved, LIVE, LATER_FROM, MARKETS } from "./backtest-core.mjs"; import { prepare, follow, isTired, RATING_ID } from "./ratings-core.mjs"; import { appLeagues } from "./backtest-job.mjs"; import { moneyOf, priceRule, readDays, tellMoney, tellRule } from "./money-core.mjs"; import { lab, tellLab } from "./ev-lab.mjs"; import { LH_PREFIX } from "../worker/bb-line-history.js";
+import { openStore } from "./r2-store.mjs"; import { doorBets, door, tellDoor } from "./door-core.mjs"; import { compare, readBooks, tellBooks, quietOf } from "./books-core.mjs"; import { SS_PREFIX } from "./season-store.mjs"; import { appRules, replay, linkSaved, LIVE, LATER_FROM, MARKETS } from "./backtest-core.mjs"; import { prepare, follow, isTired, RATING_ID } from "./ratings-core.mjs"; import { appLeagues } from "./backtest-job.mjs"; import { moneyOf, priceRule, readDays, tellMoney, tellRule } from "./money-core.mjs"; import { lab, tellLab } from "./ev-lab.mjs"; import { LH_PREFIX } from "../worker/bb-line-history.js";
 const add = (v) => v.reduce((x, y) => x + y, 0), r3 = (x) => Math.round(x * 1000) / 1000;
 
 /* the average miss of the live formula and of the ratings on the same past games: { market: [games, formula, ratings, the same three since July 2025] } */
@@ -61,6 +61,8 @@ export function seasonsMissing(leagues, app) {
   return out.sort((x, y) => y.games - x.games);
 }
 
+/* the three bookmakers beside each other (tools/books-core.mjs), and what the page says about the quiet tests; without them everything else goes on */
+export async function addBooks(store, now, next, say = console.log) { let B = null; try { B = compare(await readBooks(store, now)); next.books = B; tellBooks(B).forEach((x) => say(x)); } catch (e) { say("::warning::The bookmakers could not be compared: " + String(e && e.message || e)); } next.quiet = quietOf(next.door, B); return !!B; }
 /* Design (owner's yes of 31 December 2026 to the plan): competitions the app does not know that may join by themselves: 40 finished games or more, and a bookmaker showed one of their games in the last
    14 days (lined: the numbers of those games). Women's, youth, friendly, three-a-side and made-up games stay out, as in the app's own list. Who has joined stays, or its picks would lose their league.
    One that comes into the app's own list leaves this one. */
@@ -129,7 +131,7 @@ async function run() {
   console.log("Running seasons the app's own list does not have: " + gone.length + " leagues with " + gone.reduce((a, x) => a + x.games, 0) + " games to come" + (gone.length ? ": " + gone.slice(0, 20).map((x) => x.key + " " + x.sids.join("/") + " (" + x.games + ")").join(", ") : "") + ". Competitions with games to come that the app does not know at all: " + foreign.length + ".");
   if (!markets.ft || !markets.ft.n2) throw new Error("no full-game past game since July 2025 could be judged; nothing is stored");
   if (!(markets.ft.ratings2 < markets.ft.formula2)) throw new Error("the ratings are no longer nearer than the live formula on the past games; nothing is stored");
-  await addMoney(store, now, next, console.log, rated); await addShadow(store, now, next); await addJoined(store, now, next, index, app);
+  await addMoney(store, now, next, console.log, rated); await addBooks(store, now, next); await addShadow(store, now, next); await addJoined(store, now, next, index, app);
   if (WRITE) { await store.save(SS_PREFIX + "rated.json.gz", rated); await store.save(SS_PREFIX + "next.json.gz", next); } console.log(WRITE ? "Stored for the learner and the app." : "Nothing was stored.");
   if (bad.length) { console.log("::error::Ratings: " + bad.length + " competitions could not be rated: " + bad.slice(0, 5).join(", ")); process.exitCode = 1; }
 }
