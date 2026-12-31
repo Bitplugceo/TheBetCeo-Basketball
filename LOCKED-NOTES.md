@@ -536,7 +536,7 @@ Behaviour test: `tests/books.test.mjs`
 
 **#94 The slip of Auto Parlay is mixed over leagues and markets, and holds only what is worth its price (owner, 30 and 31 Dec 2026)**  
 Before: The slip took the games with the highest chance, whatever league or market they came from. EV was a setting with five choices that began at Off.  
-Now: Owner's order of 30 December 2026: "I wand it to show the Ev settings too" and "If the engine has looked at everything together, it should now give me games that best match and can be in the same 8 game booking game ... So it might take one game from Germany and put another from Spain". The slip takes the strongest picks of all chosen leagues together; each time a league or a market stands on it already, another pick of it counts one point of chance less, and of one game the market that fits the others is taken. Owner's order of 31 December 2026: "For the Ev just make one settings permanent" and "Auto Parlay up to 8 legs only as many as pass EV gate never fill count". The choice is gone; one rule is always on: a pick goes on the slip only when a price is known and its EV (chance times price, less 1) is above 0, best value first. At most eight picks, never filled up. The higher levels of 3, 5 and 10 percent are only measured, not used. No price is guessed and none is shown. Kickoff keeps the order of the starts. The same text in all six engines (shared/slip-mix.js).  
+Now: Owner's order of 30 December 2026: "I wand it to show the Ev settings too" and "If the engine has looked at everything together, it should now give me games that best match and can be in the same 8 game booking game ... So it might take one game from Germany and put another from Spain". The slip takes the strongest picks of all chosen leagues together; each time a league or a market stands on it already, another pick of it counts one point of chance less, and of one game the market that fits the others is taken. Owner's order of 31 December 2026: "For the Ev just make one settings permanent" and "Auto Parlay up to 8 legs only as many as pass EV gate never fill count". The choice is gone; one rule is always on: a pick goes on the slip only when a price is known and its EV (chance times price, less 1) is above 0, best value first. Owner's later order of the same day: "Dont let it cap at 8, let it be unlimited": the slip holds every pick that is worth its price, unless she sets a number herself; it is never filled up with others. One code of SportyBet holds at most 50 games; Split makes several codes. The higher levels of 3, 5 and 10 percent are only measured, not used. No price is guessed and none is shown. Kickoff keeps the order of the starts. The same text in all six engines (shared/slip-mix.js).  
 Where: `index.html`  
 Behaviour test: `tests/slip-mix.test.mjs`
 
@@ -557,3 +557,15 @@ Before: Form, meetings and inputs used a wider window in places.
 Now: Every engine uses last 5 only: form, meetings, inputs, gates and presentation. Zero trace of the old window anywhere. Locked rules stay.  
 Where: `shared/one-rule.js`  
 Behaviour test: `tests/shared-same.test.mjs`
+
+**#98 A new market stands in the output table only when its prediction passed (owner, 31 Dec 2026)**  
+Before: Every one of the markets without a box of their own had a row; without a line the row said NO PLAY.  
+Now: Owner's ruling of 31 December 2026: "New markets work and show only if their line is available, that is all. New markets must not appear in the output table at all unless one of them has a prediction that passed. No empty rows." The engine still looks at each of them and the learner keeps what it found; the table shows only the picks. The markets with a box of their own stay in the table as before, a NO PLAY too.  
+Where: `parts/09-predict/09-build-result-rows.js`  
+Behaviour test: `tests/bb-page-more-markets.test.mjs`
+
+**#99 Staking is deleted for good (owner, 31 Dec 2026)**  
+Before: The measuring tool of the value levels held empty places for a bankroll, a unit and loss limits, and a few texts spoke of staking.  
+Now: Owner's ruling of 31 December 2026: "Staking: delete it permanently. I will not give staking amounts. Remove it entirely, not just switched off." No engine has a place for an amount, works one out or advises one. The least price a pick may have stays: it is a rule about the price, not about money. The word "stake limit" stays only where SportyBet itself refuses a slip for that reason.  
+Where: `tests/no-staking.test.mjs`  
+Behaviour test: `tests/no-staking.test.mjs`

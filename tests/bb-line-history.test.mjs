@@ -33,6 +33,15 @@ ok("Bangbet: every line with its chance and both prices, the quarter by its numb
 ok("Bangbet: a line it has closed is kept as closed, without a price", J(b1.g[0].m["90"]) === J([[108.5, null, L.LH_CLOSED]]), b1.g[0].m["90"]);
 ok("Superbet's piece has its own mark", L.lhPackBook("superbet", [kept("superbet", 502, T0 + 6 * H, T0, bbP)], T0).src === "sp" && L.lhPackBook("superbet", null, T0).g.length === 0);
 
+/* ---- the markets without a box of their own (owner, 31 Dec 2026: backtest every market): their prices are kept too, else nobody could ever say what they bring */
+{ const P = { "225|220.5": [1.9, 1.9], "303:1|-1.5": [1.8, 2], "66|-3.5": [1.9, 1.9], "900961|45.5": [1.85, 1.95], "1174|226.5,-4.5": [3.1, 3.6, 3.3, 4.2], "1199|": [5, 1.2], "849|": [4, 4, 5, 6, 8, 12, 15] }, b = L.lhPackBook("bangbet", [kept("bangbet", 501, T0 + 6 * H, T0, P)], T0).g[0];
+  ok("Bangbet: the new markets with two sides stand with the others", J(b.m["303.1"]) === J([[-1.5, 5263, 0, 180, 200]]) && J(b.m["66"]) === J([[-3.5, 5000, 0, 190, 190]]) && b.m["900961"].length === 1 && !b.m["1174"], b.m);
+  ok("those with more sides have the price of every side", J(b.x) === J({ "1174|226.5,-4.5": [310, 360, 330, 420], "1199|": [500, 120], "849|": [400, 400, 500, 600, 800, 1200, 1500] }), b.x);
+  const q = Object.assign(hcp(-1.5, 1.8, 2, 0.52, 1), { id: "303", specifier: "hcp=-1.5|quarternr=1" }), four = { id: "1174", specifier: "total=226.5|hcp=-4.5", status: 0, outcomes: [2035, 2036, 2037, 2038].map((i, n) => out(String(i), "x", 3 + n / 10, 0.25)) }, sb = (at, x4) => L.lhPackSporty(sbBody([sbGame(501, T0 + 6 * H, "Brooklyn Nets", "Portland Trail Blazers", [...ladder("225", 220.5), q, x4])]), 1, at);
+  const one = sb(T0, four), two = sb(T0 + H, Object.assign({}, four, { outcomes: four.outcomes.map((o) => ({ ...o, odds: "3.5" })) })); ok("SportyBet: the same", J(one.g[0].m["303.1"]) === J([[-1.5, 5200, 1, 180, 200]]) && J(one.g[0].x) === J({ "1174|226.5,-4.5": [300, 310, 320, 330] }), one.g[0]);
+  const st = F.newStore(); F.foldPiece(st, one); F.foldPiece(st, two); const g = Object.values(st.days.get(day(T0 + 6 * H)))[0].sb; ok("the day file holds the first and the last price of each", J(g.x) === J({ "1174|226.5,-4.5": { o: [T0, [300, 310, 320, 330]], c: [T0 + H, [350, 350, 350, 350]] } }) && g.m["303.1"].o[1][0][3] === 180, g);
+  ok("a game written the other way round is turned, also in the parts of the game", J(F.turn({ "303.1": [[-1.5, 5200, 1, 180, 200]], 66: [[2.5, 5000, 0, 190, 180]], 900961: [[45.5, 5000, 0, 190, 180]] })) === J({ 66: [[-2.5, 5000, 0, 180, 190]], 900961: [[45.5, 5000, 0, 190, 180]], "303.1": [[1.5, 4800, 1, 200, 180]] })); }
+
 /* ---- final scores */
 const srGame = (id, t, h, a, x) => Object.assign({ _id: id, _dt: { uts: t / 1000 }, teams: { home: { name: h, mediumname: h, abbr: h.slice(0, 3), uid: id * 10 + 1 }, away: { name: a, mediumname: a, abbr: a.slice(0, 3), uid: id * 10 + 2 } } }, x);
 const srFeed = (matches, tn = "NBA") => ({ doc: [{ data: { sport: { realcategories: [{ name: "USA", tournaments: [{ name: tn, _utid: 132, seasonid: 777, matches }] }] } } }] });

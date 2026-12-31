@@ -34,7 +34,7 @@ const moved = (a, b) => !a || repaid(a, b) || a[1] !== b[1] || a[4] !== b[4] || 
 
 /* a bookmaker that lists the teams the other way round is turned to the game's own order */
 const SWAP = { 227: "228", 228: "227", 69: "70", 70: "69" };
-const turnRow = (key, r) => (key === "219" || key === "223" ? [key === "223" ? 0 - r[0] : r[0], r[1] === null ? null : 1e4 - r[1], r[2]].concat(r.length > 3 ? [r[4], r[3]] : []) : r);
+const HCP = /^(223|66|88|303\.[1-4])$/, turnRow = (key, r) => (key === "219" || HCP.test(key) ? [HCP.test(key) ? 0 - r[0] : r[0], r[1] === null ? null : 1e4 - r[1], r[2]].concat(r.length > 3 ? [r[4], r[3]] : []) : r);
 export function turn(m) { const out = {}; for (const k of Object.keys(m)) out[SWAP[k] || k] = m[k].map((r) => turnRow(k, r)); return out; }
 export function newStore() { return { days: new Map(), at: new Map(), changed: new Set() }; }
 export function loadDay(st, day, file) {
@@ -49,11 +49,13 @@ function gameAt(st, id, start) {
   st.at.set(id, day); st.changed.add(day); return g;
 }
 const FULL = new Set(["219", "223", "225"]); /* the full game: its lines say how early and how late a game was seen */
-function addLines(book, at, m) {
+function addLines(book, at, m, x) {
   if (at <= (book.seen || 0)) return false; /* a piece folded before */
   /* s: when the bookmaker looked at this game, in minutes, each as the difference to the one before; so a line that stands still is known to have been there */
   const min = Math.round(at / 60e3), sum = (book.s || (book.s = book.seen ? [Math.round(book.seen / 60e3)] : [])).reduce((x, y) => x + y, 0); book.s.push(min - sum);
   book.seen = at; book.n = (book.n || 0) + 1; book.m = book.m || {};
+  /* the markets with more than two sides: the first and the last price of each line */
+  for (const k of Object.keys(x || {})) { const w = (book.x || (book.x = {}))[k] || (book.x[k] = { o: [at, x[k]] }); w.c = [at, x[k]]; }
   for (const k of Object.keys(m)) {
     if (!Array.isArray(m[k]) || !m[k].length) continue;
     const x = book.m[k] || (book.m[k] = { o: null, c: null, mv: [] }), v = look(at, m[k]), bet = v[4] === 0;
@@ -83,9 +85,9 @@ export function foldPiece(st, piece) {
     /* Superbet's own start is only used for a game nobody else has seen */
     const t = piece.src === "sp" && st.at.has(id) ? st.days.get(st.at.get(id))[id].t : g.t, x = gameAt(st, id, t), first = piece.src === "sb"; x.t = t;
     /* SportyBet's names and numbers go first; the other two only fill what is missing. A bookmaker that writes the teams the other way round is turned */
-    const m = crossed({ home: g.h, away: g.a }, { home: x.h, away: x.a }) ? turn(g.m) : g.m;
+    const other = crossed({ home: g.h, away: g.a }, { home: x.h, away: x.a }), m = other ? turn(g.m) : g.m;
     for (const k of ["h", "a", "hi", "ai", "l", "li", "c", "v"]) if (g[k] != null && g[k] !== "" && (first || x[k] == null || x[k] === "")) x[k] = g[k];
-    if (addLines(x[piece.src] || (x[piece.src] = {}), piece.at, first ? g.m : m)) used++;
+    if (addLines(x[piece.src] || (x[piece.src] = {}), piece.at, first ? g.m : m, first || !other ? g.x : null)) used++;
   }
   return used;
 }

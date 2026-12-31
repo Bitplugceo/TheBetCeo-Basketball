@@ -11,6 +11,7 @@ const leagueFinalPicks = (Array.isArray(finalPicks) ? finalPicks : []).filter(p 
 leagueFinalPicks.forEach((p, idx) => {
 const isLock = !!p.isLock && p.pick !== "NO PLAY" && p.pick !== "NaN";
 const isNoPlay = p.pick === "NO PLAY" || p.pick === "NaN" || !p.pick;
+if (isNoPlay && (p.isMore === true || MoreMarkets.has(p.marketKey))) return; /* LOCKED NOTE #98: a new market stands in the table only with a prediction that passed */
 const _isConditionalQ1Team = p.marketKey === "q1_team_a" || p.marketKey === "q1_team_b";
 const _q1TeamDisplayLine = _isConditionalQ1Team ? bbResolveMarketLineForDisplay(p, finalLines) : null;
 if (_isConditionalQ1Team && (isNoPlay || !bbStrictFinite(p.proj) || !bbStrictFinite(p.edge) || !bbStrictFinite(_q1TeamDisplayLine) || Number(_q1TeamDisplayLine) <= 0)) return;

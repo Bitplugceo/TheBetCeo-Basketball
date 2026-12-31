@@ -66,6 +66,24 @@
     }).map(function (r) { return { line: r.line, from: from, book: { eventId: k.eventId, marketId: k.marketId, specifier: String(r.m.specifier).replace(/&/g, "|"), outcomeId: k.outcomeId } }; });
   }
   function turnedOf(b, from) { var was = Number(b.line), p = b.providerLine; return p != null && p !== "" ? Math.abs(Number(p) - was) > 1e-9 : Math.abs(from + was) < Math.abs(from - was); }
+  /* the win chance of a pick on another line, out of the engine's own number and the chance it had: the farther the number stands from the line, the surer it is. On an easier line the old chance is the least it is worth;
+     on a harder one, without a number of our own, nobody knows it (NaN), and a pick without a chance is no pick */
+  function normal(z) { var t = 1 / (1 + 0.2316419 * Math.abs(z)), d = 0.3989422804 * Math.exp(-z * z / 2), p = d * t * (0.31938153 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429)))); return z > 0 ? 1 - p : p; }
+  function chanceOn(p, before, after) {
+    if (!(p > 0 && p < 1)) return NaN; if (Math.abs(after - before) < 1e-9 || after > before) return p; if (!(before > 0 && after > 0 && p > 0.5)) return NaN;
+    var lo = 0, hi = 8; for (var i = 0; i < 60; i++) { var m = (lo + hi) / 2; if (normal(m) < p) lo = m; else hi = m; } return normal(lo * after / before);
+  }
+  /* the last look before a code is made (owner, 31 Dec 2026: no price is no pick, and only what pays): the chance of the pick times the price of now has to be more than 1. "": it stands */
+  var NO_PRICE = "no bookmaker shows a price for it now", TOO_LITTLE = "the price has dropped, it does not pay any more", NO_CHANCE = "our chance on the line of now is not known";
+  function worth(b, price) { var c = b && typeof b.evp === "number" ? b.evp : NaN, o = Number(price); return !(o > 1 && o < 1000) ? NO_PRICE : !(c > 0 && c <= 1) ? NO_CHANCE : c * o - 1 > 1e-9 ? "" : TOO_LITTLE; }
+  /* legs: [{ game, book, others }], price(leg): what the bookmaker pays for it now. A leg that does not pay goes to another line of the same market that does, or is left out and named */
+  function paying(legs, price, leave) {
+    var pays = function (v) { try { return worth(v.game.best, price(v)); } catch (_e) { return NO_PRICE; } };
+    return (legs || []).map(function (v) {
+      var more = typeof v.others === "function" ? v.others : null, others = function () { return more ? (more() || []).filter(function (x) { return !pays(x); }) : []; }, why = pays(v); if (!why) return Object.assign({}, v, { others: others });
+      var to = v.game.best.movedFrom ? others()[0] : null; if (to) return Object.assign({}, to, { others: others }); leave(v, why); return null;
+    }).filter(Boolean);
+  }
   /* the game with its pick on that line; null when the engine's own number stands on the other side of it, or when the
      meetings or the last five games do not back it with 60% on that line, because then it is no pick any more. A handicap may be written from the other
      team's side (providerLine): the pick's line then moves the other way. */
@@ -79,6 +97,7 @@
     if (h && b.reach !== undefined && (isFinite(cap) ? h * (now - cap) > 1e-9 : h * (now - was) > 1e-9)) return null;
     var text = String(b.pick || ""), at = /[+-]?\d+(?:\.\d+)?(?!.*\d)/.exec(text), said = at ? Number(at[0]) : NaN, tell = hcp ? (Math.abs(said - was) < 1e-9 ? now : -now) : now;
     var best = Object.assign({}, b, { line: now, pick: at ? text.slice(0, at.index) + (hcp && tell > 0 ? "+" : "") + tell + text.slice(at.index + at[0].length) : text, push: now % 1 ? 0 : was % 1 ? null : b.push, pushProbability: now % 1 ? 0 : was % 1 ? null : b.pushProbability, pPush: now % 1 ? 0 : was % 1 ? null : b.pPush, back: !(now % 1), book: r.book, movedFrom: b.movedFrom || text });
+    if (b.evp !== undefined) { var far = function (l) { return hcp && !/^(over|under)$/.test(who) ? -h * (own + l) : h * (own - l); }; best.evp = h && isFinite(own) ? chanceOn(b.evp, far(was), far(now)) : h * (was - now) >= 0 && h ? chanceOn(b.evp, 0, 0) : NaN; } /* without our own number only an easier line keeps its chance */
     if (b.providerLine != null && b.providerLine !== "") best.providerLine = r.line;
     return Object.assign({}, g, { best: best });
   }
@@ -135,6 +154,6 @@
     var gone = {}; best.dropped.forEach(function (d) { var n = idOf(d && d.eventId); if (n) gone[n] = 1; });
     return { code: best.code, tries: tries, out: out, legs: best.legs.filter(function (v) { if (!gone[idOf(v.book && v.book.eventId)]) return true; leave(v, "SportyBet has no number for this game yet"); return false; }) };
   }
-  return { run: run, lines: lines, shift: shift, others: others, moved: moved, refused: refused, no: no, say: say, why: why, noAnswer: noAnswer, MAX: MAX, LIMIT: LIMIT, forget: function () { bad.clear(); } };
+  return { worth: worth, paying: paying, chanceOn: chanceOn, run: run, lines: lines, shift: shift, others: others, moved: moved, refused: refused, no: no, say: say, why: why, noAnswer: noAnswer, MAX: MAX, LIMIT: LIMIT, forget: function () { bad.clear(); } };
 });
 /* === SLIP-BOOK END === */

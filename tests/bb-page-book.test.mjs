@@ -18,7 +18,7 @@ await page.route("**/*", async (r) => {
 });
 await page.goto("file://" + path.join(__dirname, "..", "index.html")); await page.waitForTimeout(3000); seen.batch.length = seen.one.length = 0;
 const R = await page.evaluate(async (start) => {
-  const T = window.BBAutoParlay._t, G = (id) => ({ key: "sr:match:" + id, value: "sr:match:" + id, home: "Home " + id, away: "Away " + id, eventDate: new Date(start).toISOString(), league: "acb", best: { marketKey: "ft", side: "OVER", pick: "OVER 160.5", line: 160.5, win: 0.6, pushProbability: 0, book: { eventId: "sr:match:" + id, marketId: "225", specifier: "total=160.5", outcomeId: "12" } } });
+  const T = window.BBAutoParlay._t, G = (id) => ({ key: "sr:match:" + id, value: "sr:match:" + id, home: "Home " + id, away: "Away " + id, eventDate: new Date(start).toISOString(), league: "acb", best: { marketKey: "ft", side: "OVER", pick: "OVER 160.5", line: 160.5, win: 0.6, evp: 0.7, projection: 175, pushProbability: 0, book: { eventId: "sr:match:" + id, marketId: "225", specifier: "total=160.5", outcomeId: "12" } } });
   const games = []; for (let i = 9000; i < 9020; i++) games.push(G(i)); const skipped = [], t0 = performance.now();
   const a = await T.validateLegs(games, skipped), code = a.length ? await T.postBook(a) : ""; return { n: a.length, skipped, code, moved: a.filter((v) => v.game.best.movedFrom).map((v) => v.game.home + " " + v.game.best.movedFrom + ">" + v.game.best.pick), ms: performance.now() - t0 };
 }, start);
@@ -39,7 +39,7 @@ await page.unroute("**/*").catch(() => {}); await page.route("**/*", async (r) =
   return r.abort();
 });
 const Q = await page.evaluate(async (start) => {
-  const T = window.BBAutoParlay._t, G = (id, h, a, book, line) => ({ key: "k" + id, value: id, home: h, away: a, eventDate: new Date(start).toISOString(), league: "acb", best: { market: "FT Total", marketKey: "ft", side: "", grade: "B", pick: "OVER " + (line || 160.5), line: line || 160.5, win: 0.6, push: 0, pushProbability: 0, book: book ? { eventId: "sr:match:" + id, marketId: "225", specifier: "total=160.5", outcomeId: "12" } : {} } });
+  const T = window.BBAutoParlay._t, G = (id, h, a, book, line) => ({ key: "k" + id, value: id, home: h, away: a, eventDate: new Date(start).toISOString(), league: "acb", best: { market: "FT Total", marketKey: "ft", side: "", grade: "B", pick: "OVER " + (line || 160.5), line: line || 160.5, win: 0.6, evp: 0.6, push: 0, pushProbability: 0, book: book ? { eventId: "sr:match:" + id, marketId: "225", specifier: "total=160.5", outcomeId: "12" } : {} } });
   const g = []; for (let i = 9000; i < 9010; i++) g.push(G(String(i), "Home " + i, "Away " + i, true)); g.push(G("401700001", "Real Madrid", "Valencia"), G("401700002", "Baskonia", "Unicaja", false, 170.5), G("401700003", "Joventut", "Manresa"));
   const filled = await T.fillBooks(g, null), pf = (T.preflightLegs || window.BBAutoParlay.preflightLegs)(filled), skipped = pf.skipped, a = await T.validateLegs(pf.candidates, skipped), n = a.length, b = await T.bookSafe(a, skipped, null);
   const key = (x) => JSON.stringify([["k", "h", "a", "d", "ft", "OVER 1", "1", "", "", ...x]]); return { n, got: filled[10].best.book, code: b.code, legs: b.legs.map((v) => v.game.home), moved: b.moved, skipped, same: [T.sameSlip(key(["", "", "", ""]), key(["1", "2", "3", "4"])), T.sameSlip(key(["1", "2", "3", "4"]), key(["9", "2", "3", "4"])), T.sameSlip(key(["", "", "", ""]), key(["1", "2", "3", "4"]).replace("OVER 1", "OVER 2"))] };

@@ -1,7 +1,11 @@
 /* Design: Line history. Every line the three bookmakers show and every final score is kept, so the learner can see a game's first line, each move, its
    last line before tip-off and its result. The Worker only saves one piece per read (no compare, and no request to a bookmaker of its own: what the timer
    has just read is saved); tools/line-history-job.mjs folds the pieces into one file per game day and deletes them. Nothing here is shown or used in a pick. */
-import { BBS_MARKETS, bbsBlocked } from "./bb-snapshot.js";
+import { BBS_MARKETS, bbsBlocked } from "./bb-snapshot.js"; import { MARKETS, MORE } from "./books-sport.js"; import { sportyPrices } from "./books.js";
+/* the markets without a box of their own (owner, 31 Dec 2026: backtest every market): without their prices of the day nobody could ever say what they bring. Those with two sides are kept like the others;
+   those with more sides stand in x, by market and line, with the price of every side x100 in the order of books-sport.js */
+const TWO = (id) => BBS_MARKETS.includes(id) || !!MORE[id] && id !== "1199" && MARKETS[id][0].length === 2, MANY = (id) => !!MORE[id] && !TWO(id), PART = (id) => MARKETS[id] && MARKETS[id][2] === "quarternr";
+const many = (p) => { const x = {}; for (const k of Object.keys(p || {})) if (MANY(k.split(/[|:]/)[0])) x[k] = p[k].map((v) => Math.round(v * 100)); return Object.keys(x).length ? x : undefined; };
 
 export const LH_PREFIX = "bb-lines/v1/";
 export const LH_PRICES = true; /* false = keep line and win chance only, no price */
@@ -33,10 +37,10 @@ export function lhRow(m) {
 export function lhMarkets(markets) {
   const out = {};
   for (const m of asList(markets)) {
-    if (!m || m.derived === true || !BBS_MARKETS.includes(String(m.id))) continue;
+    if (!m || m.derived === true || !TWO(String(m.id))) continue;
     const row = lhRow(m); if (!row) continue;
     let key = String(m.id);
-    if (key === "236") { const q = /quarternr=([1-4])/.exec(String(m.specifier || "")); if (!q) continue; key += "." + q[1]; }
+    if (PART(key)) { const q = /quarternr=([1-4])/.exec(String(m.specifier || "")); if (!q) continue; key += "." + q[1]; }
     (out[key] = out[key] || []).push(row);
   }
   return out;
@@ -47,8 +51,8 @@ export function lhPackSporty(body, page, at) {
   for (const t of tours) for (const e of (t && Array.isArray(t.events) ? t.events : [])) { if (!e || typeof e !== "object") continue;
     const c = (e.sport && e.sport.category) || {}, tour = c.tournament || {}, league = String(tour.name || t.name || ""), start = Number(e.estimateStartTime), id = lastNumber(e.eventId);
     if (!id || !(start > at) || Number(e.status) !== 0 || bbsBlocked(c.name, league)) continue;
-    const m = lhMarkets(e.markets); if (!Object.keys(m).length) continue;
-    g.push({ i: id, t: start, h: String(e.homeTeamName || ""), a: String(e.awayTeamName || ""), hi: lastNumber(e.homeTeamId), ai: lastNumber(e.awayTeamId), l: league, li: lastNumber(tour.id || t.id), c: String(c.name || ""), v: e.fixtureVenue && e.fixtureVenue.name ? String(e.fixtureVenue.name) : undefined, m });
+    const m = lhMarkets(e.markets), x = LH_PRICES ? many(sportyPrices(e.markets)) : undefined; if (!Object.keys(m).length) continue;
+    g.push({ i: id, t: start, h: String(e.homeTeamName || ""), a: String(e.awayTeamName || ""), hi: lastNumber(e.homeTeamId), ai: lastNumber(e.awayTeamId), l: league, li: lastNumber(tour.id || t.id), c: String(c.name || ""), v: e.fixtureVenue && e.fixtureVenue.name ? String(e.fixtureVenue.name) : undefined, m, x });
   }
   return { v: 1, src: "sb", at, page, g };
 }
@@ -60,10 +64,10 @@ export function lhPackBook(book, list, at) {
   const g = [];
   for (const [k, x] of asList(list).filter(Array.isArray)) {
     if (!k || k.book !== book || !(k.start > k.at) || bbsBlocked("", k.league)) continue; const m = {};
-    const row = (key, r) => { const [box, l] = key.split("|"), [id, q] = box.split(":"); if (!BBS_MARKETS.includes(id) || (id === "236") !== !!q) return; const name = q ? id + "." + q : id; (m[name] = m[name] || []).push([Number(l || 0)].concat(r)); };
+    const row = (key, r) => { const [box, l] = key.split("|"), [id, q] = box.split(":"); if (!TWO(id) || PART(id) !== !!q) return; const name = q ? id + "." + q : id; (m[name] = m[name] || []).push([Number(l || 0)].concat(r)); };
     for (const key of Object.keys(k.p || {})) { const [p, q] = k.p[key]; if (k.p[key].length === 2) row(key, [Math.round(1e4 * q / (p + q)), 0].concat(LH_PRICES ? [Math.round(p * 100), Math.round(q * 100)] : [])); }
     for (const key of Object.keys(k.shut || {})) row(key, [null, LH_CLOSED]);
-    if (Object.keys(m).length) g.push({ i: Number(k.id), t: k.start, h: k.home, a: k.away, hi: lastNumber(x && x.hi), ai: lastNumber(x && x.ai), l: k.league, li: lastNumber(x && x.t), m });
+    if (Object.keys(m).length) g.push({ i: Number(k.id), t: k.start, h: k.home, a: k.away, hi: lastNumber(x && x.hi), ai: lastNumber(x && x.ai), l: k.league, li: lastNumber(x && x.t), m, x: LH_PRICES ? many(k.p) : undefined });
   }
   return { v: 1, src: LH_BOOKS[book], at, g };
 }

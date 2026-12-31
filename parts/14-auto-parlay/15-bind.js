@@ -169,24 +169,24 @@ $("apClose").addEventListener("click", closePanel);
 $("apPill").addEventListener("click", openPanel);
 $("apPill").addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openPanel(); } });
 function setLegs(n) {
-S.cfg.legs = clampInt(n, 1, SlipMix.MAX, S.cfg.legs);
+S.cfg.legs = clampInt(n, 1, SlipMix.MAX, S.cfg.legs); S.cfg.noCap = 1;
 save();
 render();
 }
 $("apLegsMinus").addEventListener("click", function() {
-setLegs(S.cfg.legs - 1);
+setLegs(SlipMix.step(S.cfg.legs, -1, Number(ctx.canLegs) || 0));
 });
 $("apLegsPlus").addEventListener("click", function() {
-setLegs(S.cfg.legs + 1);
+setLegs(SlipMix.step(S.cfg.legs, 1, Number(ctx.canLegs) || 0));
 });
 $("apLegs").addEventListener("input", function() {
 var raw = String($("apLegs").value || "").trim();
-if (!/^\d{1,2}$/.test(raw)) return;
+if (!/^\d{1,3}$/.test(raw)) return;
 var n = parseInt(raw, 10);
 if (n >= 1 && n <= SlipMix.MAX && n !== S.cfg.legs) setLegs(n);
 });
 $("apLegs").addEventListener("change", function() {
-setLegs($("apLegs").value);
+setLegs(SlipMix.typed($("apLegs").value)); $("apLegs").value = SlipMix.box(S.cfg.legs);
 });
 function setDay(d) {
 if (ctx.running) {

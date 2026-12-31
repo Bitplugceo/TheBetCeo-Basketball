@@ -127,7 +127,7 @@ var mode = ctx.sortTime === true ? "TIME" : String(S.cfg.rankBy || "WIN").toUppe
 if (mode === "TIME") return (startMs(a.g) || 9e15) - (startMs(b.g) || 9e15) || Number(b.main.win) - Number(a.main.win);
 return Number(b.main.win) - Number(a.main.win) || gradeRank(b.main.grade) - gradeRank(a.main.grade) || (startMs(a.g) || 9e15) - (startMs(b.g) || 9e15);
 });
-var configuredLegCount = clampInt(S.cfg.legs, 1, SlipMix.MAX, SlipMix.MAX);
+var configuredLegCount = SlipMix.keep(S.cfg);
 var activeRankMode = ctx.sortTime === true ? "TIME" : String(S.cfg.rankBy || "WIN").toUpperCase();
 var parlaySelection = selectParlayEx(all, configuredLegCount, {
 now: Date.now(),
@@ -164,7 +164,7 @@ if (ai !== bi) return ai - bi;
 if (activeRankMode === "TIME") return (startMs(a.g) || 9e15) - (startMs(b.g) || 9e15);
 return Number(b.main && b.main.win) - Number(a.main && a.main.win) || gradeRank(b.main && b.main.grade) - gradeRank(a.main && a.main.grade);
 });
-ctx.tableSel = selectedLegs;
+ctx.tableSel = selectedLegs; ctx.canLegs = parlaySelection.games; /* how many legs there could be */
 function liveStatusRows() {
 if (ctx.fullView === true) return [];
 return all.filter(function(g) {
@@ -246,6 +246,7 @@ reach: b.reach,
 dq: b.dq || null,
 grade: b.grade,
 win: b.win,
+evp: g.cal && fin(g.cal.p) ? Number(g.cal.p) : Number(b.win),
 push: b.push,
 projection: b.projection == null ? null : b.projection,
 book: bk

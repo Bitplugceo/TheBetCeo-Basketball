@@ -280,7 +280,7 @@ if (pill) pill.textContent = "Auto Parlay · " + done + "/" + c.total;
 function render() {
 if (!$("apModal")) return;
 var dk = dayKeyOf(S.cfg.day), c = counts(dk), running = ctx.running;
-if (document.activeElement !== $("apLegs")) $("apLegs").value = S.cfg.legs;
+if (document.activeElement !== $("apLegs")) $("apLegs").value = SlipMix.box(S.cfg.legs);
 var dayBtn = $("apDayBtn");
 if (dayBtn) dayBtn.textContent = (S.cfg.day === 0 ? "Today" : "Tomorrow") + " ▾";
 var dayMenu = $("apDayMenu");

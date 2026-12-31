@@ -8,8 +8,10 @@
   var WHY = "The bookmaker pays too little for this pick: at its own win chance it would not earn money over time.", NO_PRICE = "No bookmaker shows a price for this pick now, so it is no pick.", NO_CHANCE = "The engine has no win chance for this pick, so it is no pick.";
   function price(v) { var n = typeof v === "number" || typeof v === "string" && v.trim() ? Number(v) : NaN; return n > 1 && n < 1000 ? n : null; }
   function shut(v) { return v === false || String(v) === "0" || String(v).toLowerCase() === "false"; }
+  /* the least price: a pick at this chance has to be paid better than that. value: what has to stay above it, 0 is break-even (owner, 31 Dec 2026: "minimum price formula binding") */
+  function least(chance, value) { var c = typeof chance === "number" ? chance : NaN, v = value === undefined ? 0 : value; return c > 0 && c <= 1 && typeof v === "number" && v >= 0 && v < 10 ? (1 + v) / c : null; }
   /* "": the pick stands; else why it is no pick, in words without a number */
-  function stops(chance, paid) { var c = typeof chance === "number" ? chance : NaN, p = price(paid); return p === null ? NO_PRICE : !(c > 0 && c <= 1) ? NO_CHANCE : c * p > 1 + 1e-9 ? "" : WHY; }
+  function stops(chance, paid) { var p = price(paid), m = least(chance); return p === null ? NO_PRICE : m === null ? NO_CHANCE : p > m * (1 + 1e-9) ? "" : WHY; }
   function key(market, spec, outcome) { return [market, String(spec == null ? "" : spec).replace(/&/g, "|"), outcome].join("#"); }
   function list(markets) {
     var out = {};
@@ -23,6 +25,6 @@
     return out;
   }
   function of(prices, market, spec, outcome) { var k = key(market, spec, outcome); return prices && typeof prices === "object" && Object.prototype.hasOwnProperty.call(prices, k) ? price(prices[k]) : null; }
-  return { WHY: WHY, NO_PRICE: NO_PRICE, NO_CHANCE: NO_CHANCE, price: price, stops: stops, list: list, of: of };
+  return { WHY: WHY, NO_PRICE: NO_PRICE, NO_CHANCE: NO_CHANCE, price: price, least: least, stops: stops, list: list, of: of };
 });
 /* === PRICE-RULE END === */

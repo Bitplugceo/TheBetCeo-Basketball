@@ -1,0 +1,7 @@
+/* LOCKED #99. Staking is deleted for good (owner, 31 Dec 2026: "delete it permanently. I will not give staking amounts. Remove it entirely, not just switched off"): no code, no field and no text of the engine sets, asks for or
+   advises an amount. A bookmaker's own refusal ("stake limit") is his word and stays. The same test in all six engines */
+import { readdirSync, readFileSync, statSync } from "node:fs"; import { join, dirname } from "node:path"; import { fileURLToPath } from "node:url";
+const root = join(dirname(fileURLToPath(import.meta.url)), ".."), all = (d) => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? all(p) : [p]; });
+const BAD = /stakeOf|bankroll|\bstaking\b|smallest stakes|than you stake|\bkelly (?:stake|fraction|criterion)|day_?loss|week_?loss/i, NAME = /\bSTAKE\b/, bad = (l) => (BAD.exec(l) || NAME.exec(l) || [])[0], found = [];
+for (const dir of ["parts", "shared", "worker", "tools"]) for (const f of all(join(root, dir))) { if (!/\.(m?js|html|css)$/.test(f)) continue; readFileSync(f, "utf8").split("\n").forEach((l, i) => { if (bad(l)) found.push(f.slice(root.length + 1) + ":" + (i + 1) + " " + bad(l)); }); }
+const seen = bad("export const STAKE = 1") && !bad("why: 'stake_limit'"); console.log(found.length ? "  FAIL staking is still there: " + found.join("; ") : "no staking: 2 passed, 0 failed"); process.exit(found.length || !seen ? 1 : 0);

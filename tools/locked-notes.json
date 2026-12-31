@@ -366,7 +366,7 @@
   "now": "Owner's order of 29 December 2026: \"if price is available use it, if not then let it work like that\". After all other rules, a pick with a known price stays only when the win chance it is played on, times that price, is more than 1; else it is NO PLAY with the reason in words, without the number. No price: no pick (owner, 31 December 2026). The stricter form, with the learned honest chance or a margin on top, is NOT used: it is measured every day by the money job (chance times price, kept against dropped, 300 games needed) and tells when it is proven. The learner goes on judging the line alone.",
   "file": "shared/price-rule.js",
   "has": [
-   "c * p > 1 + 1e-9 ? \"\" : WHY"
+   "p > m * (1 + 1e-9) ? \"\" : WHY"
   ],
   "test": "tests/order2.test.mjs"
  },
@@ -1036,7 +1036,7 @@
   "n": 94,
   "title": "The slip of Auto Parlay is mixed over leagues and markets, and holds only what is worth its price (owner, 30 and 31 Dec 2026)",
   "was": "The slip took the games with the highest chance, whatever league or market they came from. EV was a setting with five choices that began at Off.",
-  "now": "Owner's order of 30 December 2026: \"I wand it to show the Ev settings too\" and \"If the engine has looked at everything together, it should now give me games that best match and can be in the same 8 game booking game ... So it might take one game from Germany and put another from Spain\". The slip takes the strongest picks of all chosen leagues together; each time a league or a market stands on it already, another pick of it counts one point of chance less, and of one game the market that fits the others is taken. Owner's order of 31 December 2026: \"For the Ev just make one settings permanent\" and \"Auto Parlay up to 8 legs only as many as pass EV gate never fill count\". The choice is gone; one rule is always on: a pick goes on the slip only when a price is known and its EV (chance times price, less 1) is above 0, best value first. At most eight picks, never filled up. The higher levels of 3, 5 and 10 percent are only measured, not used. No price is guessed and none is shown. Kickoff keeps the order of the starts. The same text in all six engines (shared/slip-mix.js).",
+  "now": "Owner's order of 30 December 2026: \"I wand it to show the Ev settings too\" and \"If the engine has looked at everything together, it should now give me games that best match and can be in the same 8 game booking game ... So it might take one game from Germany and put another from Spain\". The slip takes the strongest picks of all chosen leagues together; each time a league or a market stands on it already, another pick of it counts one point of chance less, and of one game the market that fits the others is taken. Owner's order of 31 December 2026: \"For the Ev just make one settings permanent\" and \"Auto Parlay up to 8 legs only as many as pass EV gate never fill count\". The choice is gone; one rule is always on: a pick goes on the slip only when a price is known and its EV (chance times price, less 1) is above 0, best value first. Owner's later order of the same day: \"Dont let it cap at 8, let it be unlimited\": the slip holds every pick that is worth its price, unless she sets a number herself; it is never filled up with others. One code of SportyBet holds at most 50 games; Split makes several codes. The higher levels of 3, 5 and 10 percent are only measured, not used. No price is guessed and none is shown. Kickoff keeps the order of the starts. The same text in all six engines (shared/slip-mix.js).",
   "file": "index.html",
   "has": [
    "SLIP-MIX BEGIN",
@@ -1079,5 +1079,27 @@
    "  var MEETINGS = 5, FORM = 5, MIN = 4, ID = \"meetings-form-last5-1\", mode = \"hard\";"
   ],
   "test": "tests/shared-same.test.mjs"
+ },
+ {
+  "n": 98,
+  "title": "A new market stands in the output table only when its prediction passed (owner, 31 Dec 2026)",
+  "was": "Every one of the markets without a box of their own had a row; without a line the row said NO PLAY.",
+  "now": "Owner's ruling of 31 December 2026: \"New markets work and show only if their line is available, that is all. New markets must not appear in the output table at all unless one of them has a prediction that passed. No empty rows.\" The engine still looks at each of them and the learner keeps what it found; the table shows only the picks. The markets with a box of their own stay in the table as before, a NO PLAY too.",
+  "file": "parts/09-predict/09-build-result-rows.js",
+  "has": [
+   "if (isNoPlay && (p.isMore === true || MoreMarkets.has(p.marketKey))) return;"
+  ],
+  "test": "tests/bb-page-more-markets.test.mjs"
+ },
+ {
+  "n": 99,
+  "title": "Staking is deleted for good (owner, 31 Dec 2026)",
+  "was": "The measuring tool of the value levels held empty places for a bankroll, a unit and loss limits, and a few texts spoke of staking.",
+  "now": "Owner's ruling of 31 December 2026: \"Staking: delete it permanently. I will not give staking amounts. Remove it entirely, not just switched off.\" No engine has a place for an amount, works one out or advises one. The least price a pick may have stays: it is a rule about the price, not about money. The word \"stake limit\" stays only where SportyBet itself refuses a slip for that reason.",
+  "file": "tests/no-staking.test.mjs",
+  "has": [
+   "bankroll"
+  ],
+  "test": "tests/no-staking.test.mjs"
  }
 ]

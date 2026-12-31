@@ -172,7 +172,7 @@ requireBookIdentity: true
 }, Date.now()) : "invalid";
 var allowed = typeof getAllowedMarketsForLeague === "function" ? getAllowedMarketsForLeague(g && g.league) : null;
 var marketEligibility = typeof getLeagueMarketEligibility === "function" && marketKey ? getLeagueMarketEligibility(g.league, marketKey) : null;
-if (!b || !_identP || !_identP.ok || _identP.key !== marketKey) skipped.push(name + " (market label and stored key are inconsistent)"); else if (_rejP && _rejP !== "incomplete_book") skipped.push(name + " (candidate is not bookable: " + _rejP + ")"); else if (!marketKey || allowed && !allowed.has(marketKey) || typeof getLeagueMarketEligibility === "function" && (!marketEligibility || !marketEligibility.playable)) skipped.push(name + " (market is not eligible for this league/format)"); else if (!k || !k.eventId || !k.marketId || !k.specifier || !k.outcomeId) skipped.push(name + " (" + (g.noBook || "no complete SportyBet selection") + ")"); else if (!kickoffCheck.ok) skipped.push(name + " (" + kickoffCheck.reason + ")"); else candidates.push(g);
+if (!b || !_identP || !_identP.ok || _identP.key !== marketKey) skipped.push(name + " (market label and stored key are inconsistent)"); else if (_rejP && _rejP !== "incomplete_book") skipped.push(name + " (candidate is not bookable: " + _rejP + ")"); else if (!marketKey || allowed && !allowed.has(marketKey) || typeof getLeagueMarketEligibility === "function" && (!marketEligibility || !marketEligibility.playable)) skipped.push(name + " (market is not eligible for this league/format)"); else if (!k || !k.eventId || !k.marketId || !k.specifier && !MoreMarkets.noLine(marketKey) || !k.outcomeId) skipped.push(name + " (" + (g.noBook || "no complete SportyBet selection") + ")"); else if (!kickoffCheck.ok) skipped.push(name + " (" + kickoffCheck.reason + ")"); else candidates.push(g);
 });
 return {
 candidates: onceEach(candidates, skipped),
@@ -255,7 +255,7 @@ if (!providerKickoffCheck.ok) return {
 ok: false,
 reason: name + " (" + providerKickoffCheck.reason + ")"
 };
-var check = bbSportyValidateLiveSelection(g, liveData), sure = listed.own(k.eventId, k.marketId, k.specifier), leg = function(x, r) { return { ok: true, game: x, sure: sure, validatedAt: Date.now(), providerKickoff: providerKickoffCheck.providerKickoff, book: Object.assign({}, r.book) }; };
+var check = bbSportyValidateLiveSelection(g, liveData), sure = listed.own(k.eventId, k.marketId, k.specifier), prices = PriceRule.list([].concat(liveData && (liveData.markets || liveData.marketList || liveData.marketListVO) || [], liveData && liveData.more || [])), leg = function(x, r) { return { ok: true, game: x, prices: prices, sure: sure, validatedAt: Date.now(), providerKickoff: providerKickoffCheck.providerKickoff, book: Object.assign({}, r.book) }; };
 /* Design (owner's order of 23 Dec 2026): a line that has moved is no reason to leave the game out. The leg goes to the bookmaker's line of now, and is named under the code. */
 var others = function() { return root.SlipBook.others(g, liveData && (liveData.markets || liveData.marketList || liveData.marketListVO), leg).filter(function(v) { return bbSportyValidateLiveSelection(v.game, liveData).ok; }); };
 if (!check.ok && others().length) {
@@ -274,6 +274,7 @@ reason: name + " (push probability unavailable for this exact market line; re-se
 return {
 ok: true,
 game: g,
+prices: prices,
 sure: sure,
 others: others,
 validatedAt: Date.now(),
@@ -299,5 +300,5 @@ var kickoffStatus = kickoffGate(v.game);
 if (!kickoffStatus.ok) skipped.push(legName(v.game) + " (" + kickoffStatus.reason + ")"); else accepted.push(v);
 }
 });
-return accepted;
+return root.SlipBook.paying(accepted, function(v) { return PriceRule.of(v.prices, v.book.marketId, v.book.specifier, v.book.outcomeId); }, function (v, why) { skipped.push(legName(v.game) + " (" + why + ")"); });
 }

@@ -4,7 +4,7 @@ Written by `node tools/audit.mjs --write`. Do not change it by hand.
 
 The audit goes from number 1 to the last number. A file is finished after two clean audits in a row. When the file is changed, it opens again by itself.
 
-567 files, 0 finished.
+569 files, 0 finished.
 
 - **Works with**: the numbers of the files it shares names with, the closest first. Look at them when a fault leaves the file.
 - 🔒: it holds a LOCKED INPUT part, which is changed only when the owner asks for it.
@@ -207,7 +207,7 @@ The big files `index.html`, `new-worker.js`, `shared/bb-evidence-engine.js` are 
 
 | No. | File | Lines | What stands in it | Works with | Audit |
 |---|---|---|---|---|---|
-| 163 | `parts/07-injuries-and-rest/01-rest-fatigue.js` | 173 | bbRestAndStart, bbRestFatigue, sd, rows, valid, ft, s1, fin and 26 more | 8, 168, 264, 285, 298, 303, 310, 330, 335, 394 | open |
+| 163 | `parts/07-injuries-and-rest/01-rest-fatigue.js` | 173 | bbRestAndStart, bbRestFatigue, sd, rows, valid, ft, s1, fin and 26 more | 8, 168, 264, 285, 298, 303, 310, 330, 335 | open |
 | 164 | `parts/07-injuries-and-rest/02-fetch-injury-meta.js` 🔒 | 234 | bbPlayersOnCourt, bbPlayerNameKey, bbPlayerGames, fetchInjuryMeta, stripOTFromScores, side, block, iMin and 50 more | 34, 36, 43, 47, 53, 58, 62, 69, 74, 279 | open |
 | 165 | `parts/07-injuries-and-rest/03-label-restore.js` | 48 | bbLabelRestore, n, setAttr, root, p | 92, 209 | open |
 | 166 | `parts/07-injuries-and-rest/04-home-court-side-adjustment.js` | 92 | bbRenderTeamMemorySection, bbVenueReliabilityShrink, bbHomeCourtSideAdjustment, count, k, raw, num, _neutral and 27 more | 47, 69, 87, 108, 122, 139, 168, 196, 197, 198 | open |
@@ -266,7 +266,7 @@ The big files `index.html`, `new-worker.js`, `shared/bb-evidence-engine.js` are 
 | 209 | `parts/09-predict/06-wipe-match-state.js` | 124 | bbWipeMatchState, _rb, el, _dash, _bm, _snap, __bbMatchGen, __espnCoreFetchGen and 9 more | 8, 42, 45, 46, 50, 53, 58, 195, 397, 400 | open |
 | 210 | `parts/09-predict/07-get-pick-explanation-factors.js` | 126 | getPickExplanationFactors, bbLineNoteHtml, bbShortWhyFactors, buildPickExplanationDetails, getConfidenceClass, formatEdge, factors, _n and 40 more | 1, 53, 74, 108, 144, 153, 168, 185, 212, 476 | open |
 | 211 | `parts/09-predict/08-validate-required-prediction-data.js` | 245 | bbMarketKeyFromLabel, bbResolveMarketIdentity, validateRequiredPredictionData, sanitizePredictionResult, noPlayProjectionResult, validateAdvancedObservationAlignment, bbPaceAuditPeriodDurationMinutes, getAdvancedStatsEligibility and 57 more | 98, 149, 153, 196, 197, 198, 217, 279, 281, 297 | open |
-| 212 | `parts/09-predict/09-build-result-rows.js` | 191 | buildResultRows, tracked, outputAllowedMarkets, leagueFinalPicks, isLock, isNoPlay, _isConditionalQ1Team, _q1TeamDisplayLine and 43 more | 1, 44, 153, 185, 198, 199, 210, 227, 317, 379 | open |
+| 212 | `parts/09-predict/09-build-result-rows.js` | 192 | buildResultRows, tracked, outputAllowedMarkets, leagueFinalPicks, isLock, isNoPlay, _isConditionalQ1Team, _q1TeamDisplayLine and 43 more | 1, 44, 153, 185, 198, 199, 210, 227, 317, 379 | open |
 | 213 | `parts/09-predict/10-extract-inputs.js` | 113 | withErrorBoundary, extractInputs, readLine, readSeries, bbCloneRunExtractedInputs, bbRunDataStamp, bbCaptureRunInputSnapshot, msg and 15 more | 8, 44, 193, 200, 217, 221, 222, 223, 224, 263 | open |
 | 214 | `parts/09-predict/11-validate-input-integrity-for-run.js` | 354 | validateInputIntegrityForRun, validateExtractedInputs, chk, bbRunPaintClock, bbRunClearWatchdog, bbRunArmWatchdog, bbRunRenderNaNTable, bbRunProgressRow and 82 more | 8, 44, 53, 122, 193, 215, 217, 221, 226, 230 | open |
 | 215 | `parts/09-predict/12-run-engine.js` | 157 | bbCtxCarryRestore, bbRunWhenInputsArrive, bbRunReleaseQueued, bbLineBoxes, bbLinesAt, bbRunFresh, bbReadNewLines, bbShowPredicted and 32 more | 9, 120, 214, 216, 229, 230, 303, 368, 370, 381 | open |
@@ -281,7 +281,7 @@ The big files `index.html`, `new-worker.js`, `shared/bb-evidence-engine.js` are 
 | 224 | `parts/09-predict/21-run-engine-8-picks.js` | 279 | _q1TeamAG, _q1TeamBG, _qG, phase2Activation, netA, netB, picks | 168, 185, 196, 197, 213, 217, 221, 222, 223, 264 | open |
 | 225 | `parts/09-predict/22-run-engine-9-final-picks-for-display.js` | 262 | edgeValue, side, selectedEdge, outcome, _ftWipeKeys, mk, _ftReason, proj and 24 more | 12, 107, 130, 148, 168, 169, 185, 217, 226, 254 | open |
 | 226 | `parts/09-predict/23-run-engine-10-validate-final-prediction-integrity.js` | 268 | bbGateFailed, validateFinalPredictionIntegrity, _simErrMarket, _mkSimFail, _g2, safely, netADisplay, netBDisplay and 28 more | 169, 182, 185, 188, 195, 203, 214, 216, 217, 225 | open |
-| 227 | `parts/09-predict/24-run-engine-11-lock-idx.js` | 29 | _heBase, threshold, edgeMultiple, _heGrade, _strongThr, lockIdx | 115, 168, 185, 186, 194, 199, 212, 214, 216, 225 | open |
+| 227 | `parts/09-predict/24-run-engine-11-lock-idx.js` | 29 | _heBase, threshold, edgeMultiple, _heGrade, _strongThr, lockIdx | 168, 185, 186, 194, 199, 212, 214, 216, 225, 228 | open |
 | 228 | `parts/09-predict/25-run-engine-12-tracked-to-save.js` | 67 | trackedToSave, s, m | 8, 47, 50, 168, 196, 197, 211, 216, 217, 222 | open |
 | 229 | `parts/09-predict/26-run-engine-13-actionable-picks.js` | 183 | actionablePicks, _bbTrackablePicks, persistableTrackedPicks, _withPersistTimeout, operation, settled, timer, error and 21 more | 3, 10, 53, 56, 99, 185, 215, 216, 241, 398 | open |
 | 230 | `parts/09-predict/27-run-engine-14.js` | 69 | _invariantMsg, _runFailureLeague, _runFailureMarket, _runFailureSample, _runFailureProposal, __engineRunInProgress | 47, 53, 122, 185, 199, 214, 215, 216, 225, 281 | open |
@@ -461,8 +461,8 @@ The big files `index.html`, `new-worker.js`, `shared/bb-evidence-engine.js` are 
 | 379 | `parts/14-auto-parlay/08-ap-tracked-picks-for.js` | 294 | apHasLines, apNoLineGame, apKeepReady, apBookTurn, go, apFinishGame, apTrackedPicksFor, apShadowNormalizeName and 40 more | 36, 202, 212, 369, 374, 375, 378, 380, 381, 387 | open |
 | 380 | `parts/14-auto-parlay/09-ap-shadow-slate-picks-for.js` | 266 | apShadowHasLine, apLoadShadowFastDay, apRowUsable, apReadyGames, apReadyLeagues, apBrokenGame, apNoAnswer, apReadyBeats and 19 more | 202, 212, 369, 374, 378, 379, 381, 386, 387, 457 | open |
 | 381 | `parts/14-auto-parlay/10-run-loop.js` | 339 | apIntentGet, apAutoResume, apAutoResumeSoon, apNotifyDone, apAskNotifyOnce, runLoop, pauseRun, counts and 37 more | 47, 215, 295, 313, 378, 379, 380, 382, 386, 387 | open |
-| 382 | `parts/14-auto-parlay/11-render-all-games.js` | 324 | lineOf, apStoredHasH2HFail, apNoGamesText, renderAllGames, candidates, addCandidate, candidateRank, liveStatusRows and 60 more | 44, 185, 373, 374, 376, 381, 383, 384, 385, 387 | open |
-| 383 | `parts/14-auto-parlay/12-sporty-validate-live-selection.js` 🔒 | 303 | slipStats, parlayText, bbSportyValidateLiveSelection, bookBaseUrl, legName, usedAlready, bookIdOf, skipHtmlOf and 59 more | 44, 103, 104, 105, 112, 374, 384, 385, 387, 469 | open |
+| 382 | `parts/14-auto-parlay/11-render-all-games.js` | 325 | lineOf, apStoredHasH2HFail, apNoGamesText, renderAllGames, candidates, addCandidate, candidateRank, liveStatusRows and 60 more | 44, 185, 373, 374, 376, 381, 383, 384, 385, 387 | open |
+| 383 | `parts/14-auto-parlay/12-sporty-validate-live-selection.js` 🔒 | 304 | slipStats, parlayText, bbSportyValidateLiveSelection, bookBaseUrl, legName, usedAlready, bookIdOf, skipHtmlOf and 59 more | 44, 103, 104, 112, 374, 384, 385, 387, 469, 474 | open |
 | 384 | `parts/14-auto-parlay/13-book-slip-now.js` | 279 | bookSafe, postBook, sortByKickoff, splitIsCorrect, legLine, bindCopyBox, bookSlip, bookSlipNow and 44 more | 57, 80, 97, 105, 112, 373, 382, 383, 385, 387 | open |
 | 385 | `parts/14-auto-parlay/14-run-split.js` | 303 | multiKey, multiN, askGone, setMultiN, updateMultiHint, setMultiMode, renderMultiTools, randomInt and 44 more | 59, 80, 105, 112, 154, 158, 185, 382, 383, 384 | open |
 | 386 | `parts/14-auto-parlay/15-bind.js` | 412 | copyText, fallback, apSportyBoard, apBoardFilter, openLeagues, closeLeagues, drawLeagues, setLeague and 47 more | 3, 42, 102, 369, 373, 377, 378, 380, 381, 387 | open |
@@ -483,7 +483,7 @@ The big files `index.html`, `new-worker.js`, `shared/bb-evidence-engine.js` are 
 | 391 | `parts/16-debug/01-cloudflare-count.js` | 17 | bbUsageFmt, bbUsageBadgeHtml, bbUsageRefresh, g_bbUsage | 3, 120, 185, 377, 381, 397 | open |
 | 392 | `parts/16-debug/02-early-debug.js` | 78 | earlyEngineDebug, replay, bbToDate12, bbFmt12Time, bbFmt12DateTime, queue, attempts, BB_MON_SHORT and 13 more | 1, 8, 47, 62, 63, 149, 169, 191, 195, 216 | open |
 | 393 | `parts/16-debug/03-last5-build-form-window-diagnostics.js` | 49 | bbLast5BuildFormWindowDiagnostics, dirWord, S, summarize, seen, valid, isRecord, value and 2 more | 1, 123, 129, 153, 170, 174, 238, 274, 279, 303 | open |
-| 394 | `parts/16-debug/04-classify-engine-diagnostic.js` | 140 | bbEngineDiagnosticContext, bbClassifyEngineDiagnostic, bbEngineDiagnosticSignature, bbCaptureEngineErrorNote, out, ls, fs, opt and 13 more | 7, 8, 56, 58, 66, 87, 104, 112, 383, 398 | open |
+| 394 | `parts/16-debug/04-classify-engine-diagnostic.js` | 140 | bbEngineDiagnosticContext, bbClassifyEngineDiagnostic, bbEngineDiagnosticSignature, bbCaptureEngineErrorNote, out, ls, fs, opt and 13 more | 7, 8, 56, 66, 87, 104, 112, 120, 137, 383 | open |
 | 395 | `parts/16-debug/05-loss-forensics.js` | 99 | bbLossForensics, fin, wilsonLow, p, out, list, plays, cats and 10 more | 168, 285, 330, 334, 335 | open |
 | 396 | `parts/16-debug/06-tracker-debug.js` | 63 | isTrackerPicksView, isTrackerReportView, isTrackerDebugView, isTrackerConfigsView, isTrackerHealthView, trackerDebug, renderTrackerDebugPanel, stamp and 8 more | 8, 9, 216, 238, 241, 243, 250, 397, 398, 400 | open |
 | 397 | `parts/16-debug/07-debug-panel.js` | 267 | renderEngineDebugPanel, esc, log, clear, toggleFilter, copy, _render, open and 47 more | 8, 53, 86, 98, 120, 209, 216, 231, 396, 398 | open |
@@ -523,7 +523,7 @@ The big files `index.html`, `new-worker.js`, `shared/bb-evidence-engine.js` are 
 | 421 | `parts/18-look/05-engine-5-tracker-analytics-table-tracker-gods-eye.css` | 310 |  | 9, 80, 185, 252, 264, 287, 288, 298, 377, 382 | open |
 | 422 | `parts/18-look/06-engine-6-bb-edge-lab-tracked-picks-table.css` | 312 |  | 80, 174, 185, 264, 288, 298, 339, 343, 377, 381 | open |
 | 423 | `parts/18-look/07-theme.js` | 10 |  | 310, 466 | open |
-| 424 | `parts/18-look/08-league-picker.css` | 18 |  | 80, 174, 185, 252, 264, 307, 381, 394 | open |
+| 424 | `parts/18-look/08-league-picker.css` | 18 |  | 80, 174, 185, 252, 264, 307, 381 | open |
 | 425 | `parts/18-look/09-auto-parlay.css` | 245 |  | 80, 114, 174, 185, 252, 264, 302, 339, 377, 381 | open |
 | 426 | `parts/18-look/10-copy-confirm.js` | 12 |  | 9, 349 | open |
 | 427 | `parts/18-look/11-tracker-fullscreen.css` | 30 |  | 80, 185, 264, 288, 302, 339, 381 | open |
@@ -543,7 +543,7 @@ The big files `index.html`, `new-worker.js`, `shared/bb-evidence-engine.js` are 
 | 436 | `parts/19-server/07-sporty-booking-route.js` 🔒 | 156 | bbSportyBookingRoute, sbReqId, sbDiag, sbFetchWithBackoff, sbCacheStatusRoute, SB_BOOKING_URL, BB_WORKER_VERSION | 7, 120, 235, 238, 260, 264, 430, 434, 435, 442 | open |
 | 437 | `parts/19-server/09-game-numbers.js` | 24 | bbNamesLoad, bbRealIds, BB_NAMES_KEY | 409, 440, 441, 442 | open |
 | 438 | `parts/19-server/10-srm-team-score.js` 🔒 | 172 | bbSnapshotStatus, bbSnapshotCron, srmNorm, srmWomen, srmYouth, srmReserve, srmToks, srmSim and 12 more | 35, 120, 235, 310, 377, 430, 434, 435, 440, 453 | open |
-| 439 | `parts/19-server/10a-sporty-menu.js` | 32 | bbMenuOf, bbMenuGame, bbMenuTick, BB_MENU_KEY | 7, 202, 355, 383, 394, 435, 452 | open |
+| 439 | `parts/19-server/10a-sporty-menu.js` | 32 | bbMenuOf, bbMenuGame, bbMenuTick, BB_MENU_KEY | 7, 202, 355, 383, 435, 452 | open |
 | 440 | `parts/19-server/11-book-translate.js` 🔒 | 83 | bbBookTranslate, bbSportyBookTranslated, bbSnapNameKey, bbIdNum, sridMapLoad, sridMapGet, bbSnapByName, SRID_MAP_KEY and 1 more | 7, 235, 260, 310, 435, 437, 438, 441, 442, 449 | open |
 | 441 | `parts/19-server/12-book-games.js` | 83 | bbBookAsk, bbNamedTeam, bbGames, bbGameEvent, bbGamesList, bbTrueNumber, bbGameLines, bbLinesOne and 3 more | 34, 118, 120, 309, 324, 435, 437, 440, 442, 453 | open |
 | 442 | `parts/19-server/12-sporty-route.js` 🔒 | 180 | bbSportyRoute, tk3Key, tk3RealDay, tk3Day, tk3IsSettled, tk3PickKey, tk3Stamp, tk3Prefer and 14 more | 436, 437, 440, 441, 443, 444, 445, 449, 450, 452 | open |
@@ -566,7 +566,7 @@ The big files `index.html`, `new-worker.js`, `shared/bb-evidence-engine.js` are 
 | No. | File | Lines | What stands in it | Works with | Audit |
 |---|---|---|---|---|---|
 | 456 | `shared/absences.js` | 38 | pull, ready, id, find, ABSENCES_CFG, engineAbsences | 1, 35, 47, 69, 87, 199, 215, 247, 339, 355 | open |
-| 457 | `shared/bb-compact.js` | 134 | features, lean, ready, compact, mergeInto, technical, pickOf, offMain and 11 more | 202, 265, 295, 303, 380, 430, 451, 527, 539, 550 | open |
+| 457 | `shared/bb-compact.js` | 134 | features, lean, ready, compact, mergeInto, technical, pickOf, offMain and 11 more | 202, 265, 295, 303, 380, 430, 451, 527, 539, 552 | open |
 | 458 | `shared/bb-teams.js` | 152 | set, norm, women, youth, reserve, words, glue, near and 11 more | 13, 35, 88, 102, 114, 184, 273, 304, 511, 539 | open |
 | 459 | `shared/brain-watch.js` | 36 | pull, rows, BRAIN_WATCH_CFG, engineBrain | 1, 35, 87, 199, 247, 265, 324, 334, 355, 360 | open |
 | 460 | `shared/data-quality.js` | 25 | make, count, pack, level, why, html, DataQuality | 35, 196, 197, 199, 303, 324, 344, 374, 382 | open |
@@ -579,23 +579,23 @@ The big files `index.html`, `new-worker.js`, `shared/bb-evidence-engine.js` are 
 | 467 | `shared/match-list.js` | 60 | games, head, loading, known, row, draw, settle, choose and 4 more | 35, 80, 174, 185, 252, 264, 310, 339, 369, 381 | open |
 | 468 | `shared/match-open.js` | 64 | name, link, say, wait, open, choose, dayOf, start and 1 more | 35, 80, 199, 250, 310, 311, 339, 342, 378, 381 | open |
 | 469 | `shared/more-markets.js` | 94 | num, has, def, sign, group, allowed, text, parse and 12 more | 44, 70, 102, 133, 160, 212, 374, 375, 376, 383 | open |
-| 470 | `shared/one-rule.js` | 58 | num, need, count, form, agree, reach, hard, paint and 2 more | 35, 128, 144, 170, 174, 202, 509, 527, 551, 554 | open |
-| 471 | `shared/price-rule.js` | 28 | price, shut, stops, key, list, of, PriceRule | 35, 116, 117, 118, 203, 264, 277, 303, 374, 383 | open |
+| 470 | `shared/one-rule.js` | 58 | num, need, count, form, agree, reach, hard, paint and 2 more | 35, 128, 144, 170, 202, 509, 527, 542, 553, 556 | open |
+| 471 | `shared/price-rule.js` | 30 | price, shut, least, stops, key, list, of, PriceRule | 35, 116, 117, 118, 203, 264, 277, 303, 374, 383 | open |
 | 472 | `shared/push-all.js` | 51 | get, put, bytes, pathOf, own, awake, note, ask and 4 more | 35, 87, 235, 247, 260, 265, 414, 466 | open |
 | 473 | `shared/raid.js` | 75 | watch, end, say, wait, run, each, fetch, __fetchLimit and 1 more | 9, 35, 112, 142, 190, 202, 247, 265, 288, 298 | open |
-| 474 | `shared/slip-book.js` | 140 | refused, no, say, why, noAnswer, keyOf, idOf, lineIn and 9 more | 7, 35, 70, 144, 202, 247, 265, 277, 383, 384 | open |
-| 475 | `shared/slip-mix.js` | 47 | num, ev, allows, worth, pick, table, take, said and 1 more | 300, 333, 373, 376, 382, 386 | open |
+| 474 | `shared/slip-book.js` | 159 | refused, no, say, why, noAnswer, keyOf, idOf, lineIn and 13 more | 7, 35, 70, 144, 202, 247, 265, 277, 383, 384 | open |
+| 475 | `shared/slip-mix.js` | 52 | num, ev, allows, worth, pick, table, take, said and 5 more | 300, 333, 373, 376, 381, 382, 386, 542 | open |
 | 476 | `shared/table-view.js` | 88 | shown, num, edge, hcp, team, hcpPick, side, margin and 15 more | 7, 199, 210, 212, 236, 237, 238, 244, 250, 390 | open |
 
 ## 21. Server: its other files
 
 | No. | File | Lines | What stands in it | Works with | Audit |
 |---|---|---|---|---|---|
-| 477 | `worker/bb-line-history.js` | 129 | lhRow, lhMarkets, lhPackSporty, lhPackBook, lhPackScores, lhTick, lhBooks, lhScores and 11 more | 478, 516, 538, 539, 540, 549 | open |
+| 477 | `worker/bb-line-history.js` | 133 | lhRow, lhMarkets, lhPackSporty, lhPackBook, lhPackScores, lhTick, lhBooks, lhScores and 13 more | 478, 480, 481, 516, 538, 539, 540, 543, 551 | open |
 | 478 | `worker/bb-snapshot.js` 🔒 | 256 | bbsListPath, bbsBlocked, bbsMarket, bbsFewLines, bbsEvent, bbsRawCount, bbsMerge, bbsSoonFits and 30 more | 477, 498, 512, 516 | open |
 | 479 | `worker/book-lines.js` | 61 | sportyCopy, mainKey, market, joinLines, joinGames, TIE_MS, boxOf, group and 1 more | 480, 481, 512 | open |
-| 480 | `worker/books-sport.js` | 33 | OU, GROUPS, PREFIX, AHEAD_H, MARKETS, NAMES, MORE, SPORT_NAME and 2 more | 479, 481 | open |
-| 481 | `worker/books.js` | 221 | keep, bangbetPrices, bangbetGames, superbetPrices, superbetGames, ask, nextGames, round and 29 more | 479, 480, 512, 516, 552 | open |
+| 480 | `worker/books-sport.js` | 33 | OU, GROUPS, PREFIX, AHEAD_H, MARKETS, NAMES, MORE, SPORT_NAME and 2 more | 477, 479, 481 | open |
+| 481 | `worker/books.js` | 221 | keep, bangbetPrices, bangbetGames, superbetPrices, superbetGames, ask, nextGames, round and 29 more | 477, 479, 480, 512, 516, 554 | open |
 | 482 | `worker/usage.js` | 28 | readUsage, usageRoute, USAGE_CACHE_S, FREE_DAILY |  | open |
 
 ## 22. App: service worker and small pages
@@ -621,82 +621,84 @@ The big files `index.html`, `new-worker.js`, `shared/bb-evidence-engine.js` are 
 |---|---|---|---|---|---|
 | 495 | `tools/audit.mjs` | 70 | files, links, paths, map, front, at, SUBJECTS, PATHS and 4 more | 502 | open |
 | 496 | `tools/autopause-sim.js` | 99 | cut, loadEdgeLab, bbEdgeLabModule, rng, checkOpt, oneRun, simulate, args and 2 more |  | open |
-| 497 | `tools/backtest-core.mjs` | 118 | under, appRules, getParam, normalizeLeagueKey, bbHistoricalCutoffActive, formBefore, addCells, replay and 10 more | 498, 513, 520, 523, 525, 529, 531, 536, 538, 545 | open |
-| 498 | `tools/backtest-job.mjs` | 140 | appLeagues, onDay, runFill, factsOf, runReplay, runCheck, arg, note and 5 more | 478, 497, 508, 512, 535, 538, 543, 556 | open |
-| 499 | `tools/book-check.mjs` | 51 | look, boxesOf, leagueTable, muteLine, menuLines, run, num, LINE_NO | 508, 535, 539, 555, 567 | open |
-| 500 | `tools/box-core.mjs` | 54 | boxOf, boxes, pastOf, statRow, statTest, LASTS, made, statsOf and 2 more | 552 | open |
-| 501 | `tools/brain-open.mjs` | 44 | ROOT, odd, store, me, key, ssh, there, closed and 1 more | 535, 557, 559 | open |
-| 502 | `tools/build.mjs` | 38 | pieces, lost, where, ROOT, read, targets, bodyOf, build | 495, 556, 557, 559, 560, 561, 562, 563, 564, 566 | open |
-| 503 | `tools/cf-usage.py` | 139 |  | 558, 561, 566 | open |
-| 504 | `tools/clock.mjs` | 28 | late, main, HOUR, JOBS | 559, 566 | open |
-| 505 | `tools/early-core.mjs` | 61 | fitter, chances, firstOf, rowOf, closeOf, settle, keepRows, cells and 8 more | 506, 548, 549, 556 | open |
-| 506 | `tools/ev-lab.mjs` | 68 | fairOf, bothPrices, measure, sum, lab, tellLab, LEVELS, BOOK_MARKS and 8 more | 505, 538 | open |
-| 507 | `tools/every-ten.mjs` | 19 | loop, EVERY_S, nextAt, run | 566 | open |
-| 508 | `tools/evidence-job.js` | 368 | workerBase, engineUser, leagueThresholdTable, thresholdMap, getJson, listRecords, readRecords, sendGz and 30 more | 498, 499, 512, 535, 536, 538, 539, 553, 561 | open |
-| 509 | `tools/example-job.mjs` | 31 | judge, tell, TEAMS, KINDS | 470, 526, 535, 537, 543, 545, 556 | open |
-| 510 | `tools/facts-core.mjs` | 48 | factsOf, game, distance, ahead, trip, F, whole, poss and 3 more | 548, 549, 556 | open |
+| 497 | `tools/backtest-core.mjs` | 118 | under, appRules, getParam, normalizeLeagueKey, bbHistoricalCutoffActive, formBefore, addCells, replay and 10 more | 498, 513, 520, 523, 525, 529, 531, 536, 538, 542 | open |
+| 498 | `tools/backtest-job.mjs` | 140 | appLeagues, onDay, runFill, factsOf, runReplay, runCheck, arg, note and 5 more | 478, 497, 508, 512, 535, 538, 545, 558 | open |
+| 499 | `tools/book-check.mjs` | 51 | look, boxesOf, leagueTable, muteLine, menuLines, run, num, LINE_NO | 508, 535, 539, 557, 569 | open |
+| 500 | `tools/box-core.mjs` | 54 | boxOf, boxes, pastOf, statRow, statTest, LASTS, made, statsOf and 2 more | 554 | open |
+| 501 | `tools/brain-open.mjs` | 44 | ROOT, odd, store, me, key, ssh, there, closed and 1 more | 535, 559, 561 | open |
+| 502 | `tools/build.mjs` | 38 | pieces, lost, where, ROOT, read, targets, bodyOf, build | 495, 558, 559, 561, 562, 563, 564, 565, 566, 568 | open |
+| 503 | `tools/cf-usage.py` | 139 |  | 560, 563, 568 | open |
+| 504 | `tools/clock.mjs` | 28 | late, main, HOUR, JOBS | 561, 568 | open |
+| 505 | `tools/early-core.mjs` | 61 | fitter, chances, firstOf, rowOf, closeOf, settle, keepRows, cells and 8 more | 506, 542, 550, 551, 558 | open |
+| 506 | `tools/ev-lab.mjs` | 62 | fairOf, bothPrices, measure, sum, lab, tellLab, LEVELS, BOOK_MARKS and 5 more | 505, 538, 542 | open |
+| 507 | `tools/every-ten.mjs` | 19 | loop, EVERY_S, nextAt, run | 568 | open |
+| 508 | `tools/evidence-job.js` | 368 | workerBase, engineUser, leagueThresholdTable, thresholdMap, getJson, listRecords, readRecords, sendGz and 30 more | 498, 499, 512, 535, 536, 538, 539, 543, 555, 563 | open |
+| 509 | `tools/example-job.mjs` | 31 | judge, tell, TEAMS, KINDS | 470, 526, 535, 537, 545, 547, 558 | open |
+| 510 | `tools/facts-core.mjs` | 48 | factsOf, game, distance, ahead, trip, F, whole, poss and 3 more | 550, 551, 558 | open |
 | 511 | `tools/games-core.mjs` | 148 | bookGames, sportradarGames, espnGames, accepted, learnTeam, learn, publicNames, openRow and 21 more | 458, 512 | open |
-| 512 | `tools/games-job.mjs` | 78 | WRITE, now, espn, state, older, files, fresh, done and 12 more | 478, 479, 481, 498, 508, 511, 535, 543, 559, 566 | open |
-| 513 | `tools/home-job.mjs` | 56 | withHome, learn, numbers, judge, round, run, WAYS, num and 5 more | 497, 525, 526, 535, 537, 543, 554, 556 | open |
+| 512 | `tools/games-job.mjs` | 78 | WRITE, now, espn, state, older, files, fresh, done and 12 more | 478, 479, 481, 498, 508, 511, 535, 545, 561, 568 | open |
+| 513 | `tools/home-job.mjs` | 56 | withHome, learn, numbers, judge, round, run, WAYS, num and 5 more | 497, 525, 526, 535, 537, 545, 556, 558 | open |
 | 514 | `tools/honest-lab.js` | 66 | slope, winRate, lab, path, E, r3, FORMULA_CHANGE_MS, by and 1 more |  | open |
 | 515 | `tools/learner-sim.js` | 120 | useEngine, rng, game, history, freshRows, runOne, runRepeated, checkOpt and 6 more |  | open |
-| 516 | `tools/line-history-job.mjs` | 212 | fairLine, look, turn, newStore, loadDay, gameAt, addLines, foldPiece and 21 more | 477, 478, 481, 539, 559, 562 | open |
+| 516 | `tools/line-history-job.mjs` | 214 | fairLine, look, turn, newStore, loadDay, gameAt, addLines, foldPiece and 21 more | 477, 478, 481, 539, 561, 564 | open |
 | 517 | `tools/lines-lab.mjs` | 29 | trust, measure, lg, fair, cell, tell | 525 | open |
 | 518 | `tools/lock-inputs.mjs` 🔒 | 30 | read, lockedFiles, unread, check, root, sha, skip |  | open |
 | 519 | `tools/locked-notes.mjs` | 62 | check, markdown, ROOT, at, load, bare, bareOf |  | open |
-| 520 | `tools/meetings-job.mjs` | 30 | compare, run, WAYS, join, line, rulesOf | 497, 535, 543, 556 | open |
-| 521 | `tools/mismatch-core.mjs` | 41 | detect, groups, CONFIG, LOW, any, safely | 549, 556 | open |
-| 522 | `tools/money-core.mjs` | 46 | priceAt, moneyOf, priceRule, readDays, MONEY_DAYS, BOOK_MARKS, dayOf, paidFor and 3 more | 538 | open |
-| 523 | `tools/overtime-job.mjs` | 57 | overtimeOf, withOvertime, ruled, play, run, KEYS, add, cell and 3 more | 497, 525, 526, 535, 537, 543, 554, 556 | open |
-| 524 | `tools/past-lines-ask.mjs` | 7 | source | 525, 529, 549, 552 | open |
+| 520 | `tools/meetings-job.mjs` | 30 | compare, run, WAYS, join, line, rulesOf | 497, 535, 545, 558 | open |
+| 521 | `tools/mismatch-core.mjs` | 41 | detect, groups, CONFIG, LOW, any, safely | 551, 558 | open |
+| 522 | `tools/money-core.mjs` | 46 | priceAt, moneyOf, priceRule, readDays, MONEY_DAYS, BOOK_MARKS, dayOf, paidFor and 3 more | 538, 543 | open |
+| 523 | `tools/overtime-job.mjs` | 57 | overtimeOf, withOvertime, ruled, play, run, KEYS, add, cell and 3 more | 497, 525, 526, 535, 537, 545, 556, 558 | open |
+| 524 | `tools/past-lines-ask.mjs` | 7 | source | 525, 529, 551, 554 | open |
 | 525 | `tools/past-lines-job.mjs` | 35 | games, run, LEAGUES, phi, track, betsAt, clean | 497, 513, 517, 523, 524, 526, 535, 537, 543, 545 | open |
-| 526 | `tools/past-lines.mjs` | 60 | side, rowOf, readLines, listed, readGames, joinGames, CORE, num and 8 more | 509, 513, 523, 525, 529, 531, 545, 549, 552, 554 | open |
-| 527 | `tools/picks-job.mjs` | 40 | ruleOf, judge, run, need, bare, parts, sideOf | 457, 470, 535, 539, 550, 556 | open |
+| 526 | `tools/past-lines.mjs` | 60 | side, rowOf, readLines, listed, readGames, joinGames, CORE, num and 8 more | 509, 513, 523, 525, 529, 531, 543, 547, 551, 554 | open |
+| 527 | `tools/picks-job.mjs` | 40 | ruleOf, judge, run, need, bare, parts, sideOf | 457, 470, 535, 539, 552, 558 | open |
 | 528 | `tools/players-core.mjs` | 56 | squad, missing, absences, fit, judge, tonight, plays, marked and 6 more | 529 | open |
-| 529 | `tools/players-job.mjs` | 36 | run, r4, looksOf | 497, 524, 526, 528, 530, 531, 535, 556, 559 | open |
+| 529 | `tools/players-job.mjs` | 36 | run, r4, looksOf | 497, 524, 526, 528, 530, 531, 535, 558, 561 | open |
 | 530 | `tools/players-read.mjs` | 19 | minutes, readBox, readOut, readBoxes, SITE, column | 529, 531 | open |
-| 531 | `tools/players-sport.mjs` | 16 | misses, appRows, STEP, LEAGUES, readTeam | 497, 526, 529, 530, 537, 539, 543, 552 | open |
+| 531 | `tools/players-sport.mjs` | 16 | misses, appRows, STEP, LEAGUES, readTeam | 497, 526, 529, 530, 537, 539, 545, 554 | open |
 | 532 | `tools/pooling-sim.js` | 94 | rng, gauss, league, truth, one, ci, meanCI, simulate and 6 more |  | open |
-| 533 | `tools/r2-cleanup.py` | 152 |  | 565 | open |
-| 534 | `tools/r2-sizes.py` | 28 |  | 558 | open |
+| 533 | `tools/r2-cleanup.py` | 152 |  | 567 | open |
+| 534 | `tools/r2-sizes.py` | 28 |  | 560 | open |
 | 535 | `tools/r2-store.mjs` | 26 | openStore | 498, 499, 501, 508, 509, 512, 513, 520, 523, 525 | open |
-| 536 | `tools/ratings-bench.mjs` | 46 | bench, judge, run, text, ALONE, used, GROUPS, WAYS | 497, 508, 535, 537, 543, 556 | open |
-| 537 | `tools/ratings-core.mjs` | 81 | prepare, track, blend, trackParts, follow, TOTAL, LEVEL, RATING and 2 more | 509, 513, 523, 525, 531, 536, 538, 545, 549, 551 | open |
-| 538 | `tools/ratings-job.mjs` | 112 | pastMiss, rateSaved, rateNext, baseSums, basesOf, seasonsMissing, playedBets, addMoney and 6 more | 477, 497, 498, 506, 508, 522, 535, 537, 543, 552 | open |
+| 536 | `tools/ratings-bench.mjs` | 46 | bench, judge, run, text, ALONE, used, GROUPS, WAYS | 497, 508, 535, 537, 545, 558 | open |
+| 537 | `tools/ratings-core.mjs` | 81 | prepare, track, blend, trackParts, follow, TOTAL, LEVEL, RATING and 2 more | 509, 513, 523, 525, 531, 536, 538, 542, 547, 551 | open |
+| 538 | `tools/ratings-job.mjs` | 112 | pastMiss, rateSaved, rateNext, baseSums, basesOf, seasonsMissing, playedBets, addMoney and 6 more | 477, 497, 498, 506, 508, 522, 535, 537, 543, 545 | open |
 | 539 | `tools/ready-job.mjs` | 157 | newest, readyRow, openInputs, pack, unpack, stepsOf, readSlate, lineAt and 14 more | 457, 458, 477, 499, 508, 516, 527, 531, 535, 540 | open |
-| 540 | `tools/record-job.mjs` | 46 | balanced, middle, besideMain, besideSporty, wonAt, run, E, tell | 477, 535, 539, 562 | open |
+| 540 | `tools/record-job.mjs` | 46 | balanced, middle, besideMain, besideSporty, wonAt, run, E, tell | 477, 535, 539, 564 | open |
 | 541 | `tools/record-pack.js` | 44 | finished, empty, read, add, keepOnly, wants, write, path and 3 more |  | open |
-| 542 | `tools/run-end.js` | 25 | runFault, endRun, watchOwn, FEW | 547 | open |
-| 543 | `tools/season-store.mjs` | 91 | packGame, packNext, source, readSeason, rivals, olderSeasons, fill, SS_PREFIX and 2 more | 498, 509, 512, 513, 520, 523, 525, 531, 536, 538 | open |
-| 544 | `tools/settings-core.mjs` | 160 | solve, fit, miss2, walk, row, sums, choose, holds and 29 more | 546 | open |
-| 545 | `tools/settings-job.mjs` | 23 | bring, add, PARTS, shares, load, plan | 497, 509, 525, 526, 537, 543, 546, 556 | open |
-| 546 | `tools/settings-run.mjs` | 24 | thread, main | 535, 544, 545 | open |
-| 547 | `tools/shadow-slate-job.js` | 275 | workerBaseUrl, withLock, serve, main, wkRoute, verifySnapshots, runOnce, fetch and 9 more | 542, 566 | open |
-| 548 | `tools/signals-core.mjs` | 79 | seasons, advanced, whistles, walk, slope, invert, nearer, verdicts and 6 more | 505, 510, 549, 556 | open |
-| 549 | `tools/signals-job.mjs` | 112 | readFacts, rated, beside, earlyOf, schools, collegeFacts, college, closeReceipts and 12 more | 477, 497, 505, 510, 521, 524, 525, 526, 535, 537 | open |
-| 550 | `tools/slate-report.mjs` | 55 | reasonOf, priceCount, gates, summary, run, few, top | 457, 527, 535, 539, 566, 567 | open |
-| 551 | `tools/specials-core.mjs` | 50 | bell, groupChances, backed, runsOf, walk, picksOf, settle, runLines and 6 more | 470, 537, 552 | open |
-| 552 | `tools/specials-job.mjs` | 56 | readRuns, runsFor, boxFor, endedOf, past, comingOf, keep, run and 2 more | 481, 497, 500, 524, 526, 531, 535, 538, 543, 551 | open |
-| 553 | `tools/waiting-games.mjs` | 36 | store | 508, 535, 562 | open |
-| 554 | `tools/window-job.mjs` | 61 | formOk, meetOk, picks, view, play, tuned, run, FIVE and 6 more | 470, 497, 513, 523, 525, 526, 535, 537, 543, 556 | open |
-| 555 | `tools/worker-lock.js` | 31 | workerLockToken, fetch, NO_PIN | 499, 539 | open |
+| 542 | `tools/rules-core.mjs` | 98 | pointsOf, numberOf, needOf, linesOf, rowsOf, sum, judge, slips and 15 more | 470, 475, 497, 505, 506, 537, 543 | open |
+| 543 | `tools/rules-job.mjs` | 51 | pointsTable, pastOf, daysOf, tellGround, run, html, NAMES, once | 477, 497, 508, 522, 525, 526, 535, 538, 542, 545 | open |
+| 544 | `tools/run-end.js` | 25 | runFault, endRun, watchOwn, FEW | 549 | open |
+| 545 | `tools/season-store.mjs` | 91 | packGame, packNext, source, readSeason, rivals, olderSeasons, fill, SS_PREFIX and 2 more | 498, 509, 512, 513, 520, 523, 525, 531, 536, 538 | open |
+| 546 | `tools/settings-core.mjs` | 160 | solve, fit, miss2, walk, row, sums, choose, holds and 29 more | 548 | open |
+| 547 | `tools/settings-job.mjs` | 23 | bring, add, PARTS, shares, load, plan | 497, 509, 525, 526, 537, 545, 548, 558 | open |
+| 548 | `tools/settings-run.mjs` | 24 | thread, main | 535, 546, 547 | open |
+| 549 | `tools/shadow-slate-job.js` | 275 | workerBaseUrl, withLock, serve, main, wkRoute, verifySnapshots, runOnce, fetch and 9 more | 544, 568 | open |
+| 550 | `tools/signals-core.mjs` | 79 | seasons, advanced, whistles, walk, slope, invert, nearer, verdicts and 6 more | 505, 510, 551, 558 | open |
+| 551 | `tools/signals-job.mjs` | 112 | readFacts, rated, beside, earlyOf, schools, collegeFacts, college, closeReceipts and 12 more | 477, 497, 505, 510, 521, 524, 525, 526, 535, 537 | open |
+| 552 | `tools/slate-report.mjs` | 55 | reasonOf, priceCount, gates, summary, run, few, top | 457, 527, 535, 539, 568, 569 | open |
+| 553 | `tools/specials-core.mjs` | 50 | bell, groupChances, backed, runsOf, walk, picksOf, settle, runLines and 6 more | 470, 537, 554 | open |
+| 554 | `tools/specials-job.mjs` | 56 | readRuns, runsFor, boxFor, endedOf, past, comingOf, keep, run and 2 more | 481, 497, 500, 524, 526, 531, 535, 538, 545, 553 | open |
+| 555 | `tools/waiting-games.mjs` | 36 | store | 508, 535, 564 | open |
+| 556 | `tools/window-job.mjs` | 61 | formOk, meetOk, picks, view, play, tuned, run, FIVE and 6 more | 470, 497, 513, 523, 525, 526, 535, 537, 545, 558 | open |
+| 557 | `tools/worker-lock.js` | 31 | workerLockToken, fetch, NO_PIN | 499, 539 | open |
 
 ## 24. Timers on GitHub
 
 | No. | File | Lines | What stands in it | Works with | Audit |
 |---|---|---|---|---|---|
-| 556 | `.github/workflows/backtest.yml` | 85 |  | 497, 498, 502, 505, 509, 510, 513, 520, 521, 523 | open |
-| 557 | `.github/workflows/brain.yml` | 37 |  | 501, 502 | open |
-| 558 | `.github/workflows/cf-usage.yml` | 21 |  | 503, 534 | open |
-| 559 | `.github/workflows/clock.yml` | 100 |  | 501, 502, 504, 512, 516, 529, 539, 552 | open |
-| 560 | `.github/workflows/deploy-worker.yml` | 131 |  | 502 | open |
-| 561 | `.github/workflows/evidence-engine.yml` | 68 |  | 502, 503, 508 | open |
-| 562 | `.github/workflows/line-history.yml` | 39 |  | 502, 516, 540, 553 | open |
-| 563 | `.github/workflows/locked-inputs.yml` | 19 |  | 502 | open |
-| 564 | `.github/workflows/page-tests.yml` | 56 |  | 502 | open |
-| 565 | `.github/workflows/r2-cleanup.yml` | 36 |  | 533 | open |
-| 566 | `.github/workflows/shadow-slate.yml` | 164 |  | 502, 503, 504, 507, 512, 539, 547, 550 | open |
-| 567 | `.github/workflows/slate-report.yml` | 48 |  | 499, 502, 539, 550 | open |
+| 558 | `.github/workflows/backtest.yml` | 86 |  | 497, 498, 502, 505, 509, 510, 513, 520, 521, 523 | open |
+| 559 | `.github/workflows/brain.yml` | 37 |  | 501, 502 | open |
+| 560 | `.github/workflows/cf-usage.yml` | 21 |  | 503, 534 | open |
+| 561 | `.github/workflows/clock.yml` | 100 |  | 501, 502, 504, 512, 516, 529, 539, 554 | open |
+| 562 | `.github/workflows/deploy-worker.yml` | 131 |  | 502 | open |
+| 563 | `.github/workflows/evidence-engine.yml` | 68 |  | 502, 503, 508 | open |
+| 564 | `.github/workflows/line-history.yml` | 39 |  | 502, 516, 540, 555 | open |
+| 565 | `.github/workflows/locked-inputs.yml` | 19 |  | 502 | open |
+| 566 | `.github/workflows/page-tests.yml` | 56 |  | 502 | open |
+| 567 | `.github/workflows/r2-cleanup.yml` | 36 |  | 533 | open |
+| 568 | `.github/workflows/shadow-slate.yml` | 164 |  | 502, 503, 504, 507, 512, 539, 549, 552 | open |
+| 569 | `.github/workflows/slate-report.yml` | 48 |  | 499, 502, 539, 552 | open |
 
 ## The paths between the files
 

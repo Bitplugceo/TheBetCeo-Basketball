@@ -25,7 +25,7 @@ on:
         required: false
         default: "replay"
         type: choice
-        options: ["replay", "daily", "fill", "both", "check", "specials", "ratings", "own", "bench", "settings", "lines", "example", "picks", "meetings", "window", "overtime", "home", "players", "signals"]
+        options: ["replay", "daily", "fill", "both", "check", "specials", "ratings", "own", "bench", "settings", "lines", "example", "picks", "meetings", "window", "overtime", "home", "players", "signals", "rules"]
       mode:
         description: "dry (stores nothing) or write"
         required: false
@@ -72,6 +72,7 @@ jobs:
           if [ "$WHAT" = "window" ]; then node --max-old-space-size=6000 tools/window-job.mjs; exit $?; fi
           if [ "$WHAT" = "overtime" ]; then node --max-old-space-size=6000 tools/overtime-job.mjs; exit $?; fi
           if [ "$WHAT" = "home" ]; then node --max-old-space-size=6000 tools/home-job.mjs; exit $?; fi
+          if [ "$WHAT" = "rules" ]; then node --max-old-space-size=9000 tools/rules-job.mjs "--max=$MAX"; exit $?; fi
           if [ "$WHAT" = "example" ]; then node tools/example-job.mjs; exit $?; fi
           if [ "$WHAT" = "lines" ]; then if [ "$MODE" = "write" ]; then node tools/past-lines-job.mjs --write; else node tools/past-lines-job.mjs; fi; exit $?; fi
           if [ "$WHAT" = "players" ]; then if [ "$MODE" = "write" ]; then node tools/players-job.mjs --write --max=6000; else node tools/players-job.mjs --max=6000; fi; exit $?; fi

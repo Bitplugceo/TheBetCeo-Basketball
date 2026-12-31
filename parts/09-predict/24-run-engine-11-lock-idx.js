@@ -11,7 +11,7 @@ p.highEdgeMultiple = Number(edgeMultiple.toFixed(2));
 const _strongThr = bbLeagueEdgeTierValue(p.league || league, p.marketKey, "strong");
 p.strongThreshold = Number.isFinite(_strongThr) ? _strongThr : null;
 p.strongEdge = Number.isFinite(_strongThr) && Math.abs(Number(p.edge)) + 1e-9 >= _strongThr;
-p.highEdgeFlagReason = p.highEdgeFlag ? `Edge (${Number(p.edge).toFixed(1)}) is ${p.highEdgeMultiple}x the ${Number(threshold.toFixed(2))} pt threshold for this market — verify the line before staking. Grade (${_heGrade}) reflects calibrated history, not this flag.` : null;
+p.highEdgeFlagReason = p.highEdgeFlag ? `Edge (${Number(p.edge).toFixed(1)}) is ${p.highEdgeMultiple}x the ${Number(threshold.toFixed(2))} pt threshold for this market — look at the line again. Grade (${_heGrade}) reflects calibrated history, not this flag.` : null;
 });
 let lockIdx = selectLock(finalPicksForDisplay.map(p => bbLockSelectorCandidateFromPick(p, league)));
 lockIdx = bbLockRankChoose(finalPicksForDisplay, lockIdx, league);

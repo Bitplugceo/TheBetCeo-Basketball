@@ -19,7 +19,7 @@ game: g,
 book: {
 eventId: String(k.eventId),
 marketId: String(k.marketId),
-specifier: String(k.specifier),
+specifier: k.specifier == null ? "" : String(k.specifier),
 outcomeId: String(k.outcomeId)
 },
 validatedAt: v.validatedAt,
@@ -33,10 +33,10 @@ return { home: String(v.game.home || ""), away: String(v.game.away || ""), start
 });
 var want = accepted.map(function(v) {
 var k = v.game.best.book;
-return [ String(k.eventId), String(k.marketId), String(k.specifier), String(k.outcomeId) ];
+return [ String(k.eventId), String(k.marketId), k.specifier == null ? "" : String(k.specifier), String(k.outcomeId) ];
 });
 var got = legs.map(function(k) {
-return [ String(k.eventId), String(k.marketId), String(k.specifier), String(k.outcomeId) ];
+return [ String(k.eventId), String(k.marketId), k.specifier == null ? "" : String(k.specifier), String(k.outcomeId) ];
 });
 if (JSON.stringify(want) !== JSON.stringify(got)) throw new Error("booking payload did not match the final live-validated legs exactly");
 var res = await bbFetchT(bookBaseUrl() + "/sporty/book", {

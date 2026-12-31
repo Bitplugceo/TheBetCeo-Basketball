@@ -177,7 +177,7 @@ if (!s || typeof s !== "object" || s.v !== 1) s = {
 v: 1
 };
 s.cfg = Object.assign(freshCfg(), { gradeAC: s.cfg ? 0 : 1 }, s.cfg && typeof s.cfg === "object" ? s.cfg : {});
-s.cfg.legs = clampInt(s.cfg.legs, 1, SlipMix.MAX, SlipMix.MAX);
+s.cfg.legs = SlipMix.keep(s.cfg); s.cfg.noCap = 1;
 s.cfg.day = s.cfg.day === 1 ? 1 : 0;
 if (s.cfg.allReady === true) s.cfg.leagues = Array.isArray(s.cfg.hand) ? s.cfg.hand.slice() : [];
 if (!Array.isArray(s.cfg.leagues)) s.cfg.leagues = [];
