@@ -13,13 +13,14 @@
   function ev(p, price, push) { var c = num(p), o = num(price), b = num(push); return c > 0 && c <= 1 && o > 1 && o < 1000 ? (1 - (b > 0 && b < 1 ? b : 0)) * (c * o - 1) : NaN; }
   function allows(x) { return ev(x.p, x.price, x.push) > 1e-9; }
   function worth(x) { return allows(x) ? num(x.p) * (1 + ev(x.p, x.price, x.push)) : NaN; }
-  /* pool: [{ game, league, market, p, price, push }] in the engine's own order: of two equals the first is taken. Returns the places in the pool of the picks for the slip, one of each game */
+  /* pool: [{ game, league, market, p, price, push }] in the engine's own order: of two equals the first is taken. Returns the places in the pool of the picks for the slip, one of each game.
+     trial: a market that has opened but still proves itself (probation, football): at most one such pick in a slip, and only after every other one */
   function pick(pool, legs) {
-    var n = Math.max(0, Math.floor(Number(legs)) || 0), out = [], games = {}, L = {}, M = {}, w = pool.map(worth);
+    var n = Math.max(0, Math.floor(Number(legs)) || 0), out = [], games = {}, L = {}, M = {}, w = pool.map(worth), late = false, tried = false;
     while (out.length < n) {
       var best = -1, top = -Infinity;
-      for (var i = 0; i < pool.length; i++) { if (!(w[i] > 0) || games["g" + pool[i].game]) continue; var v = w[i] - REPEAT * ((L["l" + pool[i].league] || 0) + (M["m" + pool[i].market] || 0)); if (v > top + 1e-9) { top = v; best = i; } }
-      if (best < 0) break; var y = pool[best]; out.push(best); games["g" + y.game] = 1; L["l" + y.league] = (L["l" + y.league] || 0) + 1; M["m" + y.market] = (M["m" + y.market] || 0) + 1;
+      for (var i = 0; i < pool.length; i++) { if (!(w[i] > 0) || games["g" + pool[i].game] || !!pool[i].trial !== late) continue; var v = w[i] - REPEAT * ((L["l" + pool[i].league] || 0) + (M["m" + pool[i].market] || 0)); if (v > top + 1e-9) { top = v; best = i; } }
+      if (best < 0) { if (late) break; late = true; continue; } if (late) { if (tried) break; tried = true; } var y = pool[best]; out.push(best); games["g" + y.game] = 1; L["l" + y.league] = (L["l" + y.league] || 0) + 1; M["m" + y.market] = (M["m" + y.market] || 0) + 1;
     }
     return out;
   }
@@ -29,15 +30,16 @@
     groups.forEach(function (gr, i) {
       var can = gr.picks.filter(function (x) { var k = x.book; return x === gr.main || !(Number(x.rank) < Number(gr.main.rank)) && !!(k && k.eventId && k.marketId && k.outcomeId); }); /* a pick of a market that is still being tested never takes the place of a real play (football: rank) */
       can.sort(function (a, b) { return Number(b === gr.main) - Number(a === gr.main); }).forEach(function (x) {
-        var own = Number(x.evp != null ? x.evp : x.pAdj != null ? x.pAdj : x.win); pool.push({ i: i, x: x, game: i, league: String(gr.g.league || ""), market: String(x.marketKey || "").toLowerCase(), p: own, price: Number(x.paid), push: Number(x.pPush) || 0 });
+        var own = Number(x.evp != null ? x.evp : x.pAdj != null ? x.pAdj : x.win); pool.push({ i: i, x: x, game: i, league: String(gr.g.league || ""), market: String(x.marketKey || "").toLowerCase(), p: own, price: Number(x.paid), push: Number(x.pPush) || 0, trial: x.trial === true });
       });
     });
     function take(gr, x) { if (gr.main !== x) { gr.main = x; gr.backups = gr.picks.filter(function (y) { return y !== x; }); } }
     if (!byTime) pick(pool, pool.length).forEach(function (k) { var gr = groups[pool[k].i]; take(gr, pool[k].x); gr.done = 1; first.push(gr); });
+    var tried = first.some(function (gr) { return gr.main.trial === true; });
     groups.forEach(function (gr, i) {
       if (gr.done) { delete gr.done; return; }
-      var own = pool.filter(function (y) { return y.i === i && worth(y) > 0; }).sort(function (a, b) { return worth(b) - worth(a); })[0];
-      if (own) { take(gr, own.x); rest.push(gr); } else { gr.off = 1; off.push(gr); }
+      var own = pool.filter(function (y) { return y.i === i && worth(y) > 0 && !(y.trial && tried); }).sort(function (a, b) { return worth(b) - worth(a); })[0];
+      if (own) { take(gr, own.x); tried = tried || own.trial; rest.push(gr); } else { gr.off = 1; off.push(gr); }
     });
     return first.concat(rest, off);
   }

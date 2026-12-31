@@ -69,7 +69,7 @@ games: 0
 };
 var need = opts.minGrade && opts.minGrade !== "ANY" ? gradeRank(opts.minGrade) : gradeRank("C");
 var T = opts.track || null;
-var pool = [], admittedByGame = {};
+var pool = [], admittedByGame = {}, low = {};
 (games || []).forEach(function(g, gi) {
 if (!g || g.status !== "play" || !kickoffGate(g, null, now).ok) return;
 var st = startMs(g);
@@ -92,7 +92,7 @@ verified: true
 }
 });
 var mkCandidate = c.marketKey;
-if (mkCandidate === "other" || mkCandidate === "w_ou" || mkCandidate === "winner") return;
+if (mkCandidate === "other" || mkCandidate === "winner") return;
 if (!fin(c.line) && !MoreMarkets.noLine(mkCandidate)) return;
 var allowed = typeof getAllowedMarketsForLeague === "function" ? getAllowedMarketsForLeague(g.league) : null;
 if (allowed && !allowed.has(mkCandidate)) return;
@@ -108,7 +108,7 @@ var dir = dirOfCand(c), cal = calibrate(T, g.league, c.marketKey, dir, Number(c.
 var pushProb = bbResolveKnownPushProbability(c);
 if (!Number.isFinite(pushProb)) return;
 var slipPart = { game: gameOf(g, gi), league: String(g.league || ""), market: String(c.marketKey || "").toLowerCase(), p: cal.p, price: Number(c.paid), push: pushProb };
-if (!SlipMix.allows(slipPart)) return;
+if (!SlipMix.allows(slipPart)) { low[slipPart.game] = 1; return; }
 (admittedByGame[gameOf(g, gi)] = admittedByGame[gameOf(g, gi)] || []).push(c);
 pool.push({
 mix: slipPart,
@@ -131,6 +131,7 @@ kickoff: st
 });
 out.pool = pool.length;
 out.games = Object.keys(admittedByGame).length;
+out.low = Object.keys(low).filter(function(k) { return !admittedByGame[k]; }).length; /* games whose picks do not pay at their price; a game left out for another reason is not one of them */
 if (!pool.length) return out;
 function rank(x) {
 if (String(opts.rankBy || "WIN").toUpperCase() === "TIME") return -x.kickoff;
@@ -249,7 +250,7 @@ return (x * 100 < 10 ? (x * 100).toFixed(1) : String(Math.round(x * 100))) + "%"
 }
 function apBookableMarketKey(mk) {
 mk = String(mk || "").toLowerCase();
-return !!mk && mk !== "winner" && mk !== "w_ou" && mk !== "other";
+return !!mk && mk !== "winner" && mk !== "other";
 }
 function apCompleteBook(c) {
 var b = c && c.book;

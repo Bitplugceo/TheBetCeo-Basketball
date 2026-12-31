@@ -150,7 +150,7 @@ The big files `index.html`, `new-worker.js`, `shared/bb-evidence-engine.js` are 
 | 113 | `parts/05-games-and-lines/14-fetch-nba-summer-game-refs-via.js` 🔒 | 78 | fetchNbaSummerGameRefsViaScoreboard, tId, _thisYear, _scanYear, startDate, endDate, dateKeys, _summerBatchSize and 19 more | 47, 49, 50, 53, 58, 61, 67, 74, 135, 151 | open |
 | 114 | `parts/05-games-and-lines/15-append-book-fixtures.js` 🔒 | 149 | bbFixtureLeagueIsNonNormal, bbAppendBookFixtures, loadFixtures, BB_FIXTURE_NON_NORMAL_RE, BB_FIXTURE_NON_NORMAL_LEAGUES, k, o, myToken and 6 more | 35, 47, 74, 80, 90, 91, 92, 195, 370, 378 | open |
 | 115 | `parts/05-games-and-lines/16-auto-resolve-sporty-event.js` 🔒 | 226 | bbVisibleWipe, bbAfterBlank, bbAutoLinesStatus, bbWarmStatsFeeds, bbAutoResolveSportyEvent, root, el, t and 35 more | 45, 53, 71, 102, 106, 107, 110, 120, 400, 403 | open |
-| 116 | `parts/05-games-and-lines/17-apply-main-lines.js` 🔒 | 334 | bbAutoHandicapFallback, bbAutoInventory, bbAutoFieldShown, bbWholeLineOver, bbBufferStashRecord, bbBufferSimTrial, bbApplyOwnHandicapLine, bbApplyOwnWouLine and 60 more | 103, 104, 105, 118, 169, 182, 185, 203, 309, 366 | open |
+| 116 | `parts/05-games-and-lines/17-apply-main-lines.js` 🔒 | 346 | bbAutoHandicapFallback, bbAutoInventory, bbAutoFieldShown, bbWholeLineOver, bbBufferStashRecord, bbBufferSimTrial, bbApplyOwnHandicapLine, bbApplyOwnWouLine and 64 more | 103, 104, 105, 118, 169, 182, 185, 203, 309, 366 | open |
 | 117 | `parts/05-games-and-lines/17b-extra-prices.js` | 36 | bbLoadExtraPrices, bbShadowPrice, BB_EXTRA_PRICE_TTL, BB_EXTRA_MARKETS, id, mine, keys, none and 8 more | 3, 102, 116, 118, 120, 202, 244, 464, 471 | open |
 | 118 | `parts/05-games-and-lines/18-auto-apply-event.js` 🔒 | 143 | bbAutoApplyEvent, out, data, quoteFetchedAt, quoteAgeKnown, quoteAgeMs, _isSnap, put and 19 more | 34, 102, 103, 105, 112, 115, 116, 117, 203, 441 | open |
 | 119 | `parts/05-games-and-lines/19-auto-parse-diag.js` 🔒 | 65 | bbAutoMissingLabels, bbAutoNotInFeed, bbAutoParseDiag, bbAutoLinesShowTag, L, need, rows, ms and 1 more | 103, 116, 120, 185, 277, 310, 368, 383 | open |
@@ -349,7 +349,7 @@ The big files `index.html`, `new-worker.js`, `shared/bb-evidence-engine.js` are 
 | 277 | `parts/12-learner/01-learners-are-fully-automatic.js` | 93 | isActive, blocked, allowsMutation, ENABLED, VERSION, initAt, blockedLog, entry and 6 more | 103, 106, 119, 238, 252, 280, 282, 283, 310, 314 | open |
 | 278 | `parts/12-learner/02-get-market-calibration-correction.js` | 76 | bbGetMarketCalibrationCorrection, bbApplyMarketCalibrationBin, p, strength, _cutMs, _asOfActive, raw, map and 12 more | 8, 12, 36, 122, 168, 255, 265, 270, 280, 289 | open |
 | 279 | `parts/12-learner/03-tunable-param-registry.js` | 393 | injuryOpponentBoostMultiplier, resolveFtSeries, inj, f, BB_LIVE_FORM_WINDOW, limit, contextData, manual and 2 more | 67, 149, 153, 155, 164, 185, 193, 194, 196, 197 | open |
-| 280 | `parts/12-learner/04-set-tunable-param.js` | 308 | bbClampRegistryValue, loadTunableParamRegistryOverrides, saveTunableParamRegistryOverrides, loadTunableParamLeagueOverrides, saveTunableParamLeagueOverrides, bbStaticSeedVolLimit, pruneUnverifiedLeagueOverrideDrift, getTunableParam and 44 more | 15, 33, 34, 36, 54, 135, 148, 281, 282, 287 | open |
+| 280 | `parts/12-learner/04-set-tunable-param.js` | 308 | bbClampRegistryValue, loadTunableParamRegistryOverrides, saveTunableParamRegistryOverrides, loadTunableParamLeagueOverrides, saveTunableParamLeagueOverrides, bbStaticSeedVolLimit, pruneUnverifiedLeagueOverrideDrift, getTunableParam and 44 more | 15, 33, 34, 36, 54, 135, 281, 282, 287, 347 | open |
 | 281 | `parts/12-learner/05-mark-tuner-proposal-freshness.js` | 175 | getTunerScopeKey, getTunerConfigSnapshot, getConfigFingerprintSafe, getStoredTunerProposalRaw, markTunerProposalFreshness, getTunerProposalStatus, recordTunerAppliedHistory, createTunerProposalRecord and 26 more | 149, 211, 230, 279, 280, 282, 287, 289, 331, 346 | open |
 | 282 | `parts/12-learner/06-apply-tuner-proposal.js` | 295 | applyTunerProposal, getParam, initLeagueOverridesFromDefaults, _frzG18, scopeKey, rawProposal, proposal, forMarket and 31 more | 149, 264, 280, 281, 287, 310, 313, 327, 333, 347 | open |
 | 283 | `parts/12-learner/07-refresh-all-market-ece-from-tracker.js` | 172 | getTotalSettledCountForLeagueMarket, testConfigurationSignificance, calculateCalibrationMetrics, bbPlainStore, recordMarketECE, recordMarketCalibrationBins, refreshAllMarketECEFromTracker, all and 32 more | 1, 36, 70, 72, 149, 168, 230, 236, 254, 255 | open |
@@ -416,7 +416,7 @@ The big files `index.html`, `new-worker.js`, `shared/bb-evidence-engine.js` are 
 | 344 | `parts/12-learner/68-edge-lab-two-1-w.js` | 294 | bbEdgeLab2Module, ago, loadS, saveS, fail, send, start, scopesSource and 38 more | 8, 112, 120, 185, 236, 239, 339, 340, 345, 346 | open |
 | 345 | `parts/12-learner/69-edge-lab-two-2-line-watch-tick.js` | 286 | renderQuality, rec, notifPerm, notify, tell, pay, settledWatch, rememberAlert and 45 more | 1, 102, 112, 185, 193, 241, 341, 344, 346, 476 | open |
 | 346 | `parts/12-learner/70-edge-lab-two-3-render-tools.js` | 250 | toCsv, stamp, z, deliver, exportPicksCsv, exportLedgerCsv, exportBackup, restoreFrom and 31 more | 3, 237, 241, 247, 281, 311, 339, 342, 344, 345 | open |
-| 347 | `parts/12-learner/71-learn-tidy.js` | 108 | bbLearnTidyInstall, opened, boxKey, glance, liveEntries, honestTop, automationTiles, tidy and 9 more | 1, 35, 58, 59, 60, 61, 66, 67, 81, 282 | open |
+| 347 | `parts/12-learner/71-learn-tidy.js` | 124 | bbLearnTidyInstall, opened, boxKey, glance, liveEntries, tunerLive, learnedNow, honestTop and 11 more | 1, 15, 35, 58, 59, 60, 61, 280, 282, 366 | open |
 
 ## 13. Brain that works in the background
 
@@ -440,7 +440,7 @@ The big files `index.html`, `new-worker.js`, `shared/bb-evidence-engine.js` are 
 | 363 | `parts/13-background-brain/15-run-all.js` | 164 | runAll, inc, liveThreshold | 353, 354, 355, 356, 357, 358, 359, 360, 361, 362 | open |
 | 364 | `parts/13-background-brain/16-evidence-runner-1-live-changes-html.js` | 212 | bbEvidenceRunnerInstall, esc, pct, whole, trim, batches, thresholds, engineSource and 16 more | 3, 56, 69, 80, 112, 120, 359, 360, 365, 366 | open |
 | 365 | `parts/13-background-brain/17-evidence-runner-2-card-html.js` | 168 | ratingsHtml, formulaHtml, brainHtml, backtestHtml, cardHtml, render, evOpen, prevRender and 2 more | 34, 35, 56, 74, 80, 112, 185, 192, 339, 364 | open |
-| 366 | `parts/13-background-brain/18-evidence-promotion.js` | 248 | bbEvidencePromotionInstall, add, E, lower, killed, resting, parseSeries, seriesFor and 18 more | 3, 8, 116, 120, 122, 221, 309, 314, 361, 364 | open |
+| 366 | `parts/13-background-brain/18-evidence-promotion.js` | 248 | bbEvidencePromotionInstall, add, E, lower, killed, resting, parseSeries, seriesFor and 18 more | 3, 8, 116, 120, 221, 309, 314, 347, 361, 364 | open |
 | 367 | `parts/13-background-brain/19-specials.js` | 39 | pull, fresh, good, pair, sure, rowOf, facing, picksFor and 4 more | 3, 35, 133, 201, 203, 215, 247, 304, 349, 355 | open |
 | 368 | `parts/13-background-brain/20-fast-repredict.js` | 300 | bbFastRepredictInstall, fieldEls, marketEls, jclone, jsonOf, plainOf, baseline, storeSlice and 41 more | 35, 50, 120, 130, 136, 215, 303, 316, 370, 371 | open |
 | 369 | `parts/13-background-brain/21-ready.js` | 158 | bbReadyInstall, disk, take, use, join, joined, deleted, extra and 13 more | 9, 34, 35, 36, 195, 202, 265, 379, 380, 386 | open |
@@ -454,19 +454,19 @@ The big files `index.html`, `new-worker.js`, `shared/bb-evidence-engine.js` are 
 | 372 | `parts/14-auto-parlay/01-page-ap-modal.html` | 85 | #apModal, #apHead, #apClose, #apToolbar, #apLegsMinus, #apLegs, #apLegsPlus, #apDayWrap and 52 more | 80, 185, 377 | open |
 | 373 | `parts/14-auto-parlay/02-load.js` | 310 | $, sleep, esc, fin, clampInt, waitFor, withTimeout, dayKeyOf and 44 more | 47, 374, 378, 380, 381, 382, 383, 384, 386, 387 | open |
 | 374 | `parts/14-auto-parlay/03-ap-attach-sporty-book.js` | 277 | saveNow, save, flushSaveNow, hydrateFromIdb, gradeRank, usedLine, isFullPlay, strength and 53 more | 169, 185, 239, 373, 375, 376, 379, 380, 383, 387 | open |
-| 375 | `parts/14-auto-parlay/04-ap-resolve-sporty-book-async.js` | 317 | apResolveSportyBookAsync, bestOfGame, dirOfCand, leagueTier, normLg, sideDir, buildTrackRecord, add and 43 more | 3, 8, 36, 57, 374, 376, 379, 387, 388, 469 | open |
-| 376 | `parts/14-auto-parlay/05-select-parlay-ex.js` | 297 | getTrack, getTrackCached, shrinkRes, calibrate, candKey, selectParlayEx, rank, better and 62 more | 44, 48, 374, 375, 377, 382, 383, 387, 469, 475 | open |
+| 375 | `parts/14-auto-parlay/04-ap-resolve-sporty-book-async.js` | 323 | apResolveSportyBookAsync, bestOfGame, dirOfCand, leagueTier, normLg, sideDir, buildTrackRecord, add and 44 more | 3, 8, 36, 116, 374, 376, 379, 387, 388, 469 | open |
+| 376 | `parts/14-auto-parlay/05-select-parlay-ex.js` | 298 | getTrack, getTrackCached, shrinkRes, calibrate, candKey, selectParlayEx, rank, better and 62 more | 44, 48, 374, 375, 377, 382, 383, 387, 469, 475 | open |
 | 377 | `parts/14-auto-parlay/06-draw-leagues-all.js` | 331 | matchSportyTournamentToLeague, spCache, spBase, spFresh, allFresh, spDayKeyOfMs, bbMatchBookTournamentToLeague, bbAllLeaguesForDay and 52 more | 3, 47, 106, 376, 378, 380, 386, 387, 390, 465 | open |
 | 378 | `parts/14-auto-parlay/07-predict-one-now.js` | 316 | leagueLabel, readFixtureOptions, hasFixture, ensureFixtures, apFindSameGame, apOfDay, apToDay, discover and 46 more | 9, 114, 199, 373, 377, 379, 380, 381, 386, 387 | open |
 | 379 | `parts/14-auto-parlay/08-ap-tracked-picks-for.js` | 294 | apHasLines, apNoLineGame, apKeepReady, apBookTurn, go, apFinishGame, apTrackedPicksFor, apShadowNormalizeName and 40 more | 36, 202, 212, 369, 374, 375, 378, 380, 381, 387 | open |
 | 380 | `parts/14-auto-parlay/09-ap-shadow-slate-picks-for.js` | 266 | apShadowHasLine, apLoadShadowFastDay, apRowUsable, apReadyGames, apReadyLeagues, apBrokenGame, apNoAnswer, apReadyBeats and 19 more | 202, 212, 369, 374, 378, 379, 381, 386, 387, 457 | open |
 | 381 | `parts/14-auto-parlay/10-run-loop.js` | 339 | apIntentGet, apAutoResume, apAutoResumeSoon, apNotifyDone, apAskNotifyOnce, runLoop, pauseRun, counts and 37 more | 47, 215, 295, 313, 378, 379, 380, 382, 386, 387 | open |
-| 382 | `parts/14-auto-parlay/11-render-all-games.js` | 325 | lineOf, apStoredHasH2HFail, apNoGamesText, renderAllGames, candidates, addCandidate, candidateRank, liveStatusRows and 60 more | 44, 185, 373, 374, 376, 381, 383, 384, 385, 387 | open |
-| 383 | `parts/14-auto-parlay/12-sporty-validate-live-selection.js` 🔒 | 304 | slipStats, parlayText, bbSportyValidateLiveSelection, bookBaseUrl, legName, usedAlready, bookIdOf, skipHtmlOf and 59 more | 44, 103, 104, 112, 374, 384, 385, 387, 469, 474 | open |
+| 382 | `parts/14-auto-parlay/11-render-all-games.js` | 326 | lineOf, apStoredHasH2HFail, apNoGamesText, renderAllGames, candidates, addCandidate, candidateRank, liveStatusRows and 60 more | 44, 185, 373, 374, 376, 381, 383, 384, 385, 387 | open |
+| 383 | `parts/14-auto-parlay/12-sporty-validate-live-selection.js` 🔒 | 315 | slipStats, parlayText, bbSportyValidateLiveSelection, liveCheck, bookBaseUrl, legName, usedAlready, bookIdOf and 62 more | 44, 103, 104, 112, 374, 384, 385, 387, 469, 474 | open |
 | 384 | `parts/14-auto-parlay/13-book-slip-now.js` | 279 | bookSafe, postBook, sortByKickoff, splitIsCorrect, legLine, bindCopyBox, bookSlip, bookSlipNow and 44 more | 57, 80, 97, 105, 112, 373, 382, 383, 385, 387 | open |
 | 385 | `parts/14-auto-parlay/14-run-split.js` | 303 | multiKey, multiN, askGone, setMultiN, updateMultiHint, setMultiMode, renderMultiTools, randomInt and 44 more | 59, 80, 105, 112, 154, 158, 185, 382, 383, 384 | open |
 | 386 | `parts/14-auto-parlay/15-bind.js` | 412 | copyText, fallback, apSportyBoard, apBoardFilter, openLeagues, closeLeagues, drawLeagues, setLeague and 47 more | 3, 42, 102, 369, 373, 377, 378, 380, 381, 387 | open |
-| 387 | `parts/14-auto-parlay/16-bb-auto-parlay.js` | 127 | init, m, __bbApShowAllRows, __bbParlaySuppressAutoload, __bbFixtureFetchP, BBAutoParlay | 374, 375, 376, 377, 378, 379, 380, 381, 383, 386 | open |
+| 387 | `parts/14-auto-parlay/16-bb-auto-parlay.js` | 128 | init, m, __bbApShowAllRows, __bbParlaySuppressAutoload, __bbFixtureFetchP, BBAutoParlay | 374, 375, 376, 377, 378, 379, 380, 381, 383, 386 | open |
 | 388 | `parts/14-auto-parlay/17-ticket-book.js` | 54 | digits, lineOf, sideOf, startOf, teamsMatch, identityFor, bbTicketBook | 102, 103, 104, 105, 108, 122, 239, 249, 319, 375 | open |
 | 389 | `parts/14-auto-parlay/18-lock-rank.js` | 151 | gradeRank, outcome, prob, newStats, slot, addRow, buildStats, score and 10 more | 1, 128, 139, 174, 188, 194, 199, 238, 257, 333 | open |
 
@@ -584,7 +584,7 @@ The big files `index.html`, `new-worker.js`, `shared/bb-evidence-engine.js` are 
 | 472 | `shared/push-all.js` | 51 | get, put, bytes, pathOf, own, awake, note, ask and 4 more | 35, 87, 235, 247, 260, 265, 414, 466 | open |
 | 473 | `shared/raid.js` | 75 | watch, end, say, wait, run, each, fetch, __fetchLimit and 1 more | 9, 35, 112, 142, 190, 202, 247, 265, 288, 298 | open |
 | 474 | `shared/slip-book.js` | 159 | refused, no, say, why, noAnswer, keyOf, idOf, lineIn and 13 more | 7, 35, 70, 144, 202, 247, 265, 277, 383, 384 | open |
-| 475 | `shared/slip-mix.js` | 52 | num, ev, allows, worth, pick, table, take, said and 5 more | 300, 333, 373, 376, 381, 382, 386, 542 | open |
+| 475 | `shared/slip-mix.js` | 54 | num, ev, allows, worth, pick, table, take, said and 5 more | 300, 333, 373, 376, 381, 382, 386, 542 | open |
 | 476 | `shared/table-view.js` | 88 | shown, num, edge, hcp, team, hcpPick, side, margin and 15 more | 7, 199, 210, 212, 236, 237, 238, 244, 250, 390 | open |
 
 ## 21. Server: its other files

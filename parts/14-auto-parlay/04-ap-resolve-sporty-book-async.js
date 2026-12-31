@@ -7,6 +7,7 @@ var TB = window.bbTicketBook;
 if (!TB || typeof TB.identityFor !== "function" || typeof TB.teamsMatch !== "function" || !Array.isArray(picks)) return 0;
 var dirOf = function(p) {
 if (MoreMarkets.has(p && p.marketKey)) return MoreMarkets.words(p);
+if (String(p && p.marketKey || "").toLowerCase() === "w_ou") return bbWouWords(p);
 if (String(p && p.marketKey || "").toLowerCase() === "handicap") return p.side === "home" || p.side === "away" ? p.side : bbPickSide(p);
 var m = /\b(OVER|UNDER)\b/.exec(String(p && (p.displayPick || p.pick) || "").toUpperCase());
 return m ? m[1] : "";
@@ -99,6 +100,10 @@ var w = MoreMarkets.words(p), row = MoreMarkets.lines(p.marketKey, ev.more, orie
 if (own) { p.sportyBook = own; n++; } else why.text = "SportyBet does not offer " + w + " in this market now";
 return;
 }
+if (String(p.marketKey || "").toLowerCase() === "w_ou") {
+var wou = bbWouBook(ev, orient === "reverse", usedLine(p), bbWouWords(p)); if (wou) { p.sportyBook = wou; n++; } else why.text = "SportyBet does not offer winner and total at " + usedLine(p) + " now";
+return;
+}
 var ln = usedLine(p), idn = TB.identityFor({
 follow: why.follow === true,
 marketKey: String(p.marketKey || "").toLowerCase(),
@@ -159,6 +164,7 @@ if (side === "away" || side === "team_b" || side === "b") return "AWAY";
 return "";
 }
 if (MoreMarkets.has(mk) && c.sel) return /^TEAM A/.test(c.sel) ? "HOME" : /^TEAM B/.test(c.sel) ? "AWAY" : /^(OVER|UNDER)/.test(c.sel) ? c.sel.split(" ")[0] : "";
+if (mk === "w_ou") { var wd = bbWouWords(c); return /^TEAM A/.test(wd) ? "HOME" : /^TEAM B/.test(wd) ? "AWAY" : ""; }
 var m = /^(OVER|UNDER)\b/i.exec(String(c && c.pick || "").trim());
 return m ? m[1].toUpperCase() : "";
 }

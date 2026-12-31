@@ -273,6 +273,18 @@ p.isLock = false; p.lockRestricted = true; p.status = "NO PLAY"; p.noPlay = true
 if (typeof bbSetFinalConfidenceGrade === "function") bbSetFinalConfidenceGrade(p, null);
 return 1;
 }
+/* the words of a winner-and-total pick, "TEAM A & OVER" with TEAM A as the home team; "" when the team or the side is not said */
+function bbWouWords(p) {
+var all = [p && p.sel, p && p.originalPredictionText, p && p.pick].map(function(x) { return /\bTEAM ([AB])\b\s*&\s*(OVER|UNDER)\b/i.exec(String(x == null ? "" : x)); }).filter(Boolean)[0];
+if (all) return "TEAM " + all[1].toUpperCase() + " & " + all[2].toUpperCase();
+var s = String(p && p.side || "").toLowerCase(), t = /^(home|team_a|a)$/.test(s) ? "A" : /^(away|team_b|b)$/.test(s) ? "B" : "", d = /&\s*(OVER|UNDER)\b/i.exec(String(p && p.pick || "")) || /^(over|under)$/i.exec(String(p && p.wouDir || ""));
+return t && d ? "TEAM " + t + " & " + d[1].toUpperCase() : "";
+}
+/* what SportyBet books it with, out of the lines of now: only at exactly this total and only when both together have a price; turned: the bookmaker names the away team first */
+function bbWouBook(ev, turned, line, words) {
+var w = bbWouPrice({ more: ev && ev.more, swapped: turned === true }, Number(line), String(words || "")), id = (/(\d{1,12})$/.exec(String(ev && (ev.sbEventId || ev.eventId || ev.id) || "")) || [])[1];
+return w.price !== null && id ? { eventId: "sr:match:" + id, marketId: w.marketId, specifier: w.specifier, outcomeId: w.outcomeId } : null;
+}
 /* winner and total in one bet: 973 home and over, 974 away and over, 975 home and under, 976 away and under */
 function bbWouPrice(e, line, text) {
 var none = function(reason, side) { return { side: side || "", reason: reason, price: null, marketId: null, specifier: null, outcomeId: null, from: null }; }, a = /\bTEAM A\b/.test(text), b = /\bTEAM B\b/.test(text), over = /\bOVER\b/.test(text), under = /\bUNDER\b/.test(text);

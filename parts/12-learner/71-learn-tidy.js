@@ -31,6 +31,22 @@ function glance() {
     '</div><div class="bbg-n">Everything here runs automatically: learning, backtests, settlement and market pauses/releases. Nothing needs your permission. Tap any box below to open it.</div>';
 }
 function liveEntries() { try { return (window.bbEvPromotions && typeof window.bbEvPromotions.liveEntries === "function" ? window.bbEvPromotions.liveEntries() : []).filter(function (e) { return e && (e.state === "CANARY" || e.state === "CHAMPION"); }); } catch (_l) { return []; } }
+/* the settings of the tuner that differ from their first value now: an own value for a league, or for one market of it, with the day it was set. null: they could not be read */
+function tunerLive() {
+  try {
+    var ov = g_tunableParamLeagueOverrides, first = { edgeFTPointThreshold: "ft", edgeH1PointThreshold: "h1", edgeTeamPointThreshold: "team" }, n = 0; if (!ov || typeof ov !== "object") return null;
+    Object.keys(ov).forEach(function (lg) { Object.keys(ov[lg] || {}).forEach(function (k) {
+      if (!first[k]) return; var e = ov[lg][k] || {}, was = Number((LEAGUE_EDGE_POINT_THRESHOLDS[lg] || {})[first[k]]), on = function (x) { return !!(x && x.lastVerifiedAt && Number.isFinite(Number(x.value)) && Number(x.value) !== was); };
+      if (on(e)) n++; Object.keys(e.marketOverrides || {}).forEach(function (m) { if (on(e.marketOverrides[m])) n++; });
+    }); });
+    return n;
+  } catch (_t) { return null; }
+}
+/* everything learned that plays now: what the evidence promoted, what the tuner set and the honest win chance; null (shown as NaN) as long as one of them could not be read */
+function learnedNow() {
+  var E = window.bbEvPromotions, s = (E && E.state) || {}, read = !!(s.registry || s.fetchedAtMs), rest = !!(E && typeof E.resting === "function" && E.resting()), promo = read ? (rest ? 0 : liveEntries().length) : null, tuner = tunerLive(), H = (s.registry && s.registry.honest) || null;
+  var honest = H && H.state === "LIVE" ? 1 : 0; return { promo: promo, tuner: tuner, honest: honest, n: promo === null || tuner === null ? null : promo + tuner + honest, off: rest && !tuner && !honest };
+}
 /* one count and one last change, from the same lists the boxes below show (shared/learner-honest.js) */
 function honestTop() {
   var on = liveEntries(), hist = [], H = null; try { hist = JSON.parse(localStorage.getItem("BB_TUNER_APPLY_HISTORY_V2") || "[]"); } catch (_h) { hist = []; } if (!Array.isArray(hist)) hist = [];
@@ -38,17 +54,17 @@ function honestTop() {
   var changes = on.map(function (e) { var c = e.challenger || e.champion || {}; return { what: String(e.kind || "setting").replace(/_/g, " ") + " of " + (e.scope || e.key || "?"), at: c.sinceMs, n: c.evidence && c.evidence.events }; })
     .concat(hist.filter(Boolean).map(function (r) { return { what: "minimum edge of " + [r.league, r.marketKey].filter(Boolean).join(" ") + " by the tuner", at: r.appliedAt, n: Number(r.sampleCount) }; }));
   if (H && H.state === "LIVE") changes.push({ what: "honest win chance went live", at: H.liveSinceMs, n: H.test && Number(H.test.games) });
-  return LearnerHonest.html({ live: on.length, changes: changes, parts: [["Promotions", on.length ? on.length + " play now" : "none, all in shadow"], ["Tuner", hist.length ? hist.length + " changes so far, listed in the change report" : "has changed nothing yet"], ["Honest win chance", H ? (H.state === "LIVE" ? "LIVE" : "TESTING, the shown chance is the engine's own") : "not read yet"], LearnerHonest.brain()] });
+  var L = learnedNow();
+  return LearnerHonest.html({ live: L.n, off: L.off, changes: changes, parts: [["Promotions", L.promo === null ? "NaN, not read yet" : L.off ? "switched off" : L.promo ? L.promo + " play now" : "none, all in shadow"], ["Tuner", (L.tuner === null ? "NaN" : L.tuner) + " of its settings play now, " + (hist.length ? hist.length + " changes so far, listed in the change report" : "it has changed nothing yet")], ["Honest win chance", H ? (H.state === "LIVE" ? "LIVE" : "TESTING, the shown chance is the engine's own") : "not read yet"], LearnerHonest.brain()] });
 }
 function automationTiles() {
   var tile = function (label, value, note) { return '<div class="bbg-t"><span>' + label + '</span><b>' + value + '</b>' + (note ? '<i>' + note + '</i>' : '') + '</div>'; };
-  var armed = false, paused = 0, scopesN = 0, live = 0;
+  var armed = false, paused = 0, scopesN = 0;
   try { armed = Number(localStorage.getItem("BB_SETTLE_SERVER_ENABLE_AT_V1") || 0) > 0; } catch (_a) {}
   try { if (window.bbEdgeLab && typeof window.bbEdgeLab.scopes === "function") window.bbEdgeLab.scopes(false).forEach(function (s) { scopesN++; if (s && s.status === "PAUSED") paused++; }); } catch (_p) {}
-  live = liveEntries().length;
   return tile(armed ? "24/7 server settler" : "Server settler: not armed yet", armed ? "ARMED" : "arming…", armed ? "finished games settle even when the app is closed" : "arms itself on the next sync") +
     tile("Paused markets", String(paused), paused ? "still predicted and graded; each reopens by itself once its shadow picks recover" : "of " + scopesN + " watched") +
-    tile("Live learned changes", String(live), "validated promotions, auto-pause and the tuner can change live picks");
+    tile("Live learned changes", String((function (n) { return n === null ? "NaN" : n; })(learnedNow().n)), "validated promotions, auto-pause and the tuner can change live picks");
 }
 function tidy(panel) {
   if (!panel.querySelector('[data-section="learningHub"], [data-section="coreLab"]')) { var old = panel.querySelector("#bbLearnGlance"); if (old) old.remove(); return; }

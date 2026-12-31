@@ -135,6 +135,17 @@ ok: true
 };
 }
 /* END LOCKED INPUT */
+/* the last look at a leg. Winner & Total stands in the list of the other markets (292), so it is looked up there: the same game, the same total and the same two sides, with a price now */
+function liveCheck(g, data) {
+var b = g && g.best || {}; if (String(b.marketKey || "").toLowerCase() !== "w_ou") return bbSportyValidateLiveSelection(g, data);
+var k = b.book || {}, id = function(v) { return String(v || "").replace(/^sr:match:/, ""); }, no = function(t) { return { ok: false, reason: t }; };
+if (!data || !k.eventId || !k.marketId || !k.specifier || !k.outcomeId) return no("incomplete saved SportyBet identity");
+if (id(data.eventId || data.id) && id(data.eventId || data.id) !== id(k.eventId) && id(data.sbEventId) !== id(k.eventId)) return no("live event ID changed");
+var sides = bbGameSides(g.home, g.away, Date.parse(String(g.eventDate || "")), String(data.homeTeamName || data.homeName || "").trim(), String(data.awayTeamName || data.awayName || "").trim(), data.estimateStartTime);
+if (sides !== "direct" && sides !== "reverse") return no("live fixture teams are ambiguous or do not match the slip");
+var now = bbWouBook(data, sides === "reverse", b.line, bbWouWords(b));
+return now && now.specifier === String(k.specifier) && now.outcomeId === String(k.outcomeId) && now.marketId === String(k.marketId) ? { ok: true } : no("winner and total is not offered at " + b.line + " any more");
+}
 function bookBaseUrl() {
 return bbWorkerBase();
 }
@@ -255,7 +266,7 @@ if (!providerKickoffCheck.ok) return {
 ok: false,
 reason: name + " (" + providerKickoffCheck.reason + ")"
 };
-var check = bbSportyValidateLiveSelection(g, liveData), sure = listed.own(k.eventId, k.marketId, k.specifier), prices = PriceRule.list([].concat(liveData && (liveData.markets || liveData.marketList || liveData.marketListVO) || [], liveData && liveData.more || [])), leg = function(x, r) { return { ok: true, game: x, prices: prices, sure: sure, validatedAt: Date.now(), providerKickoff: providerKickoffCheck.providerKickoff, book: Object.assign({}, r.book) }; };
+var check = liveCheck(g, liveData), sure = listed.own(k.eventId, k.marketId, k.specifier), prices = PriceRule.list([].concat(liveData && (liveData.markets || liveData.marketList || liveData.marketListVO) || [], liveData && liveData.more || [])), leg = function(x, r) { return { ok: true, game: x, prices: prices, sure: sure, validatedAt: Date.now(), providerKickoff: providerKickoffCheck.providerKickoff, book: Object.assign({}, r.book) }; };
 /* Design (owner's order of 23 Dec 2026): a line that has moved is no reason to leave the game out. The leg goes to the bookmaker's line of now, and is named under the code. */
 var others = function() { return root.SlipBook.others(g, liveData && (liveData.markets || liveData.marketList || liveData.marketListVO), leg).filter(function(v) { return bbSportyValidateLiveSelection(v.game, liveData).ok; }); };
 if (!check.ok && others().length) {

@@ -240,7 +240,7 @@ function liveEntries() {
   return Object.keys(r.entries).map(function (k) { return r.entries[k]; });
 }
 window.bbEvPromotions = {
-  state: st, pull: pull, preSim: preSim, postSim: postSim, liveEntries: liveEntries, killed: killed,
+  state: st, pull: pull, preSim: preSim, postSim: postSim, liveEntries: liveEntries, killed: killed, resting: resting,
   kill: function (on) { try { if (on) localStorage.setItem(KILL, "1"); else localStorage.removeItem(KILL); } catch (_k) {} return killed(); }
 };
 setTimeout(function () { pull(false); }, 15000);
