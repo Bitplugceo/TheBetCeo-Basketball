@@ -29,6 +29,14 @@ export function gates(rows, now) {
     const w = own ? "pause alone" : /H2H/i.test(rest) ? "meetings" : /RECENT FORM|FORM_FAIL/i.test(rest) ? "last five games" : /pays too little/i.test(rest) ? "price" : /edge/i.test(rest) ? "edge" : /None of the three|no line/i.test(rest) ? "no bookmaker line" : rest ? "other" : "no reason said"; o.by[w] = (o.by[w] || 0) + 1; } }
   return o;
 }
+/* how many of the coming games were made while a new part was on, and the picks with the honest chance: how many, what they say on average and what the old chance said (only totals) */
+export function switched(rows, now) {
+  const o = { games: 0, on: {}, picks: 0, honest: 0, said: 0, old: 0, newest: 0 }; for (const b of rows) { if (!(Number(b.eventDateMs) > now)) continue; const seen = new Set(); o.games++;
+    for (const m of b.markets || []) { const f = (m && m.features) || {}; try { for (const [k, v] of Object.entries((typeof f.bbSwitches === "string" ? JSON.parse(f.bbSwitches) : f.bbSwitches || {}).on || {})) if (v === "on") seen.add(k); } catch (_e) { /* no stamp */ }
+      if (!m || !m.pick || /^(NO PLAY|—|-|NaN)$/i.test(String(m.pick).trim())) continue; o.picks++; const a = Number(f.bbCentre), c = Number(f.bbEvOldWin); if (f.bbCentreOn === true && a > 0) { o.honest++; o.said += a; o.old += c > 0 ? c : a; } }
+    if (seen.size) o.newest = Math.max(o.newest, Number(b.capturedAtMs) || 0); for (const k of seen) o.on[k] = (o.on[k] || 0) + 1; }
+  if (o.honest) { o.said /= o.honest; o.old /= o.honest; } return o;
+}
 export function summary(rows, now) {
   const out = {}; for (const b of rows) {
     const at = Number(b.eventDateMs); if (!(at > now)) continue; const d = out[day(at)] || (out[day(at)] = { games: 0, line: 0, pick: 0, inputs: 0, rejected: 0, technical: 0, picks: 0, none: 0, why: {}, league: {}, made: {}, empty: {} }), ms = (b.markets || []).filter((m) => m && m.line != null && m.line !== "" && isFinite(Number(m.line)));
@@ -44,6 +52,7 @@ async function run() {
   const store = openStore(), now = Date.now(), days = Math.max(1, Number(process.argv[2]) || 2), user = engineUser(); if (!user) throw new Error("no engine user in the page");
   const { rows, bad } = await readSlate(store, user, now, days), games1 = newest(rows, now);
   const G = gates(games1, now); console.log("Gates of the coming games: " + G.n + " markets, " + G.play + " picks; stopped by " + top(G.by, 12).map(([k, n]) => k + " " + n).join(", ") + ". On hold " + G.paused + ", of these stopped by the pause alone " + G.pauseOnly + ".\n  by market (all, with a line, picks, pause alone): " + Object.entries(G.market).map(([k, x]) => k + " " + [x.n, x.line, x.play, x.pauseOnly].join("/")).join(", "));
+  { const s = switched(games1, now), pc = (v) => (100 * v).toFixed(1) + "%"; console.log("New parts that are on: " + (Object.entries(s.on).map(([k, n]) => k + " in " + n + " of " + s.games + " games").join(", ") || "in none of " + s.games + " games") + "; " + s.honest + " of " + s.picks + " picks carry the honest chance" + (s.honest ? ", on average " + pc(s.said) + " where the old one said " + pc(s.old) : "") + (s.newest ? "; last made " + new Date(s.newest).toISOString() : "") + "."); }
   const sum = summary(games1, now); let games = 0, tech = 0;
   for (const d of Object.keys(sum).sort()) { const x = sum[d]; games += x.line; tech += x.technical;
     console.log(d + " (still to start): " + x.games + " games ready, " + x.line + " with a line, " + x.pick + " with at least one pick; saved inputs usable for " + x.inputs + ", refused for " + x.rejected + ". Markets with a line: " + x.picks + " picks, " + x.none + " without.");

@@ -691,7 +691,7 @@ The big files `index.html`, `new-worker.js`, `shared/bb-evidence-engine.js` are 
 | 564 | `tools/shadow-slate-job.js` | 275 | workerBaseUrl, withLock, serve, main, wkRoute, verifySnapshots, runOnce, fetch and 9 more | 559, 587 | open |
 | 565 | `tools/signals-core.mjs` | 79 | seasons, advanced, whistles, walk, slope, invert, nearer, verdicts and 6 more | 514, 519, 566, 570, 576 | open |
 | 566 | `tools/signals-job.mjs` | 112 | readFacts, rated, beside, earlyOf, schools, collegeFacts, college, closeReceipts and 12 more | 484, 504, 514, 519, 532, 535, 536, 537, 549, 551 | open |
-| 567 | `tools/slate-report.mjs` | 55 | reasonOf, priceCount, gates, summary, run, few, top | 463, 538, 549, 553, 587, 588 | open |
+| 567 | `tools/slate-report.mjs` | 64 | reasonOf, priceCount, gates, switched, summary, run, few, top | 463, 538, 549, 553, 587, 588 | open |
 | 568 | `tools/specials-core.mjs` | 50 | bell, groupChances, backed, runsOf, walk, picksOf, settle, runLines and 6 more | 476, 551, 569 | open |
 | 569 | `tools/specials-job.mjs` | 56 | readRuns, runsFor, boxFor, endedOf, past, comingOf, keep, run and 2 more | 488, 504, 508, 535, 537, 542, 549, 552, 560, 568 | open |
 | 570 | `tools/stakes-core.mjs` | 45 | luck, table, rowsOf, leftOut, standings, judge, HARD, QUESTIONS and 2 more | 519, 543, 565, 566 | open |
