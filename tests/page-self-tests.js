@@ -268,11 +268,11 @@ competitionId: "other"
 check("unsettled records are excluded", () => bbP3SelectValidatedHistory(values, dates, tags.map((t, i) => i === 0 ? {
 ...t,
 completed: false
-} : t), root, 5, "ft", "team-1", "comp-1").length === 7);
+} : t), root, 5, "ft", "team-1", "comp-1")[0] === 101);
 check("missing event identity is excluded", () => bbP3SelectValidatedHistory(values, dates, tags.map((t, i) => i === 0 ? {
 ...t,
 eventId: ""
-} : t), root, 5, "ft", "team-1", "comp-1").length === 7);
+} : t), root, 5, "ft", "team-1", "comp-1")[0] === 101);
 check("provider provenance is required", () => bbP3SelectValidatedHistory([ 99 ], [ dates[0] ], [ {
 ...tags[0],
 provider: null
@@ -280,7 +280,7 @@ provider: null
 check("date and tag timestamp mismatch is excluded", () => bbP3SelectValidatedHistory(values, dates, tags.map((t, i) => i === 0 ? {
 ...t,
 date: new Date(cutoff - 40 * 864e5).toISOString()
-} : t), root, 5, "ft", "team-1", "comp-1").length === 7);
+} : t), root, 5, "ft", "team-1", "comp-1")[0] === 101);
 check("identical duplicate event is counted once", () => bbP3SelectValidatedHistory([ 10, 10 ], [ dates[0], dates[0] ], [ tags[0], tags[0] ], root, 5, "ft", "team-1", "comp-1").length === 1);
 check("conflicting duplicate event is quarantined", () => bbP3SelectValidatedHistory([ 10, 11 ], [ dates[0], dates[0] ], [ tags[0], tags[0] ], root, 5, "ft", "team-1", "comp-1").length === 0);
 check("series row selector caps direct and fallback row arrays at 20, newest first", () => {
