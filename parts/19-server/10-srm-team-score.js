@@ -13,7 +13,7 @@ async function bbSnapshotStatus(env) {
 async function bbSnapshotCron(env, onPage) {
   return BBS.bbsRefresh(env, { onPage: onPage, fetchPage: async function (page, size, opt) {
     const hdrs = opt && opt.headers === "tennis" ? BB_TENNIS_READ_HEADERS : BB_SPORTY_HEADERS;
-    const out = await sbGateFetch(env, "snapshot:" + page, BB_SPORTY_BASE + BBS.bbsListPath(page, size, opt && opt.hours), 25000, "list", hdrs, 60000);
+    const out = await sbGateFetch(env, "snapshot:" + page, BB_SPORTY_BASE + BBS.bbsListPath(page, size, opt && opt.hours, !!(opt && opt.more)), 25000, "list", hdrs, 60000);
     const parsed = sbParseUpstream(out);
     if (out && (out.gate === "cooldown" || out.gate === "busy" || out.gate === "unavailable")) return { status: 0, text: "", gateWait: out.gate, retryAfterMs: Math.max(0, Number(out.retryAfterSec) || 0) * 1000, error: "gate_" + out.gate };
     return { status: out && out.status || 0, text: out && out.text || "", rateLimited: parsed.rateLimited, error: out && out.error || null };

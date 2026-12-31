@@ -4,6 +4,10 @@
 
 export const BBS_SPORT = "sr:sport:2";
 export const BBS_MARKETS = ["219", "223", "225", "68", "90", "227", "228", "69", "70", "236"];
+/* Design (owner's orders of 30 and 31 Dec 2026: "All those markets are on sportybet"): the markets without a box of their own, under the numbers of SportyBet's own menu. They are asked for in the same question as the
+   others, so no read is added. An answer to the longer question that is no list, or that lacks the usual markets, sets it off for a day and the short question is asked again. At most three lines of each are kept. */
+export const BBS_MORE = ["292", "303", "66", "88", "849", "964", "1199", "1174", "1178", "1175", "900961", "900974", "900976", "900977"], BBS_MORE_LINES = 3, BBS_MORE_OFF_MS = 24 * 3600e3;
+export const bbsMoreOn = (meta, now) => !(meta && now - (Number(meta.moreOffAt) || 0) < BBS_MORE_OFF_MS);
 export const BBS_PAGE = 100;
 /* Design (owner's order of 29 Dec 2026): every page is read again after 30 minutes. One page is asked for at a time, 10 minutes apart, so three pages are new within 30 minutes and, with a refusal in between, within the hour. A page stays until its next turn, also after a refusal; after refusals in a row the wait is 30 minutes at most. */
 export const BBS_GAP_MS = 10 * 60e3, BBS_RENEW_MS = 30 * 60e3;
@@ -18,9 +22,9 @@ export const BBS_BUCKETS = 16;
 /* Design (owner's order of 30 Dec 2026: "I just don't want a situation whereby the Snapshot lines will be too old"): when the list fills two pages or more, two of three reads ask only for the
    games of the next hours, which fit on one page. That page is called "soon". No read is added: there are as many as when every page is read once in 30 minutes, and the pauses and the daily cap stay as they are. */
 export const BBS_SOON = "soon", BBS_SOON_H = 6, BBS_SOON_MIN_H = 1.5, BBS_SOON_PAGES = 2;
-export function bbsListPath(page, size, hours) {
-  if (page === BBS_SOON) return bbsListPath(1, size) + "&timeline=" + (Number(hours) || BBS_SOON_H);
-  return "pcUpcomingEvents?sportId=" + encodeURIComponent(BBS_SPORT) + "&marketId=" + BBS_MARKETS.join(",") + "&pageSize=" + (size || BBS_PAGE) + "&pageNum=" + page;
+export function bbsListPath(page, size, hours, more) {
+  if (page === BBS_SOON) return bbsListPath(1, size, 0, more) + "&timeline=" + (Number(hours) || BBS_SOON_H);
+  return "pcUpcomingEvents?sportId=" + encodeURIComponent(BBS_SPORT) + "&marketId=" + (more ? BBS_MARKETS.concat(BBS_MORE) : BBS_MARKETS).join(",") + "&pageSize=" + (size || BBS_PAGE) + "&pageNum=" + page;
 }
 
 export function bbsBlocked(cat, tn) {
@@ -32,7 +36,7 @@ const num = (x) => { const n = Number(x); return Number.isFinite(n) ? n : null; 
 
 export function bbsMarket(m) {
   if (!m || m.id == null) return null;
-  const id = String(m.id); if (!BBS_MARKETS.includes(id)) return null;
+  const id = String(m.id); if (!BBS_MARKETS.includes(id) && !BBS_MORE.includes(id)) return null;
   const outs = (Array.isArray(m.outcomes) ? m.outcomes : []).filter((o) => o && o.id != null).map((o) => ({ id: String(o.id), desc: String(o.desc || ""), odds: num(o.odds) != null ? String(o.odds) : null, isActive: Number(o.isActive) === 1 ? 1 : 0 }));
   const said = m.status == null || String(m.status).trim() === "" ? NaN : Number(m.status), open = said === 0;
   const live = outs.filter((o) => o.isActive === 1 && Number(o.odds) > 1).length;
@@ -43,13 +47,19 @@ export function bbsMarket(m) {
   };
 }
 
+/* of the markets without a box: the open lines first, SportyBet's own main line before the others, then the one whose sides stand closest together */
+export function bbsFewLines(markets) {
+  const wide = (m) => { const v = m.outcomes.filter((o) => Number(o.odds) > 1).map((o) => 1 / Number(o.odds)); return v.length > 1 ? Math.max(...v) - Math.min(...v) : 9; }, seen = {}, keep = new Set();
+  markets.filter((m) => BBS_MORE.includes(m.id)).sort((a, b) => a.suspended - b.suspended || b.favourite - a.favourite || wide(a) - wide(b)).forEach((m) => { const k = m.id + "|" + ((/quarternr=(\d)/.exec(m.specifier) || [])[1] || ""); if ((seen[k] = (seen[k] || 0) + 1) <= BBS_MORE_LINES) keep.add(m); });
+  return markets.filter((m) => !BBS_MORE.includes(m.id) || keep.has(m));
+}
 export function bbsEvent(e, t) {
   if (!e || !e.eventId) return { skip: "no id" };
   const c = (e.sport && e.sport.category) || {}, tour = c.tournament || {};
   const cat = String(c.name || (t && t.categoryName) || (t && t.category && t.category.name) || ""), tn = String(tour.name || (t && t.name) || ""), tid = String(tour.id || (t && t.id) || "");
   if (bbsBlocked(cat, tn)) return { skip: "simulated" };
   if (Number(e.status) !== 0) return { skip: "not pre-match" };
-  const markets = (Array.isArray(e.markets) ? e.markets : []).map(bbsMarket).filter(Boolean);
+  const markets = bbsFewLines((Array.isArray(e.markets) ? e.markets : []).map(bbsMarket).filter(Boolean));
   return { ev: {
     eventId: String(e.eventId), gameId: e.gameId != null ? String(e.gameId) : undefined,
     homeTeamName: String(e.homeTeamName || ""), awayTeamName: String(e.awayTeamName || ""), homeTeamId: e.homeTeamId || null, awayTeamId: e.awayTeamId || null,
@@ -145,6 +155,12 @@ export function bbsBadBody(body) {
   return !bbsRawCount(body) && Number(d.totalNum) > 0 ? "empty_but_total" : "";
 }
 
+/* ten games or more and hardly one of them with a total of the game: the usual markets got lost */
+export function bbsLost(body) {
+  const d = body && body.data, tours = Array.isArray(d) ? d : d && Array.isArray(d.tournaments) ? d.tournaments : []; let n = 0, has = 0;
+  for (const t of tours) for (const e of t && Array.isArray(t.events) ? t.events : []) { if (!e || bbsBlocked("", t && t.name)) continue; n++; if ((Array.isArray(e.markets) ? e.markets : []).some((m) => m && BBS_MARKETS.includes(String(m.id)))) has++; }
+  return n >= 10 && has < n * 0.2;
+}
 export async function bbsRefresh(env, deps, now) {
   now = now || Date.now();
   const B = env && env.BRAIN_BUCKET; if (!B) return { ok: false, error: "no_store" };
@@ -159,7 +175,7 @@ export async function bbsRefresh(env, deps, now) {
   if ((meta.dayCount || 0) >= BBS_DAILY_CAP) return { ok: true, job: null, why: "daily_cap", at: snap && snap.at || null };
   const headers = meta.liftedAt ? "tennis" : "kept";
   meta.lastAt = now; meta.lastPage = page; const soon = page === BBS_SOON, hours = Number(meta.soon && meta.soon.h) || BBS_SOON_H;
-  let out; try { out = await deps.fetchPage(page, size, { headers, hours }); } catch (e) { out = { status: 0, error: String(e && e.message || e) }; }
+  const wide = bbsMoreOn(meta, now); let out; try { out = await deps.fetchPage(page, size, { headers, hours, more: wide }); } catch (e) { out = { status: 0, error: String(e && e.message || e) }; }
   if (out && out.gateWait) { meta.lastGateWait = { at: now, why: out.gateWait }; if (out.retryAfterMs > 0) meta.pausedUntil = Math.max(Number(meta.pausedUntil) || 0, now + Math.min(BBS_PAUSE_MAX_MS, out.retryAfterMs)); await put("meta.json", meta); return { ok: false, job: "snapshot", page, error: "gate_" + out.gateWait, waited: true }; }
   meta.dayCount = (meta.dayCount || 0) + 1; meta.headers = headers; meta.turn = ((Number(meta.turn) || 0) + 1) % 3;
   let body = null; try { body = out && out.text ? JSON.parse(out.text) : null; } catch (_e) { body = null; }
@@ -172,7 +188,9 @@ export async function bbsRefresh(env, deps, now) {
     meta.log.push({ at: now, page, status: out && out.status, biz, limited: true, headers });
     await put("meta.json", meta); return { ok: false, job: "snapshot", page, error: "rate_limited", pausedMs: meta.pauseMs };
   }
-  const broken = body && body.data && (biz === null || biz === 10000) ? bbsBadBody(body) : "";
+  const broken = body && body.data && (biz === null || biz === 10000) ? bbsBadBody(body) : "", st = Number(out && out.status), refused = (st === 200 || st === 400 || st === 414 || st === 422) && (!body || (biz !== null && biz !== 10000) || !body.data || !!broken && !(page > 1 && broken === "empty_but_total"));
+  /* the longer question was not understood, or the usual markets did not come with it: the short one is asked from now on */
+  if (wide && (refused || body && !broken && bbsLost(body))) { meta.moreOffAt = now; if (!refused) { meta.lastErr = "usual_markets_missing"; meta.log.push({ at: now, page, status: out.status, error: meta.lastErr }); await put("meta.json", meta); return { ok: false, job: "snapshot", page, error: meta.lastErr }; } }
   if (!body || (biz !== null && biz !== 10000) || !body.data || broken && !(page > 1 && broken === "empty_but_total")) {
     if (biz === 19000 && size > 50) meta.size = 50;
     meta.lastErr = (out && out.error) || broken || ("http_" + (out && out.status) + (biz != null ? "_biz_" + biz : "")); meta.log.push({ at: now, page, status: out && out.status, biz, error: meta.lastErr });
@@ -186,7 +204,7 @@ export async function bbsRefresh(env, deps, now) {
   else if (soon && !bbsSoonFits(body, now, hours)) { meta.soon = { unknown: true, at: now, h: hours }; page = 1; merged = bbsMerge(snap, body, 1, now, size); } /* what came is the first page: it is kept as that */
   else if (soon) { const total = Number(body.data.totalNum) || 0, more = total > bbsRawCount(body); meta.soon = { h: more ? Math.max(BBS_SOON_MIN_H, hours / 2) : total < size / 2 ? Math.min(BBS_SOON_H, hours * 2) : hours, at: now, n: total }; merged = bbsMergeSoon(snap, body, now, hours); }
   else merged = bbsMerge(snap, body, page, now, size);
-  meta.log.push({ at: now, page, status: out.status, rows: bbsRawCount(body), n: merged.n, nPages: merged.nPages, headers });
+  meta.log.push({ at: now, page, status: out.status, rows: bbsRawCount(body), n: merged.n, nPages: merged.nPages, headers, more: wide ? merged.events.filter((e) => (Number(e.pgAt) || merged.pageAt[e.pg]) === now && e.markets.some((m) => BBS_MORE.includes(m.id))).length : null });
   const files = bbsFiles(merged, now);
   /* the lists are written beside the ones in use, and the index, which says which ones count, comes last: a reader never sees half of a run */
   const was = await get("index.json", null), gen = was && was.gen === "a/" ? "b/" : "a/", index = Object.assign(files["index.json"], { gen });

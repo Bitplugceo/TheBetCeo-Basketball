@@ -4,18 +4,18 @@
    output table, in Tracked Picks, in the learner's records and in Auto Parlay. Their lines stand in no box. This file says what each one is, once for the prediction, the past games and the result. */
 (function (root, make) { var m = make(); if (typeof module === "object" && module.exports) module.exports = m; root.MoreMarkets = m; })(typeof window !== "undefined" ? window : globalThis, function () {
   "use strict";
-  var MIN_P = 0.55, GROUPS = [[1, 5], [6, 10], [11, 15], [16, 20], [21, 25], [26, 30], [31, Infinity]];
-  /* kind: hcp a handicap, both a handicap (or the winner) with a total, group the winning margin, yes only Yes, ou over or under. part: of which part of the game. id: the bookmaker's number, "" when none
+  var MIN_P = 0.55, BOTH = { 2035: ["home", "OVER"], 2036: ["home", "UNDER"], 2037: ["away", "OVER"], 2038: ["away", "UNDER"], 794: ["home", "UNDER"], 796: ["home", "OVER"], 802: ["away", "UNDER"], 804: ["away", "OVER"] }, GROUPS = [[1, 5], [6, 10], [11, 15], [16, 20], [21, 25], [26, 30], [31, Infinity]];
+  /* kind: hcp a handicap, both a handicap (or the winner) with a total, group the winning margin, yes only Yes, ou over or under. part: of which part of the game. id: SportyBet's number, "" when none
      of the three bookmakers is known to have it. book: the part in the line's name. stat: the number comes from ESPN's box score, not from the points of the quarters */
   var LIST = [
     { k: "q1_hcp", name: "Q1 Handicap", kind: "hcp", part: "q1", id: "303", q: 1 }, { k: "q2_hcp", name: "Q2 Handicap", kind: "hcp", part: "q2", id: "303", q: 2 },
     { k: "q3_hcp", name: "Q3 Handicap", kind: "hcp", part: "q3", id: "303", q: 3 }, { k: "q4_hcp", name: "Q4 Handicap", kind: "hcp", part: "q4", id: "303", q: 4 },
     { k: "h1_hcp", name: "1H Handicap", kind: "hcp", part: "h1", id: "66" }, { k: "h2_hcp", name: "2H Handicap", kind: "hcp", part: "h2", id: "88" },
-    { k: "hcp_total", name: "Handicap & Total", kind: "both", part: "ft", id: "" }, { k: "h1_hcp_total", name: "1H Handicap & 1H Total", kind: "both", part: "h1", id: "" },
-    { k: "q1_wou", name: "1Q Winner & 1Q Total", kind: "both", part: "q1", id: "", winner: true },
+    { k: "hcp_total", name: "Handicap & Total", kind: "both", part: "ft", id: "1174" }, { k: "h1_hcp_total", name: "1H Handicap & 1H Total", kind: "both", part: "h1", id: "1178" },
+    { k: "q1_wou", name: "1Q Winner & 1Q Total", kind: "both", part: "q1", id: "1175", winner: true },
     { k: "margin", name: "Any Team Margin", kind: "group", part: "ft", id: "849" }, { k: "sweep", name: "Any Team Wins All Quarters", kind: "yes", part: "q", id: "1199" },
-    { k: "run", name: "Any Team Longest Run", kind: "ou", stat: "run", id: "964" }, { k: "assists", name: "Total Assists", kind: "ou", stat: "assists", id: "as" },
-    { k: "fts", name: "Total Free Throws", kind: "ou", stat: "fts", id: "" }, { k: "fg2_home", name: "Home 2 Points Made", kind: "ou", stat: "fg2_home", id: "" }, { k: "fg2_away", name: "Away 2 Points Made", kind: "ou", stat: "fg2_away", id: "" }
+    { k: "run", name: "Any Team Longest Run", kind: "ou", stat: "run", id: "964" }, { k: "assists", name: "Total Assists", kind: "ou", stat: "assists", id: "900961" },
+    { k: "fts", name: "Total Free Throws", kind: "ou", stat: "fts", id: "900974" }, { k: "fg2_home", name: "Home 2 Points Made", kind: "ou", stat: "fg2_home", id: "900976" }, { k: "fg2_away", name: "Away 2 Points Made", kind: "ou", stat: "fg2_away", id: "900977" }
   ], BY = {}; LIST.forEach(function (d) { BY[d.k] = d; });
   function num(v) { return typeof v === "number" ? v : typeof v === "string" && v.trim() ? Number(v) : NaN; }
   function has(k) { return Object.prototype.hasOwnProperty.call(BY, String(k || "").toLowerCase()); }
@@ -71,16 +71,21 @@
       (m.outcomes || []).forEach(function (o, i) {
         if (!o || o.isActive === false || String(o.isActive) === "0") return; var price = num(o.paid != null ? o.paid : o.odds), w = ""; if (!(price > 1 && price < 1000)) return;
         if (d.kind === "hcp" && isFinite(L)) { var first = String(o.id) === "1714", a = first !== (swapped === true); w = text(k, { team: a ? "A" : "B", hcp: first ? L : -L }); row.line = swapped === true ? -L || 0 : L; }
+        /* handicap or winner with a total; a draw is on offer in the first quarter, but never a pick */
+        else if (d.kind === "both") { var B = BOTH[String(o.id)], tot = num(spec.total), hc = d.winner ? 0 : num(spec.hcp); if (B && isFinite(tot) && isFinite(hc)) { w = text(k, { team: (B[0] === "home") !== (swapped === true) ? "A" : "B", hcp: B[0] === "home" ? hc : -hc, dir: B[1], total: tot }); row.line = tot; } }
         else if (d.kind === "ou" && isFinite(L)) { w = text(k, { dir: String(o.id) === "12" ? "OVER" : "UNDER", total: L }); row.line = L; } else if (d.kind === "group") w = text(k, { say: String(o.desc || "") }); else if (d.kind === "yes") w = String(o.id) === "74" ? "YES" : "";
         if (w && parse(k, w)) { row.prices[w] = price; row.out[w] = String(o.id); }
       });
       if (Object.keys(row.prices).length) out.push(row);
     });
+    /* a handicap or winner with a total has no two sides to compare: its main line is the one whose four prices stand closest together */
+    function wide(r) { var v = Object.keys(r.prices).map(function (w) { return 1 / r.prices[w]; }); return v.length === 4 ? Math.max.apply(null, v) - Math.min.apply(null, v) : 9; }
+    if (d.kind === "both") return out.sort(function (x, y) { return wide(x) - wide(y); });
     return out.sort(function (x, y) { return (y.main ? 1 : 0) - (x.main ? 1 : 0); });
   }
   /* the pick of a saved prediction or a tracked pick in the words of this file, "" when it is none of these markets */
   function words(p) { var k = p && p.marketKey; return !has(k) ? "" : [p.sel, p.originalPredictionText, p.pick].map(function (w) { return String(w == null ? "" : w).trim().toUpperCase(); }).filter(function (w) { return !!parse(k, w); })[0] || ""; }
-  /* what SportyBet books it with. Its numbers are Bangbet's; the assists have none, for only Superbet has them */
+  /* what SportyBet books it with. Its numbers are its own; Bangbet uses the same */
   function book(k, row, w, eventId) { var d = def(k), n = (/(\d{1,12})$/.exec(String(eventId || "")) || [])[1]; return d && row && n && /^\d+$/.test(d.id) && row.out[w] ? { eventId: "sr:match:" + n, marketId: d.id, specifier: row.spec, outcomeId: row.out[w] } : null; }
   /* without a line of its own: the winning margin and all quarters */
   function noLine(k) { var d = def(k); return !!d && (d.kind === "group" || d.kind === "yes"); }

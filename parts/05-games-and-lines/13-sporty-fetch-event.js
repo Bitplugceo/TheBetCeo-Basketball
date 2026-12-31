@@ -238,6 +238,8 @@ awayTeamName: envelopeResult.data.awayTeamName || ev.awayTeamName || "",
 estimateStartTime: envelopeResult.data.estimateStartTime || ev.estimateStartTime || null,
 status: envelopeResult.data.status || envelopeResult.data.matchStatus || envelopeResult.data.statusName || "",
 markets: markets,
+/* the markets without a box of their own: their lines and prices, as the server sends them */
+more: Array.isArray(envelopeResult.data.more) ? envelopeResult.data.more : [],
 _bbFetchedAt: fetchedAt,
 _quoteStale: _okFlags.stale === true,
 _quoteAgeMs: _quoteAgeKnown,

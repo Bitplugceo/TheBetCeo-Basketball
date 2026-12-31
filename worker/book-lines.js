@@ -5,7 +5,7 @@
    The same file stands in all six engines; what differs between them is in books-sport.js. */
 import { MARKETS, NAMES, PART_WORD } from "./books-sport.js"; import { sportyPrices, MAX_AGE_MS, crossed } from "./books.js";
 const TIE_MS = 3 * 60e3, ORDER = ["bangbet", "sportybet", "superbet"], TITLE = { bangbet: "Bangbet", sportybet: "SportyBet", superbet: "Superbet" }, NTH = { 1: "1st", 2: "2nd", 3: "3rd", 4: "4th", 5: "5th" };
-const boxOf = (key) => key.split("|")[0], lineOf = (key) => { const s = key.split("|")[1]; return s === "" ? null : Number(s); };
+const boxOf = (key) => key.split("|")[0], lineOf = (key) => { const s = key.split("|")[1]; return s === "" ? null : s.includes(",") ? s : Number(s); }; /* a total and a handicap at once stay together as they are */
 
 /* SportyBet's stored copy of a game as one of the three; own: its own way to write each line, needed for booking; a market with sporty: true is a line SportyBet's list shows too */
 export function sportyCopy(ev, at) {
@@ -23,7 +23,7 @@ function market(copy, key, prices, main, names, own, paid, table) {
   const [id, part] = boxOf(key).split(":"), [ids, ln, pn, set, words] = MARKETS[id], l = lineOf(key), two = ids[0] === "12" ? ["Over", "Under"] : ids[0] === "74" ? ["Yes", "No"] : [names.home, names.away];
   const text = String(table[id]).replace(/\bQ\b/, part ? (NTH[part] || part + "th") + " " + PART_WORD : "").replace(/\bH\b/, names.home).replace(/\bA\b/, names.away);
   /* the numbers of the outcomes stay what they are everywhere, so a pick can be booked at SportyBet as it stands */
-  return { id, name: text, desc: text, specifier: own || [...Object.keys(set || {}).map((k) => k + "=" + set[k]), ln ? ln + "=" + l : "", part ? pn + "=" + part : ""].filter(Boolean).join("|"), status: paid && !prices ? 2 : 0, favourite: main ? 1 : 0, cbMain: main, suspended: !prices, book: copy.book, at: copy.at, ...(own && prices ? { sporty: true } : {}),
+  return { id, name: text, desc: text, specifier: own || [...Object.keys(set || {}).map((k) => k + "=" + set[k]), ...(ln ? [].concat(ln).map((k, i) => k + "=" + String(l).split(",")[i]) : []), part ? pn + "=" + part : ""].filter(Boolean).join("|"), status: paid && !prices ? 2 : 0, favourite: main ? 1 : 0, cbMain: main, suspended: !prices, book: copy.book, at: copy.at, ...(own && prices ? { sporty: true } : {}),
     outcomes: ids.map((o, i) => ({ id: o, desc: words ? words[i] : ids.length === 3 && ids[1] === "2" ? [names.home, "Draw", names.away][i] : two[i] || "", ...(paid ? { isActive: prices ? 1 : 0, ...(prices ? { paid: prices[i] } : {}) } : { odds: prices ? String(prices[i]) : null, status: 0, isActive: 1 }) })) };
 }
 /* copies: what is kept of one game, each { book, at, p, shut, own }. paid: the page shows no price, so it goes along under the name "paid", for the engine only. table: which markets, with their names. Returns { markets, books, confirm, lead, at } or null when nobody has a line of the last 90 minutes */
