@@ -30,7 +30,7 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 | 20 | **Files that all six engines share** | [`shared`](shared) | 22 |
 | 21 | **Server: its other files** | [`worker`](worker) | 6 |
 | 22 | **App: service worker and small pages** | [`american-football`](american-football), [`baseball`](baseball), [`football`](football), [`functions`](functions), [`functions/american-football`](functions/american-football), [`functions/baseball`](functions/baseball), [`functions/football`](functions/football), [`functions/ice-hockey`](functions/ice-hockey), [`functions/tennis`](functions/tennis), [`ice-hockey`](ice-hockey), [`tennis`](tennis) | 12 |
-| 23 | **Jobs and tools that run on GitHub** | [`tools`](tools) | 65 |
+| 23 | **Jobs and tools that run on GitHub** | [`tools`](tools) | 66 |
 | 24 | **Timers on GitHub** | [`.github/workflows`](.github/workflows) | 13 |
 
 ### Every file
@@ -667,7 +667,7 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 </details>
 
 <details>
-<summary><b>23. Jobs and tools that run on GitHub</b> (65)</summary>
+<summary><b>23. Jobs and tools that run on GitHub</b> (66)</summary>
 
 - [tools/audit.mjs](tools/audit.mjs)
 - [tools/autopause-sim.js](tools/autopause-sim.js)
@@ -679,6 +679,7 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 - [tools/build.mjs](tools/build.mjs)
 - [tools/cf-usage.py](tools/cf-usage.py)
 - [tools/clock.mjs](tools/clock.mjs)
+- [tools/door-core.mjs](tools/door-core.mjs)
 - [tools/early-core.mjs](tools/early-core.mjs)
 - [tools/ev-lab.mjs](tools/ev-lab.mjs)
 - [tools/every-ten.mjs](tools/every-ten.mjs)

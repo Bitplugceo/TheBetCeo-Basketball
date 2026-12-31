@@ -6,7 +6,7 @@
                                      bases: { "<app league>": [games, average points of a team in regular time, in the first half, in the second, spread of a team's points] } }
    CF_TOKEN=... CF_ACC=... node tools/ratings-job.mjs [--write] */
 import fs from "fs"; import { Worker, isMainThread, parentPort, workerData } from "worker_threads"; import { fileURLToPath } from "url"; import { createRequire } from "module"; const require = createRequire(import.meta.url), E = require("../shared/bb-evidence-engine.js");
-import { openStore } from "./r2-store.mjs"; import { SS_PREFIX } from "./season-store.mjs"; import { appRules, replay, linkSaved, LIVE, LATER_FROM, MARKETS } from "./backtest-core.mjs"; import { prepare, follow, isTired, RATING_ID } from "./ratings-core.mjs"; import { appLeagues } from "./backtest-job.mjs"; import { moneyOf, priceRule, readDays, tellMoney, tellRule } from "./money-core.mjs"; import { lab, tellLab } from "./ev-lab.mjs"; import { LH_PREFIX } from "../worker/bb-line-history.js";
+import { openStore } from "./r2-store.mjs"; import { doorBets, door, tellDoor } from "./door-core.mjs"; import { SS_PREFIX } from "./season-store.mjs"; import { appRules, replay, linkSaved, LIVE, LATER_FROM, MARKETS } from "./backtest-core.mjs"; import { prepare, follow, isTired, RATING_ID } from "./ratings-core.mjs"; import { appLeagues } from "./backtest-job.mjs"; import { moneyOf, priceRule, readDays, tellMoney, tellRule } from "./money-core.mjs"; import { lab, tellLab } from "./ev-lab.mjs"; import { LH_PREFIX } from "../worker/bb-line-history.js";
 const add = (v) => v.reduce((x, y) => x + y, 0), r3 = (x) => Math.round(x * 1000) / 1000;
 
 /* the average miss of the live formula and of the ratings on the same past games: { market: [games, formula, ratings, the same three since July 2025] } */
@@ -68,7 +68,7 @@ export function playedBets(rows, all) { /* all: also the predictions that were n
   return [...best.values()].filter((r) => (all || r.decision === "PLAY") && Number.isFinite(r.actual)).map((r) => {
     /* the prices are saved for the real home and away team: a pick whose Team A is the guest is turned before its price is looked up */
     const back = (r.qualityReasons || []).includes("home_away_reversed_warning"), h = back && r.market === "handicap", d = r.market === "handicap" ? (r.actual + r.line) * (h ? -1 : 1) : r.actual - r.line;
-    return { g: r.eventKey, k: back ? { team_a: "team_b", team_b: "team_a", h1_team_a: "h1_team_b", h1_team_b: "h1_team_a" }[r.market] || r.market : r.market,
+    return { g: r.eventKey, of: r.market, k: back ? { team_a: "team_b", team_b: "team_a", h1_team_a: "h1_team_b", h1_team_b: "h1_team_a" }[r.market] || r.market : r.market,
       side: (/^(OVER|TEAM_A|A|HOME)$/.test(r.side) ? 1 : /^(UNDER|TEAM_B|B|AWAY)$/.test(r.side) ? -1 : 0) * (h ? -1 : 1), line: h ? 0 - r.line : r.line, at: r.capturedAtMs, t: r.eventMs, won: Math.abs(d) < 1e-9 ? null : d > 0 ? 1 : 0, play: r.decision === "PLAY", push: Math.abs(d) < 1e-9, paid: r.paid, c: r.honest > 0 ? r.honest : r.winProbability > 0 ? r.winProbability / (1 - (r.pushProbability || 0)) : null }; });
 }
 if (!isMainThread && workerData && workerData.rate) {
@@ -82,8 +82,9 @@ if (!isMainThread && workerData && workerData.rate) {
   } catch (e) { parentPort.postMessage({ ut, why: String(e && e.stack || e) }); }
 }
 /* the profit at real prices, counted with the ratings and stored beside them; a failure is an error and fails the job, never a swallowed warning */
-export async function addMoney(store, now, next, say = console.log) {
-  try { const base = await store.json("evidence/v1/" + require("./evidence-job.js").engineUser() + "/base.json.gz"), rows = E.flatten(Object.values((base && base.batches) || {})), bets = playedBets(rows), days = await readDays(store, LH_PREFIX, bets, now), rule = priceRule(bets, days, (b) => LINE_ID[b.k]); next.money = moneyOf(bets, days, (b) => LINE_ID[b.k]); say(tellMoney(next.money)); say((rule.proven ? "::warning::" : "") + tellRule(rule)); const L = lab(playedBets(rows, true), days, (b) => LINE_ID[b.k]); next.levels = L; tellLab(L).forEach((x) => say(x)); return true; }
+export async function addMoney(store, now, next, say = console.log, rated = null) {
+  try { const base = await store.json("evidence/v1/" + require("./evidence-job.js").engineUser() + "/base.json.gz"), rows = E.flatten(Object.values((base && base.batches) || {})), bets = playedBets(rows), days = await readDays(store, LH_PREFIX, bets, now), rule = priceRule(bets, days, (b) => LINE_ID[b.k]); next.money = moneyOf(bets, days, (b) => LINE_ID[b.k]); say(tellMoney(next.money)); say((rule.proven ? "::warning::" : "") + tellRule(rule)); const L = lab(playedBets(rows, true), days, (b) => LINE_ID[b.k]); next.levels = L; tellLab(L).forEach((x) => say(x));
+    if (rated) { E.linkRates(rows, rated); const all = doorBets(E, rows, now, (l) => playedBets(l, true)), D = door(all, days, (b) => LINE_ID[b.k]); next.door = D; tellDoor(D).forEach((x) => say(x)); } return true; }
   catch (e) { say("::error::The profit at real prices could not be counted: " + String(e && e.message || e)); process.exitCode = 1; return false; }
 }
 /* the counts of the shadow tests (tools/signals-job.mjs) go along to the Learning page; they touch no rating, no game and no pick, and without them everything else goes on */
@@ -110,7 +111,7 @@ async function run() {
   console.log("Running seasons the app's own list does not have: " + gone.length + " leagues with " + gone.reduce((a, x) => a + x.games, 0) + " games to come" + (gone.length ? ": " + gone.slice(0, 20).map((x) => x.key + " " + x.sids.join("/") + " (" + x.games + ")").join(", ") : "") + ". Competitions with games to come that the app does not know at all: " + foreign.length + ".");
   if (!markets.ft || !markets.ft.n2) throw new Error("no full-game past game since July 2025 could be judged; nothing is stored");
   if (!(markets.ft.ratings2 < markets.ft.formula2)) throw new Error("the ratings are no longer nearer than the live formula on the past games; nothing is stored");
-  await addMoney(store, now, next); await addShadow(store, now, next);
+  await addMoney(store, now, next, console.log, rated); await addShadow(store, now, next);
   if (WRITE) { await store.save(SS_PREFIX + "rated.json.gz", rated); await store.save(SS_PREFIX + "next.json.gz", next); } console.log(WRITE ? "Stored for the learner and the app." : "Nothing was stored.");
   if (bad.length) { console.log("::error::Ratings: " + bad.length + " competitions could not be rated: " + bad.slice(0, 5).join(", ")); process.exitCode = 1; }
 }

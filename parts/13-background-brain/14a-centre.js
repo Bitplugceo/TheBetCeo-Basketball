@@ -90,9 +90,12 @@
     var line = side === q.side ? q.line : q.main, off = q.miss === null ? null : side * (r.market === "handicap" ? r.actual + line : r.actual - line);
     return Object.assign(q, { line: line, edge: edge, side: side, won: off === null || Math.abs(off) < 1e-9 ? null : off > 0 ? 1 : 0, wonMain: q.miss === null || Math.abs(q.miss) < 1e-9 ? null : side * q.miss > 0 ? 1 : 0, games: r.rate && r.rate.n, sr: r.rate && r.rate.id || null, ownEdge: own, ratedEdge: rated, same: side === q.side });
   }
+  /* each game and market once, the way it was saved first; src: the saved pick itself */
+  function centreList(rows) {
+    var have = {}; return rows.map(function (r) { var q = centreRow(r); if (q) q.src = r; return q; }).filter(Boolean).sort(function (a, b) { return a.from - b.from || (a.key < b.key ? -1 : 1); }).filter(function (q) { var k = (q.sr || q.game) + "|" + q.market; if (have[k]) return false; have[k] = true; if (q.sr) q.game = "sr:" + q.sr; return true; });
+  }
   function centreReport(rows, prev, nowMs) {
-    var list = rows.map(centreRow).filter(Boolean), have = {}; list = list.sort(function (a, b) { return a.from - b.from || (a.key < b.key ? -1 : 1); }).filter(function (q) { var k = (q.sr || q.game) + "|" + q.market; if (have[k]) return false; have[k] = true; if (q.sr) q.game = "sr:" + q.sr; return true; });
-    var w = centreWalk(list, nowMs), J = w.judged, since = prev && prev.v === CENTRE_VERSION && isMs(prev.sinceMs) ? prev.sinceMs : nowMs, inside = 0, all = 0, miss = {}, mix = {};
+    var w = centreWalk(centreList(rows), nowMs), J = w.judged, since = prev && prev.v === CENTRE_VERSION && isMs(prev.sinceMs) ? prev.sinceMs : nowMs, inside = 0, all = 0, miss = {}, mix = {};
     J.forEach(function (it) { var q = it.row; if (q.miss === null) return; all++; if (Math.abs(q.miss - it.trust * q.edge) <= CENTRE.range * it.sd) inside++; [q.market, "*"].forEach(function (k) { var m = miss[k] || (miss[k] = [0, 0, 0, 0, 0, 0]); [1, Math.abs(q.miss), Math.abs(q.miss - q.ownEdge), Math.abs(q.miss - q.ratedEdge), Math.abs(q.miss - q.edge), Math.abs(q.miss - it.trust * q.edge)].forEach(function (v, i) { m[i] += v; }); }); [0.4, 0.6, 0.7, 0.8, 0.9].forEach(function (a) { mix[a] = (mix[a] || 0) + Math.abs(q.miss - q.ownEdge - a * (q.ratedEdge - q.ownEdge)); }); });
     Object.keys(miss).forEach(function (k) { var m = miss[k]; miss[k] = { n: m[0], line: round(m[1] / m[0], 3), own: round(m[2] / m[0], 3), ratings: round(m[3] / m[0], 3), number: round(m[4] / m[0], 3), pulled: round(m[5] / m[0], 3) }; }); Object.keys(mix).forEach(function (a) { mix[a] = round(mix[a] / all, 3); });
     /* tenths of the said chance: how often the share that came lies between the average ends */
