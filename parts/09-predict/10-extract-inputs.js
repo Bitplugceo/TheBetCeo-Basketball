@@ -85,29 +85,3 @@ function bbRunDataStamp() {
 const data = typeof AppState !== "undefined" && AppState.context && AppState.context.data || {}, game = r => r && [ r.eventId, r.myFT, r.oppFT, r.h1, r.oh1 ].join(":");
 return [ "A", "B" ].map(s => { const o = data[s] && data[s].overall || {}; return (Array.isArray(o.overallGameRows5) ? o.overallGameRows5 : []).map(game).join(","); }).join("/") + "/" + (Array.isArray(data.h2hGames) ? data.h2hGames : []).map(g => g && [ g.eventId || g.id, g.scoreA, g.scoreB ].join(":")).join(",");
 }
-function bbCaptureRunInputSnapshot(runId) {
-const league = String(document.getElementById("leagueSelect")?.value || "");
-const meta = typeof getCurrentFixtureMeta === "function" ? getCurrentFixtureMeta() : null;
-let fixtureMeta = null;
-try {
-fixtureMeta = meta ? JSON.parse(JSON.stringify(meta)) : null;
-} catch (_eMeta) {
-fixtureMeta = meta ? Object.assign({}, meta) : null;
-}
-return {
-runId: runId,
-capturedAtMs: Date.now(),
-matchGeneration: Number(window.__bbMatchGen || 0),
-league: league,
-selectedTeamIds: {
-A: String(selectedTeamIds && selectedTeamIds.A || ""),
-B: String(selectedTeamIds && selectedTeamIds.B || "")
-},
-teamAName: String(document.getElementById("teamAName")?.value || ""),
-teamBName: String(document.getElementById("teamBName")?.value || ""),
-fixtureMeta: fixtureMeta,
-extracted: bbCloneRunExtractedInputs(extractInputs()),
-rawMarketInputs: Object.assign({}, typeof getRawMarketInputMap === "function" ? getRawMarketInputMap() : {}),
-dataStamp: bbRunDataStamp()
-};
-}

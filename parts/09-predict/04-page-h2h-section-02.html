@@ -1,0 +1,81 @@
+<!-- PART of index.html. -->
+min-width: 0 !important;
+"
+>
+🗒️
+</button>
+</div>
+<div class="table-wrap">
+<table id="results" style="display: none">
+<tr>
+<th>Pick</th>
+<th>Projection</th>
+<th>Edge</th>
+<th>Model Grade</th>
+<th>Prediction</th>
+</tr>
+</table>
+</div>
+<div id="trackerModal" class="tracker-modal" role="dialog" aria-modal="true" aria-labelledby="trackerHeadTitle" aria-hidden="true">
+<div class="tracker-panel">
+<div class="tracker-head">
+<span id="trackerHeadTitle" role="button" tabindex="0" style="cursor:pointer">Tracked Picks</span>
+<span
+id="trackerStatusLabel"
+style="
+position: absolute;
+left: 50%;
+transform: translateX(-50%);
+font-size: 12px;
+font-weight: 900;
+pointer-events: none;
+white-space: nowrap;
+"
+></span>
+<div class="tracker-head-actions">
+<button
+type="button"
+id="trackerAutoParlayBtn"
+class="tracker-insights-btn"
+title="Auto Parlay: let the engine build a parlay for you"
+aria-label="Auto Parlay"
+>
+🎯
+</button>
+<button
+type="button"
+id="trackerMilitaryRaidBtn" aria-label="Military Raid"
+class="tracker-insights-btn"
+title="Single-click: Military Raid · Double-click: Toggle debug view"
+>
+🚨
+</button>
+<button
+type="button"
+id="trackerConfigBtn" aria-label="Self-learning engine"
+class="tracker-insights-btn"
+title="Self-learning engine (read-only)"
+>
+⚙️
+</button>
+<button
+type="button"
+id="trackerCopyDataBtn" aria-label="Copy tracker data"
+class="tracker-insights-btn"
+title="Copy tracker data to clipboard"
+>
+📑
+</button>
+<span
+class="engine-battery"
+id="engineHealthBatteryWrap"
+title="Rolling engine performance"
+>
+<span class="engine-battery-shell"
+><span class="engine-battery-fill" id="enginePerfFill" style="width: 0%"></span
+></span>
+<span class="engine-battery-pct" id="enginePerfPct">NaN</span>
+</span>
+<button type="button" id="trackerCloseBtn" aria-label="Close" class="tracker-close">✕</button>
+</div>
+</div>

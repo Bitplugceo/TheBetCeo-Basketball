@@ -1,0 +1,101 @@
+/* PART of index.html. Inside bbRunEngineImpl, piece 8 of 14. */
+_idx: 4,
+name: "Team B Total",
+marketKey: "team_b",
+marketType: "team",
+league: league,
+context: {
+teamSc: ftCalc.bS
+},
+line: bLine,
+proj: ftCalc.projBFT,
+edge: ftCalc.bEdge,
+pick: bPick,
+confidence: bConfidence,
+note: null,
+fullModel: ftCalc.teamFullModel,
+sampleTier: ftCalc.ftSampleTier,
+hasH2H: ftCalc.ftHasH2H,
+trap: bTrap,
+volatility: ftCalc.bVol,
+volLimit: getMarketVolLimit(league, "team_b")
+}, {
+_idx: 5,
+name: "Team A 1H",
+marketKey: "h1_team_a",
+marketType: "h1",
+league: league,
+context: {
+teamSc: h1Calc.aS1
+},
+line: finalLines.h1aLine,
+proj: h1Calc.projA1H,
+edge: h1aEdge,
+pick: h1aPick,
+confidence: h1aConfidence,
+note: null,
+fullModel: h1Calc.h1FullModel,
+sampleTier: h1Calc.h1SampleTier,
+hasH2H: h1Calc.h1HasH2H,
+trap: h1aTrap,
+volatility: h1aVolatilityForConf,
+volLimit: getMarketVolLimit(league, "h1_team_a")
+}, {
+_idx: 6,
+name: "Team B 1H",
+marketKey: "h1_team_b",
+marketType: "h1",
+league: league,
+context: {
+teamSc: h1Calc.bS1
+},
+line: finalLines.h1bLine,
+proj: h1Calc.projB1H,
+edge: h1bEdge,
+pick: h1bPick,
+confidence: h1bConfidence,
+note: null,
+fullModel: h1Calc.h1FullModel,
+sampleTier: h1Calc.h1SampleTier,
+hasH2H: h1Calc.h1HasH2H,
+trap: h1bTrap,
+volatility: h1bVolatilityForConf,
+volLimit: getMarketVolLimit(league, "h1_team_b")
+}, {
+_idx: 7,
+name: "Team A Q1",
+marketKey: "q1_team_a",
+marketType: "quarter_team",
+league: league,
+context: {
+teamSc: q1TeamAQ.proj
+},
+line: finalLines.q1aLine,
+proj: q1TeamAQ.proj,
+edge: q1TeamAQ.edge,
+pick: q1TeamAQ.pick,
+confidence: _q1TeamAG.conf,
+note: null,
+fullModel: !!(qxRes && qxRes.ok),
+sampleTier: q1TeamAQ.tier,
+hasH2H: false,
+trap: _q1TeamAG.trap,
+volatility: _q1TeamAG.volatility,
+volLimit: getMarketVolLimit(league, "q1_team_a"),
+quarterModel: q1TeamAQ.model,
+gameBlowoutGap: ftCalc.blowoutGap
+}, {
+_idx: 8,
+name: "Team B Q1",
+marketKey: "q1_team_b",
+marketType: "quarter_team",
+league: league,
+context: {
+teamSc: q1TeamBQ.proj
+},
+line: finalLines.q1bLine,
+proj: q1TeamBQ.proj,
+edge: q1TeamBQ.edge,
+pick: q1TeamBQ.pick,
+confidence: _q1TeamBG.conf,
+note: null,
