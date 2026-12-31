@@ -54,9 +54,11 @@
     });
     var promo = opts.advancePromotions === false ? null : advancePromotions(prevReg, experiments, rows, { nowMs: nowMs, tests: tests, past: opts.past });
     var honest = honestReport(rows, prevReg && prevReg.honest, nowMs), honestChange = honest.changed;
-    delete honest.changed;
+    var exam = examReport(rows, honest.judged, prevReg && prevReg.exam, nowMs);
+    delete honest.changed; delete honest.judged;
     if (promo) {
       promo.registry.honest = { v: honest.v, state: honest.state, sinceMs: honest.sinceMs, liveSinceMs: honest.liveSinceMs, needs: honest.needs, test: honest.test, params: honest.params, history: honest.history };
+      promo.registry.exam = { v: exam.v, atMs: exam.atMs, alarms: exam.alarms, worse: exam.worse };
       if (honestChange) promo.changes.push(honestChange);
     }
     var ratings = ratedReport(rows, opts.rated, prevReg && prevReg.rated, nowMs), ratedChange = ratings && ratings.changed;
@@ -95,6 +97,7 @@
       },
       calibration: calibrationLab(rows),
       honest: honest,
+      exam: exam,
       ratings: ratings,
       noPlay: noPlayLab(rows),
       shadowVeto: shadowVetoLab(rows),
@@ -157,6 +160,7 @@
     freshDiffs: freshDiffs, controlRepeatedTesting: controlRepeatedTesting, decisionType: decisionType, thresholdEligible: thresholdEligible, decisionView: decisionView, policyMetrics: policyMetrics,
     fingerprintOf: fingerprintOf, settingFp: settingFp, hash32: hash32,
     RATED: RATED, RATED_ID: RATED_ID, RATED_POLICY: RATED_POLICY, ratedNumbers: function (x) { return ratedNumbers(soundRate(x)); }, ratedRow: ratedRow, ratedGame: ratedGame, ratedReport: ratedReport, codeId: codeId,
+    EXAM_POLICY: EXAM_POLICY, examRows: examRows, examBlock: examBlock, examReport: examReport,
     HONEST_VERSION: HONEST_VERSION, HONEST_SPREAD: HONEST_SPREAD, HONEST_POLICY: HONEST_POLICY, honestSide: honestSide, honestPair: honestPair, honestRow: honestRow, honestRows: honestRows, honestChance: honestChance, honestTrust: honestTrust, honestWalk: honestWalk, honestScore: honestScore, honestMean: honestMean, honestReport: honestReport,
     runAll: runAll
   };

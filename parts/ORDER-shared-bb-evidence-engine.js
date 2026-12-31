@@ -8,4 +8,5 @@
 @@ parts/13-background-brain/12-advance-promotions.js
 @@ parts/13-background-brain/13-honest-walk.js
 @@ parts/13-background-brain/14-rated-report.js
+@@ parts/13-background-brain/14b-exam.js
 @@ parts/13-background-brain/15-run-all.js

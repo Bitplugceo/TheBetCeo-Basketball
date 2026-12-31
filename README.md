@@ -20,7 +20,7 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 | 10 | **Tracked Picks page** | [`parts/10-tracked-picks`](parts/10-tracked-picks) | 35 |
 | 11 | **Settling picks: win, loss, push** | [`parts/11-settle-picks`](parts/11-settle-picks) | 10 |
 | 12 | **Learner** | [`parts/12-learner`](parts/12-learner) | 71 |
-| 13 | **Brain that works in the background** | [`parts/13-background-brain`](parts/13-background-brain) | 24 |
+| 13 | **Brain that works in the background** | [`parts/13-background-brain`](parts/13-background-brain) | 26 |
 | 14 | **Auto Parlay** | [`parts/14-auto-parlay`](parts/14-auto-parlay) | 18 |
 | 15 | **Results by match and reports** | [`parts/15-results-and-reports`](parts/15-results-and-reports) | 1 |
 | 16 | **Debug** | [`parts/16-debug`](parts/16-debug) | 16 |
@@ -455,7 +455,7 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 </details>
 
 <details>
-<summary><b>13. Brain that works in the background</b> (24)</summary>
+<summary><b>13. Brain that works in the background</b> (26)</summary>
 
 - [parts/ORDER-shared-bb-evidence-engine.js](parts/ORDER-shared-bb-evidence-engine.js)
 - [parts/13-background-brain/01-shadow-slate-guard.js](parts/13-background-brain/01-shadow-slate-guard.js)
@@ -472,8 +472,10 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 - [parts/13-background-brain/12-advance-promotions.js](parts/13-background-brain/12-advance-promotions.js)
 - [parts/13-background-brain/13-honest-walk.js](parts/13-background-brain/13-honest-walk.js)
 - [parts/13-background-brain/14-rated-report.js](parts/13-background-brain/14-rated-report.js)
+- [parts/13-background-brain/14b-exam.js](parts/13-background-brain/14b-exam.js)
 - [parts/13-background-brain/15-run-all.js](parts/13-background-brain/15-run-all.js)
 - [parts/13-background-brain/16-evidence-runner-1-live-changes-html.js](parts/13-background-brain/16-evidence-runner-1-live-changes-html.js)
+- [parts/13-background-brain/16b-exam-html.js](parts/13-background-brain/16b-exam-html.js)
 - [parts/13-background-brain/17-evidence-runner-2-card-html.js](parts/13-background-brain/17-evidence-runner-2-card-html.js)
 - [parts/13-background-brain/18-evidence-promotion.js](parts/13-background-brain/18-evidence-promotion.js)
 - [parts/13-background-brain/19-specials.js](parts/13-background-brain/19-specials.js)
