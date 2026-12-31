@@ -338,6 +338,10 @@ sourceRoute: String(x && x.sourceRoute || "unknown"),
 eventId: String(x && x.eventId || "")
 };
 }
+/* two prices tell something only about the same bet: the same known bookmaker, line and side. A price of another line is another bet */
+function bbSameBetPrice(a, b) {
+return !!a && !!b && !!a.book && a.book !== "unknown" && a.book === b.book && bbStrictFinite(a.line) && bbStrictFinite(b.line) && Math.abs(Number(a.line) - Number(b.line)) < 1e-6 && (!a.side || !b.side || String(a.side).toLowerCase() === String(b.side).toLowerCase());
+}
 function bbAttachMissingReceipt(p, reason) {
 if (!p || typeof p !== "object") return;
 if (p.priceReceipt && p.priceReceipt.status === "PRICED") return;

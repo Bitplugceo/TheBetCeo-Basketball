@@ -106,7 +106,7 @@ next.closingPrice = Number(next.closingReceipt.price) > 1 ? Number(next.closingR
 next.closingOppPrice = Number(next.closingReceipt.oppositePrice) > 1 ? Number(next.closingReceipt.oppositePrice) : null;
 next.closingPriceCapturedAt = Number(next.closingReceipt.capturedAt) || null;
 }
-next.priceClvPct = next.priceReceipt && next.closingReceipt && next.priceReceipt.book && next.priceReceipt.book === next.closingReceipt.book && Number(next.priceReceipt.price) > 1 && Number(next.closingReceipt.price) > 1 ? (Number(next.priceReceipt.price) / Number(next.closingReceipt.price) - 1) * 100 : null;
+next.priceClvPct = next.priceReceipt && next.closingReceipt && next.priceReceipt.book && next.priceReceipt.book === next.closingReceipt.book && bbSameBetPrice(next.priceReceipt, next.closingReceipt) && Number(next.priceReceipt.price) > 1 && Number(next.closingReceipt.price) > 1 ? (Number(next.priceReceipt.price) / Number(next.closingReceipt.price) - 1) * 100 : null;
 next.edge = bbStrictFinite(next.edge) ? Number(next.edge) : null;
 /* a handicap line is no size of anything: its edge is told in points, never in percent */
 if (String(next.marketKey || "").toLowerCase() === "handicap" || MoreMarkets.has(next.marketKey)) {

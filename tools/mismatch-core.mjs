@@ -25,7 +25,7 @@ export function detect(x, cfg = CONFIG) {
   const severe = () => { if (S !== null && S >= cfg.extreme) return ["EXTREME", "SPREAD"]; if (S !== null && S >= cfg.high) return ["HIGH", "SPREAD"]; if (outside) return ["HIGH", "NON_D1"]; if (dog !== null && dog <= cfg.dogHigh) return ["HIGH", "IMPLIED_DOG"]; if (S !== null && S >= cfg.spread) return ["MODERATE", "SPREAD"]; if (B3) return ["MODERATE", "IMPLIED_FAV"]; return B2 ? ["MODERATE", "IMPLIED_DOG"] : [null, null]; };
   const fired = Object.keys(out.arms).filter((k) => out.arms[k] === true).map((k) => (k === "C4" && part ? "C4_PARTIAL" : k)), end = (o, sev, code) => { out.outcome = o; if (sev) [out.severity, out.route] = sev; out.codes = (code || []).concat(fired); return out; };
   if (non.includes(true) || div.includes("TRANSITIONING")) return end("CROSS_DIVISION_VETO", severe(), [non[1] ? "VETO_NON_D1_DOG" : non[0] ? "CROSS_DIVISION_OTHER" : "VETO_TRANSITIONING"]);
-  if (div.includes(null) && B === true) { const s = severe(); return end("UNKNOWN_DIVISION", s[0] === "EXTREME" ? s : ["HIGH", s[1]], ["DIVISION_UNKNOWN"]); }
+  if (div.includes(null)) { /* never quietly a normal game, whatever the line says */ const s = severe(); return end("UNKNOWN_DIVISION", s[0] === "EXTREME" ? s : ["HIGH", s[1]], ["DIVISION_UNKNOWN"]); }
   if (A && B && isC) return end("CONFIRMED_MISMATCH", severe());
   if (B === true && (A === null || isC === null)) { const s = severe(); return end("MISMATCH_UNCONFIRMED", s[0] === "EXTREME" ? s : ["HIGH", s[1]], [A === null ? "A_UNKNOWN" : "C_UNKNOWN"]); }
   if (B === true && (A === false || yes === 1)) { out.near = A === false ? "OUT_OF_WINDOW" : "ONE_CONFIRMATION"; return end("NEAR_MISS", null, [out.near]); }

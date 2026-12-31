@@ -12,7 +12,7 @@ export function priceAt(g, market, side, line, at) {
     const x = g && g[src] && g[src].m && g[src].m[market]; if (!x) continue;
     /* the price that stood at this line when the pick was made */
     const mv = (Array.isArray(x.mv) ? x.mv : []).filter((v) => Array.isArray(v) && v[0] <= at).pop(), p = mv && mv[4] === 0 && Math.abs(mv[1] - line) < 1e-6 ? Number(mv[side > 0 ? 5 : 6]) / 100 : 0; if (p > 1) return p;
-    for (const [, rows] of [x.o, x.c].filter(Array.isArray).sort((p, q) => Math.abs(p[0] - at) - Math.abs(q[0] - at))) { const r = (Array.isArray(rows) ? rows : []).find((v) => Array.isArray(v) && Math.abs(v[0] - line) < 1e-6 && v.length > 4 && !(v[2] & 6)), o = r ? Number(r[side > 0 ? 3 : 4]) / 100 : 0; if (o > 1) return o; }
+    for (const [, rows] of [x.o, x.c].filter((v) => Array.isArray(v) && v[0] <= at) /* a price of later was not there yet */.sort((p, q) => q[0] - p[0])) { const r = (Array.isArray(rows) ? rows : []).find((v) => Array.isArray(v) && Math.abs(v[0] - line) < 1e-6 && v.length > 4 && !(v[2] & 6)), o = r ? Number(r[side > 0 ? 3 : 4]) / 100 : 0; if (o > 1) return o; }
   }
   return null;
 }

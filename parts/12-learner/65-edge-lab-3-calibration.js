@@ -222,8 +222,8 @@ var closeReceipt = typeof bbMakePriceReceipt === "function" ? bbMakePriceReceipt
 var minsToTip = Math.max(0, Math.round((g.ko - stamp) / 6e4));
 if (closeReceipt) closeReceipt.validity = minsToTip <= CLV_FRESH_MIN ? "FRESH" : minsToTip <= CLV_WINDOW_MIN ? "WINDOW" : "STALE";
 var receiptBook = p.priceReceipt && p.priceReceipt.status === "PRICED" ? String(p.priceReceipt.book || "") : "";
-if (receiptBook && receiptBook !== "unknown" && closeBook !== "unknown" && receiptBook !== closeBook) {
-if (closeReceipt) { closeReceipt.status = "BOOK_MISMATCH"; closeReceipt.reason = "CLOSING_BOOK_DIFFERS_FROM_RECEIPT_BOOK"; }
+if (receiptBook && receiptBook !== "unknown" && receiptBook !== closeBook) { /* a bookmaker nobody knows is not the same one */
+if (closeReceipt) { closeReceipt.status = "BOOK_MISMATCH"; closeReceipt.reason = closeBook === "unknown" ? "CLOSING_BOOK_UNKNOWN" : "CLOSING_BOOK_DIFFERS_FROM_RECEIPT_BOOK"; }
 p.closingComparisonReceipt = closeReceipt;
 return;
 }
@@ -237,7 +237,7 @@ p.closingBook = closeBook;
 p.closingPrice = closeReceipt && closeReceipt.status === "PRICED" ? closeReceipt.price : null;
 p.closingOppPrice = closeReceipt ? closeReceipt.oppositePrice : null;
 p.closingPriceCapturedAt = stamp;
-p.priceClvPct = p.priceReceipt && closeReceipt && p.priceReceipt.book === closeReceipt.book && Number(p.priceReceipt.price) > 1 && Number(closeReceipt.price) > 1 ? (Number(p.priceReceipt.price) / Number(closeReceipt.price) - 1) * 100 : null;
+p.priceClvPct = p.priceReceipt && closeReceipt && p.priceReceipt.book === closeReceipt.book && bbSameBetPrice(p.priceReceipt, closeReceipt) && Number(p.priceReceipt.price) > 1 && Number(closeReceipt.price) > 1 ? (Number(p.priceReceipt.price) / Number(closeReceipt.price) - 1) * 100 : null;
 captured++;
 });
 await new Promise(function(res) {
