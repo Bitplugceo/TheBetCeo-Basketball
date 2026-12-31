@@ -1,4 +1,6 @@
 /* PART of index.html. */
+/* Design: the same game's summary asked at the same moment by two refreshes (background and raid) is asked once; a good answer stands for ten seconds, as in the fetch cache. */
+const _bbSummaryOnce = new Map;
 async function refreshTrackedPickResults(stageCtx) {
 /* Design: The background predictor cannot save the tracker, so it never asks for the results of tracked picks. */
 if (window.__bbShadowRun === true) return;
@@ -128,6 +130,8 @@ _kbl: true
 return [ `${typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(entry.league || "") : String(entry.league || "").toLowerCase().trim()}:${entry.eventId}`, data ];
 }
 const url = `${entry.base}/summary?event=${entry.askId || entry.eventId}&_=${Date.now()}`;
+const _sumKey = entry.base + "/summary?event=" + (entry.askId || entry.eventId), _sumHit = _bbSummaryOnce.get(_sumKey);
+if (_sumHit && (_sumHit.p || Date.now() - _sumHit.at < 1e4)) return [ `${typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(entry.league || "") : String(entry.league || "").toLowerCase().trim()}:${entry.eventId}`, _sumHit.p ? await _sumHit.p : _sumHit.data ];
 let data = null;
 let _rdNetErr = false;
 const _rdDirect = async () => {
@@ -149,15 +153,21 @@ throw e;
 clearTimeout(_directTimer);
 }
 };
+const _sumWork = (async () => {
 try {
-data = await _rdDirect();
+return await _rdDirect();
 } catch (err) {
-data = await proxyFetch(url, 4e3).catch(() => null);
-if (data == null && _rdNetErr) {
+let d = await proxyFetch(url, 4e3).catch(() => null);
+if (d == null && _rdNetErr) {
 await new Promise(r => setTimeout(r, 300));
-data = await _rdDirect().catch(() => null);
+d = await _rdDirect().catch(() => null);
 }
+return d;
 }
+})();
+_bbSummaryOnce.set(_sumKey, { p: _sumWork, at: Date.now() });
+data = await _sumWork;
+if (data && data.header && data.header.competitions && data.header.competitions[0]) _bbSummaryOnce.set(_sumKey, { data: data, at: Date.now() }); else if ((_bbSummaryOnce.get(_sumKey) || {}).p === _sumWork) _bbSummaryOnce.delete(_sumKey);
 return [ `${typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(entry.league || "") : String(entry.league || "").toLowerCase().trim()}:${entry.eventId}`, data ];
 })));
 if (stageCtx && stageCtx.signal && stageCtx.signal.aborted) return;

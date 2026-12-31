@@ -1,5 +1,5 @@
-/* Browser regression: the rule counts the very meetings that stand in the boxes, up to ten, in every league (owner's order of 24 Dec 2026: "why using 5 while we have 10 h2h there?").
-   The numbers are the public results of the game the owner asked about: five of the ten meetings passed (4 of 5, 3 of 5), all ten do not (4 of 10, 3 of 10). Nothing leaves the page. */
+/* Browser regression: the rule counts the very meetings that stand in the boxes, the last five only (owner's last-5 order, superseding the ten of 24 Dec 2026), in every league.
+   The numbers are the public results of the game the owner asked about: of the last five meetings 4 of 5 and 3 of 5 pass, so those picks stay; the sixth and older meetings must not count. Nothing leaves the page. */
 import { createRequire } from "module"; import path from "node:path"; import { fileURLToPath } from "node:url";
 const { chromium } = createRequire(import.meta.url)("playwright"), file = "file://" + path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "index.html");
 let pass = 0, fail = 0; const ok = (n, c, x) => { if (c) pass++; else { fail++; console.log("  FAIL " + n + (x === undefined ? "" : " — " + JSON.stringify(x).slice(0, 900))); } };
@@ -24,12 +24,12 @@ const R = await page.evaluate(() => {
   return { list: ["cba", "nba", "wnba", "ncaaw", "ausnbl", "cba"].map((lk) => run(lk, games)), nine: run("cba", ten.slice(0, 9).concat([old])), eleven: run("cba", ten.concat([row(Date.UTC(2024, 0, 5), 60, 60, 12)])) };
 });
 const hS = [90, 96, 84, 94, 112, 102, 101, 123, 110, 106], hA = [85, 68, 79, 88, 96, 83, 115, 116, 100, 96], same = (x, y) => JSON.stringify(x) === JSON.stringify(y), T = hS.map((x, i) => x + hA[i]);
-const all = (r, n) => same(r.box, [hS.slice(0, n), hA.slice(0, n)]) && same(r.rule, T.slice(0, n)) && same(r.ruleA, hS.slice(0, n)) && r.margins.length === n && r.pro[0].length === n && r.last === n;
-ok("nine meetings and one of 2023: the one of 2023 does not count", all(R.nine, 9), R.nine); ok("an eleventh meeting of 2024 does not count", all(R.eleven, 10), R.eleven);
+const all = (r, n) => same(r.box, [hS.slice(0, n), hA.slice(0, n)]) && same(r.rule, T.slice(0, n)) && same(r.ruleA, hS.slice(0, n)) && same(r.margins, hS.slice(0, n).map((x, i) => x - hA[i])) && same(r.pro, [hS.slice(0, n), hA.slice(0, n)]) && r.last === n;
+ok("nine meetings and one of 2023: only the last five count, the one of 2023 does not", all(R.nine, 5), R.nine); ok("an eleventh meeting of 2024 does not count: only the last five count", all(R.eleven, 5), R.eleven);
 for (const r of R.list) {
-  ok(r.lk + ": the boxes show the ten meetings since 2024", r.ok && same(r.box, [hS, hA]) && /H2H: 10 2024\+/.test(r.msg), r); ok(r.lk + ": the rule counts the very same ten", same(r.rule, T) && same(r.ruleA, hS) && same(r.margins, hS.map((x, i) => x - hA[i])) && r.last === 10, [r.rule, r.ruleA, r.margins, r.last]);
-  ok(r.lk + ": and so does the projection", same(r.pro, [hS, hA]), r.pro); ok(r.lk + ": UNDER 182.5 has 4 of 10 behind it: NO PLAY", r.ft[0] === "NO PLAY" && r.ft[1] === "H2H_SUPPORT_FAIL" && same(r.ft[2], [4, 10]), r.ft); ok(r.lk + ": UNDER 95.5 of team A has 3 of 10 behind it: NO PLAY", r.ta[0] === "NO PLAY" && r.ta[1] === "H2H_SUPPORT_FAIL" && same(r.ta[2], [3, 10]), r.ta);
-  ok(r.lk + ": a pick that ten meetings back stays", /^UNDER/.test(r.high[0]) && same(r.high[2], [8, 10]), r.high);
+  ok(r.lk + ": the boxes show the last five meetings since 2024", r.ok && same(r.box, [hS.slice(0, 5), hA.slice(0, 5)]) && /H2H: 5 2024\+/.test(r.msg), r); ok(r.lk + ": the rule counts the very same five", same(r.rule, T.slice(0, 5)) && same(r.ruleA, hS.slice(0, 5)) && same(r.margins, hS.slice(0, 5).map((x, i) => x - hA[i])) && r.last === 5, [r.rule, r.ruleA, r.margins, r.last]);
+  ok(r.lk + ": and so does the projection", same(r.pro, [hS.slice(0, 5), hA.slice(0, 5)]), r.pro); ok(r.lk + ": UNDER 182.5 has 4 of 5 behind it: the pick stays", r.ft[0] === "UNDER 182.5" && same(r.ft[2], [4, 5]), r.ft); ok(r.lk + ": UNDER 95.5 of team A has 3 of 5 behind it: the pick stays", r.ta[0] === "UNDER 95.5" && same(r.ta[2], [3, 5]), r.ta);
+  ok(r.lk + ": a pick that five meetings back stays", /^UNDER/.test(r.high[0]) && same(r.high[2], [5, 5]), r.high);
 }
 ok("no page errors", errors.length === 0, errors.slice(0, 3)); await browser.close();
-console.log((fail ? "FAIL" : "PASS") + " the ten meetings in the boxes are the ten that count: " + pass + " passed, " + fail + " failed"); process.exit(fail ? 1 : 0);
+console.log((fail ? "FAIL" : "PASS") + " the five meetings in the boxes are the five that count: " + pass + " passed, " + fail + " failed"); process.exit(fail ? 1 : 0);

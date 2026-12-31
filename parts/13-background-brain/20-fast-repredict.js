@@ -161,7 +161,7 @@ function apply(snap) {
   /* found on 30 Dec 2026: the numbers of both teams come packed and were opened only by the run, so the boxes of the home and away games stood empty, and no label said "Auto-filled" */
   try { bbCtxCarryRestore(true); } catch (_c) {}
   var root = AppState.context.data || {}, has = function (id, n) { var el = document.getElementById(id); return !!el && String(el.value || "").split(",").filter(function (x) { return x.trim(); }).length >= n; };
-  [["aAutoTag", "aFTScored", 10], ["bAutoTag", "bFTScored", 10], ["h2hAutoTag", "aFTH2H", 1]].forEach(function (t) { var el = document.getElementById(t[0]); if (el) el.style.display = has(t[1], t[2]) ? "inline" : "none"; });
+  [["aAutoTag", "aFTScored", 5], ["bAutoTag", "bFTScored", 5], ["h2hAutoTag", "aFTH2H", 1]].forEach(function (t) { var el = document.getElementById(t[0]); if (el) el.style.display = has(t[1], t[2]) ? "inline" : "none"; });
   try { bbRefreshHomeVenueReadouts(); } catch (_r) {}
   ["A", "B"].forEach(function (s) { try { setTeamInputIntegrityTag(s, root[s] && (root[s].overall && root[s].overall.inputIntegrity ? root[s].overall : root[s])); } catch (_t) {} });
   return true;

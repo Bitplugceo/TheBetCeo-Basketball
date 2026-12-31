@@ -84,6 +84,8 @@ if (!league) return;
 const route = typeof bbResolveHistoryProvider === "function" ? bbResolveHistoryProvider(league) : null;
 if (!route || route.provider === "none") return;
 if ((window.__bbFetchBusy || 0) > 0) return;
+/* a chosen game whose saved inputs stand needs no statistics fetched for it */
+if (window.__bbFastApplied && window.bbFastRepredict && window.bbFastRepredict.pinned && window.bbFastRepredict.pinned()) return;
 const now = Date.now();
 const st = window.__bbStatsWarm = window.__bbStatsWarm || {};
 const warmKey = route.provider + ":" + league;

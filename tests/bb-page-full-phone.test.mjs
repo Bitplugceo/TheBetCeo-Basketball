@@ -29,12 +29,12 @@ const gate = await page.evaluate(() => {
   const games = (t) => Array.from({ length: 10 }, (_, k) => ({ id: t + k, completedAt: Date.now() - (k + 1) * 864e5, homeAway: "home", homeScore: 80 + k, awayScore: 70, opponent: "9", leagueKey: "ncaa", seasonId: "2027", provider: "espn", verified: true }));
   const A = BBLast5.recordGames("ncaa", "1", games("a")), B = BBLast5.recordGames("ncaa", "2", games("b")), read = BBLast5.getWindow("ncaa", "1").length;
   const ls = document.getElementById("leagueSelect"); if (!Array.from(ls.options).some((o) => o.value === "ncaa")) { const o = document.createElement("option"); o.value = "ncaa"; ls.appendChild(o); } ls.value = "ncaa";
-  const v = Array.from({ length: 10 }, (_, k) => 70 + k).join(","); ["a", "b"].forEach((s) => ["FTScored", "FTAllowed", "1HScored", "1HAllowed", "2HScored", "2HAllowed"].forEach((f) => { const el = document.getElementById(s + f); if (el) el.value = v; }));
-  const side = (t, r) => ({ ids: games(t).map((g) => g.id), status: "CURRENT_SEASON_ONLY", seasonId: "2027", competitionIds: ["ncaa"], storeOk: r.ok === true }); const verified = { at: Date.now(), league: "ncaa", teamIds: { A: "", B: "" }, A: side("a", A), B: side("b", B) }; window.__bbL5Verified = verified;
+  const v = Array.from({ length: 5 }, (_, k) => 70 + k).join(","); ["a", "b"].forEach((s) => ["FTScored", "FTAllowed", "1HScored", "1HAllowed", "2HScored", "2HAllowed"].forEach((f) => { const el = document.getElementById(s + f); if (el) el.value = v; }));
+  const side = (t, r) => ({ ids: games(t).slice(0, 5).map((g) => g.id), status: "CURRENT_SEASON_ONLY", seasonId: "2027", competitionIds: ["ncaa"], storeOk: r.ok === true }); const verified = { at: Date.now(), league: "ncaa", teamIds: { A: "", B: "" }, A: side("a", A), B: side("b", B) }; window.__bbL5Verified = verified;
   const pick = () => [{ marketKey: "ft", name: "FT Total", pick: "UNDER 154.5", line: 154.5, edge: -5.04, projection: 149.5 }]; const picks = bbApplyL5CompletenessGate(pick()); verified.A.storeOk = false; const wrong = bbApplyL5CompletenessGate(pick());
   return { A, B, read, pick: picks[0].pick, note: picks[0].note || "", wrong: wrong[0].pick };
 });
-ok("the last five games count as read although the full phone could not store them", gate.A.ok === true && gate.B.ok === true && gate.read === 10, gate);
+ok("only the last five games count as read although the full phone could not store them", gate.A.ok === true && gate.B.ok === true && gate.A.size === 5 && gate.B.size === 5 && gate.read === 5, gate);
 ok("a full phone turns no pick into NO PLAY", gate.pick === "UNDER 154.5", gate);
 ok("games that really were not read back still block the pick", gate.wrong === "NO PLAY", gate);
 

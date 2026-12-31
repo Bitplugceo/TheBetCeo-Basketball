@@ -54,6 +54,18 @@ return data;
 } finally {}
 }
 /* END LOCKED INPUT */
+/* Design: the same Sportradar question asked at the same moment by two jobs (results and live games) is asked once; both wait for the one answer. */
+const _srGetOnce = srGet, _srInFlight = new Map;
+srGet = function (path, maxAgeMs, untilMs) {
+const key = String(path);
+const hit = _srInFlight.get(key);
+if (hit) return hit;
+const p = _srGetOnce(path, maxAgeMs, untilMs);
+_srInFlight.set(key, p);
+const clear = () => { if (_srInFlight.get(key) === p) _srInFlight.delete(key); };
+p.then(clear, clear);
+return p;
+};
 /* LOCKED INPUT srMatchToEspnCompetition: owner order, do not change. */
 function srMatchToEspnCompetition(m, league) {
 if (!m || !m.teams || !m.teams.home || !m.teams.away) return null;

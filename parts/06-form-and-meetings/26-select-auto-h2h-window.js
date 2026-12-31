@@ -324,7 +324,7 @@ return null;
 }
 }
 function bbH2HRampShare(n, league, marketKey) {
-const m = Math.floor(Number(n));
+const m = Math.min(Math.floor(Number(n)), typeof BB_H2H_WINDOW === "number" ? BB_H2H_WINDOW : 5);
 if (!Number.isFinite(m) || m < 2) return 0;
 let k = 5;
 try {

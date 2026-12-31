@@ -461,7 +461,7 @@ const _h2Extra = Array.from({
 length: 8
 }, (_, i) => 40 + i);
 bbWriteH2InputSeries("a2HScored", _h2Extra);
-assert(_h2Target.value === _h2Extra.join(",") && bbReadH2InputSeries("a2HScored").length === 8, "2H manual inputs accept up to the newest ten integer observations");
+assert(_h2Target.value === "40,41,42,43,44" && bbReadH2InputSeries("a2HScored").join(",") === "40,41,42,43,44", "2H manual inputs keep only the newest five integer observations");
 const _h2ModelRows = _h2Extra.map((v, i) => ({
 scored: v,
 allowed: v + 1,
@@ -474,9 +474,9 @@ const _h2ModelSeries = bbH2ProjectionValues(_h2ModelRows, "modelScored", "scored
 const _h2RawSeries = bbH2RawValues(_h2ModelRows, "scored");
 const _h2Visible = bbH2DisplayValues(_h2RawSeries);
 const _h2Mean = _h2ModelSeries.reduce((sum, v) => sum + v, 0) / _h2ModelSeries.length;
-assert(_h2ModelSeries.length === 8 && _h2RawSeries.length === 8 && _h2Visible.length === 8 && Math.abs(_h2Mean - 43.75) < 1e-9 && _h2Target.value === _h2Visible.join(","), "2H model, raw, and visible series all use the same newest-ten observations");
+assert(_h2ModelSeries.join(",") === "40.25,41.25,42.25,43.25,44.25" && _h2RawSeries.join(",") === "40,41,42,43,44" && _h2Visible.join(",") === "40,41,42,43,44" && Math.abs(_h2Mean - 42.25) < 1e-9 && _h2Target.value === _h2Visible.join(","), "2H model, raw, and visible series all use the same newest-five observations");
 const _h2PersistRoot = {};
-assert(bbH2PersistModelHistory(_h2PersistRoot, "A", _h2ModelRows) === 8 && _h2PersistRoot.A.overall.h2RecentGameRows5.length === 8 && _h2PersistRoot.A.overall.h2ModelScored5.length === 8, "2H persisted model history keeps the same newest-ten observations");
+assert(bbH2PersistModelHistory(_h2PersistRoot, "A", _h2ModelRows) === 5 && _h2PersistRoot.A.overall.h2RecentGameRows5.length === 5 && _h2PersistRoot.A.overall.h2ModelScored5.join(",") === "40.25,41.25,42.25,43.25,44.25", "2H persisted model history keeps the same newest-five observations");
 bbWriteH2InputSeries("a2HScored", [ 42.5, 43, 44, 45, 46 ]);
 assert(_h2Target.value === "" && bbReadH2InputSeries("a2HScored").length === 0, "fractional model values are never rounded or written as historical 2H box scores");
 } else assert(false, "2H raw input fields exist for integrity tests");
@@ -1498,7 +1498,7 @@ pick: "OVER 210.5",
 line: 210.5,
 league: "nba"
 };
-assert(bb710ApplyGate(noRecentData, raw) === false && noRecentData.pick === "OVER 210.5" && noRecentData.sevenTen.status === "PASS" && noRecentData.formWindowDiagnostics.status === "PASS" && noRecentData.sevenTen.form.A.hits === 6, "3 of 5 meetings and 6 of the last 5 of both teams: the pick stays");
+assert(bb710ApplyGate(noRecentData, raw) === false && noRecentData.pick === "OVER 210.5" && noRecentData.sevenTen.status === "PASS" && noRecentData.formWindowDiagnostics.status === "PASS" && noRecentData.sevenTen.form.A.hits === 5 && noRecentData.sevenTen.form.B.hits === 5 && noRecentData.sevenTen.form.A.decided === 5 && noRecentData.sevenTen.form.B.decided === 5, "3 of 5 meetings and 5 of the last 5 of both teams: the pick stays");
 const _form = (A, B) => {
 const was = bb710FormSeries;
 bb710FormSeries = () => ({ A: A, B: B });
@@ -1506,7 +1506,7 @@ const c = { marketKey: "ft", pick: "OVER 210.5", line: 210.5, league: "nba" }, b
 bb710FormSeries = was;
 return { blocked: blocked, c: c };
 }, _o = (n, m) => Array(n).fill(220).concat(Array(m).fill(200));
-assert([ _form(_o(5, 5), _o(9, 1)), _form(_o(9, 1), _o(5, 5)), _form(_o(4, 0), _o(10, 0)), _form(null, null) ].every(x => x.blocked === true && x.c.pick === "NO PLAY" && x.c.sevenTen.code === "FORM_FAIL" && x.c.sevenTen.h2h.status === "PASS"), "the meetings alone are not enough: one team below 6 of 10, or with fewer than five games, is no play");
+assert([ _form([ 200, 200, 200, 220, 220, 220, 220, 220, 220, 220 ], _o(5, 5)), _form(_o(5, 5), [ 200, 200, 200, 220, 220, 220, 220, 220, 220, 220 ]), _form(_o(3, 0), _o(5, 5)), _form(null, null) ].every(x => x.blocked === true && x.c.pick === "NO PLAY" && x.c.sevenTen.code === "FORM_FAIL" && x.c.sevenTen.h2h.status === "PASS"), "the meetings alone are not enough: 2 of the last 5 (older games cannot rescue it), or fewer than four decided games, is no play");
 bb710H2H = function() {
 return [ 220, 221, 200, 200, 200 ].map((value, i) => ({
 fixtureId: "h" + i,
@@ -1603,7 +1603,7 @@ useFTH2H: false
 }) === true && maybeReadH2HEnabled("h1", {
 use1HH2H: false
 }) === true, "H2H is permanently enabled and no H2H enable checkboxes exist");
-assert(!("minGames" in BB_710) && !("minHits" in BB_710) && BB_710.h2hWindow === BB_H2H_WINDOW && BB_710.h2hMinMeetings === 2 && BB_710.h2hMinShare === .6 && engineRule.FORM === 10 && [ 2, 3, 4, 5, 6, 7, 8, 9, 10 ].map(bb710H2HRequiredHits).join() === "2,2,3,3,4,5,5,6,6", "one rule: up to ten meetings and the last five games, 60% each");
+assert(!("minGames" in BB_710) && !("minHits" in BB_710) && BB_710.h2hWindow === BB_H2H_WINDOW && BB_710.h2hMinMeetings === 2 && BB_710.h2hMinShare === .6 && BB_710.h2hWindow === 5 && engineRule.MEETINGS === 5 && engineRule.FORM === 5 && [ 2, 3, 4, 5 ].map(bb710H2HRequiredHits).join() === "2,2,3,3" && [ 6, 10 ].every(n => Number.isNaN(bb710H2HRequiredHits(n))), "one rule: up to five meetings and the last five games, 60% each");
 {
 const _w = (n, risk) => getH2HWeight(n, n, Object.assign({
 league: "nba",
@@ -1611,10 +1611,10 @@ marketKey: "ft",
 divergence: 0,
 volRatio: 1
 }, risk || {})), _near = (a, b) => Math.abs(a - b) < 1e-6;
-assert(_w(1) === 0 && _w(0) === 0 && _near(_w(2), .35 * 2 / 7) && _near(_w(3), .35 * 3 / 8) && _near(_w(4), .35 * 4 / 9) && _near(_w(5), .35 * 5 / 10) && _near(_w(8), .35 * 8 / 13) && _near(_w(10), .35 * 10 / 15), "H2H weight ramp: under 2 meetings 0, then R = n/(n+5) rising through the 10-game maximum (10% / 13.1% / 15.6% / 17.5% / 21.5% / 23.3%)");
+assert(_w(1) === 0 && _w(0) === 0 && _near(_w(2), .35 * 2 / 7) && _near(_w(3), .35 * 3 / 8) && _near(_w(4), .35 * 4 / 9) && _near(_w(5), .175) && _near(_w(8), .175) && _near(_w(10), .175), "H2H weight ramp: under 2 meetings 0, then R = n/(n+5) up to the five-meeting maximum (10% / 13.1% / 15.6% / 17.5%); older meetings add nothing");
 assert(_w(5, {
 divergence: 40
-}) < _w(5) && _w(2) < _w(3) && _w(3) < _w(4) && _w(4) < _w(5) && _w(5) < _w(8) && _w(8) < _w(10), "H2H ramp rises with meetings through the 10-game maximum and falls when H2H disagrees with form");
+}) < _w(5) && _w(2) < _w(3) && _w(3) < _w(4) && _w(4) < _w(5) && _near(_w(8), _w(5)) && _near(_w(10), _w(5)), "H2H ramp rises with meetings to five, stops there, and falls when H2H disagrees with form");
 }
 {
 const _g = (h2h, dir) => h2hCheck(220.5, dir || "OVER", h2h);
@@ -1734,7 +1734,7 @@ BB_710.h2hWindow = 5;
 const _rc = h2hCheck(220.5, "OVER", [ 230, 230, 200, 200, 200 ]);
 const _pass = h2hCheck(220.5, "OVER", [ 230, 230, 230, 200, 200 ]);
 BB_710.h2hWindow = _w;
-assert(!_r.ok && _r.info.H2H.used === Math.min(_w, 14) && _r.info.H2H.vetoApplied === true, "#289 H2H tests the newest meetings up to the window (10) and applies a mandatory support gate");
+assert(_w === 5 && !_r.ok && _r.info.H2H.used === 5 && _r.info.H2H.vetoApplied === true, "#289 H2H tests only the newest five meetings and applies a mandatory support gate");
 assert(!_rc.ok && _pass.ok, "#289 H2H requires at least three of five meetings to support the selected direction");
 }
 assert(typeof bbEdgeMarketBucket === "undefined" && bbSignalBucket("q1") === "qtr" && bbSignalBucket("hq") === "qext", "#290 one market-family mapping");
@@ -1753,7 +1753,7 @@ projBFT: 110
 assert(Math.abs(getMarketVolLimit("nba", "winner") - getLeagueVolLimit("nba") * Math.sqrt((1 - BB_TEAM_SCORING_CORRELATION) / (1 + BB_TEAM_SCORING_CORRELATION))) < 1e-9, "#294 margin volatility limit is on the margin-SD basis");
 {
 const _p = bb710Parse("1e2 0x10 220 abc"), _cap = bb710Parse("1 2 3 4 5 6 7 8 9 10 11 12"), _comma = bb710Parse("107,94,114,101,109");
-assert(_p.length === 4 && Number.isNaN(_p[0]) && Number.isNaN(_p[1]) && _p[2] === 220 && Number.isNaN(_p[3]) && _cap.join(",") === "1,2,3,4,5,6,7,8,9,10", "#295 fallback input parser rejects malformed tokens and caps every series at ten values");
+assert(_p.length === 4 && Number.isNaN(_p[0]) && Number.isNaN(_p[1]) && _p[2] === 220 && Number.isNaN(_p[3]) && _cap.join(",") === "1,2,3,4,5", "#295 fallback input parser rejects malformed tokens and caps every series at five values");
 assert(_comma.join(",") === "107,94,114,101,109" && countLast5Values("107,94,114,101,109") === 5, "#296 comma-separated Last-5 inputs are tokenized as five observations by parser and input-count guard");
 }
 const _h2hTestCtx = {
@@ -1775,7 +1775,7 @@ temporalFactor: .5
 const _wContinuity = getH2HWeight(5, 5, Object.assign({}, _h2hTestCtx, {
 contextContinuityFactor: .5
 }));
-assert(_wBelow === 0 && Math.abs(_wAt - .1) < 1e-9 && Math.abs(_w5 - .175) < 1e-9 && Math.abs(_w10 - .35 * 10 / 15) < 1e-9 && _w10 > _w5, "H2H weight follows the n/(n+5) reliability ramp through the 10-game maximum under the 35% cap");
+assert(_wBelow === 0 && Math.abs(_wAt - .1) < 1e-9 && Math.abs(_w5 - .175) < 1e-9 && Math.abs(_w10 - .175) < 1e-9 && _w10 === _w5, "H2H weight follows the n/(n+5) reliability ramp to the five-meeting maximum under the 35% cap; older meetings add nothing");
 assert(_wTime === _w5 && getH2HWeight(5, 5, Object.assign({}, _h2hTestCtx, {
 temporalFactor: 0
 })) === 0 && _wContinuity < _w5, "the age of the meetings counts once, inside their average; none that is recent counts nothing, and continuity evidence still attenuates");
@@ -1967,7 +1967,7 @@ ok: !!ok,
 detail: detail === undefined ? null : detail
 });
 const pA = bbComputePaceAdjustedMatchupProjection(ser([ 120, 120, 120, 100, 100, 100 ], 110, [ 80, 80, 80, 120, 120, 120 ], "a"), ser(110, 110, 100, "b"), 48, root);
-check("Possession-weighted offenseA uses every observation in the Last-5 window (108)", pA.eligible && Math.abs(pA.offenseA - 108) < 1e-9, pA.offenseA);
+check("Possession-weighted offenseA uses every observation in the Last-5 window (110)", pA.eligible && Math.abs(pA.offenseA - 110) < 1e-9, pA.offenseA);
 const pConst = bbComputePaceAdjustedMatchupProjection(ser(105, 100, 98, "c"), ser(100, 100, 98, "d"), 48, root);
 check("Constant-pace offenseA leaves offenseA unchanged (105)", pConst.eligible && Math.abs(pConst.offenseA - 105) < 1e-9, pConst.offenseA);
 const ids = [ "e1", "e2", "e3", "e4", "e5", "e6" ];
@@ -2428,7 +2428,7 @@ length: 8
 }, (_, i) => "2026-10-" + String(20 - i).padStart(2, "0"))
 };
 const longP = bbComputePaceAdjustedMatchupProjection(longA, longB, 48, stage9Root);
-check("Priority 3 advanced efficiency and pace retain unweighted Last-5 window profiles and average the newest games without trimming", longP.eligible && Math.abs(longP.offenseA - 106.25) < 1e-9);
+check("Priority 3 advanced efficiency and pace retain unweighted Last-5 window profiles and average the newest five games without trimming (110)", longP.eligible && Math.abs(longP.offenseA - 110) < 1e-9, longP.offenseA);
 check("missing advanced series cannot create zero-valued fake features", !bbComputePaceAdjustedMatchupProjection({}, b, 48).eligible);
 return {
 version: "BB-STAGE9-ADVANCED-STATS-1",

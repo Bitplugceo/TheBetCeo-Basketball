@@ -60,8 +60,8 @@ const R = await page.evaluate(() => {
   const C = window.BBCompact, m = (pick, line, edge, win, mid, midPick, midEdge) => ({ id: "x", marketKey: "ft", pick, side: pick.split(" ")[0], line, edge, rawEdge: edge, winProbability: win, pushProbability: 0, confidence: "A", projection: 169.5, reason: "", features: mid == null ? { bbBufSteps: 0 } : { bbBufSteps: 3, bbBufMidLine: mid, bbBufMidPick: midPick, bbBufMidEdge: midEdge, isLock: true } });
   const was = m("OVER 157.5", 157.5, 12, 0.8413, 160.5, "OVER 160.5", 9), forced = m("OVER 157.5", 157.5, 6, 0.69, 160.5, "NO PLAY", 3), plain = m("OVER 160.5", 160.5, 9, 0.7), keep = JSON.stringify(was);
   const v = C.onMain(was), w = C.onMain(forced); out.view = [v.pick, v.line, v.edge, v.winProbability, v.confidence, C.offMain(v)]; out.none = [w.pick, w.line, w.edge, w.winProbability, w.reason]; out.untouched = C.onMain(plain) === plain && JSON.stringify(was) === keep;
-  const rec = (id, x, o) => Object.assign({ id, eventId: id, rule: "meetings-form-1", shadowSlate: true, eventDateMs: Date.now() + 36e5, capturedAtMs: Date.now(), markets: [x] }, o || {});
-  C.FIXED_AT_MS = 0; out.again = [C.again(C.light(rec("1", was)), Date.now(), {}), C.again(C.light(rec("1", plain)), Date.now(), {})];
+  const rec = (id, x, o) => Object.assign({ id, eventId: id, rule: window.engineRule.tag(), shadowSlate: true, eventDateMs: Date.now() + 36e5, capturedAtMs: Date.now(), markets: [x] }, o || {});
+  C.FIXED_AT_MS = 0; out.ruleTag = [C.RULE, window.engineRule.tag()]; out.again = [C.again(C.light(rec("1", was)), Date.now(), {}), C.again(C.light(rec("1", plain)), Date.now(), {})];
   window.__data = { was, forced, plain, rec: null }; window.__rec = rec;
   return out;
 });
@@ -98,6 +98,7 @@ ok("its win chance comes from the simulation at the new line", Math.abs((R.pM.ra
 ok("a saved market reads as it was on the main line", R.view[0] === "OVER 160.5" && R.view[1] === 160.5 && R.view[2] === 9 && Math.abs(R.view[3] - 0.7734) < 2e-3 && R.view[4] === "A" && R.view[5] === false, JSON.stringify(R.view));
 ok("one that was forced reads NO PLAY, with the reason", R.none[0] === "NO PLAY" && R.none[1] === 160.5 && R.none[3] === null && /below required at 160\.5/.test(R.none[4]) && !/line/i.test(R.none[4]), JSON.stringify(R.none));
 ok("the record itself and markets on the main line stay as they are", R.untouched);
+ok("the compact rule is the current engine rule, so a new prediction stands", R.ruleTag[0] === R.ruleTag[1], R.ruleTag);
 ok("the background run predicts such a game again", R.again[0] === "main line" && R.again[1] === "", JSON.stringify(R.again));
 ok("tracked picks: on the main line, forced ones gone, started game untouched, no doubles, also not beside a pick made by hand (one row for a game and market); a newer prediction takes the open pick along", JSON.stringify(T.rows) === JSON.stringify(["e1|160.5|OVER 160.5|A|9|true|157.5", "e3|160.5|OVER 160.5|A|12|false|", "e4|157.5|OVER 157.5|A|12|false|", "e5|162.5|OVER 162.5|A|9|false|", "e6|160.5|OVER 160.5|A|12|false|", "e7|157.5|OVER 157.5|A|12|false|"]) && T.did.moved === 1 && T.did.out === 1 && T.did.twice === 1, JSON.stringify([T.did, T.rows]));
 ok("the old booking and number are gone, the table shows the new line", !T.first.sportyBook && T.first.pickId !== "old-e1-157.5" && T.shown, JSON.stringify(T.first).slice(0, 300));

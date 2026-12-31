@@ -108,12 +108,12 @@ let _h1AppliedH2h = null;
 if (h1HasH2H) {
 const massacreH2H = getMassacreH2HSeries("h1", _ctxRoot.fixtureMeta || getCurrentFixtureMeta(), parsed, _ctxRoot);
 const _verifiedH2HPair = massacreH2H.competitionVerified === true && massacreH2H.A.length >= BB_H2H_MIN_MEETINGS && massacreH2H.B.length === massacreH2H.A.length;
-const decayH2HA = _verifiedH2HPair ? massacreH2H.A : [];
-const decayH2HB = _verifiedH2HPair ? massacreH2H.B : [];
+const decayH2HA = _verifiedH2HPair ? massacreH2H.A.slice(0, BB_H2H_WINDOW) : [];
+const decayH2HB = _verifiedH2HPair ? massacreH2H.B.slice(0, BB_H2H_WINDOW) : [];
 const _h1H2hRaw = bbStrictFinite(config?.h2hFactor) ? Number(config.h2hFactor) : Number(getParam("h2hFactor", league, "h1") ?? 1);
 const _h1H2hFactor = clampNumber(_h1H2hRaw, Number(TUNABLE_PARAM_REGISTRY.h2hFactor.min), Number(TUNABLE_PARAM_REGISTRY.h2hFactor.max));
 _h1AppliedH2h = _h1H2hFactor;
-const _h1H2hW = massacreH2H.weights;
+const _h1H2hW = Array.isArray(massacreH2H.weights) ? massacreH2H.weights.slice(0, decayH2HA.length) : massacreH2H.weights;
 const avgH2HA = _h1H2hW && _h1H2hW.length === decayH2HA.length ? (() => {
 let sv = 0, sw = 0;
 for (let i = 0; i < decayH2HA.length; i++) {
