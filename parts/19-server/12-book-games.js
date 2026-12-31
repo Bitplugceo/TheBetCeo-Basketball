@@ -61,6 +61,8 @@ async function bbGameLines(env, n, maxAge, live) {
   data.markets = J ? J.markets : [];
   /* the markets without a box of their own: lines and prices under a name of their own, for the engine alone */
   { const M = LINES.joinLines(copies, { home: data.homeTeamName, away: data.awayTeamName }, Date.now(), false, MORE); data.more = M ? M.markets : []; }
+  /* the lines of SportyBet's own list, whichever bookmaker was read last: what a leg goes to first when SportyBet does not take it */
+  { const mine = copies.filter(function (c) { return c.book === "sportybet"; }), M = mine.length ? LINES.joinLines(mine, { home: data.homeTeamName, away: data.awayTeamName }, Date.now()) : null; data.own = M ? M.markets.filter(function (m) { return m.sporty === true; }) : []; }
   return { bizCode: 10000, ok: true, route: "/sporty/event", provider: "three-books", data: data, markets: data.markets, sbEventId: data.sbEventId, requestedId: "sr:match:" + n, marketsUnavailable: false, stale: false, staleAgeMs: 0,
     quoteAgeMs: Math.max(0, Date.now() - at), quoteFetchedAt: at, lead: J ? J.leadName : "", books: J ? J.books : {}, confirm: J ? J.confirm : null, at: Date.now() };
 }

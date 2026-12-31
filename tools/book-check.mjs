@@ -2,14 +2,14 @@
    bookmakers, how old, and how many of them another one confirms, league by league. 2. For every game with a pick: does the server know it, and is the line of the pick there, also in SportyBet's own list.
    Only our own server is asked, never a bookmaker. Only counts are printed: no line, no price and no pick.
      CF_TOKEN=... CF_ACC=... BB_ENGINE_PIN=... node tools/book-check.mjs [days, 2] */
-import { createRequire } from "module"; import path from "path"; import { fileURLToPath } from "url"; import { openStore } from "./r2-store.mjs"; import { engineUser, newest, readSlate } from "./ready-job.mjs";
+import { createRequire } from "module"; import path from "path"; import { fileURLToPath } from "url"; import { openStore } from "./r2-store.mjs"; import { bookTell } from "../worker/book-log.js"; import { engineUser, newest, readSlate } from "./ready-job.mjs";
 const num = (v) => (/(\d{1,12})$/.exec(String(v == null ? "" : v)) || [])[1] || "", add = (o, k, n = 1) => { o[k] = (o[k] || 0) + n; };
 /* the number each market has with SportyBet: the line must stand in the market of the pick */
 const LINE_NO = { ft: "225", h1: "68", h2: "90", team_a: "227", team_b: "228", h1_team_a: "69", h1_team_b: "70", q1: "236", q2: "236", q3: "236", q4: "236" };
 /* what the answer for one game says about the picks of that game */
 export function look(row, answer) {
   const d = answer && (answer.data || answer), picks = (row.markets || []).filter((m) => m && /^(OVER|UNDER)\b/i.test(String(m.pick || ""))), out = { picks: picks.length, line: 0, from: !d || !Array.isArray(d.markets) ? "no answer" : String(answer.lead || "a bookmaker"), sporty: 0 };
-  if (out.from !== "no answer") for (const m of picks) { const hit = LINE_NO[m.marketKey] && m.line != null && m.line !== "" ? d.markets.filter((x) => (String(x.id) === LINE_NO[m.marketKey]) && (!/^q[1-4]$/.test(m.marketKey) || (/(?:^|[|&])quarternr=(\d)/.exec(String(x.specifier || "")) || [])[1] === m.marketKey[1]) && Number((/(?:^|[|&])total=([\d.]+)(?=[|&]|$)/.exec(String(x.specifier || "")) || [])[1]) === Number(m.line)) : []; if (hit.length) out.line++; if (hit.some((x) => x.sporty === true)) out.sporty++; }
+  if (out.from !== "no answer") for (const m of picks) { const hit = LINE_NO[m.marketKey] && m.line != null && m.line !== "" ? d.markets.concat(d.own || []).filter((x) => (String(x.id) === LINE_NO[m.marketKey]) && (!/^q[1-4]$/.test(m.marketKey) || (/(?:^|[|&])quarternr=(\d)/.exec(String(x.specifier || "")) || [])[1] === m.marketKey[1]) && Number((/(?:^|[|&])total=([\d.]+)(?=[|&]|$)/.exec(String(x.specifier || "")) || [])[1]) === Number(m.line)) : []; if (hit.length) out.line++; if (hit.some((x) => x.sporty === true)) out.sporty++; }
   return out;
 }
 /* the boxes of one answer: [how many, how many of them only closed] */
@@ -29,6 +29,7 @@ export function muteLine(b, list, now) {
 /* the menu of SportyBet that was read once (parts/19-server/10a-sporty-menu.js): numbers and names, no line and no price */
 export function menuLines(menu) { if (!menu) return ["SportyBet's menu: not read yet."]; if (!menu.markets) return ["SportyBet's menu: tried " + menu.tries + " times, " + menu.error + "."]; const l = Object.entries(menu.markets); return ["SportyBet's menu (" + menu.league + "): " + l.length + " markets."].concat(l.map(([id, m]) => "  MENU " + id + " | " + m.name + " | " + m.spec + " | " + m.outcomes.map((o) => o.join("=")).join(", "))); }
 async function run() {
+  for (const t of bookTell(await openStore().json("bb-books/v1/book-log.json").catch(() => null))) console.log(t);
   for (const t of menuLines(await openStore().json("bb-sb-snapshot/v1/menu.json").catch(() => null))) console.log(t);
   const now = Date.now(), days = Math.max(1, Number(process.argv[2]) || 2), { rows } = await readSlate(openStore(), engineUser(), now, days);
   const games = newest(rows, now).filter((b) => Number(b.eventDateMs) > now && (b.markets || []).some((m) => /^(OVER|UNDER)\b/i.test(String(m && m.pick || ""))));

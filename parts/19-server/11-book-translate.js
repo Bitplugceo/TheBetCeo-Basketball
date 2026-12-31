@@ -16,7 +16,7 @@ async function bbBookTranslate(request, env) {
     return looked ? null : sridResolve(env, SRID_SPORT, h, a, start, 10 * 60e3).catch(function () { return null; });
   };
   for (const sel0 of body.selections) {
-    const sel = Object.assign({}, sel0); delete sel.home; delete sel.away; delete sel.start;
+    const sel = Object.assign({}, sel0); delete sel.home; delete sel.away; delete sel.start; delete sel.own;
     const m = /(\d{1,12})$/.exec(String(sel && sel.eventId || ""));
     if (!m) { keep.push(sel); continue; }
     const id = m[1];
@@ -34,11 +34,15 @@ async function bbBookTranslate(request, env) {
   if (!keep.length) return { request: null, dropped: dropped, changed: changed };
   return { request: new Request(request.url, { method: "POST", headers: request.headers, body: JSON.stringify(Object.assign({}, body, { selections: keep })) }), dropped: dropped, changed: changed };
 }
+var BB_BOOK_LOG = "bb-books/v1/book-log.json";
 async function bbSportyBookTranslated(request, env) {
   if (request.method !== "POST" || Number(request.headers.get("Content-Length") || 0) > 65536) return bbSportyBookRoute(request, env);
+  let asked = null; try { asked = JSON.parse(await request.clone().text()).selections; } catch (_a) { asked = null; }
   const t = await bbBookTranslate(request, env);
   if (!t.request) return bbSportyJson({ ok: false, error: "no_sportybet_id", detail: "None of these games has a SportyBet id yet.", dropped: t.dropped }, 422, BB_SPORTY_CORS);
   const res = await bbSportyBookRoute(t.request, env);
+  /* what SportyBet said is kept, so a refusal can be explained (worker/book-log.js); our own queue's no is not SportyBet's */
+  try { const said = await res.clone().json(); if (said && (said.ok === true || said.bizCode != null)) await bookNote(env.BRAIN_BUCKET, BB_BOOK_LOG, asked, said); } catch (_n) {}
   if (!t.dropped.length && !t.changed) return res;
   try { const js = await res.clone().json(); js.dropped = t.dropped; js.translatedIds = t.changed; const h = new Headers(res.headers); h.delete("Content-Length"); return new Response(JSON.stringify(js), { status: res.status, headers: h }); } catch (_e) { return res; }
 }

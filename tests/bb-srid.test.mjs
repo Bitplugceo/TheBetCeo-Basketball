@@ -44,4 +44,8 @@ await book([{ eventId: "sr:match:73734762", marketId: "225", specifier: "total=1
 gate.nextAllowedAt = 0; const before = books.length;
 const r5 = await book([{ eventId: "sr:match:73734762", marketId: "225", specifier: "total=167.5", outcomeId: "13" }]);
 ok(books.length === before && r5.js.error === "rate_limited", "after SportyBet refuses a booking, the next booking waits (" + JSON.stringify(r5.js).slice(0, 120) + ")");
+/* what SportyBet answered is kept for the report, without the games (worker/book-log.js) */
+{ const L = JSON.parse(store.get("bb-books/v1/book-log.json") || "{}").list || [], { bookTell } = await import("../worker/book-log.js");
+  ok(L.length === books.length && L[0].ok === true && L[0].legs.join() === "225-,225-" && L.at(-1).biz === 19411 && !/match|167/.test(JSON.stringify(L)), "each answer of SportyBet is kept with its market numbers only: " + JSON.stringify(L).slice(0, 400));
+  ok(/refused \(19411, rate_limited/.test(bookTell({ list: L }).join()) && /none in the last three days/.test(bookTell(null).join()), "the report says what SportyBet answered: " + bookTell({ list: L }).join(" ")); }
 console.log("bb sportybet-id tests: " + pass + " passed, " + fail + " failed"); if (fail) process.exit(1);

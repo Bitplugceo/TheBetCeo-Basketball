@@ -569,3 +569,9 @@ Before: The measuring tool of the value levels held empty places for a bankroll,
 Now: Owner's ruling of 31 December 2026: "Staking: delete it permanently. I will not give staking amounts. Remove it entirely, not just switched off." No engine has a place for an amount, works one out or advises one. The least price a pick may have stays: it is a rule about the price, not about money. The word "stake limit" stays only where SportyBet itself refuses a slip for that reason.  
 Where: `tests/no-staking.test.mjs`  
 Behaviour test: `tests/no-staking.test.mjs`
+
+**#100 Every slip gets a Bangbet code as a backup (owner, 31 Dec 2026)**  
+Before: Auto Parlay booked at SportyBet only; when SportyBet paused or refused there was no code at all.  
+Now: Owner's order of 31 December 2026: "there should be a backup. It should book on bang bet too and I will convert with the app I showed you". One tap makes both codes: the SportyBet code as before, and beside it a Bangbet code out of the same games, also for Split and Random codes. The page asks Bangbet itself, so the code comes also when SportyBet pauses, refuses or does not answer. It carries Bangbet's own lines and prices of now; a game or a line Bangbet does not have is left out and named, never made up. No account and no money.  
+Where: `shared/slip-bangbet.js`  
+Behaviour test: `tests/slip-bangbet.test.mjs`

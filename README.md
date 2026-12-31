@@ -27,8 +27,8 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 | 17 | **Phone app: messages, storage, refresh, cloud copy** | [`parts/17-phone-app`](parts/17-phone-app) | 10 |
 | 18 | **Look: colours, sizes, places** | [`parts/18-look`](parts/18-look) | 12 |
 | 19 | **Server** | [`parts/19-server`](parts/19-server) | 27 |
-| 20 | **Files that all six engines share** | [`shared`](shared) | 22 |
-| 21 | **Server: its other files** | [`worker`](worker) | 6 |
+| 20 | **Files that all six engines share** | [`shared`](shared) | 23 |
+| 21 | **Server: its other files** | [`worker`](worker) | 7 |
 | 22 | **App: service worker and small pages** | [`american-football`](american-football), [`baseball`](baseball), [`football`](football), [`functions`](functions), [`functions/american-football`](functions/american-football), [`functions/baseball`](functions/baseball), [`functions/football`](functions/football), [`functions/ice-hockey`](functions/ice-hockey), [`functions/tennis`](functions/tennis), [`ice-hockey`](ice-hockey), [`tennis`](tennis) | 12 |
 | 23 | **Jobs and tools that run on GitHub** | [`tools`](tools) | 74 |
 | 24 | **Timers on GitHub** | [`.github/workflows`](.github/workflows) | 14 |
@@ -611,7 +611,7 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 </details>
 
 <details>
-<summary><b>20. Files that all six engines share</b> (22)</summary>
+<summary><b>20. Files that all six engines share</b> (23)</summary>
 
 - [shared/absences.js](shared/absences.js)
 - [shared/bb-compact.js](shared/bb-compact.js)
@@ -631,6 +631,7 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 - [shared/price-rule.js](shared/price-rule.js)
 - [shared/push-all.js](shared/push-all.js)
 - [shared/raid.js](shared/raid.js)
+- [shared/slip-bangbet.js](shared/slip-bangbet.js)
 - [shared/slip-book.js](shared/slip-book.js)
 - [shared/slip-mix.js](shared/slip-mix.js)
 - [shared/switches.js](shared/switches.js)
@@ -639,11 +640,12 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 </details>
 
 <details>
-<summary><b>21. Server: its other files</b> (6)</summary>
+<summary><b>21. Server: its other files</b> (7)</summary>
 
 - [worker/bb-line-history.js](worker/bb-line-history.js)
 - [worker/bb-snapshot.js](worker/bb-snapshot.js)
 - [worker/book-lines.js](worker/book-lines.js)
+- [worker/book-log.js](worker/book-log.js)
 - [worker/books-sport.js](worker/books-sport.js)
 - [worker/books.js](worker/books.js)
 - [worker/usage.js](worker/usage.js)

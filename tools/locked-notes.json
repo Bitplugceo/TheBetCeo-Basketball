@@ -1101,5 +1101,17 @@
    "bankroll"
   ],
   "test": "tests/no-staking.test.mjs"
+ },
+ {
+  "n": 100,
+  "title": "Every slip gets a Bangbet code as a backup (owner, 31 Dec 2026)",
+  "was": "Auto Parlay booked at SportyBet only; when SportyBet paused or refused there was no code at all.",
+  "now": "Owner's order of 31 December 2026: \"there should be a backup. It should book on bang bet too and I will convert with the app I showed you\". One tap makes both codes: the SportyBet code as before, and beside it a Bangbet code out of the same games, also for Split and Random codes. The page asks Bangbet itself, so the code comes also when SportyBet pauses, refuses or does not answer. It carries Bangbet's own lines and prices of now; a game or a line Bangbet does not have is left out and named, never made up. No account and no money.",
+  "file": "shared/slip-bangbet.js",
+  "has": [
+   "BASE = \"https://bet-api.bangbet.com/api/bet/\"",
+   "async function make(list, o)"
+  ],
+  "test": "tests/slip-bangbet.test.mjs"
  }
 ]

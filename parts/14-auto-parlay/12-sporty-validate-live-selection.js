@@ -216,7 +216,7 @@ Object.keys(E).forEach(function(k) { var x = E[k], d = x && (x.data || x); if (d
 }));
 var get = function(id) { return out[dig(id)] || null; };
 /* SportyBet's own list shows exactly this line, whichever of the three bookmakers was read last */
-get.own = function(id, marketId, specifier) { var d = out[dig(id)], bare = function(v) { return String(v || "").toLowerCase().split(/[|&,;]/).filter(Boolean).sort().join("|"); }; return !!d && d.markets.some(function(m) { return m && m.sporty === true && String(m.id) === String(marketId) && bare(m.specifier) === bare(specifier); }); };
+get.own = function(id, marketId, specifier) { var d = out[dig(id)], bare = function(v) { return String(v || "").toLowerCase().split(/[|&,;]/).filter(Boolean).sort().join("|"); }; return !!d && d.markets.concat(d.own || []).some(function(m) { return m && m.sporty === true && String(m.id) === String(marketId) && bare(m.specifier) === bare(specifier); }); };
 return get;
 }
 /* Design: a pick without a SportyBet selection is looked up once more when Book is tapped, so a game whose lines came late, or whose first question failed, is not left out. */
@@ -266,9 +266,11 @@ if (!providerKickoffCheck.ok) return {
 ok: false,
 reason: name + " (" + providerKickoffCheck.reason + ")"
 };
-var check = liveCheck(g, liveData), sure = listed.own(k.eventId, k.marketId, k.specifier), prices = PriceRule.list([].concat(liveData && (liveData.markets || liveData.marketList || liveData.marketListVO) || [], liveData && liveData.more || [])), leg = function(x, r) { return { ok: true, game: x, prices: prices, sure: sure, validatedAt: Date.now(), providerKickoff: providerKickoffCheck.providerKickoff, book: Object.assign({}, r.book) }; };
+var check = liveCheck(g, liveData), sure = listed.own(k.eventId, k.marketId, k.specifier), prices = PriceRule.list([].concat(liveData && liveData.own || [], liveData && (liveData.markets || liveData.marketList || liveData.marketListVO) || [], liveData && liveData.more || [])), leg = function(x, r) { return { ok: true, game: x, prices: prices, sure: sure, validatedAt: Date.now(), providerKickoff: providerKickoffCheck.providerKickoff, book: Object.assign({}, r.book) }; };
 /* Design (owner's order of 23 Dec 2026): a line that has moved is no reason to leave the game out. The leg goes to the bookmaker's line of now, and is named under the code. */
-var others = function() { return root.SlipBook.others(g, liveData && (liveData.markets || liveData.marketList || liveData.marketListVO), leg).filter(function(v) { return bbSportyValidateLiveSelection(v.game, liveData).ok; }); };
+var own = liveData && Array.isArray(liveData.own) ? liveData.own : [], from = function(l, d, was) { return root.SlipBook.others(g, l, leg).filter(function(v) { return bbSportyValidateLiveSelection(v.game, d).ok && !was.some(function(x) { return x.book.specifier === v.book.specifier; }); }); };
+/* the lines of SportyBet's own list come first: SportyBet takes those, the lines of the other two it may not have */
+var others = function() { var a = own.length ? from(own, Object.assign({}, liveData, { markets: own }), []) : []; a.forEach(function(v) { v.sure = true; }); return a.concat(from(liveData && (liveData.markets || liveData.marketList || liveData.marketListVO), liveData, a)); };
 if (!check.ok && others().length) {
 g = others()[0].game;
 k = g.best.book;
