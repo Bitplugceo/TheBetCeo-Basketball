@@ -34,7 +34,7 @@ function pull(force) {
       var base = typeof BB_WORKER_BASE_URL === "string" ? BB_WORKER_BASE_URL.replace(/\/+$/, "") : ""; if (!base) return st.file;
       var res = await fetch(base + "/evidence/v1/ratings", { signal: ctl.signal }); if (!res.ok) throw new Error("HTTP " + res.status);
       var file = await new Response(res.body.pipeThrough(new DecompressionStream("gzip"))).json(); if (!file || file.v !== 1 || !file.leagues) throw new Error("not a ratings file");
-      st.file = file; st.at = Date.now(); st.error = null; st.fails = 0; st.newSeasons += seasons(file);
+      st.file = file; st.at = Date.now(); st.error = null; st.fails = 0; if (window.bbNewLeagues) window.bbNewLeagues.take(file.joined); st.newSeasons += seasons(file);
       if (file.bases) try { localStorage.setItem(BASE_KEY, JSON.stringify({ at: file.at, b: file.bases })); } catch (_full) {}
     } catch (e) { st.error = String(e && e.message || e); st.fails = (st.fails || 0) + 1; } finally { clearTimeout(stop); busy = null; }
     return st.file;

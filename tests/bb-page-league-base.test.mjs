@@ -17,7 +17,7 @@ const NOW = Date.now(), DAY = 86400, s = (days) => Math.floor(NOW / 1000 - days 
 }
 
 const bases = { italy_a2: [300, 78.5, 38.25, 40.25, 12.5], cba: [160, 101, 52, 49, 10.3], poland_1liga: [12], nba: [434, 112.17, 56.3, 55.87, 11.59] };
-const file = { v: 1, id: "1/x", at: NOW, leagues: {}, bases }, CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" }, browser = await chromium.launch(), errors = [];
+const file = { v: 1, id: "1/x", at: NOW, leagues: {}, bases, joined: [{ ut: 777777, name: "Testland - Superliga", sids: [55], periods: 4 }] }, CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" }, browser = await chromium.launch(), errors = [];
 /* a phone; pace: how its games score; answer: what the server says to the question for the file */
 const phone = async (pace, answer, stored) => {
   const ctx = await browser.newContext(), page = await ctx.newPage(), hits = { n: 0 }; page.on("pageerror", (e) => errors.push(String(e).slice(0, 300)));
@@ -37,6 +37,8 @@ const phone = async (pace, answer, stored) => {
 };
 const read = (p, lgs) => p.page.evaluate((lgs) => Object.fromEntries(lgs.map((l) => [l, window.__mine(l)])), lgs), LG = ["italy_a2", "cba", "poland_1liga", "nba", "norway_blno"];
 const [A, B, N, K] = await Promise.all([phone(16), phone(24, "slow"), phone(24, "none"), phone(24, "none", { BB_LEAGUE_BASES_V1: JSON.stringify({ at: NOW - 2 * 864e5, b: { italy_a2: [300, 78.5, 38.25, 40.25, 12.5] } }) })]);
+{ const x = await A.page.waitForFunction(() => { const o = document.querySelector('#leagueSelect option[value="sr_777777"]'); if (!o) { window.bbTeamRatings.pull(true); return null; } const p = bbEdgeLab.pauseFor("sr_777777", "ft"); if (p.scope === "learner-not-loaded") return null; return { name: o.textContent, periods: getLeagueRegulationPeriods("sr_777777"), min: getLeagueRegulationMinutes("sr_777777"), who: BBAutoParlay.leagueForTournament({ ut: 777777, name: "x" }), byName: BBAutoParlay.leagueForTournament({ name: "Superliga", category: { name: "Testland" }, sport: { name: "Basketball" } }), p }; }, null, { timeout: 20000, polling: 400 }).then((h) => h.jsonValue(), (e) => String(e));
+  ok("a league the server says has joined stands in the list, with its format, found by its number alone", x.name === "Testland - Superliga" && x.periods === 4 && x.min === 40 && x.who === "sr_777777" && !x.byName, x); ok("and its picks are held as NO PLAY", x.p && x.p.paused === true && /new league, 0 of 100/.test(x.p.reason), x.p); }
 
 /* before the file is there: each phone has its own numbers; ready() waits for it, also when the answer takes a while */
 const before = await Promise.all([read(A, ["italy_a2"]), read(B, ["italy_a2"])]); ok("without the file two phones differ (that was the fault)", before[0].italy_a2[0] !== before[1].italy_a2[0] && before[0].italy_a2[3] !== before[1].italy_a2[3], before);

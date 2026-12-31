@@ -10,7 +10,7 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 |---|---|---|---|
 | 01 | **Start of the page: first safety, addresses, storage, buttons** | [`parts/01-start`](parts/01-start) | 9 |
 | 02 | **PIN lock** | [`parts/02-pin-lock`](parts/02-pin-lock) | 2 |
-| 03 | **Leagues and teams** | [`parts/03-leagues-and-teams`](parts/03-leagues-and-teams) | 35 |
+| 03 | **Leagues and teams** | [`parts/03-leagues-and-teams`](parts/03-leagues-and-teams) | 36 |
 | 04 | **Where games, results and statistics come from** | [`parts/04-data-sources`](parts/04-data-sources) | 53 |
 | 05 | **Games of the day and betting lines** | [`parts/05-games-and-lines`](parts/05-games-and-lines) | 23 |
 | 06 | **Last matches (form) and head to head** | [`parts/06-form-and-meetings`](parts/06-form-and-meetings) | 40 |
@@ -59,7 +59,7 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 </details>
 
 <details>
-<summary><b>03. Leagues and teams</b> (35)</summary>
+<summary><b>03. Leagues and teams</b> (36)</summary>
 
 - [parts/03-leagues-and-teams/01-bb-league-group.js](parts/03-leagues-and-teams/01-bb-league-group.js)
 - [parts/03-leagues-and-teams/02-loose-team-name-match.js](parts/03-leagues-and-teams/02-loose-team-name-match.js)
@@ -96,6 +96,7 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 - [parts/03-leagues-and-teams/33-resolve-market-line-for-display.js](parts/03-leagues-and-teams/33-resolve-market-line-for-display.js)
 - [parts/03-leagues-and-teams/34-on-league-change.js](parts/03-leagues-and-teams/34-on-league-change.js)
 - [parts/03-leagues-and-teams/35-league-picker.js](parts/03-leagues-and-teams/35-league-picker.js)
+- [parts/03-leagues-and-teams/36-new-leagues.js](parts/03-leagues-and-teams/36-new-leagues.js)
 
 </details>
 

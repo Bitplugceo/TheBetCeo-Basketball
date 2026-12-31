@@ -61,6 +61,24 @@ export function seasonsMissing(leagues, app) {
   return out.sort((x, y) => y.games - x.games);
 }
 
+/* Design (owner's yes of 31 December 2026 to the plan): competitions the app does not know that may join by themselves: 40 finished games or more, and a bookmaker showed one of their games in the last
+   14 days (lined: the numbers of those games). Women's, youth, friendly, three-a-side and made-up games stay out, as in the app's own list. Who has joined stays, or its picks would lose their league.
+   One that comes into the app's own list leaves this one. */
+const NOT_NEW = /\b(?:women|womens|woman|ladies|girls|femen\w*|femin\w*|femminile|damen|dam\w*|w)\b|\bu-?\d\d\b|under[ -]?\d\d|junior|youth|cadet|espoirs|friendl|pre-?season|summer|all[ -]?stars?|exhibition|\b[34]\s?x\s?[34]\b|\bsrl\b|virtual|simulated|e-?basketball|\b2k\d*\b|student|universit|college|tauihi|wnbl|wcba|wkbl|kbsl|aswbl|bsnf|lnbf|dbbl|zckl|moteru|lsbl|wjbl|wsbl|\blfb?2?\b|\blf challenge\b/i;
+export function joiners(index, leagues, app, lined, files, before) {
+  const was = new Map((before || []).map((x) => [Number(x.ut), x])), out = []; for (const [ut, l] of Object.entries(index.leagues || {})) { const n = Number(ut), old = was.get(n), next = leagues[ut], file = files[ut]; if (app.has(n)) continue; const name = [l.country, l.name].filter(Boolean).join(" - ").trim().slice(0, 90); if (!name || NOT_NEW.test(name)) continue;
+    if (!old && !((l.games || 0) >= 40 && next && file && [...file.games.map((g) => g[0]), ...next.games.map((g) => g[0])].some((id) => lined.has(Number(id))))) continue;
+    const sids = [...new Set([...((next && next.sids) || []), ...((old && old.sids) || [])])].sort((x, y) => y - x).slice(0, 4), last = file && file.games[file.games.length - 1]; if (sids.length) out.push({ ut: n, name, sids, periods: last ? (last[4].length === 2 ? 2 : 4) : old ? old.periods : 4 }); }
+  return out.sort((x, y) => x.name.localeCompare(y.name) || x.ut - y.ut).slice(0, 60);
+}
+async function linedGames(store, now) { const out = new Set(), days = Array.from({ length: 16 }, (_, i) => new Date(now + (i - 14) * 864e5).toISOString().slice(0, 10)); for (let i = 0; i < days.length; i += 4) for (const f of await Promise.all(days.slice(i, i + 4).map((d) => store.json(LH_PREFIX + "days/" + d + ".json.gz")))) for (const id of Object.keys((f && f.games) || {})) if (/^\d+$/.test(id)) out.add(Number(id)); return out; }
+export async function addJoined(store, now, next, index, app, say = console.log) {
+  const old = await store.json(SS_PREFIX + "next.json.gz").catch(() => null), before = (old && old.joined) || []; next.joined = before;
+  try { const lined = await linedGames(store, now), who = Object.keys(index.leagues).filter((ut) => !app.has(Number(ut)) && next.leagues[ut]), files = {}; for (let i = 0; i < who.length; i += 8) await Promise.all(who.slice(i, i + 8).map(async (ut) => { files[ut] = await store.json(SS_PREFIX + "ut/" + ut + ".json.gz"); }));
+    next.joined = joiners(index, next.leagues, app, lined, files, before); say("Leagues that joined by themselves: " + next.joined.length + (next.joined.length ? ": " + next.joined.map((x) => x.name + " (" + x.ut + ")").join(", ") : "") + ". Unknown ones with games to come: " + who.length + ", games with a bookmaker's line in 14 days: " + lined.size + "."); return true; }
+  catch (e) { say("::warning::New leagues could not be looked for; those that joined stay: " + String(e && e.message || e)); return false; }
+}
+
 /* Design: the finished picks of the app as they were played, the newest one before the start for each market of a game, for the profit at real prices */
 const LINE_ID = { ft: "225", h1: "68", h2: "90", team_a: "227", team_b: "228", h1_team_a: "69", h1_team_b: "70", q1: "236.1", q2: "236.2", q3: "236.3", q4: "236.4", handicap: "223" };
 export function playedBets(rows, all) { /* all: also the predictions that were no pick */
@@ -76,7 +94,7 @@ if (!isMainThread && workerData && workerData.rate) {
   for (const r of E.flatten(all)) if (r.capturedAtMs > 0) first.set(r.eventKey, Math.min(first.get(r.eventKey) || Infinity, r.capturedAtMs));
   for (const b of all) { const k = E.eventKeyOf(b), lg = String(b.league).toLowerCase(); if (b.eventDateMs && first.has(k) && b.omegaCtx && b.omegaCtx.series && b.omegaCtx.series.ft) (per[lg] = per[lg] || []).push({ b, at: first.get(k) }); }
   for (const ut of workerData.rate) try {
-    const file = await store.json(SS_PREFIX + "ut/" + ut + ".json.gz"), P = prepare(file), saved = (file.keys || []).flatMap((k) => per[k] || []), own = [];
+    const file = await store.json(SS_PREFIX + "ut/" + ut + ".json.gz"); if (file && !(file.keys && file.keys.length)) file.keys = ["sr_" + ut]; /* a competition the app does not know goes by its number */ const P = prepare(file), saved = (file.keys || []).flatMap((k) => per[k] || []), own = [];
     if (saved.length) for (const [b, x] of rateSaved(file, rules, saved, P)) own.push([E.eventKeyOf(b), x.n, x.id, x.rate]);
     parentPort.postMessage({ ut, past: pastMiss(file, rules, P), saved: saved.length, own, next: rateNext(file, workerData.now, P), keys: file.keys || [], base: baseSums(file, workerData.now), rest: restOf(P, workerData.now) });
   } catch (e) { parentPort.postMessage({ ut, why: String(e && e.stack || e) }); }
@@ -111,7 +129,7 @@ async function run() {
   console.log("Running seasons the app's own list does not have: " + gone.length + " leagues with " + gone.reduce((a, x) => a + x.games, 0) + " games to come" + (gone.length ? ": " + gone.slice(0, 20).map((x) => x.key + " " + x.sids.join("/") + " (" + x.games + ")").join(", ") : "") + ". Competitions with games to come that the app does not know at all: " + foreign.length + ".");
   if (!markets.ft || !markets.ft.n2) throw new Error("no full-game past game since July 2025 could be judged; nothing is stored");
   if (!(markets.ft.ratings2 < markets.ft.formula2)) throw new Error("the ratings are no longer nearer than the live formula on the past games; nothing is stored");
-  await addMoney(store, now, next, console.log, rated); await addShadow(store, now, next);
+  await addMoney(store, now, next, console.log, rated); await addShadow(store, now, next); await addJoined(store, now, next, index, app);
   if (WRITE) { await store.save(SS_PREFIX + "rated.json.gz", rated); await store.save(SS_PREFIX + "next.json.gz", next); } console.log(WRITE ? "Stored for the learner and the app." : "Nothing was stored.");
   if (bad.length) { console.log("::error::Ratings: " + bad.length + " competitions could not be rated: " + bad.slice(0, 5).join(", ")); process.exitCode = 1; }
 }

@@ -2,7 +2,7 @@
 function bbGetLeagueFormatRegistryEntry(league) {
 const key = typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(league) : String(league || "").trim().toLowerCase();
 if (typeof bbIsRetiredNoHistoryLeague === "function" && bbIsRetiredNoHistoryLeague(key)) return null;
-return Object.prototype.hasOwnProperty.call(BB_LEAGUE_FORMAT_REGISTRY, key) ? BB_LEAGUE_FORMAT_REGISTRY[key] : null;
+return Object.prototype.hasOwnProperty.call(BB_LEAGUE_FORMAT_REGISTRY, key) ? BB_LEAGUE_FORMAT_REGISTRY[key] : window.bbNewLeagues ? window.bbNewLeagues.format(key) : null;
 }
 function bbResolveVerifiedRegulationPeriods(league, rules) {
 const entry = bbGetLeagueFormatRegistryEntry(league);

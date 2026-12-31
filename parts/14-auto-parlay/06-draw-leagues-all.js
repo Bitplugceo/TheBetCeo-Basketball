@@ -81,14 +81,14 @@ function bbMatchBookTournamentToLeague(tournament, options) {
     var byNumber = Array.from(new Set(opts.map(function (o) { return String(o && o.v || ""); }))).filter(function (k) { return SR_LEAGUES[k] && (SR_LEAGUES[k].ut || []).map(Number).indexOf(ut) >= 0; });
     if (byNumber.length === 1) return byNumber[0];
   }
-  var named = matchSportyTournamentToLeague({ name: t.name || t.tournamentName || "", category: t.category || t.categoryName || t.country || "", sport: { name: "Basketball" } }, opts);
+  var named = matchSportyTournamentToLeague({ name: t.name || t.tournamentName || "", category: t.category || t.categoryName || t.country || "", sport: { name: "Basketball" } }, opts.filter(function (o) { return !/^sr_\d+$/.test(String(o && o.v || "")); })); /* a league that joined by itself is known by its number alone */
   if (named) return named;
   var rawId = String(t.id || t.__tid || t.key || t.competitionKey || "").toLowerCase();
   if (!rawId) return null;
   var slug = rawId.replace(/^basketball[-_:]?/, "").replace(/[^a-z0-9]+/g, "");
   if (!slug) return null;
   var parts = rawId.split(/[^a-z0-9]+/), ends = parts.map(function (_p, i) { return parts.slice(i).join(""); });
-  var candidates = opts.map(function (o) {
+  var candidates = opts.filter(function (o) { return !/^sr_\d+$/.test(String(o && o.v || "")); }).map(function (o) {
     var key = String(o && o.v || "").toLowerCase().replace(/[^a-z0-9]+/g, "");
     return { v: o && o.v, key: key };
   }).filter(function (o) { return o.key.length >= 3 && slug.endsWith(o.key) && ends.indexOf(o.key) >= 0; });
