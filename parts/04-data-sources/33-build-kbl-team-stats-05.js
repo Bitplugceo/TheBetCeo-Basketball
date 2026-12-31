@@ -1,0 +1,41 @@
+/* PART of index.html. */
+/* Design: Half and quarter rows share one set of games: only games with every period known. */
+h2GameRows5: h1GameRows5,
+q1GameRows5: qGameRows5,
+q2GameRows5: qGameRows5,
+q3GameRows5: qGameRows5,
+q4GameRows5: qGameRows5,
+h1Scored: h1Scored.slice(0, 20),
+h1Allowed: h1Allowed.slice(0, 20),
+h1GameRows: h1GameRows,
+h1GamesFound: h1Chosen.length,
+eventIds: eventIds.slice(0, 20),
+overallGameRows: overallGameRows,
+strictPool: eligiblePool,
+inputIntegrity: {
+ok: overallGameRows.length === scored.length && scored.length === allowed.length && overallGameRows.length >= 5,
+overallAligned: overallGameRows.length === scored.length && scored.length === allowed.length,
+completeOverall: overallGameRows.length,
+overallGameRows: overallGameRows,
+h1Aligned: h1Scored.length === h1Allowed.length && (h1Scored.length === 0 || h1Scored.length === h1GameRows.length),
+h1GameRows: h1GameRows,
+h1GameRows5: h1GameRows5,
+completeH1: h1Chosen.length,
+completeQuarterGames: qGames
+},
+scoredDates: scoredDates.slice(0, 20),
+ftScoredDates: scoredDates.slice(0, 20),
+allowedDates: allowedDates.slice(0, 20),
+ftAllowedDates: allowedDates.slice(0, 20),
+h1ScoredDates: h1ScoredDates.slice(0, 20),
+h1AllowedDates: h1AllowedDates.slice(0, 20),
+qScored: qSc.map(a => a.slice(0, 20)),
+qAllowed: qAl.map(a => a.slice(0, 20)),
+qGames: qGames,
+ftGames: scored.length,
+regUnverified: _regUnverifiedCount,
+ortg5: [],
+drtg5: [],
+pace5: []
+};
+}
