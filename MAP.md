@@ -572,7 +572,7 @@ The big files `index.html`, `new-worker.js`, `shared/bb-evidence-engine.js` are 
 | 460 | `shared/data-quality.js` | 25 | make, count, pack, level, why, html, DataQuality | 35, 196, 197, 199, 303, 324, 344, 374, 382 | open |
 | 461 | `shared/decided.js` | 65 | num, grade, sure, forget, again, wait, game, Decided | 35, 74, 112, 193, 244, 255, 270, 324, 355, 378 | open |
 | 462 | `shared/games-used.js` | 51 | day, last, apart, rest, playedSince, season, recent, label and 7 more | 35, 70, 139, 162, 184, 368, 381 | open |
-| 463 | `shared/line-watch.js` | 204 | hard, half, noWhole, judge, open, stand, text, firstOf and 28 more | 3, 9, 10, 35, 107, 116, 117, 202, 212, 252 | open |
+| 463 | `shared/line-watch.js` | 209 | hard, half, noWhole, judge, open, stand, text, firstOf and 31 more | 3, 9, 10, 35, 107, 116, 117, 202, 212, 252 | open |
 | 464 | `shared/look.css` | 87 |  | 9, 35, 42, 80, 174, 185, 193, 252, 264, 377 | open |
 | 465 | `shared/look.js` | 253 | $, esc, get, put, chosen, phoneDark, isDark, mark and 42 more | 9, 35, 42, 46, 74, 80, 87, 185, 260, 381 | open |
 | 466 | `shared/match-list.js` | 60 | games, head, loading, known, row, draw, settle, choose and 4 more | 35, 80, 174, 185, 252, 264, 310, 339, 369, 381 | open |
