@@ -7,6 +7,7 @@
    tag(): saved with a prediction, so one made in the other mode or under an older rule is not shown as if it were this one. */
 (function (root) {
   "use strict";
+  /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   var MEETINGS = 5, FORM = 5, MIN = 4, ID = "meetings-form-last5-1", mode = "hard";
   function num(v) { if (v && typeof v === "object" && !Array.isArray(v)) v = v.value; return typeof v === "number" && isFinite(v) ? v : typeof v === "string" && v.trim() !== "" && isFinite(Number(v)) ? Number(v) : NaN; }
   /* how many of n deciding games must stand behind the pick: 2 of 2, 2 of 3, 3 of 4, 3 of 5, 4 of 6, 5 of 7, 5 of 8, 6 of 9 */

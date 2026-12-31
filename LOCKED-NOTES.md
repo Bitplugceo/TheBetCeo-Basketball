@@ -540,8 +540,8 @@ Now: Owner's order of 30 December 2026: "I wand it to show the Ev settings too" 
 Where: `index.html`  
 Behaviour test: `tests/slip-mix.test.mjs`
 
-**#95 Basketball stripped to last 5 only (owner, 31 Dec 2026)**  
-Before: No live paired comparison of last-5 against last-10 form support existed; only an offline backtest. Served truth verified: FT/1H projection number already reads limit 5, fetched inputs, 60% form rule and H2H use 10.  
-Now: Owner orders 31 Dec 2026: use everything at last 5 only, then Strip it. Basketball form window, H2H window, fetched input series, strict current-season window, completeness gates and the 60% form rule are last 5 only; no silent window mixing. Locked rules stay: NaN, price never shown, receipt/closing/CLV, NO PLAY, Auto Parlay, design. Zero trace of the old window anywhere. All six engines stripped by owner order.  
-Where: `parts/12-learner/03-tunable-param-registry.js`  
-Behaviour test: `tests/bb-last5-strip.test.mjs`
+**#95 All six engines stripped to last 5 only (owner, 31 Dec 2026)**  
+Before: Form, meetings and inputs used a wider window in places.  
+Now: Every engine uses last 5 only: form, meetings, inputs, gates and presentation. Zero trace of the old window anywhere. Locked rules stay.  
+Where: `shared/one-rule.js`  
+Behaviour test: `tests/shared-same.test.mjs`
