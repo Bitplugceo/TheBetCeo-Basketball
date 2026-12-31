@@ -11,7 +11,7 @@
     return judged.map(function (it) {
       var r = by.get(it.row.key), w = r ? r.winProbability : null, push = r && r.pushProbability || 0;
       if (!r || !(it.row.from < it.row.at)) return null;
-      return { row: { game: it.row.game, won: it.row.won }, league: r.league, market: r.market, at: r.eventMs, play: it.row.play, said: w > 0 && w <= 1 && push < 1 ? Math.min(1, w / (1 - push)) : null, fair: it.fair,
+      return { row: { game: it.row.game, won: it.row.won }, league: r.league, market: r.market, at: r.eventMs, play: it.row.play, on: r.honestOn, said: w > 0 && w <= 1 && push < 1 ? Math.min(1, w / (1 - push)) : null, fair: it.fair,
         paid: r.paid > 1 ? r.paid : null, line: it.row.miss === null ? null : Math.abs(it.row.miss), number: it.row.miss === null ? null : Math.abs(it.row.miss - it.row.edge), pulled: it.row.miss === null ? null : Math.abs(it.row.miss - it.trust * it.row.edge) };
     }).filter(Boolean);
   }
@@ -23,7 +23,8 @@
       priced: priced.length, back: round(100 * back.mean, 1), backSe: round(100 * back.se, 1) };
   }
   function examReport(rows, judged, prev, nowMs) {
-    var E = EXAM_POLICY, DAY = 86400000, all = examRows(rows, judged), last = all.filter(function (x) { return x.at > nowMs - E.days * DAY; }), group = function (f) { var o = {}; last.forEach(function (x) { var k = f(x); (o[k] || (o[k] = [])).push(x); }); return o; };
+    var E = EXAM_POLICY, DAY = 86400000, all = examRows(rows, judged), last = all.filter(function (x) { return x.at > nowMs - E.days * DAY; }), on = last.filter(function (x) { return x.on; }), grown = on.filter(function (x) { return x.play && x.said !== null; }).length >= E.minPicks; if (grown) last = on; /* once the honest chance has enough picks of its own, only they are examined */
+    var group = function (f) { var o = {}; last.forEach(function (x) { var k = f(x); (o[k] || (o[k] = [])).push(x); }); return o; };
     var markets = {}, table = {}, alarms = [], old = prev && prev.v === EXAM_VERSION && prev.worse || {}, worse = {}, M = group(function (x) { return x.market; }), T = group(function (x) { return x.league + "|" + x.market; });
     Object.keys(M).sort().forEach(function (k) { markets[k] = examBlock(M[k]); });
     Object.keys(T).sort().forEach(function (k) { var b = examBlock(T[k]); if (b.picks >= 10) table[k] = [b.picks, b.said, b.came, b.score, b.fairScore, b.line, b.number, b.pulled, b.priced, b.back]; });
@@ -36,5 +37,5 @@
       if (nowMs - worse[k] >= E.worseDays * DAY) alarms.push({ market: k, kind: "WORSE_THAN_THE_LINE", why: "error score " + b.score + ", the bookmaker's own chance " + b.fairScore + ", for " + E.worseDays + " days or more" });
     });
     for (var i = 0; i < 20; i++) { var l = last.filter(function (x) { return x.play && x.said !== null && Math.min(19, Math.floor(x.said * 20 + 1e-9)) === i; }); if (l.length) { var s = examBlock(l); bins.push({ from: i / 20, to: (i + 1) / 20, n: s.picks, said: s.said, came: s.came }); } }
-    return { v: EXAM_VERSION, atMs: nowMs, rule: E, night: examBlock(all.filter(function (x) { return x.at > nowMs - DAY - COMPLETION_BOUND_MS; })), month: month, before: examBlock(all.filter(function (x) { return !(x.at > nowMs - E.days * DAY); })), markets: markets, table: table, bins: bins, alarms: alarms, worse: worse };
+    return { v: EXAM_VERSION, atMs: nowMs, rule: E, night: examBlock(all.filter(function (x) { return x.at > nowMs - DAY - COMPLETION_BOUND_MS; })), month: month, own: examBlock(on), onlyOwn: grown, before: examBlock(all.filter(function (x) { return !(x.at > nowMs - E.days * DAY); })), markets: markets, table: table, bins: bins, alarms: alarms, worse: worse };
   }

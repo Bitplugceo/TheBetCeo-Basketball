@@ -317,6 +317,7 @@ async function main() {
     console.log("  Said and came in steps: " + ex.bins.map(b => pc(b.said) + " -> " + pc(b.came) + " (" + b.n + ")").join(" | "));
     ex.alarms.forEach(a => console.log("::warning::EXAM ALARM " + a.kind + " " + a.market + ": " + a.why));
   }
+  if (report.exam && report.exam.own && report.exam.own.picks) { const o = report.exam.own; console.log("EXAM of the honest chance alone: " + o.picks + " picks of " + o.games + " games, said " + pc(o.said) + ", came " + pc(o.came) + " (+-" + pc(o.gapSe) + "); 100 brought back " + o.back + " +-" + o.backSe + " on " + o.priced + " with a price"); }
   const ce = report.centre;
   if (ce) {
     const k = (n, x) => x.n && console.log("  " + n + ": " + x.n + " lines of " + x.games + " games, said " + pc(x.called) + ", came " + pc(x.won) + " (gap " + pc(x.gap) + " +-" + pc(x.gapSe) + "); error score " + x.score + ", bookmaker's own chance " + x.fairScore + " (" + x.vsFair + " +-" + x.vsFairSe + "); the chance shown until now said " + pc(x.oldCalled) + ", error score " + x.oldScore + " (" + x.vsOld + " +-" + x.vsOldSe + "). Steps: " + x.bins.map(b => pc(b.called) + " -> " + pc(b.won) + " (" + b.n + ")").join(" | "));

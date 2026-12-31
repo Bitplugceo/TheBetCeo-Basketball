@@ -104,7 +104,7 @@ if (opts.requireBookIdentity && candidateRejectReason(c, g, {
 requireBookIdentity: true
 }, now)) return;
 if (gradeRank(c.grade) < need) return;
-var dir = dirOfCand(c), cal = calibrate(T, g.league, c.marketKey, dir, Number(c.win), tier);
+var dir = dirOfCand(c), cal = c.honest === true ? { p: Number(c.win), adj: 0, pen: 0, n: 0 } : calibrate(T, g.league, c.marketKey, dir, Number(c.win), tier);
 var pushProb = bbResolveKnownPushProbability(c);
 if (!Number.isFinite(pushProb)) return;
 var slipPart = { game: gameOf(g, gi), league: String(g.league || ""), market: String(c.marketKey || "").toLowerCase(), p: cal.p, price: Number(c.paid), push: pushProb };

@@ -1,0 +1,42 @@
+/* A made-up league played in the real page: 14 whole predictions with ratings, meetings, injuries and a proven setting. Runs inside the page (page.evaluate).
+   centre: the learner's settings of the honest chance; table: the table of switches */
+export const playLeague = async ({ start, centre, table }) => {
+  if (table) { window.engineSwitches.state.table = table; window.engineSwitches.state.at = Date.now(); window.engineSwitches.state.tried = Date.now(); }
+  window.bbEvPromotions.pull = async () => null; window.__bbParlaySuppressAutoload = true; window.bbApplyL5CompletenessGate = () => {};
+  /* the page's sources of games, sides, injuries and earlier meetings are replaced by the made-up league */
+  let quarters = null, meet = {}, inj = [1, 1]; const ids = { A: "sofascore|12::0", B: "sofascore|12::1" };
+  window.bbQxIndex = () => quarters; window.bbQxTeamIds = () => ids; window.bbQxManualQuarterGames = () => null; window.getMassacreH2HSeries = (mk) => meet[mk] || { A: [], B: [] };
+  window.getCurrentCompetitionIdentity = () => ({ competitionId: "12", seasonType: null }); /* the side is found by the app itself */
+  window.bbInjMult = (l) => (l === g_injA ? inj[0] : l === g_injB ? inj[1] : 1);
+  const put = (id, v) => { const el = document.getElementById(id); if (!el) return; el.value = v; el.dispatchEvent(new Event("input", { bubbles: true })); };
+  let picks = null; const build = window.buildResultRows;
+  window.buildResultRows = function (a) { a.fixtureMeta = Object.assign({}, a.fixtureMeta || {}, AppState.context.data.fixtureMeta); picks = (a.finalPicks || []).filter((p) => !p.isMore).map((p) => ({ mk: p.marketKey, pre: p.preAdjustmentProj, proj: p.proj, line: p.line, v: p.bbEvFormula, cor: p.bbEvCorrection, all: centre ? JSON.parse(JSON.stringify(p)) : undefined })); return build.apply(this, arguments); };
+  const part = { FT: [0, 1, 2, 3], "1H": [0, 1], "2H": [2, 3], Q1: [0], Q2: [1], Q3: [2], Q4: [3] }, setting = { f: 2, window: 5, wOff: 0.5, hCap: 0.35, lam: 0.8, g: 1 }, out = [];
+  for (let no = 0; no < 14; no++) {
+    let s = (no * 7919 + 77) >>> 0; const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; for (let i = 0; i < 5; i++) rnd();
+    const z = () => rnd() + rnd() + rnd() + rnd() - 2, lg = ["nba", "ncaa", "wnba", "euroleague"][no % 4], lv = getLeagueScoreBase(lg) / 2, team = Array.from({ length: 12 }, () => [z() * 0.1, z() * 0.1]), games = [];
+    const play = (h, a, day) => { const q = (x, y, home) => [1.03, 1, 0.99, 0.98].map((k) => Math.max(0, Math.round(lv / 4 * k * (1 + team[x][0] + team[y][1]) + home + z() * lv / 12))), hp = q(h, a, 0.4), ap = q(a, h, -0.4), sum = (v) => v.reduce((x, y) => x + y, 0), id = String(games.length + 1);
+      games.push({ id, fixtureId: "f" + id, ns: "sofascore|12", src: "sofascore", ut: "12", se: "2026", competitionId: "12", h: String(h), a: String(a), hKey: "sofascore|12::" + h, aKey: "sofascore|12::" + a, t: start - (day + 1) * 864e5, hp, ap, hr: sum(hp), ar: sum(ap) }); };
+    for (let round = 0; round < 14; round++) for (let k = 0; k < 6; k++) { const y = 6 + (k + round) % 6; rnd() < 0.5 ? play(k, y, 2 + round * 2.5) : play(y, k, 2 + round * 2.5); }
+    for (let k = 0; k < [0, 3, 6][no % 3]; k++) play(k % 2, 1 - k % 2, 40 + k * 30);
+    const four = getLeagueRegulationPeriods(lg) === 4, byId = {}; games.forEach((g) => { g.utn = lg; byId[g.id] = g; }); window._bbTeamBaseCache = {}; window.bbQxStoreLoad = () => ({ games: four ? byId : {} }); quarters = four ? { games: byId, bySeason: { "12|2026": games }, teams: {} } : { games: {}, bySeason: {}, teams: {} };
+    const last = (t, both) => games.filter((g) => (g.h === t || g.a === t) && (g.h + g.a === "01" || g.h + g.a === "10") === both).sort((x, y) => y.t - x.t).slice(0, 10), points = (g, t, mine, p) => part[p].reduce((x, k) => x + ((g.h === t) === mine ? g.hp : g.ap)[k], 0);
+    const ls = document.getElementById("leagueSelect"); if (ls.value !== lg) { ls.value = lg; ls.dispatchEvent(new Event("change", { bubbles: true })); await new Promise((r) => setTimeout(r, 60)); }
+    put("teamAName", "Alpha " + no); put("teamBName", "Beta " + no); const avg = {}, mean = (v) => v.reduce((x, y) => x + y, 0) / v.length;
+    Object.keys(part).forEach((p) => { const none = p[0] === "Q" && !four; ["a", "b"].forEach((side, k) => { const t = String(k), own = last(t, false).map((g) => points(g, t, true, p)), let_ = last(t, false).map((g) => points(g, t, false, p)); avg[side + p] = [mean(own), mean(let_)]; put(side + p + "Scored", none ? "" : own.join(",")); put(side + p + "Allowed", none ? "" : let_.join(",")); put(side + p + "H2H", none ? "" : last(t, true).map((g) => points(g, t, true, p)).join(",")); }); });
+    meet = {}; [["ft", "FT"], ["h1", "1H"], ["h2", "2H"]].forEach(([k, p]) => { const old = bbH2HTemporalDecayProfile(last("0", true).map((g) => ({ ms: g.t })), start); meet[k] = { A: last("0", true).map((g) => points(g, "0", true, p)), B: last("1", true).map((g) => points(g, "1", true, p)), weights: old.weights, temporalFactor: old.temporalFactor, competitionVerified: true }; });
+    const A = (p) => (avg["a" + p][0] + avg["b" + p][1]) / 2, B = (p) => (avg["b" + p][0] + avg["a" + p][1]) / 2, line = (id, v, sp) => put(id, Math.round(v + (rnd() - 0.5) * sp * lv / 115) + 0.5);
+    [["ftMarket", A("FT") + B("FT"), 26], ["h1Market", A("1H") + B("1H"), 15], ["h2Market", A("2H") + B("2H"), 15], ["teamAMarket", A("FT"), 14], ["teamBMarket", B("FT"), 14], ["h1TeamAMarket", A("1H"), 8], ["h1TeamBMarket", B("1H"), 8], ["q1Market", A("Q1") + B("Q1"), 8], ["q2Market", A("Q2") + B("Q2"), 8], ["q3Market", A("Q3") + B("Q3"), 8], ["q4Market", A("Q4") + B("Q4"), 8], ["teamAQ1Market", A("Q1"), 5], ["teamBQ1Market", B("Q1"), 5]].forEach(([id, v, sp]) => line(id, v, sp)); put("hcpMarket", -3.5);
+    inj = no % 4 === 1 ? [0.94, 1] : [1, 1];
+    const live = no >= 10; window.bbEvPromotions.state.fetchedAtMs = Date.now(); window.bbEvPromotions.state.registry = { v: 2, entries: live ? { "projection:ALL|ft": { key: "projection:ALL|ft", kind: "projection", scope: "ALL|ft", state: "CHAMPION", champion: { cfg: setting, version: 1, fingerprint: "x" }, cfg: setting, explanation: "test" } } : {} }; if (centre) window.bbEvPromotions.state.registry.centre = centre;
+    const d = AppState.context.data; d.league = lg; d.fixtureMeta = Object.assign({}, d.fixtureMeta || {}, { eventId: String(401990000 + no), eventDate: new Date(start).toISOString(), homeTeam: (no % 2 ? "Alpha " : "Beta ") + no, awayTeam: (no % 2 ? "Beta " : "Alpha ") + no, homeId: no % 2 ? "2" : "14", awayId: no % 2 ? "14" : "2", competitionId: "12", tournamentId: "12", seasonId: "77", venueName: "Hall", neutralSite: false });
+    ["A", "B"].forEach((side, k) => { const t = String(k); d[side] = Object.assign({}, d[side] || {}, { restDays: no % 3 ? 2 : 0, teamId: ids[side], teamCompetitionId: "12" }); d[side].overall = Object.assign({}, d[side].overall || {}, { teamId: ids[side], h2GameRows5: last(t, false).map((g) => ({ completed: true, regulationScoreVerified: true, teamId: ids[side], competitionId: "12", seasonId: "77", eventId: g.id, date: new Date(g.t).toISOString(), h2: points(g, t, true, "2H"), oh2: points(g, t, false, "2H"), isHome: g.h === t, provider: "sofascore", opponentId: g.h === t ? g.a : g.h })) }); });
+    /* the day's ratings: this game with the last four results of both teams, under another spelling of the names */
+    const four4 = (t) => last(t, false).slice(0, 4).flatMap((g) => [points(g, t, true, "FT"), points(g, t, false, "FT")]), aHome = no % 2 === 1, sides = aHome ? ["0", "1"] : ["1", "0"], rated = no === 13 ? null : { v: 1, id: "1.test/r1", at: start - 864e5, leagues: { 12: { keys: [lg], h: 0.49, q: [0.253, 0.249, 0.249, 0.249], games: [[7000 + no, start / 1000, "Sponsor One", "Sponsor Two", 2 * lv, 5, lv, 2, 31, 0, four4(sides[0]), four4(sides[1])]] } } };
+    window.bbTeamRatings.state.file = rated; window.bbTeamRatings.state.at = Date.now();
+    picks = null; let err = null; try { await runEngine(); } catch (e) { err = String(e && e.stack || e).slice(0, 300); }
+    const b = (window.__bbALState.batches || []).find((x) => String(x.eventId) === String(401990000 + no));
+    out.push({ no, inj: inj.slice(), lg, live, err, picks, four, games, aHome, lv, batch: b ? JSON.parse(JSON.stringify(b)) : null }); window.__bbALState.batches.length = 0;
+  }
+  window.bbEvPromotions.state.registry = null; if (table) window.engineSwitches.state.table = null; return { id: window.BBEvidence.FORMULA_ID, out };
+};

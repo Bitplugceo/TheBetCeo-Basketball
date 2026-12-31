@@ -123,8 +123,13 @@ b1: _hasP10H1 ? Number(h1Calc.projB1H) : NaN,
 a2: _hasP10H2 ? Number(h2Calc.projA) : NaN,
 b2: _hasP10H2 ? Number(h2Calc.projB) : NaN
 };
-const _fitted = window.BBEvidence.fitGame(_runNumbers, _runCorrections);
-if (_runCorrections.team_a || _runCorrections.team_b || _runCorrections.ft) {
+const _fittedOwn = window.BBEvidence.fitGame(_runNumbers, _runCorrections);
+/* Design: the better number, four parts ratings and one part last five. The game moves as a whole; without the switch, or without a rating, nothing moves. */
+const _ownNumbers = { ft: _fittedOwn.A + _fittedOwn.B, team_a: _fittedOwn.A, team_b: _fittedOwn.B, handicap: _fittedOwn.A - _fittedOwn.B, winner: _fittedOwn.A - _fittedOwn.B, h1: _fittedOwn.a1 + _fittedOwn.b1, h2: _fittedOwn.a2 + _fittedOwn.b2, h1_team_a: _fittedOwn.a1, h1_team_b: _fittedOwn.b1 };
+let _better = null;
+try { _better = window.bbEvPromotions && typeof window.bbEvPromotions.better === "function" ? window.bbEvPromotions.better(_ownNumbers, league, _p10PreSimMeta) : null; } catch (_betterErr) { window.__bbBetterNow = null; engineDebug("better number unavailable", { error: String(_betterErr && _betterErr.message || _betterErr) }); }
+const _betterOn = !!(_better && _better.on), _betterFit = _better ? window.BBEvidence.betterGame(_fittedOwn, _better.shifts) : null, _fitted = _betterOn ? _betterFit : _fittedOwn;
+if (_betterOn || _runCorrections.team_a || _runCorrections.team_b || _runCorrections.ft) {
 ftCalc.projAFT = _fitted.A;
 ftCalc.projBFT = _fitted.B;
 ftCalc.aS = ftCalc.projAFT;
@@ -178,15 +183,12 @@ _edgeAlreadyScaled: true
 }) : "NO PLAY";
 }
 }
-const _p10QuarterTeamCorrections = {
-teamA: [ 0, 0, 0, 0 ],
-teamB: [ 0, 0, 0, 0 ]
-};
 /* Design: the halves have moved already; each quarter only gets what is still missing, so a proven setting moves it by exactly what was tested. */
 const _plain = window.BBEvidence.fitGame(_runNumbers, {});
+const _p10QuarterTeamCorrections = { teamA: [ 0, 0, 0, 0 ], teamB: [ 0, 0, 0, 0 ] };
 [ [ "q1", "q2", "a1", "b1" ], [ "q3", "q4", "a2", "b2" ] ].forEach(([x, y, a, b], h) => {
 const mx = Number(qxRes && qxRes[x] && qxRes[x].mean), my = Number(qxRes && qxRes[y] && qxRes[y].mean), s = mx > 0 && my > 0 ? mx / (mx + my) : .5;
-const dA = Number(_fitted[a]) - Number(_plain[a]) || 0, dB = Number(_fitted[b]) - Number(_plain[b]) || 0, wx = _p10Delta(x), wy = _p10Delta(y);
+const dA = Number(_fittedOwn[a]) - Number(_plain[a]) || 0, dB = Number(_fittedOwn[b]) - Number(_plain[b]) || 0, wx = _p10Delta(x), wy = _p10Delta(y);
 const move = wx && wy ? (wx + dA + dB - wy) / 2 : wx ? wx : wy ? dA + dB - wy : NaN;
 const both = Number.isFinite(move) ? (move - s * (dA + dB)) / 2 : 0;
 [ [ "teamA", dA, "q1_team_a" ], [ "teamB", dB, "q1_team_b" ] ].forEach(([team, d, mk]) => {
@@ -242,6 +244,7 @@ marginMean: Number(ftCalc.projAFT) - Number(ftCalc.projBFT) + _p10MarginApplied,
 overtimeTeamAAllowance: _p10OTTeamA,
 overtimeTeamBAllowance: _p10OTTeamB,
 quarterTeamCorrectionDeltas: _p10QuarterTeamCorrections,
+better: _better ? { on: _betterOn, own: _fittedOwn, game: _betterFit, numbers: _better.numbers } : null,
 handicapLine: _simHandicapLine,
 lines: {
 ft: finalLines.ftLine,

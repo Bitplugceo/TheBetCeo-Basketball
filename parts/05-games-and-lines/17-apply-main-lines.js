@@ -259,7 +259,7 @@ p.paid = paid;
 var from = mk === "handicap" ? e.hcpFrom : mk === "w_ou" ? w.from : rec; /* each line knows its bookmaker and the time it was read */
 p.priceReceipt = bbMakePriceReceipt({ book: from && from.book ? bbReceiptBook(from.book) : bbReceiptBook(e.provider), marketKey: mk, marketId: marketId, specifier: specifier, outcomeId: outcomeId, side: receiptSide, line: ln, price: paid, oppositePrice: opposite, mainLine: mainLine, quoteAt: Number(from && (from.quoteAt || from.book && from.at)) || Number(e.at) || null, sourceRoute: String(e.provider || "line-stash"), eventId: String(e.eventId || ""), reason: reason });
 p.shadowPrice = null; if (paid === null && typeof bbShadowPrice === "function") { try { p.shadowPrice = bbShadowPrice(e, mk, ln, text); } catch (_sp) {} }
-var push = Number(p.pushProbability) || 0, own = bbStrictFinite(p.bbEvOldWin) ? Number(p.bbEvOldWin) : bbStrictFinite(p.winProbability) ? Number(p.winProbability) / Math.max(1e-9, 1 - push) : NaN;
+var push = Number(p.pushProbability) || 0, own = p.bbCentreOn !== true && bbStrictFinite(p.bbEvOldWin) ? Number(p.bbEvOldWin) : bbStrictFinite(p.winProbability) ? Number(p.winProbability) / Math.max(1e-9, 1 - push) : NaN;
 n += bbPriceStop(p, own);
 });
 return n;

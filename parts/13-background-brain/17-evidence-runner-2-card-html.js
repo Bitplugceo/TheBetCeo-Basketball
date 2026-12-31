@@ -11,7 +11,7 @@ function ratingsHtml(r) {
     return '<div style="margin-top:5px"><b>' + esc(name) + "</b> (" + num(t.n) + " lines in " + num(t.games) + " games): " + (b && b.n ? "picks called " + pct(need.play) + " or more won " + pct(b.won) + " of " + num(b.n) + ", called " + pct(b.called) : "no pick called " + pct(need.play) + " or more yet") + ".</div>";
   };
   return '<div style="margin-top:8px;border:1px solid ' + color + ';border-radius:10px;padding:8px;background:#0f1d30"><b>Team ratings</b> <span style="display:inline-block;padding:1px 7px;border-radius:9px;border:1px solid ' + color + ";color:" + color + ';font-size:10px;font-weight:800">' + (passed ? "TEST PASSED" : "BEING TESTED") + "</span>" +
-    '<div style="font-size:11px;color:#99a8ba;margin-top:3px">Every team has two ratings, learnt from all its games since 2022 and from the opponents it had. Your picks do not use them yet.</div>' +
+    '<div style="font-size:11px;color:#99a8ba;margin-top:3px">Every team has two ratings, learnt from all its games since 2022 and from the opponents it had. ' + (window.engineSwitches && window.engineSwitches.get("ratings", "*", "ft") === "on" ? "Your picks use them: four parts ratings, one part last five." : "Your picks do not use them yet.") + '</div>' +
     '<div style="margin-top:5px"><b>Your own finished lines</b> (' + num(a.n) + "): the bookmaker's line missed by " + num(a.line) + " points, the app's number by " + num(a.app) + ", the ratings by " + num(a.ratings) + ".</div>" +
     said("New games since " + new Date(x.sinceMs).toLocaleDateString(), x.test) + said("Older games", x.before) +
     ((x.needs || []).length ? '<div style="font-size:11px;margin-top:5px">Still missing: ' + esc(x.needs.join("; ")) + "</div>" : "") +
@@ -74,7 +74,7 @@ function cardHtml() {
   var when = new Date(Number(r.generatedAtMs)).toLocaleString();
   var src = r.source && r.source.runner === "device" ? "this device" : "server (24/7 job)";
   var html = head + '<div style="margin-top:8px;color:#cfe">Report: ' + esc(when) + " · source " + esc(src) + " · engine " + esc(r.engine) + "</div>";
-  html += examHtml(r) + honestHtml(r) + ratingsHtml(r) + shadowHtml() + liveChangesHtml();
+  html += examHtml(r) + centreHtml(r) + honestHtml(r) + ratingsHtml(r) + shadowHtml() + liveChangesHtml();
   html += '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:6px;margin-top:8px">' +
     [["Market rows", c.rows], ["Unique games", c.uniqueEvents], ["Settled games", c.settledEvents], ["VERIFIED settled games", c.verifiedSettledEvents], ["VERIFIED rows", bs.VERIFIED || 0], ["PARTIAL rows", bs.PARTIAL || 0], ["QUARANTINED rows", bs.QUARANTINED || 0], ["UNREPAIRABLE rows", bs.UNREPAIRABLE || 0]].map(function (x) {
       return '<div style="background:#111d31;border:1px solid #223652;border-radius:9px;padding:6px"><div style="font-size:18px;font-weight:900">' + esc(x[1] == null ? "NaN" : x[1]) + '</div><div style="font-size:10px;color:#99a8ba">' + esc(x[0]) + "</div></div>";

@@ -253,15 +253,15 @@ Now: The owner decided it on 29 December 2026: eight legs stay the start (yes to
 Where: `index.html`  
 Behaviour test: `tests/order2.test.mjs`
 
-**#43 Tested and not taken, team ratings instead of the live formula**  
-Before: The owner ordered on 29 December 2026: test these first and use only the better ones.  
-Now: The ratings miss less in every league (NBA total 14.99 against 15.43 points), but their picks are not better: 50.3% against 52.3% in men's college at the first line, and in their live test the picks from 53% on won 47.4% of 114. The learner goes on testing them and switches by its own proof.  
+**#43 Design choice of the owner, order of 31 December 2026: the number is four parts team ratings and one part last five**  
+Before: The last five games alone made the number. The ratings were tested beside it and not taken, by the order of 29 December 2026.  
+Now: The owner said yes to the plan of 31 December 2026: the ratings know every opponent, the home court and the level of the league. On 9,242 finished lines of her own games the last five missed by 8.93 points, the mix by 8.46, the bookmaker by 8.33. Switch "ratings" off: the last five alone, as before. A game without a rating keeps the last-five number.  
 Where: `shared/bb-evidence-engine.js`
 
-**#44 Tested and not taken, the honest chance in place of the simulated one**  
-Before: The owner ordered on 29 December 2026: test these first and use only the better ones.  
-Now: It is nearer to the results than the old chance (0.252 against 0.279 on 308 new picks), but it has 184 of the 300 new games it needs, and called 51.8% where 47.1% won. It goes live by its own proof, not by hand. A change of it, also one for the number of games, would start that test again.  
-Where: `shared/bb-evidence-engine.js`
+**#44 Design choice of the owner, order of 31 December 2026: the chance is said round the bookmaker's line**  
+Before: The simulated chance said 66 to 70% where 50 to 54% came. The honest chance was tested beside it and not taken, by the order of 29 December 2026.  
+Now: The owner said yes to the plan of 31 December 2026: our number moves the bookmaker's own chance only by the share that finished games proved for that league and market. On 9,242 finished lines it said 50.9% and 51.2% came. Chance, letter, lock, price rule and slip take it; few picks or none is a valid answer. When it is too high on new games the bookmaker's own chance is said. Switch "centre" off: the old chance, as before.  
+Where: `index.html`
 
 **#45 Tested and not taken, overtime half a point on the total**  
 Before: The owner ordered on 29 December 2026: test these first and use only the better ones.  
@@ -554,7 +554,7 @@ Behaviour test: `tests/shadow-tests.test.mjs`
 
 **#97 All six engines stripped to last 5 only (owner, 31 Dec 2026)**  
 Before: Form, meetings and inputs used a wider window in places.  
-Now: Every engine uses last 5 only: form, meetings, inputs, gates and presentation. Zero trace of the old window anywhere. Locked rules stay.  
+Now: Every engine uses last 5 only: form, meetings, inputs, gates and presentation. Zero trace of the old window anywhere. Locked rules stay. Since the plan of 31 December 2026 the team ratings, which count the whole season, stand beside the last five in the number (#43).  
 Where: `shared/one-rule.js`  
 Behaviour test: `tests/shared-same.test.mjs`
 

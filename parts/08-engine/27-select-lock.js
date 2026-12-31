@@ -59,7 +59,7 @@ const t = Date.parse(r.eventDate || "") || Number(r.eventDate) || Date.parse(r.c
 const match = String(r.league || "") + "|" + String(r.eventId || r.matchupKey || (String(r.homeTeam || "") + "|" + String(r.awayTeam || "") + "|" + String(r.eventDate || "")));
 const res = String(r.resultStatus || "pending").toLowerCase();
 const old = typeof r.lockOld === "boolean" && r.lockRule ? r.lockOld : r.lockRule ? null : !!r.isLock;
-const p = !honest || /^(?:winner|w_ou)$/i.test(String(r.marketKey)) ? bbLockDecisive(r) : bbStrictFinite(r.bbEvHonest) ? Number(r.bbEvHonest) : NaN;
+const p = !honest || /^(?:winner|w_ou)$/i.test(String(r.marketKey)) ? bbLockDecisive(r) : bbStrictFinite(r.bbCentre) ? Number(r.bbCentre) : bbStrictFinite(r.bbEvHonest) ? Number(r.bbEvHonest) : NaN;
 const k = match + "|" + r.marketKey + "|" + res + "|" + old + "|" + t + "|" + p + "|" + r.clv + "|" + (r.confidence || r.confidenceGrade || "");
 for (let i = 0; i < k.length; i++) h = h * 31 + k.charCodeAt(i) | 0;
 return { match: match, at: t, league: r.league, market: r.marketKey, p: p, grade: r.confidence || r.confidenceGrade, result: res, clv: r.clv, oldLock: old };

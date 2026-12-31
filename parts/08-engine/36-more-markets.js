@@ -42,14 +42,16 @@ var p = bbMmBase(d.name, d.k, c.league, c.base), shown = c.e ? MoreMarkets.lines
 p.proj = d.stat ? st && typeof st.p === "number" ? st.p : NaN : bbMoreMean(c.samples.map(function(g) { var v = MoreMarkets.value(d.k, g); return d.kind === "group" ? Math.abs(v) : v; })); if (d.kind === "yes") p.proj = NaN; if (d.kind === "hcp") p.marginProjection = p.proj;
 if (!d.id) return bbMmNoPlay(p, BB_MORE_NOBODY); var row = shown[0]; if (!row) return bbMmNoPlay(p, BB_MORE_NONE);
 p.line = Number.isFinite(row.line) ? row.line : null; p.edge = d.kind === "hcp" ? p.proj + row.line : d.kind === "ou" ? p.proj - row.line : NaN; p.decisionLine = p.trackerLine = p.displayLineUsed = p.line; p.displayEdge = p.rawEdge = p.edge;
-var sure = null, best = "", chance = NaN, need = MoreMarkets.MIN_P, said = null;
+var sure = null, best = "", chance = NaN, need = MoreMarkets.MIN_P, said = null, share = bbMorePull(c.league, d.k), pulled = function(w, x) { var f = bbMoreFair(row, w); return Number.isFinite(f) ? f + share * (x - f) : NaN; }, top = NaN;
 if (d.kind === "group" || d.kind === "yes") {
 /* the rule of the server's own past test decides, and only its picks */
 said = (c.picks || []).filter(function(x) { return x && x.k === d.k; })[0]; if (!said) return bbMmNoPlay(p, d.kind === "yes" ? "It is not at least 60% sure that one team wins all four quarters, or the last games do not back it." : "No group of the winning margin is at least 60% sure and backed by the last games.");
-best = MoreMarkets.text(d.k, { say: said.say }); chance = Number(said.p); need = .6;
+best = MoreMarkets.text(d.k, { say: said.say }); chance = Number(said.p); need = .6; if (share !== null) { p.bbEvOldWin = chance; chance = pulled(best, chance); need = 0; }
 } else Object.keys(row.prices).forEach(function(w) {
-var sel = MoreMarkets.parse(d.k, w), x = d.kind !== "ou" ? MoreMarkets.chance(d.k, sel, c.samples) : !st ? NaN : Array.isArray(st.h) ? bbMoreShare(st.h, sel) : bbMoreBell((sel.dir === "OVER" ? 1 : -1) * (st.p - sel.total) / st.s); if (Number.isFinite(x) && !(chance >= x)) { chance = x; best = w; }
+var sel = MoreMarkets.parse(d.k, w), x = d.kind !== "ou" ? MoreMarkets.chance(d.k, sel, c.samples) : !st ? NaN : Array.isArray(st.h) ? bbMoreShare(st.h, sel) : bbMoreBell((sel.dir === "OVER" ? 1 : -1) * (st.p - sel.total) / st.s); if (share !== null && Number.isFinite(x)) { var y = pulled(w, x), v = y * PriceRule.price(row.prices[w]); if (Number.isFinite(v) && !(top >= v)) { top = v; chance = y; best = w; p.bbEvOldWin = x; } return; }
+if (Number.isFinite(x) && !(chance >= x)) { chance = x; best = w; }
 });
+if (share !== null && !said) need = 0;
 if (!best || !Number.isFinite(chance)) return bbMmNoPlay(p, d.stat ? "There are not enough box scores of these teams yet." : "The engine has no numbers for this part of the game.");
 var sel = MoreMarkets.parse(d.k, best), paid = PriceRule.price(row.prices[best]), side = sel.team ? sel.team === "A" ? "home" : "away" : sel.dir ? sel.dir.toLowerCase() : "", other = Object.keys(row.prices).filter(function(w) { return w !== best; });
 p.paid = paid; p.priceReceipt = bbMakePriceReceipt({ book: bbReceiptBook(row.book), marketKey: d.k, marketId: d.id, specifier: row.spec, outcomeId: row.out[best] || null, side: side || best, line: p.line, price: paid, oppositePrice: d.kind === "hcp" || d.kind === "ou" ? PriceRule.price(row.prices[other[0]]) : null, mainLine: true, quoteAt: row.at || null, sourceRoute: String(c.e.provider || "line-stash") });
@@ -58,12 +60,21 @@ if (!said) { var past = d.stat ? st : null, games = past ? { A: past.A, B: past.
 sure = bbMoreBacked(d.k, sel, games || c.games); p.lastFive = { ok: !sure.why || !engineRule.hard(), status: sure.why ? "FAIL" : "PASS", rule: "MEETINGS_AND_FORM", market: d.k, form: sure.form, h2h: sure.h2h };
 if (sure.why && engineRule.hard()) return off(sure.why === "meetings" ? sure.h2h.status === "GAP" ? "The meetings of the two teams could not be read." : "The meetings do not back " + best + ": " + sure.h2h.hits + " of " + sure.h2h.decided + "." : "The last five games do not back " + best + ": " + sure.form.text + "."); }
 var stop = PriceRule.stops(chance, paid); if (stop) return off(stop);
-p.pick = best; p.side = side; p.winProbability = chance; p.pushProbability = 0; p.lossProbability = 1 - chance; p.probabilitySource = said ? "the server's rule, tested on past games" : d.stat ? "box scores" : "the engine's own played-through games";
+if (share !== null) { p.bbCentre = chance; p.bbCentreOn = true; p.bbCentreV = window.BBEvidence.CENTRE_VERSION + "/prices"; } p.pick = best; p.side = side; p.winProbability = chance; p.pushProbability = 0; p.lossProbability = 1 - chance; p.probabilitySource = said ? "the server's rule, tested on past games" : d.stat ? "box scores" : "the engine's own played-through games";
 p.sportyBook = MoreMarkets.book(d.k, row, best, c.e.sbEventId || c.e.eventId) || undefined;
 p.whyPick = "Chance " + pct(chance) + (sure ? ". Last five games: " + sure.form.text + "." : said ? ". Behind it: " + said.A.join(" of ") + " and " + said.B.join(" of ") + " of the last games." : "."); bbMmFinish(p);
 /* LOCKED NOTE #38: chosen by the owner, see LOCKED-NOTES.md. */
 bbSetFinalConfidenceGrade(p, resolveConfidenceGradeFromWinProbability(chance, c.league, d.k, {})); bbApplyGradeGate(p); try { if (typeof window.bbApplyAutoPauseGate === "function") window.bbApplyAutoPauseGate(p, c.league); } catch (_e) { bbGateFailed(p, "auto-pause"); }
 return p;
+}
+/* Design (owner, 31 Dec 2026): these markets are said round the bookmaker too. Its own chance is what its prices say without its margin; ours moves it only by the share that finished games proved for the
+   main markets. What is left is the price: the best of chance times price is looked at, and it has to pay (the price rule). Gives null while the switch is off. */
+function bbMorePull(league, mk) {
+var P = window.bbEvPromotions, C = P && P.state && P.state.registry && P.state.registry.centre, ev = window.BBEvidence, sw = window.engineSwitches; if (!sw || sw.get("centre", league, mk) !== "on" || !ev || !ev.centreParams || !P || P.resting()) return null;
+var par = ev.centreParams(C, null, false); return par && bbStrictFinite(par.trust["*"]) ? Number(par.trust["*"]) : null;
+}
+function bbMoreFair(row, words) {
+var sum = 0; Object.keys(row.prices).forEach(function(w) { var v = PriceRule.price(row.prices[w]); if (v !== null) sum += 1 / v; }); var own = PriceRule.price(row.prices[words]); return own === null ? NaN : 1 / own / Math.max(1.05, sum);
 }
 /* h: how many games of the league had a longest run of 0, 1, 2, .. points */
 function bbMoreShare(h, sel) { var over = 0, under = 0; h.forEach(function(n, v) { if (v > sel.total) over += n; else if (v < sel.total) under += n; }); return over + under >= 300 ? (sel.dir === "OVER" ? over : under) / (over + under) : NaN; }

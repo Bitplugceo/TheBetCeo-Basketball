@@ -164,7 +164,7 @@
     freshDiffs: freshDiffs, controlRepeatedTesting: controlRepeatedTesting, decisionType: decisionType, thresholdEligible: thresholdEligible, decisionView: decisionView, policyMetrics: policyMetrics,
     fingerprintOf: fingerprintOf, settingFp: settingFp, hash32: hash32,
     RATED: RATED, RATED_ID: RATED_ID, RATED_POLICY: RATED_POLICY, ratedNumbers: function (x) { return ratedNumbers(soundRate(x)); }, ratedRow: ratedRow, ratedGame: ratedGame, ratedReport: ratedReport, codeId: codeId,
-    CENTRE_VERSION: CENTRE_VERSION, CENTRE: CENTRE, betterShifts: betterShifts, centreChance: centreChance, centrePair: centrePair, centreWalk: centreWalk, centreRow: centreRow, centreReport: centreReport,
+    CENTRE_VERSION: CENTRE_VERSION, CENTRE: CENTRE, betterShifts: betterShifts, betterGame: betterGame, betterQuarters: betterQuarters, centreParams: centreParams, centreChance: centreChance, centrePair: centrePair, centreWalk: centreWalk, centreRow: centreRow, centreReport: centreReport,
     EXAM_POLICY: EXAM_POLICY, examRows: examRows, examBlock: examBlock, examReport: examReport,
     HONEST_VERSION: HONEST_VERSION, HONEST_SPREAD: HONEST_SPREAD, HONEST_POLICY: HONEST_POLICY, honestSide: honestSide, honestPair: honestPair, honestRow: honestRow, honestRows: honestRows, honestChance: honestChance, honestTrust: honestTrust, honestWalk: honestWalk, honestScore: honestScore, honestMean: honestMean, honestReport: honestReport,
     runAll: runAll

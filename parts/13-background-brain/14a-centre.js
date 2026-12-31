@@ -12,6 +12,30 @@
     Object.keys(own).forEach(function (mk) { var a = own[mk], b = n[mk]; if (typeof a === "number" && isFinite(a) && typeof b === "number" && isFinite(b)) out[mk] = round(CENTRE.ratings * (b - a), 3); });
     return out;
   }
+  /* the six numbers of a game moved to the better ones; the two halves of a team stay its whole game */
+  function betterGame(o, s) {
+    var up = function (v, k) { return fin(v) ? Math.max(0, v + (fin(s && s[k]) ? s[k] : 0)) : v; }, half = function (all, h) { return fin(h) ? Math.min(all, h) : h; }, A = up(o.A, "team_a"), B = up(o.B, "team_b"), a1 = half(A, up(o.a1, "h1_team_a")), b1 = half(B, up(o.b1, "h1_team_b"));
+    return { A: A, B: B, a1: a1, b1: b1, a2: fin(a1) ? A - a1 : o.a2, b2: fin(b1) ? B - b1 : o.b2 };
+  }
+  /* The quarters of the better game. s: the last-five shares of a half that its first quarter gets [A 1st half, A 2nd, B 1st, B 2nd]; o, g: the game with the last-five and with the better number; r: the
+     numbers of the ratings. Each quarter is mixed as every other market and then fitted to its half, so that the parts still add up. Gives the new shares and by how much each quarter moved. */
+  function betterQuarters(s, o, g, r) {
+    if (!r || ![r.q1, r.q2, r.q3, r.q4, o.a1, o.b1, o.a2, o.b2, g.a1, g.b1, g.a2, g.b2].every(fin) || !(g.a1 > 0 && g.b1 > 0 && g.a2 > 0 && g.b2 > 0)) return null;
+    var w = CENTRE.ratings, out = s.slice(), moved = {}, keep = function (v) { return clamp(v, 0.05, 0.95); };
+    [["a1", "b1", 0, 2, "q1", "q2"], ["a2", "b2", 1, 3, "q3", "q4"]].forEach(function (h) {
+      var oa = o[h[0]] * s[h[2]], ob = o[h[1]] * s[h[3]], half = o[h[0]] + o[h[1]], x = (1 - w) * (oa + ob) + w * r[h[4]], y = (1 - w) * (half - oa - ob) + w * r[h[5]], now = g[h[0]] + g[h[1]], first = now * x / (x + y), a, b;
+      if (h[4] === "q1" && fin(r.q1_team_a) && fin(r.q1_team_b)) { a = (1 - w) * oa + w * r.q1_team_a; b = (1 - w) * ob + w * r.q1_team_b; } else { a = g[h[0]] * s[h[2]]; b = g[h[1]] * s[h[3]]; }
+      var d = (first - a - b) / 2; out[h[2]] = keep((a + d) / g[h[0]]); out[h[3]] = keep((b + d) / g[h[1]]); a = out[h[2]] * g[h[0]]; b = out[h[3]] * g[h[1]];
+      moved[h[4]] = round(a + b - oa - ob, 3); moved[h[5]] = round(now - a - b - (half - oa - ob), 3); if (h[4] === "q1") { moved.q1_team_a = round(a - oa, 3); moved.q1_team_b = round(b - ob, 3); }
+    });
+    return { shares: out, moved: moved };
+  }
+  /* The settings the page takes the chance from. own: the game has no rating, so the share that the last-five number proved counts, with the same doubt. hold: the chance came out too high on new
+     games, so nothing of our number counts and the bookmaker's own chance is said until it is right again. */
+  function centreParams(C, H, own) {
+    var p = C && C.v === CENTRE_VERSION && C.params && C.params.v === CENTRE_VERSION ? C.params : null; if (!p) return null; var t = p.trust; if (own) { t = H && H.params && H.params.trust; if (!t) return null; }
+    if (C.hold) { var none = {}; Object.keys(t).forEach(function (k) { none[k] = 0; }); t = none; } return Object.assign({}, p, { trust: t });
+  }
   function centreHeight(par, league, market, main) { var l = par.level && par.level[market + "|" + league]; return market === "handicap" || !(l > 0) || !(main > 0) ? 1 : clamp(Math.pow(main / l, CENTRE.height), 0.85, 1.15); }
   function centreSd(par, league, market, main) { var s = par.spread && (par.spread[market + "|" + league] || par.spread[market]); return s > 0 ? s * centreHeight(par, league, market, main) : NaN; }
   /* q = { league, market, side: 1 over or Team A, -1 under or Team B, main, line, edge: number less main line, games: earlier games of the less known team } */

@@ -6,7 +6,10 @@ ok: false,
 reason: "no simulation result"
 });
 const _simAligned = window.__bbUnifiedMarketSimulation;
-window.BBEvidence.finishRunForm(_runForm, _runCorrections, _fitted, _simAligned && _simAligned.ok === true ? _simAligned.meta : null);
+/* the learner keeps the last-five number with its own quarter shares, also when the better number is played */
+const _formMeta = _simAligned && _simAligned.ok === true ? _simAligned.meta : null;
+window.BBEvidence.finishRunForm(_runForm, _runCorrections, _fittedOwn, _formMeta && _formMeta.ownQuarterSplits ? Object.assign({}, _formMeta, { quarterSplits: _formMeta.ownQuarterSplits }) : _formMeta);
+if (_better && _formMeta && _formMeta.betterQuarters) Object.assign(_better.shifts, _formMeta.betterQuarters);
 if (_simAligned && _simAligned.ok === true && _simAligned.meta && bbStrictFinite(_simAligned.meta.meanTeamA) && bbStrictFinite(_simAligned.meta.meanTeamB) && bbStrictFinite(ftCalc.projAFT) && bbStrictFinite(ftCalc.projBFT)) {
 const _simRegDeltaA = bbStrictFinite(_simAligned.meta.meanRegulationTeamA) ? Number(_simAligned.meta.meanRegulationTeamA) - Number(ftCalc.projAFT) : 0;
 const _simRegDeltaB = bbStrictFinite(_simAligned.meta.meanRegulationTeamB) ? Number(_simAligned.meta.meanRegulationTeamB) - Number(ftCalc.projBFT) : 0;

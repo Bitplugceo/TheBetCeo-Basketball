@@ -198,7 +198,8 @@ function apShadowSlatePicksFor(g, show) {
       side: m.side || "", noPlayReason: String(m.reason || ""), note: String(m.reason || ""),
       leagueAllowed: m.leagueAllowed !== false, isLock: feat.isLock === true, fullModel: feat.fullModel === false ? false : true,
       projectionOnly: feat.projectionOnly === true, sportyBook: m.sportyBook || batch.shadowSlate === true && window.bbReady && window.bbReady.bookOf(batch.id, m) || null,
-      modelVersion: m.modelVersion || batch.modelVersion || null, configFingerprint: m.configFingerprint || "", paid: m.paid || null
+      modelVersion: m.modelVersion || batch.modelVersion || null, configFingerprint: m.configFingerprint || "", paid: m.paid || null,
+      bbCentre: feat.bbCentre, bbCentreOn: feat.bbCentreOn === true, bbChanceLow: feat.bbChanceLow, bbChanceHigh: feat.bbChanceHigh
     };
   });
   if (!picks.length) return null;

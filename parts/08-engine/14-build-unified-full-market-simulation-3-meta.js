@@ -3,6 +3,7 @@ if (!_otFormatKnown) [ "ft", "team_a", "team_b" ].concat(Object.keys(forecastErr
 if (_otFormatKnown) Object.keys(forecastErrorMarketInputs).forEach(function(k) {
 if (k !== "team_a" && k !== "team_b") forecastErrorMarketInputs[k].calibrationApplied = false;
 });
+if (opts.better && opts.better.on) [ "team_a", "team_b" ].forEach(function(k) { if (forecastErrorMarketInputs[k]) forecastErrorMarketInputs[k].calibrationApplied = false; }); /* the misses kept on this device are those of the last-five number */
 var empirical = paramSources.some(function(x) {
 return x && x.source === "verified forecast-error ledger";
 });
@@ -14,6 +15,8 @@ uncertaintySource: empirical ? "Priority-5 verified forecast-error ledger + cons
 periodCount: periods,
 quarterMarketsEnabled: quarterEnabled,
 quarterSplitReason: p1QuarterSplitReason,
+ownQuarterSplits: ownSplits,
+betterQuarters: betterQ ? betterQ.moved : null,
 quarterSplits: quarterEnabled ? [ splitA12, splitA34, splitB12, splitB34 ] : null,
 periodSettlementScope: "REGULATION_ONLY",
 fullGameSettlementScope: "REGULATION_MODEL_FOR_ALL_MARKET_LINES; EXTERNAL_SETTLEMENT_USES_OFFICIAL_MARKET_RULES",

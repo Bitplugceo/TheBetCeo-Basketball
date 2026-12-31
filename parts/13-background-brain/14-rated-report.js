@@ -86,13 +86,12 @@
     var v = ratedOf(r), q = v === null ? null : honestRow(r); if (!q) return null;
     var edge = r.market === "handicap" ? v + q.main : v - q.main, side = edge > 0 ? 1 : edge < 0 ? -1 : 0; if (!side || HONEST_TYPES[q.type] !== 1) return null;
     var won = q.miss === null || Math.abs(q.miss) < 1e-9 ? null : side * q.miss > 0 ? 1 : 0;
-    return Object.assign(q, { line: q.main, edge: edge, side: side, won: won, wonMain: won, old: null, oldNoPush: false, rated: v, sr: r.rate.id || null, said: r.market === "handicap" || r.baseProjection === null ? null : r.baseProjection - (r.better || 0), actual: r.actual });
+    return Object.assign(q, { line: q.main, edge: edge, side: side, won: won, wonMain: won, old: null, oldNoPush: false, rated: v, sr: r.rate.id || null, said: r.market === "handicap" || r.baseProjection === null ? null : r.baseProjection, actual: r.actual });
   }
   /* the server's rating as of the prediction; where the server could not tell which game it was, the one the app found and saved itself */
   function linkRates(rows, rated) { if (!rated || rated.v !== 1 || !rated.games || !rated.id) return; var id = RATED_ID + "/" + rated.id; rows.forEach(function (r) { var x = r.rate || rated.games[r.eventKey] || (r.appRate && r.appRate.v === id ? r.appRate : null); if (x) r.rate = x; }); }
   function ratedReport(rows, rated, prev, nowMs) {
     if (!rated || rated.v !== 1 || !rated.games || !rated.id) return null;
-    /* the server's rating as of the prediction; where the server could not tell which game it was, the one the app found and saved itself */
     var P = RATED_POLICY, id = RATED_ID + "/" + rated.id; linkRates(rows, rated);
     var same = !!(prev && prev.v === id && isMs(prev.sinceMs)), since = same ? prev.sinceMs : nowMs, list = rows.map(ratedRow).filter(Boolean), have = {}, twice = 0;
     /* a game that was saved under two names counts once, with the line that was saved first */

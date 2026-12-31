@@ -4,7 +4,7 @@
   function deltaReplay(row, cfg) {
     var base = row.baseProjection;
     if (base === null) return NaN;
-    base += (row.madeBy || 0) - (row.better || 0); /* a setting is judged on the last-five number alone */
+    base += (row.madeBy || 0);
     var used = row.liveShift || 0, d = settingShift(row.game, row.series, row.market, cfg, base - (/_team_/.test(row.market) ? used / 2 : used));
     return isFinite(d) ? replayWith(row, base, d - used) : NaN;
   }

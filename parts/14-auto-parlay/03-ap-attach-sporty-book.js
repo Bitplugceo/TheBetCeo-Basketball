@@ -192,6 +192,7 @@ grade: bbCanonicalPredictionGrade(p),
 reach: engineRule.hard() ? p.reach || null : undefined,
 dq: DataQuality.pack(p),
 win: s,
+honest: p.bbCentreOn === true || undefined, /* a chance that was learnt from finished games already is not corrected a second time */
 push: bbStrictFinite(p.pushProbability) ? Number(p.pushProbability) : null,
 edge: fin(p.edge) ? Number(p.edge) : null,
 lock: !!p.isLock,

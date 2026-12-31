@@ -169,7 +169,7 @@
         gateClass: m.gateClass || null,
         line: num(m.line),
         projection: num(m.projection),
-        baseProjection: num(m.baseProjection != null ? m.baseProjection : m.projection),
+        baseProjection: function (v, b) { return v === null ? null : v - b; }(num(m.baseProjection != null ? m.baseProjection : m.projection), num(m.features && m.features.bbBetterCorrection) || 0), /* the last-five number alone, also when the better one was played */
         edge: num(m.edge),
         baseThreshold: num(m.baseThreshold),
         winProbability: num(m.winProbability) || null, paid: num(m.paid) || undefined, honest: num(m.features && m.features.bbEvHonest) || undefined,
@@ -188,7 +188,7 @@
         series: series,
         seriesDepth: seriesDepth(series),
         game: games.get(b),
-        liveShift: num(m.features && m.features.bbEvCorrection) || 0, better: num(m.features && m.features.bbBetterCorrection) || 0,
+        liveShift: num(m.features && m.features.bbEvCorrection) || 0, better: num(m.features && m.features.bbBetterCorrection) || 0, honestOn: !!(m.features && m.features.bbCentreOn === true),
         range: [num(m.features && m.features.bbChanceLow), num(m.features && m.features.bbChanceHigh)],
         quality: q.status,
         qualityReasons: q.reasons,

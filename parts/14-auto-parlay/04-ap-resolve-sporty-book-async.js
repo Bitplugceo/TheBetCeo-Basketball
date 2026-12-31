@@ -285,7 +285,7 @@ r.mp += mp;
 if (!p || typeof p !== "object") return;
 var res = String(p.resultStatus || p.engineResultStatus || "").toLowerCase();
 if (res !== "win" && res !== "loss") return;
-if (!fin(p.winProbability)) return;
+if (!fin(p.winProbability) || p.bbCentreOn === true) return; /* the record corrects the old chances only */
 var pw = Number(p.winProbability);
 if (pw > 1 && pw < 100) pw = pw / 100;
 if (!(pw > 0 && pw < 1)) return;

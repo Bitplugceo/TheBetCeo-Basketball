@@ -84,6 +84,7 @@ const _ln = _ids.length ? window.bbOnePick.boxLine(Object.assign({}, p, { effect
 if (_ln) more.push(_ln);
 } catch (_le) {}
 const chance = bbStrictFinite(p.winProbability) ? Number(bbConditionalWinProbability(p.winProbability, bbStrictFinite(p.pushProbability) ? p.pushProbability : 0)) : null;
+if (!noPlay && p.bbCentreOn === true && bbStrictFinite(p.bbChanceLow) && bbStrictFinite(p.bbChanceHigh)) more.push("The chance lies between " + Math.round(100 * p.bbChanceLow) + "% and " + Math.round(100 * p.bbChanceHigh) + "%.");
 return TableView.why({ lockWhy: isLock ? p.lockWhy : "", grade: noPlay ? "" : g || "NaN", noPlay: why1, chance: chance,
 h2h: h && Number(h.used) > 0 ? { hits: h.hits, used: h.used, need: h.requiredHits, result: h.status === "FAIL" ? "failed" : h.status === "PASS" ? "passed" : "too few, the form decides alone" } : "NONE", form: st && st.form,
 projection: sided ? TableView.margin(proj, A, B) : TableView.num(proj), line: !Number.isFinite(line) ? "" : mk === "handicap" || side ? TableView.hcpPick(away ? "away" : "home", A, B, line) : String(displayLine(line)),
