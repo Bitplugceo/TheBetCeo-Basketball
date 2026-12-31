@@ -30,9 +30,9 @@
   }
   /* the words beside a box of the match that is shown: marks = { a: { all: games of this season in the box, venue: the same for the home or away box }, b }; "" = the engine's own words fit */
   function label(id, n, need) { var s = !/H2H/.test(id) && MARKS && MARKS[String(id).charAt(0)], k = s ? (/(Home|Away)$/.test(id) ? s.venue : s.all) : null; return k == null || !(n > k) ? "" : count({ n: n, need: need, season: k }); }
-  /* the count beside a box. x = { n: numbers in the box, need, season: finished games of this season, whole: how many of the last five have all their period scores }; "" = the engine's own words fit */
+  /* the count beside a box, out of the last five at most: a wider need counts out of five. x = { n: numbers in the box, need, season: finished games of this season, whole: how many of the last five have all their period scores }; "" = the engine's own words fit */
   function count(x) {
-    var need = x.need || 5, s = x.season;
+    var need = Math.min(x.need || 5, 5), s = x.season;
     if (s != null && isFinite(s) && s < need) return s + "/" + need + " THIS SEASON" + (x.n > s ? " + " + (x.n - s) + " OLDER" : "");
     if (x.whole != null && isFinite(x.whole) && x.whole < need) return x.whole + "/" + need + " COMPLETE";
     return "";
