@@ -103,9 +103,9 @@ Now: Owner's order of 27 December 2026: "Yes, fix them all, then relock and push
 Where: `index.html`  
 Behaviour test: `tests/bb-page-games-used.test.mjs`
 
-**#18 A team with fewer than ten games of this season says how many it has**  
-Before: NBA, college and G League showed 0/10 or "no data" early in the season, also when a team had played six games.  
-Now: Owner's order of 27 December 2026: "Yes, fix them all, then relock and push to main". The box and the status say the real number, such as 6/10, and that there is no play until ten. Only in basketball: the last ten games of the other engines run on over the end of a season.  
+**#18 A team with fewer than five games of this season says how many it has**  
+Before: NBA, college and G League showed 0/5 or "no data" early in the season, also when a team had played three games.  
+Now: Owner's order of 27 December 2026: "Yes, fix them all, then relock and push to main". The box and the status say the real number, such as 3/5, and that there is no play until five. Only in basketball: the last five games of the other engines run on over the end of a season. Superseded in number only by the owner's order of 31 December 2026: last 5 only, zero trace of the old window; the substance of this note stays.  
 Where: `index.html`  
 Behaviour test: `tests/bb-page-games-used.test.mjs`
 
@@ -116,14 +116,14 @@ Where: `index.html`
 Behaviour test: `tests/bb-page-games-used.test.mjs`
 
 **#20 A box never calls the games of an earlier season verified**  
-Before: The box said 10/10 VERIFIED while some of the ten games were from an earlier season.  
-Now: Owner's order of 27 December 2026: "Yes, fix them all, then relock and push to main". The box says "6/10 THIS SEASON + 4 OLDER", and the list of used games marks the older ones. In basketball the home and away boxes hold games of this season only. Which games count did not change: ice hockey, American football and baseball use the last ten over the end of a season on purpose. Tennis has no seasons, and football's winter breaks are too long to tell a season by them.  
+Before: The box said 5/5 VERIFIED while some of the five games were from an earlier season.  
+Now: Owner's order of 27 December 2026: "Yes, fix them all, then relock and push to main". The box says "3/5 THIS SEASON + 2 OLDER", and the list of used games marks the older ones. In basketball the home and away boxes hold games of this season only. Which games count did not change: ice hockey, American football and baseball use the last five over the end of a season on purpose. Tennis has no seasons, and football's winter breaks are too long to tell a season by them. Superseded in number only by the owner's order of 31 December 2026: last 5 only, zero trace of the old window; the substance of this note stays.  
 Where: `index.html`  
 Behaviour test: `tests/bb-page-games-used.test.mjs`
 
 **#21 A newer game without period scores is not passed over in silence**  
-Before: When the newest game had no period scores yet, an older one took its place while the box said 10/10.  
-Now: Owner's order of 27 December 2026: "Yes, fix them all, then relock and push to main". The box says 9/10 COMPLETE, the status says why there is no play, and the list names the game that is missing. Only in basketball: it alone needs the scores of every quarter. Ice hockey names a skipped game in its list.  
+Before: When the newest game had no period scores yet, an older one took its place while the box said 5/5.  
+Now: Owner's order of 27 December 2026: "Yes, fix them all, then relock and push to main". The box says 4/5 COMPLETE, the status says why there is no play, and the list names the game that is missing. Only in basketball: it alone needs the scores of every quarter. Ice hockey names a skipped game in its list. Superseded in number only by the owner's order of 31 December 2026: last 5 only, zero trace of the old window; the substance of this note stays.  
 Where: `index.html`  
 Behaviour test: `tests/bb-page-games-used.test.mjs`
 
@@ -358,9 +358,9 @@ Before: The review could not prove it; the owner ordered on 29 December 2026 to 
 Now: Measured on the live app on 29 December 2026: an empty league 2.2 seconds, leagues with games 4.6 and 6.1 seconds; the second time 0.02 seconds for all.  
 Where: `index.html`
 
-**#64 Looked into, no fault: the last ten weighed by the opponent**  
+**#64 Looked into, no fault: the last five weighed by the opponent**  
 Before: The review could not prove it; the owner ordered on 29 December 2026 to prove it one way or the other.  
-Now: Counted on 25,000 past games. Totals: NBA first line 54.2% against 51.7%, last line 46.7% against 49.0%; men's college handicap 51.8% against 53.0%. It helps here and harms there; the owner's 60% rule stays as it is.  
+Now: Counted on 25,000 past games. Totals: NBA first line 54.2% against 51.7%, last line 46.7% against 49.0%; men's college handicap 51.8% against 53.0%. It helps here and harms there; the owner's rule stays as it is, counted by need() over the last five. Superseded in number only by the owner's order of 31 December 2026: last 5 only, zero trace of the old window; the substance of this note stays.  
 Where: `shared/one-rule.js`
 
 **#65 Looked into, no fault: form without one-sided last quarters**  
