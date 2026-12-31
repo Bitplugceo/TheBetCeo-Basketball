@@ -673,7 +673,7 @@ The big files `index.html`, `new-worker.js`, `shared/bb-evidence-engine.js` are 
 | 546 | `tools/settings-run.mjs` | 24 | thread, main | 535, 544, 545 | open |
 | 547 | `tools/shadow-slate-job.js` | 275 | workerBaseUrl, withLock, serve, main, wkRoute, verifySnapshots, runOnce, fetch and 9 more | 542, 566 | open |
 | 548 | `tools/signals-core.mjs` | 79 | seasons, advanced, whistles, walk, slope, invert, nearer, verdicts and 6 more | 505, 510, 549, 556 | open |
-| 549 | `tools/signals-job.mjs` | 110 | readFacts, rated, beside, earlyOf, schools, collegeFacts, college, closeReceipts and 11 more | 477, 497, 505, 510, 521, 524, 525, 526, 535, 537 | open |
+| 549 | `tools/signals-job.mjs` | 112 | readFacts, rated, beside, earlyOf, schools, collegeFacts, college, closeReceipts and 12 more | 477, 497, 505, 510, 521, 524, 525, 526, 535, 537 | open |
 | 550 | `tools/slate-report.mjs` | 55 | reasonOf, priceCount, gates, summary, run, few, top | 457, 527, 535, 539, 566, 567 | open |
 | 551 | `tools/specials-core.mjs` | 50 | bell, groupChances, backed, runsOf, walk, picksOf, settle, runLines and 6 more | 470, 537, 552 | open |
 | 552 | `tools/specials-job.mjs` | 56 | readRuns, runsFor, boxFor, endedOf, past, comingOf, keep, run and 2 more | 481, 497, 500, 524, 526, 531, 535, 538, 543, 551 | open |
