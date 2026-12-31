@@ -215,7 +215,9 @@ var totalLower = mk === "w_ou" ? bbUnifiedWilsonLowerBound(profile.totalConditio
 var conditionalSE = Number.isFinite(Number(cond)) && decisiveN > 0 ? Math.sqrt(Number(cond) * (1 - Number(cond)) / decisiveN) : NaN;
 var winnerSE = mk === "w_ou" && Number.isFinite(Number(profile.winnerConditional)) && winnerN > 0 ? Math.sqrt(Number(profile.winnerConditional) * (1 - Number(profile.winnerConditional)) / winnerN) : NaN;
 var totalSE = mk === "w_ou" && Number.isFinite(Number(profile.totalConditional)) && totalN > 0 ? Math.sqrt(Number(profile.totalConditional) * (1 - Number(profile.totalConditional)) / totalN) : NaN;
-var directionSupported = mk === "w_ou" ? Number.isFinite(winnerLower) && winnerLower > .5 + BB_UNIFIED_SIM_CONFIG.probabilityTolerance && Number.isFinite(totalLower) && totalLower > .5 + BB_UNIFIED_SIM_CONFIG.probabilityTolerance && Number.isFinite(cond) && Number(cond) >= window.BB_MIN_WIN_RATE : Number.isFinite(cond) && Number.isFinite(conditionalLower) && conditionalLower > .5 + BB_UNIFIED_SIM_CONFIG.probabilityTolerance && Number.isFinite(Number(selected)) && Number(selected) > Number(opposite || 0);
+/* two legs that must both come are as good as their price: with the honest chance the price rule decides, not 55% for both together (owner's yes of 31 December 2026) */
+var _byPrice = mk === "w_ou" && typeof bbMorePull === "function" && bbMorePull(sim.meta && sim.meta.league, mk) !== null;
+var directionSupported = mk === "w_ou" ? Number.isFinite(winnerLower) && winnerLower > .5 + BB_UNIFIED_SIM_CONFIG.probabilityTolerance && Number.isFinite(totalLower) && totalLower > .5 + BB_UNIFIED_SIM_CONFIG.probabilityTolerance && Number.isFinite(cond) && (_byPrice || Number(cond) >= window.BB_MIN_WIN_RATE) : Number.isFinite(cond) && Number.isFinite(conditionalLower) && conditionalLower > .5 + BB_UNIFIED_SIM_CONFIG.probabilityTolerance && Number.isFinite(Number(selected)) && Number(selected) > Number(opposite || 0);
 p.fullMarketSimulation = {
 version: sim.version,
 marketKey: mk,

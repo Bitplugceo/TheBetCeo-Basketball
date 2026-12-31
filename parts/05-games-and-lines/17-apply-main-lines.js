@@ -260,9 +260,15 @@ var from = mk === "handicap" ? e.hcpFrom : mk === "w_ou" ? w.from : rec; /* each
 p.priceReceipt = bbMakePriceReceipt({ book: from && from.book ? bbReceiptBook(from.book) : bbReceiptBook(e.provider), marketKey: mk, marketId: marketId, specifier: specifier, outcomeId: outcomeId, side: receiptSide, line: ln, price: paid, oppositePrice: opposite, mainLine: mainLine, quoteAt: Number(from && (from.quoteAt || from.book && from.at)) || Number(e.at) || null, sourceRoute: String(e.provider || "line-stash"), eventId: String(e.eventId || ""), reason: reason });
 p.shadowPrice = null; if (paid === null && typeof bbShadowPrice === "function") { try { p.shadowPrice = bbShadowPrice(e, mk, ln, text); } catch (_sp) {} }
 var push = Number(p.pushProbability) || 0, own = p.bbCentreOn !== true && bbStrictFinite(p.bbEvOldWin) ? Number(p.bbEvOldWin) : bbStrictFinite(p.winProbability) ? Number(p.winProbability) / Math.max(1e-9, 1 - push) : NaN;
-n += bbPriceStop(p, own);
+n += bbPriceStop(p, own); bbValueLetter(p, own);
 });
 return n;
+}
+/* Design (owner's yes of 31 December 2026 to the plan): with the honest chance the letter says what the pick is worth at its price and how sure that is, no longer how often it should come: A stays worth
+   its price even at the low end of the chance, B is worth 2% or more, C less. In 11,059 past NBA picks the letters of the bare chance said nothing: A brought back 92.6, B 100.0, C 94.7 of 100 */
+function bbValueLetter(p, own) {
+if (!p || p.bbCentreOn !== true || /^(NO PLAY|NAN|—|)$/i.test(String(p.pick || p.displayPick || "").trim())) return ""; var paid = PriceRule.price(p.paid); if (paid === null || !Number.isFinite(own) || typeof bbSetFinalConfidenceGrade !== "function") return "";
+return bbSetFinalConfidenceGrade(p, bbStrictFinite(p.bbChanceLow) && Number(p.bbChanceLow) * paid > 1 ? "A" : own * paid >= 1.02 ? "B" : "C");
 }
 /* 1: it was a pick, and its price stops it */
 function bbPriceStop(p, own) {

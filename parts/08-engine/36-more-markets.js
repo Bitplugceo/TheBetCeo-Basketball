@@ -64,7 +64,7 @@ if (share !== null) { p.bbCentre = chance; p.bbCentreOn = true; p.bbCentreV = wi
 p.sportyBook = MoreMarkets.book(d.k, row, best, c.e.sbEventId || c.e.eventId) || undefined;
 p.whyPick = "Chance " + pct(chance) + (sure ? ". Last five games: " + sure.form.text + "." : said ? ". Behind it: " + said.A.join(" of ") + " and " + said.B.join(" of ") + " of the last games." : "."); bbMmFinish(p);
 /* LOCKED NOTE #38: chosen by the owner, see LOCKED-NOTES.md. */
-bbSetFinalConfidenceGrade(p, resolveConfidenceGradeFromWinProbability(chance, c.league, d.k, {})); bbApplyGradeGate(p); try { if (typeof window.bbApplyAutoPauseGate === "function") window.bbApplyAutoPauseGate(p, c.league); } catch (_e) { bbGateFailed(p, "auto-pause"); }
+bbSetFinalConfidenceGrade(p, resolveConfidenceGradeFromWinProbability(chance, c.league, d.k, {})); bbValueLetter(p, chance); bbApplyGradeGate(p); try { if (typeof window.bbApplyAutoPauseGate === "function") window.bbApplyAutoPauseGate(p, c.league); } catch (_e) { bbGateFailed(p, "auto-pause"); }
 return p;
 }
 /* Design (owner, 31 Dec 2026): these markets are said round the bookmaker too. Its own chance is what its prices say without its margin; ours moves it only by the share that finished games proved for the

@@ -225,7 +225,7 @@ Behaviour test: `tests/order2.test.mjs`
 
 **#38 A pick of the markets without a box follows the same table of letters as all others**  
 Before: A from 75% and B from 65% in the special markets, other steps in the main table: one letter had two meanings on one screen.  
-Now: Owner's order of 29 December 2026: these markets ask the main table: A from 65%, B from 58%, below that C, and like everywhere an A shows as B until the chances of that market are proven. Since 30 December 2026 the learner keeps their results, so that proof can come. Only basketball has these markets.  
+Now: Owner's order of 29 December 2026: these markets ask the main table: A from 65%, B from 58%, below that C, and like everywhere an A shows as B until the chances of that market are proven. Since 30 December 2026 the learner keeps their results, so that proof can come. Only basketball has these markets. Since her yes to the plan of 31 December 2026 the letter of every pick with the honest chance (switch "centre") says value for the price: A stays worth its price even at the low end of the chance, B is worth 2% or more, C less; with the switch off the table above counts.  
 Where: `index.html`  
 Behaviour test: `tests/bb-page-specials.test.mjs`
 

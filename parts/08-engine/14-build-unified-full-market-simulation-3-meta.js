@@ -8,6 +8,7 @@ var empirical = paramSources.some(function(x) {
 return x && x.source === "verified forecast-error ledger";
 });
 var meta = {
+league: league,
 version: BB_UNIFIED_SIM_CONFIG.version,
 simulations: n,
 validSimulations: samples.ft.length,
