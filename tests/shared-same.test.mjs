@@ -1,4 +1,4 @@
-/* LOCKED NOTE #95 (LOCKED #95): fixed for good, see LOCKED-NOTES.md. */
+/* LOCKED NOTE #97 (LOCKED #97): fixed for good, see LOCKED-NOTES.md. */
 /* The files in shared/ that several engines use hold the same text in every engine. This list of their fingerprints is the same in all five engines:
    whoever changes one of these files changes it in every engine that has it, and this list in all five. node tests/shared-same.test.mjs --show prints the new list. */
 import fs from "node:fs"; import { createHash } from "node:crypto";
