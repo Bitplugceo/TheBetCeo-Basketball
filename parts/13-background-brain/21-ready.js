@@ -149,7 +149,9 @@ window.matchListKnown = function (league) {
     return { value: String(r.eventId), home: r.homeTeam || "", away: r.awayTeam || "", text: formatFixtureTime(new Date(Number(r.eventDateMs)).toISOString()) + " — " + (r.homeTeam || "") + " vs " + (r.awayTeam || "") };
   });
 };
-window.bbReady = { state: st, pull: pull, joined: joined, extra: extra, bookOf: bookOf, keepBooks: keepBooks };
+/* when a team of a ready game plays another game before it; 0 = not known or none */
+function playsFirst(id) { var r = st.rows.find(function (x) { return String(x.id) === String(id); }); return Number(r && r.playsFirst) || 0; }
+window.bbReady = { state: st, playsFirst: playsFirst, pull: pull, joined: joined, extra: extra, bookOf: bookOf, keepBooks: keepBooks };
 setTimeout(function () { pull(true); }, 3000);
 setInterval(function () { if (!document.hidden) pull(false); }, EVERY_MS);
 document.addEventListener("visibilitychange", function () { if (!document.hidden) pull(false); });

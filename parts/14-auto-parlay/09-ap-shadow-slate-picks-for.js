@@ -18,6 +18,9 @@ function apRowUsable(b, now) {
   if (b.shadowSlate === true && !apShadowHasLine(b)) return false;
   var at = Number(b.eventDateMs) || Date.parse(String(b.eventDate || "")), made = Number(b.capturedAtMs) || Date.parse(String(b.capturedAt || ""));
   if (!(at > now && made > 0 && made < at && now - made >= 0 && now - made <= AP_READY_AGE)) return false;
+  /* Design: a team that has played another game since this was made has other last ten games now: it is predicted again, however young this one is */
+  var first = Number(b.playsFirst) || (b.shadowSlate === true && window.bbReady && window.bbReady.playsFirst ? window.bbReady.playsFirst(b.id) : 0);
+  if (first > 0 && first < at && first + 2.5 * 36e5 > made && first + 2.5 * 36e5 <= now) return false;
   /* Design: a prediction made in the other mode, or before this rule, is not shown; the game is predicted again */
   if (b.rule !== engineRule.tag()) return false;
   if (b.eventDateVerified !== true || b.eventIdentityVerified !== true || b.homeAwayReversedWarning === true) return false;

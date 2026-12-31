@@ -179,6 +179,15 @@ function moneyHtml() {
   var f = window.bbTeamRatings && window.bbTeamRatings.state && window.bbTeamRatings.state.file, m = f && f.money; if (!m) return "";
   return '<div style="margin-top:5px"><b>Profit at the prices really offered</b>: ' + (m.n ? "100 on each of " + esc(m.n) + " played picks with a recorded price (average " + Number(m.odds).toFixed(2) + ") brought back " + Number(m.back).toFixed(1) + (m.se > 0 ? " ±" + Number(m.se).toFixed(1) : "") + (m.games < 300 ? ". Too few games to believe it yet (" + esc(m.games) + " of 300)." : ".") : "no played pick with a recorded price yet.") + "</div>";
 }
+/* the quiet tests of tools/signals-job.mjs: counts only, they change no pick */
+function shadowHtml() {
+  var f = window.bbTeamRatings && window.bbTeamRatings.state && window.bbTeamRatings.state.file, s = f && f.shadow; if (!s) return "";
+  var n = function (v) { return typeof v === "number" && isFinite(v) ? v.toLocaleString() : "NaN"; }, line = function (a, b) { return '<div style="margin-top:4px"><b>' + esc(a) + "</b>: " + esc(b) + "</div>"; }, E = s.early || {}, C = s.college;
+  return '<details data-evk="quiet" style="margin-top:6px"><summary style="cursor:pointer;font-size:12px"><b>Quiet tests (they change no pick)</b></summary><div style="font-size:11px;margin-top:3px">' +
+    line("First lines against our ratings", n(E.claims) + " cases with value so far. NBA full-game total: " + ((E.main || []).filter(function (m) { return m[2]; }).map(function (m) { return m[0] + " at " + m[1] + " " + n(m[2]) + " of " + n(s.need) + ", against the last price " + (typeof m[4] === "number" ? (m[4] > 0 ? "+" : "") + (100 * m[4]).toFixed(1) + "%" : "NaN"); }).join("; ") || "0 of " + n(s.need)) + ". " + ((E.proven || []).length ? "Proven, waiting for your word: " + E.proven.length + "." : "Nothing proven yet.")) +
+    (C ? line("College games, big school against small", n(C.n) + " found. The winning margin falls " + n(C.spread) + " points wide of the line there, " + n(C.rest) + " in other college games. The favourite beat the line in " + n(C.covers) + "% of them.") : "") +
+    (s.leagues || []).map(function (l) { return line(l[0] + ", " + n(l[1]) + " games", ""  ) + (l[2] || []).map(function (q) { return "<div>" + esc(q[0]) + ": <b>" + esc(q[1]) + "</b></div>"; }).join(""); }).join("") + "</div></details>";
+}
 var MARKET_NAME = { ft: "Full game", h1: "1st half", h2: "2nd half", q1: "1st quarter", q2: "2nd quarter", q3: "3rd quarter", q4: "4th quarter", team_a: "Team A total", team_b: "Team B total", h1_team_a: "Team A 1st half", h1_team_b: "Team B 1st half", q1_team_a: "Team A 1st quarter", q1_team_b: "Team B 1st quarter", handicap: "Handicap" };
 function honestHtml(r) {
   var reg = window.bbEvPromotions && window.bbEvPromotions.state && window.bbEvPromotions.state.registry, h = reg && reg.honest || r && r.honest;

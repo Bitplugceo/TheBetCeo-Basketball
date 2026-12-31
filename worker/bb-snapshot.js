@@ -7,7 +7,10 @@ export const BBS_MARKETS = ["219", "223", "225", "68", "90", "227", "228", "69",
 /* Design (owner's orders of 30 and 31 Dec 2026: "All those markets are on sportybet"): the markets without a box of their own, under the numbers of SportyBet's own menu. They are asked for in the same question as the
    others, so no read is added. An answer to the longer question that is no list, or that lacks the usual markets, sets it off for a day and the short question is asked again. At most three lines of each are kept. */
 export const BBS_MORE = ["292", "303", "66", "88", "849", "964", "1199", "1174", "1178", "1175", "900961", "900974", "900976", "900977"], BBS_MORE_LINES = 3, BBS_MORE_OFF_MS = 24 * 3600e3;
-export const bbsMoreOn = (meta, now) => !(meta && now - (Number(meta.moreOffAt) || 0) < BBS_MORE_OFF_MS);
+/* The owner's rule "If fetching breaks, stop and restore first": the longer question went live on 31 Dec 2026 at 00:29 UTC and SportyBet refused all four reads after it, so the question of before is asked again.
+   Whether the longer one was the reason is not proven; it comes back only on the owner's word. */
+export const BBS_LONG = false;
+export const bbsMoreOn = (meta, now, long = BBS_LONG) => long === true && !(meta && now - (Number(meta.moreOffAt) || 0) < BBS_MORE_OFF_MS);
 export const BBS_PAGE = 100;
 /* Design (owner's order of 29 Dec 2026): every page is read again after 30 minutes. One page is asked for at a time, 10 minutes apart, so three pages are new within 30 minutes and, with a refusal in between, within the hour. A page stays until its next turn, also after a refusal; after refusals in a row the wait is 30 minutes at most. */
 export const BBS_GAP_MS = 10 * 60e3, BBS_RENEW_MS = 30 * 60e3;
@@ -175,7 +178,7 @@ export async function bbsRefresh(env, deps, now) {
   if ((meta.dayCount || 0) >= BBS_DAILY_CAP) return { ok: true, job: null, why: "daily_cap", at: snap && snap.at || null };
   const headers = meta.liftedAt ? "tennis" : "kept";
   meta.lastAt = now; meta.lastPage = page; const soon = page === BBS_SOON, hours = Number(meta.soon && meta.soon.h) || BBS_SOON_H;
-  const wide = bbsMoreOn(meta, now); let out; try { out = await deps.fetchPage(page, size, { headers, hours, more: wide }); } catch (e) { out = { status: 0, error: String(e && e.message || e) }; }
+  const wide = bbsMoreOn(meta, now, deps.long); let out; try { out = await deps.fetchPage(page, size, { headers, hours, more: wide }); } catch (e) { out = { status: 0, error: String(e && e.message || e) }; }
   if (out && out.gateWait) { meta.lastGateWait = { at: now, why: out.gateWait }; if (out.retryAfterMs > 0) meta.pausedUntil = Math.max(Number(meta.pausedUntil) || 0, now + Math.min(BBS_PAUSE_MAX_MS, out.retryAfterMs)); await put("meta.json", meta); return { ok: false, job: "snapshot", page, error: "gate_" + out.gateWait, waited: true }; }
   meta.dayCount = (meta.dayCount || 0) + 1; meta.headers = headers; meta.turn = ((Number(meta.turn) || 0) + 1) % 3;
   let body = null; try { body = out && out.text ? JSON.parse(out.text) : null; } catch (_e) { body = null; }

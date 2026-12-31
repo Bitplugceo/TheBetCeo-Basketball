@@ -23,7 +23,7 @@ const between = (t, a, b) => { const i = t.indexOf(a), j = t.indexOf(b, i); if (
     game("waiting", 3, [{ pick: "OVER 1" }]),
     game("recent", 1, [{ pick: "OVER 1" }]),
   ];
-  const ctx = { window: { __bbALState: { batches } }, automationTiles: () => "", Date };
+  const ctx = { window: { __bbALState: { batches } }, automationTiles: () => "", LearnerHonest: { html: () => "", brain: () => null }, Date };
   vm.createContext(ctx);
   const out = vm.runInContext(src + "\nglance();", ctx);
   ok(out.includes("Waiting for results</span><b>1 game</b>"), "262 tile counts only the game still waiting", out);

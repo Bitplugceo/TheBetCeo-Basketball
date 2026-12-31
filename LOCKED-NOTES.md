@@ -79,9 +79,9 @@ Now: The look is the same. A bigger area around each button reacts, as far as th
 Where: `index.html`  
 Behaviour test: `tests/touch-area-page.test.mjs`
 
-**#14 Last 5 games: a backtest that can be asked again**  
-Before: The engine works with the last five games. Only the number was tested with five, never the 60% rule.  
-Now: The run "window" of the backtest plays all stored past games with the last five only, for the number and for the 60% rule, at the bookmakers' stored lines and at a stand-in line, beside the same picks with the form not asked. It only reads and changes no prediction. Asked by the owner on 27 December 2026 for basketball; on 31 December 2026 she ordered last 5 only with zero trace of the old window, superseding every wider way this run once compared.  
+**#14 Last 5 or last 10 games: a backtest that can be asked again**  
+Before: The engine works with the last ten games. Only the number was tested with five, never the 60% rule.  
+Now: The run "window" of the backtest plays all stored past games with ten and with five, for the number and for the 60% rule, at the bookmakers' stored lines and at a stand-in line. It only reads and changes no prediction. Asked by the owner on 27 December 2026 for basketball; the other engines, football apart, have the test of all settings, which also tries other numbers of games.  
 Where: `tools/window-job.mjs`  
 Behaviour test: `tests/bb-window.test.mjs`
 
@@ -105,7 +105,7 @@ Behaviour test: `tests/bb-page-games-used.test.mjs`
 
 **#18 A team with fewer than ten games of this season says how many it has**  
 Before: NBA, college and G League showed 0/10 or "no data" early in the season, also when a team had played six games.  
-Now: Owner's order of 27 December 2026: "Yes, fix them all, then relock and push to main". The box and the status say the real number, such as 6/10, and that there is no play until ten. Only in basketball: the last five games of the other engines run on over the end of a season.  
+Now: Owner's order of 27 December 2026: "Yes, fix them all, then relock and push to main". The box and the status say the real number, such as 6/10, and that there is no play until ten. Only in basketball: the last ten games of the other engines run on over the end of a season.  
 Where: `index.html`  
 Behaviour test: `tests/bb-page-games-used.test.mjs`
 
@@ -117,7 +117,7 @@ Behaviour test: `tests/bb-page-games-used.test.mjs`
 
 **#20 A box never calls the games of an earlier season verified**  
 Before: The box said 10/10 VERIFIED while some of the ten games were from an earlier season.  
-Now: Owner's order of 27 December 2026: "Yes, fix them all, then relock and push to main". The box says "6/10 THIS SEASON + 4 OLDER", and the list of used games marks the older ones. In basketball the home and away boxes hold games of this season only. Which games count did not change: ice hockey, American football and baseball use the last five over the end of a season on purpose. Tennis has no seasons, and football's winter breaks are too long to tell a season by them.  
+Now: Owner's order of 27 December 2026: "Yes, fix them all, then relock and push to main". The box says "6/10 THIS SEASON + 4 OLDER", and the list of used games marks the older ones. In basketball the home and away boxes hold games of this season only. Which games count did not change: ice hockey, American football and baseball use the last ten over the end of a season on purpose. Tennis has no seasons, and football's winter breaks are too long to tell a season by them.  
 Where: `index.html`  
 Behaviour test: `tests/bb-page-games-used.test.mjs`
 
@@ -129,7 +129,7 @@ Behaviour test: `tests/bb-page-games-used.test.mjs`
 
 **#22 Rest days count the games of every competition**  
 Before: A cup or European game the day before was not seen, so a team counted as rested.  
-Now: Owner's order of 27 December 2026: "Yes, fix them all, then relock and push to main". The last game in any competition sets the rest days. It never enters the last five. In ice hockey the rest days are only kept for study. The formulas of baseball, tennis and football use no rest days, and American football's teams play in one competition only.  
+Now: Owner's order of 27 December 2026: "Yes, fix them all, then relock and push to main". The last game in any competition sets the rest days. It never enters the last ten. In ice hockey the rest days are only kept for study. The formulas of baseball, tennis and football use no rest days, and American football's teams play in one competition only.  
 Where: `index.html`  
 Behaviour test: `tests/bb-page-games-used.test.mjs`
 
@@ -177,7 +177,7 @@ Behaviour test: `tests/order2.test.mjs`
 
 **#30 The recent form counts games of this season and the last one, nothing older**  
 Before: Asked for all engines.  
-Now: Owner's order of 29 December 2026: "Anything older than last season should be counted out but if it's still within the range of this current season and last then it's acceptable". One shared rule in all engines: a game of the last twelve months always counts, one older than two years never, and between them the breaks between seasons are counted (tennis: calendar years). The meetings of the two teams have their own rule, and the team ratings weigh old games down by themselves. Basketball is stricter by an older order (notes an older note and #18): its last five are of this season only.  
+Now: Owner's order of 29 December 2026: "Anything older than last season should be counted out but if it's still within the range of this current season and last then it's acceptable". One shared rule in all engines: a game of the last twelve months always counts, one older than two years never, and between them the breaks between seasons are counted (tennis: calendar years). The meetings of the two teams have their own rule, and the team ratings weigh old games down by themselves. Basketball is stricter by an older order (notes an older note and #18): its last ten are of this season only.  
 Where: `index.html`  
 Behaviour test: `tests/order2.test.mjs`
 
@@ -358,7 +358,7 @@ Before: The review could not prove it; the owner ordered on 29 December 2026 to 
 Now: Measured on the live app on 29 December 2026: an empty league 2.2 seconds, leagues with games 4.6 and 6.1 seconds; the second time 0.02 seconds for all.  
 Where: `index.html`
 
-**#64 Looked into, no fault: the last five weighed by the opponent**  
+**#64 Looked into, no fault: the last ten weighed by the opponent**  
 Before: The review could not prove it; the owner ordered on 29 December 2026 to prove it one way or the other.  
 Now: Counted on 25,000 past games. Totals: NBA first line 54.2% against 51.7%, last line 46.7% against 49.0%; men's college handicap 51.8% against 53.0%. It helps here and harms there; the owner's 60% rule stays as it is.  
 Where: `shared/one-rule.js`
@@ -540,8 +540,14 @@ Now: Owner's order of 30 December 2026: "I wand it to show the Ev settings too" 
 Where: `index.html`  
 Behaviour test: `tests/slip-mix.test.mjs`
 
-**#95 All six engines stripped to last 5 only (owner, 31 Dec 2026)**  
-Before: Form, meetings and inputs used a wider window in places.  
-Now: Every engine uses last 5 only: form, meetings, inputs, gates and presentation. Zero trace of the old window anywhere. Locked rules stay.  
-Where: `shared/one-rule.js`  
-Behaviour test: `tests/shared-same.test.mjs`
+**#95 What the learners really did stands on top of the Learning page (owner, 31 Dec 2026)**  
+Before: The page counted the live changes in one of its boxes; what the last change was had to be looked up in the logs further down.  
+Now: Owner's order of 31 December 2026 ("fix / implement everything 100%", Part 13 of the owner's document): the first lines of the Learning page say whether anything learned plays now (TESTING, LIVE or OFF), how many learned changes are applied, and the last one with its day and its number of games. The count is the same as in the box below. Nothing is rounded up: 0 stays 0, a day or a number that was not recorded is said to be so, a count that could not be read is NaN. It shows only; no learner changes anything it did not change before. The same text in all six engines (shared/learner-honest.js).  
+Where: `index.html`  
+Behaviour test: `tests/learner-honest.test.mjs`
+
+**#96 Early lines, college mismatches, pace and efficiency, referees and travel are tested in the shadow only (owner, 31 Dec 2026)**  
+Before: None of these was measured; whether they would help was a matter of belief.  
+Now: Owner's order of 31 December 2026 ("NCAA mismatch shadow first; advanced stats NBA/WNBA first; referees/travel measure only; early totals and ratings in shadow"): tools/signals-job.mjs measures them once a day out of what is stored already and ESPN's box scores, and asks no bookmaker anything. A first line is written down before the game and never changed; it counts only with both real prices. Each league, market, side and bookmaker is a cell of its own and needs 1,146 claims, 1% or more against the last price in both halves of the time, before it may be shown to the owner, who alone switches it on. The college detector writes a receipt and changes nothing. The questions about pace, referees, travel and arenas were fixed before the first look; checks that must find nothing stand beside them. No number, grade, pick, slip or learner reads any of it; the Learning page shows the counts.  
+Where: `tools/signals-job.mjs`  
+Behaviour test: `tests/shadow-tests.test.mjs`

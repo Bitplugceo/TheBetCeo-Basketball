@@ -82,6 +82,8 @@ export async function addMoney(store, now, next, say = console.log) {
   try { const base = await store.json("evidence/v1/" + require("./evidence-job.js").engineUser() + "/base.json.gz"), rows = E.flatten(Object.values((base && base.batches) || {})), bets = playedBets(rows), days = await readDays(store, LH_PREFIX, bets, now), rule = priceRule(bets, days, (b) => LINE_ID[b.k]); next.money = moneyOf(bets, days, (b) => LINE_ID[b.k]); say(tellMoney(next.money)); say((rule.proven ? "::warning::" : "") + tellRule(rule)); const L = lab(playedBets(rows, true), days, (b) => LINE_ID[b.k]); next.levels = L; tellLab(L).forEach((x) => say(x)); return true; }
   catch (e) { say("::error::The profit at real prices could not be counted: " + String(e && e.message || e)); process.exitCode = 1; return false; }
 }
+/* the counts of the shadow tests (tools/signals-job.mjs) go along to the Learning page; they touch no rating, no game and no pick, and without them everything else goes on */
+export async function addShadow(store, now, next, say = console.log) { try { const s = await store.json("bb-shadow/v1/summary.json.gz"); if (s && s.page && now - s.at < 8 * 864e5) { next.shadow = s.page; return true; } } catch (e) { say("::warning::The shadow tests could not be read: " + String(e && e.message || e)); } return false; }
 async function run() {
   const now = Date.now(), WRITE = process.argv.includes("--write"), store = openStore(), index = await store.json(SS_PREFIX + "index.json"); if (!index) throw new Error("no past seasons are stored yet");
   const list = Object.entries(index.leagues).filter((x) => x[1].games >= 30).sort((x, y) => y[1].games - x[1].games).map((x) => x[0]), N = 4, sum = {}, best = new Map(), leagues = {}, bad = [], level = []; let saved = 0;
@@ -103,7 +105,7 @@ async function run() {
   console.log("Running seasons the app's own list does not have: " + gone.length + " leagues with " + gone.reduce((a, x) => a + x.games, 0) + " games to come" + (gone.length ? ": " + gone.slice(0, 20).map((x) => x.key + " " + x.sids.join("/") + " (" + x.games + ")").join(", ") : "") + ". Competitions with games to come that the app does not know at all: " + foreign.length + ".");
   if (!markets.ft || !markets.ft.n2) throw new Error("no full-game past game since July 2025 could be judged; nothing is stored");
   if (!(markets.ft.ratings2 < markets.ft.formula2)) throw new Error("the ratings are no longer nearer than the live formula on the past games; nothing is stored");
-  await addMoney(store, now, next);
+  await addMoney(store, now, next); await addShadow(store, now, next);
   if (WRITE) { await store.save(SS_PREFIX + "rated.json.gz", rated); await store.save(SS_PREFIX + "next.json.gz", next); } console.log(WRITE ? "Stored for the learner and the app." : "Nothing was stored.");
   if (bad.length) { console.log("::error::Ratings: " + bad.length + " competitions could not be rated: " + bad.slice(0, 5).join(", ")); process.exitCode = 1; }
 }

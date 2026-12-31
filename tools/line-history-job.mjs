@@ -4,7 +4,7 @@
    CF_TOKEN=... CF_ACC=... node tools/line-history-job.mjs            -> only shows what it would do
    CF_TOKEN=... CF_ACC=... node tools/line-history-job.mjs --write    -> stores the day files and deletes the folded pieces */
 import zlib from "zlib"; import { fileURLToPath } from "url"; import path from "path";
-import { BOOKS_PREFIX, booksHealth, crossed } from "../worker/books.js"; import { LH_PREFIX, LH_MAIN, LH_CLOSED, LH_NO_PRICE } from "../worker/bb-line-history.js";
+import { BOOKS_PREFIX, booksHealth, crossed } from "../worker/books.js"; import { BBS_MORE, bbsMoreOn } from "../worker/bb-snapshot.js"; import { LH_PREFIX, LH_MAIN, LH_CLOSED, LH_NO_PRICE } from "../worker/bb-line-history.js";
 /* the marks of the three bookmakers in the day files. Days before 31 December 2026 also hold lines under another mark; they stay as they are */
 export const LINE_BOOKS = { sb: "SportyBet", bb: "Bangbet", sp: "Superbet" };
 
@@ -122,7 +122,13 @@ export async function sportyHealth(read, now) {
   const pages = [...new Set(log.map((x) => x.page))].sort().map((p) => "page " + p + " " + share(log.filter((x) => x.page === p))), wait = log.map((x, i) => [x, i ? (x.at - log[i - 1].at) / 60e3 : null]).filter((x) => x[1] !== null), after = (a, b) => share(wait.filter((x) => x[1] >= a && x[1] < b).map((x) => x[0]));
   return ["SportyBet list: asked " + ago(m.lastAt) + ", last answer " + ago(m.lastOkAt) + ", " + (m.dayCount || 0) + " reads on " + m.day + ", " + (i.n || 0) + " games on " + (i.pages || 0) + " pages; last error " + (m.lastErr || "none") + ", refused " + (m.limitedTotal || 0) + " times" + (Number(m.pausedUntil) > now ? ", paused for " + Math.round((m.pausedUntil - now) / 60e3) + " more min" : "") + "; answered " + share(log) + " of its last reads (" + pages.join(", ") + "; asked again after up to 15 min " + after(0, 15.5) + ", after up to 1 h " + after(15.5, 61) + ", later " + after(61, 1e9) + ").",
     "SportyBet aimed reads (the games starting soon): " + (m.soon ? (m.soon.unknown ? "NOT understood, the answer was kept as page 1" : "window " + m.soon.h + " h, " + m.soon.n + " games") + ", " + ago(m.soon.at) : "none yet") + "; turn " + (m.turn === undefined ? "none" : m.turn),
-    "SportyBet reads: " + log.slice(-40).map((x) => new Date(x.at).toISOString().slice(5, 16) + " page " + x.page + " " + (x.error || x.limited ? "FAILED " + (x.error || "limit") : x.rows + " games")).join(" | ")];
+    "SportyBet reads: " + log.slice(-40).map((x) => new Date(x.at).toISOString().slice(5, 16) + " page " + x.page + " " + (x.error || x.limited ? "FAILED " + (x.error || "limit") : x.rows + " games" + (x.more >= 0 && x.more !== null ? " (" + x.more + " with a newer market)" : ""))).join(" | "),
+    /* the newer markets come in the same question; when SportyBet does not take the longer one, only the usual ones are asked for a day */
+    "SportyBet newer markets: " + (bbsMoreOn(m, now) ? "asked" : "NOT asked" + (m.moreOffAt ? " since " + ago(m.moreOffAt) : ", only the usual ones")) + "; games that have them, by market: " + (await moreCounts(get, i))];
+}
+export async function moreCounts(get, index) {
+  const by = {}; for (let p = 1; p <= (Number(index.pages) || 0); p++) { const x = await get("bb-sb-snapshot/v1/" + (index.gen || "") + "list-" + p + ".json"); for (const e of (x && x.events) || []) for (const id of new Set((e.markets || []).map((k) => String(k.id)))) if (BBS_MORE.includes(id)) by[id] = (by[id] || 0) + 1; }
+  return BBS_MORE.map((id) => id + " " + (by[id] || 0)).join(", ");
 }
 /* Is a part of the recorder silent? Bangbet is read at nearly every run, the score lists only every two hours, so an hour without one is normal. */
 export function silent(state, books, now) {
