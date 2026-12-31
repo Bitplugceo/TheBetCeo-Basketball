@@ -317,6 +317,13 @@ async function main() {
     console.log("  Said and came in steps: " + ex.bins.map(b => pc(b.said) + " -> " + pc(b.came) + " (" + b.n + ")").join(" | "));
     ex.alarms.forEach(a => console.log("::warning::EXAM ALARM " + a.kind + " " + a.market + ": " + a.why));
   }
+  const ce = report.centre;
+  if (ce) {
+    const k = (n, x) => x.n && console.log("  " + n + ": " + x.n + " lines of " + x.games + " games, said " + pc(x.called) + ", came " + pc(x.won) + " (gap " + pc(x.gap) + " +-" + pc(x.gapSe) + "); error score " + x.score + ", bookmaker's own chance " + x.fairScore + " (" + x.vsFair + " +-" + x.vsFairSe + "); the chance shown until now said " + pc(x.oldCalled) + ", error score " + x.oldScore + " (" + x.vsOld + " +-" + x.vsOldSe + "). Steps: " + x.bins.map(b => pc(b.called) + " -> " + pc(b.won) + " (" + b.n + ")").join(" | "));
+    console.log("CENTRE " + ce.v + (ce.hold ? " ON HOLD: " + ce.hold : "") + ", the better number pulled to the line, judged with what was known the day before:"); k("since " + new Date(ce.sinceMs).toISOString().slice(0, 16), ce.test); k("before", ce.before);
+    console.log("  Results inside the 80% range: " + pc(ce.inRange) + ". Mix (share of the ratings: miss): " + JSON.stringify(ce.mix)); console.log("  By market (lines; miss of line, last five, ratings, better number, pulled): " + Object.keys(ce.miss).map(m => { const x = ce.miss[m]; return m + " " + [x.n, x.line, x.own, x.ratings, x.number, x.pulled].join(" "); }).join(" | "));
+    console.log("  Share proven (+-): " + Object.keys(ce.params.trust).filter(m => !/\|/.test(m)).map(m => m + " " + ce.params.trust[m] + (ce.params.se[m] ? " +-" + ce.params.se[m] : "")).join(", ")); console.log("  Spread: " + JSON.stringify(Object.fromEntries(Object.entries(ce.params.spread).filter(e => !/\|/.test(e[0]))))); console.log("  Tenths (lines, low, said, high, came): " + ce.tenths.map(t => t.join(" ")).join(" | "));
+  }
   if (!rt) console.log("Team ratings: none could be read in this run, so they were not judged.");
   else {
     const said = (name, x) => x.n ? name + ": " + x.n + " lines of " + x.games + " games, error score " + x.score + " (bookmaker's own chance " + x.fairScore + ", " + x.vsFair + " +-" + x.vsFairSe + "; against the live formula's honest chance on " + x.formulaN + " of them " + x.vsFormula + " +-" + x.vsFormulaSe + "). Picks from a chance of " + x.picks.filter(b => b.n).map(b => b.bar + ": " + pc(b.won) + " of " + b.n + " won, called " + pc(b.called)).join("; ") : name + ": none yet";

@@ -54,10 +54,13 @@
     });
     var promo = opts.advancePromotions === false ? null : advancePromotions(prevReg, experiments, rows, { nowMs: nowMs, tests: tests, past: opts.past });
     var honest = honestReport(rows, prevReg && prevReg.honest, nowMs), honestChange = honest.changed;
+    linkRates(rows, opts.rated);
+    var centre = centreReport(rows, prevReg && prevReg.centre, nowMs);
     var exam = examReport(rows, honest.judged, prevReg && prevReg.exam, nowMs);
     delete honest.changed; delete honest.judged;
     if (promo) {
       promo.registry.honest = { v: honest.v, state: honest.state, sinceMs: honest.sinceMs, liveSinceMs: honest.liveSinceMs, needs: honest.needs, test: honest.test, params: honest.params, history: honest.history };
+      promo.registry.centre = { v: centre.v, sinceMs: centre.sinceMs, hold: centre.hold, params: centre.params };
       promo.registry.exam = { v: exam.v, atMs: exam.atMs, alarms: exam.alarms, worse: exam.worse };
       if (honestChange) promo.changes.push(honestChange);
     }
@@ -98,6 +101,7 @@
       calibration: calibrationLab(rows),
       honest: honest,
       exam: exam,
+      centre: centre,
       ratings: ratings,
       noPlay: noPlayLab(rows),
       shadowVeto: shadowVetoLab(rows),
@@ -160,6 +164,7 @@
     freshDiffs: freshDiffs, controlRepeatedTesting: controlRepeatedTesting, decisionType: decisionType, thresholdEligible: thresholdEligible, decisionView: decisionView, policyMetrics: policyMetrics,
     fingerprintOf: fingerprintOf, settingFp: settingFp, hash32: hash32,
     RATED: RATED, RATED_ID: RATED_ID, RATED_POLICY: RATED_POLICY, ratedNumbers: function (x) { return ratedNumbers(soundRate(x)); }, ratedRow: ratedRow, ratedGame: ratedGame, ratedReport: ratedReport, codeId: codeId,
+    CENTRE_VERSION: CENTRE_VERSION, CENTRE: CENTRE, betterShifts: betterShifts, centreChance: centreChance, centrePair: centrePair, centreWalk: centreWalk, centreRow: centreRow, centreReport: centreReport,
     EXAM_POLICY: EXAM_POLICY, examRows: examRows, examBlock: examBlock, examReport: examReport,
     HONEST_VERSION: HONEST_VERSION, HONEST_SPREAD: HONEST_SPREAD, HONEST_POLICY: HONEST_POLICY, honestSide: honestSide, honestPair: honestPair, honestRow: honestRow, honestRows: honestRows, honestChance: honestChance, honestTrust: honestTrust, honestWalk: honestWalk, honestScore: honestScore, honestMean: honestMean, honestReport: honestReport,
     runAll: runAll

@@ -67,7 +67,7 @@
   function honestSide(side, edge) { return side === "OVER" || side === "TEAM_A" ? 1 : side === "UNDER" || side === "TEAM_B" ? -1 : edge > 0 ? 1 : edge < 0 ? -1 : 0; }
   function honestRow(r) {
     if (!(HONEST_SPREAD[r.market] > 0) || r.line === null || r.edge === null || !r.gateOk || !r.decisionOk || !isMs(r.capturedAtMs)) return null;
-    var margin = r.market === "handicap", main = r.buffer ? r.buffer.mainLine : r.line, edge = r.buffer ? r.buffer.mainEdge : r.edge, type = decisionType(r), side = honestSide(r.side, edge);
+    var margin = r.market === "handicap", main = r.buffer ? r.buffer.mainLine : r.line, edge = (r.buffer ? r.buffer.mainEdge : r.edge) - (r.better || 0), /* the edge of the last-five number alone */ type = decisionType(r), side = honestSide(r.side, edge);
     if (!side) return null;
     var miss = r.actual === null ? null : margin ? r.actual + main : r.actual - main, off = r.actual === null ? null : side * (margin ? r.actual + r.line : r.actual - r.line);
     return { key: r.key, game: r.eventKey, league: r.league, market: r.market, type: type, play: type === "PLAY", from: r.capturedAtMs, known: r.eventMs + COMPLETION_BOUND_MS, at: r.eventMs,
