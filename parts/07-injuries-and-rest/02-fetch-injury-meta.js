@@ -24,7 +24,7 @@ return String(name || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLow
 /* In how many of the loaded games a missing player was on the court. The team's average already lacks him in the other games.
 null when this is not known: too few box scores, or a player without a number who is in none of them. */
 function bbPlayerGames(athlete, onCourt) {
-const games = Array.isArray(onCourt) ? onCourt : [], known = games.filter(Array.isArray);
+const games = (Array.isArray(onCourt) ? onCourt : []).slice(0, 5), known = games.filter(Array.isArray);
 if (!known.length || known.length * 2 < games.length) return null;
 const id = String(athlete?.id || (/\/id\/(\d+)/.exec(JSON.stringify(athlete?.links || [])) || [])[1] || "");
 const name = bbPlayerNameKey(athlete?.displayName || athlete?.fullName);
@@ -107,9 +107,9 @@ const tag = isOut ? "OUT" : "DTD";
 if (isOut) result.outCount++;
 if (isDTD) result.dtdCount++;
 const inGames = bbPlayerGames(athlete, onCourt);
-const share10 = inGames ? inGames.share : 1;
+const share5 = inGames ? inGames.share : 1;
 const gamesText = inGames ? `, played ${inGames.played} of the last ${inGames.of}` : "";
-if (isOut) outShare += share10;
+if (isOut) outShare += share5;
 let ppg = 0;
 for (const cat of athlete?.statistics?.splits?.categories || []) {
 for (const stat of cat.stats || []) {
@@ -122,7 +122,7 @@ if (ppg <= 0 || !Number.isFinite(avgPPG)) {
 result.unknownImpactCount++;
 const _posAbbr = String(athlete?.position?.abbreviation || "").toUpperCase();
 const _posImpactMult = _posAbbr === "C" ? 1.3 : _posAbbr === "PF" || _posAbbr === "F" ? 1.15 : _posAbbr === "SF" ? 1.05 : _posAbbr === "SG" || _posAbbr === "G" ? .95 : _posAbbr === "PG" ? .9 : 1;
-const unknownPenalty = (isOut ? .02 : .01) * _posImpactMult * share10;
+const unknownPenalty = (isOut ? .02 : .01) * _posImpactMult * share5;
 totalReduction += unknownPenalty;
 if (isDTD) {
 result.minutesUnknownDTD = true;
@@ -147,7 +147,7 @@ if (!(avgMinutes > 0)) avgMinutes = parseFloat(stat.value) || 0;
 const minutesFactor = avgMinutes > 0 ? clampNumber(avgMinutes / 30, .5, 1.3) : 1;
 const _posAbbrKnown = String(athlete?.position?.abbreviation || "").toUpperCase();
 const _posKnownMult = _posAbbrKnown === "C" ? 1.2 : _posAbbrKnown === "PF" || _posAbbrKnown === "F" ? 1.1 : _posAbbrKnown === "SF" ? 1.05 : _posAbbrKnown === "SG" || _posAbbrKnown === "G" ? .95 : _posAbbrKnown === "PG" ? .9 : 1;
-const impact = Math.min((isOut ? share * .65 : share * .3) * minutesFactor * _posKnownMult, .25) * share10;
+const impact = Math.min((isOut ? share * .65 : share * .3) * minutesFactor * _posKnownMult, .25) * share5;
 totalReduction += impact;
 if (isDTD && !(avgMinutes > 0)) {
 result.minutesUnknownDTD = true;

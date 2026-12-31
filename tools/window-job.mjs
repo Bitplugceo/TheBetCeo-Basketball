@@ -13,7 +13,7 @@ export const FIVE = Object.assign({}, LIVE, { window: 5 }), SEVEN = Object.assig
 export const ASKED = { ft: ["full game total", 0, "total", [0, 3, 6]], margin: ["handicap", 0, "margin", [0, 3, 6]], h1: ["1st half total", 1, "total", [0, 2, 4]], h2: ["2nd half total", 2, "total", [0, 2, 4]], team_a: ["home team's points", 0, "a", [0, 2, 4]], team_b: ["away team's points", 0, "b", [0, 2, 4]] };
 export const WAYS = ["number 10, form 10 (live)", "number 10, form 5", "number 5, form 10", "number 5, form 5", "number 10, form not asked", "number 5, form not asked", "number 10, only the last 5 back it", "number 10, only the last 5 back it", "number 10, form 10, meetings last 5"];
 /* the form rule of the app for the last `size` games: every asked team needs its 60%, and one game that ended on the line may be missing */
-export function formOk(lists, line, side, size) { return lists.every((l) => { const c = R.count(l, line, side, size); return c.decided >= (size === 10 ? R.MIN : 4) && c.hits >= c.required; }); }
+export function formOk(lists, line, side, size) { return lists.every((l) => { const c = R.count(l, line, side, size); return c.decided >= (size === 5 ? 4 : 5) && c.hits >= c.required; }); }
 /* the meetings: against it only when at least two decide and too few stand behind it */
 export function meetOk(list, line, side, size = R.MEETINGS) { const c = R.count(list, line, side, size); return c.decided < 2 || c.hits >= c.required; }
 /* what each way does with one game at one line: 1 a pick on `side`, by our numbers from ten and from five games. lists: a side -> the teams' games seen from it; met: the meetings the same way; at: the line seen from it */
