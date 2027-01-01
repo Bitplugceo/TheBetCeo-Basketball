@@ -31,7 +31,9 @@ return "UNRATED";
 }
 function bbResultRowGrade(p) {
 const grade = typeof bbCanonicalPredictionGrade === "function" ? bbCanonicalPredictionGrade(p) : bbNormalizeGradeLabel(p && (p.finalConfidenceGrade || p.confidenceGrade || p.grade || p.confidence || p.confidenceDisplay));
-return grade === "A" || grade === "B" || grade === "C" ? grade : "UNRATED";
+if (grade === "A" || grade === "B" || grade === "C") return grade;
+const model = bbNormalizeGradeLabel(p && p.modelGrade);
+return model === "A" || model === "B" || model === "C" ? model : "UNRATED";
 }
 function bbSetFinalConfidenceGrade(p, value) {
 if (!p || typeof p !== "object") return "UNRATED";
@@ -43,6 +45,8 @@ p.decisiveWinProbability = NaN;
 }
 var normalized = bbNormalizeGradeLabel(value);
 var grade = [ "A", "B", "C" ].includes(normalized) ? normalized : "UNRATED";
+if (grade !== "UNRATED") p.modelGrade = grade;
+else if (!p.modelGrade) { var _prev = bbNormalizeGradeLabel(p.finalConfidenceGrade || p.confidenceGrade || p.grade || p.confidence); if ([ "A", "B", "C" ].includes(_prev)) p.modelGrade = _prev; }
 p.confidenceFinalized = true;
 p.finalConfidenceGrade = grade;
 p.confidence = grade === "UNRATED" ? null : grade;

@@ -13,8 +13,9 @@ function legState(p,now){
     if(Number.isFinite(at)&&now-at>STALE) return false;
     return true;
   }
-  if(p.sporty===false||(p.book&&p.book!=="sportybet")) return false;
-  return false; /* Owner 1 Jan 2027: stale/absent catalogue = NO PLAY that market */
+  if(p.sporty===false||p.sportyListed===false||(p.book&&p.book!=="sportybet")) return false;
+  return null; /* not stamped yet: bbPricePass stamps sportyListed from the stash and is the gate;
+                  killing unknown here made every pick "Not offered on SportyBet" (1 Jan 2027) */
 }
 function interval(p){
   var q=Number(p.winProbability!=null?p.winProbability:p.q);
@@ -33,11 +34,11 @@ function apply(picks,now){
       p.gradeBasis="lower-end"; p.lockStrength=iv.qLo;}
     var st=legState(p,now);
     p.bookable=st===true;
-    p.bookableLabel=st===true?"Bookable on SportyBet":"Not offered on SportyBet";
+    p.bookableLabel=st===true?"Bookable on SportyBet":st===false?"Not offered on SportyBet":"SportyBet offer not verified";
     if(String(p.marketKey||"")==="winner"&&p.pick&&p.pick!=="NO PLAY"){
-      p.pick="NO PLAY";p.noPlayReason="Winner market is never played";p.confidence=null;
+      p.blockedPick=p.pick;p.pick="NO PLAY";p.noPlayReason="Winner market is never played";
     } else if(st===false&&p.pick&&p.pick!=="NO PLAY"){
-      p.pick="NO PLAY";p.noPlayReason="Not offered on SportyBet";p.confidence=null;
+      p.blockedPick=p.pick;p.pick="NO PLAY";p.noPlayReason=p.sportyMarketListed?"Line not available on SportyBet for this market":"Not offered on SportyBet";
     }
     /* price never shown: strip display fields, keep engine-only price */
     delete p.priceShown; delete p.displayPrice;

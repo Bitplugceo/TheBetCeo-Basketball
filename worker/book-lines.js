@@ -19,11 +19,11 @@ export function mainKey(p, keys) {
 }
 const group = (p, ok = () => true) => { const out = {}; for (const k of Object.keys(p || {})) if (ok(k)) (out[boxOf(k)] = out[boxOf(k)] || []).push(k); return out; };
 const pickNewest = (list) => { const top = Math.max(...list.map((c) => c.at)); return list.filter((c) => top - c.at <= TIE_MS).sort((a, b) => ORDER.indexOf(a.book) - ORDER.indexOf(b.book))[0]; };
-function market(copy, key, prices, main, names, own, paid, table) {
+function market(copy, key, prices, main, names, own, paid, table, offered) {
   const [id, part] = boxOf(key).split(":"), [ids, ln, pn, set, words] = MARKETS[id], l = lineOf(key), two = ids[0] === "12" ? ["Over", "Under"] : ids[0] === "74" ? ["Yes", "No"] : [names.home, names.away];
   const text = String(table[id]).replace(/\bQ\b/, part ? (NTH[part] || part + "th") + " " + PART_WORD : "").replace(/\bH\b/, names.home).replace(/\bA\b/, names.away);
   /* the numbers of the outcomes stay what they are everywhere, so a pick can be booked at SportyBet as it stands */
-  return { id, name: text, desc: text, specifier: own || [...Object.keys(set || {}).map((k) => k + "=" + set[k]), ...(ln ? [].concat(ln).map((k, i) => k + "=" + String(l).split(",")[i]) : []), part ? pn + "=" + part : ""].filter(Boolean).join("|"), status: paid && !prices ? 2 : 0, favourite: main ? 1 : 0, cbMain: main, suspended: !prices, book: copy.book, at: copy.at, ...(own && prices ? { sporty: true } : {}),
+  return { id, name: text, desc: text, specifier: own || [...Object.keys(set || {}).map((k) => k + "=" + set[k]), ...(ln ? [].concat(ln).map((k, i) => k + "=" + String(l).split(",")[i]) : []), part ? pn + "=" + part : ""].filter(Boolean).join("|"), status: paid && !prices ? 2 : 0, favourite: main ? 1 : 0, cbMain: main, suspended: !prices, book: copy.book, at: copy.at, ...(own && prices ? { sporty: true } : {}), ...(offered ? { sportyMarket: true } : {}),
     outcomes: ids.map((o, i) => ({ id: o, desc: words ? words[i] : ids.length === 3 && ids[1] === "2" ? [names.home, "Draw", names.away][i] : two[i] || "", ...(paid ? { isActive: prices ? 1 : 0, ...(prices ? { paid: prices[i] } : {}) } : { odds: prices ? String(prices[i]) : null, status: 0, isActive: 1 }) })) };
 }
 /* copies: what is kept of one game, each { book, at, p, shut, own }. paid: the page shows no price, so it goes along under the name "paid", for the engine only. table: which markets, with their names. Returns { markets, books, confirm, lead, at } or null when nobody has a line of the last 90 minutes */
@@ -31,18 +31,24 @@ export function joinLines(copies, names, now, paid = false, table = NAMES) {
   const fit = (copies || []).filter((c) => c && c.p && ORDER.includes(c.book) && now - c.at >= -60e3 && now - c.at <= MAX_AGE_MS), first = names && names.home && names.away ? names : fit.find((c) => c.home) || {};
   /* a bookmaker that writes the two teams the other way round than the app does would put a handicap on the wrong team: it is left out, whichever it is */
   const good = fit.filter((c) => !(c.home && c.away && crossed(c, first))), served = (k) => Object.prototype.hasOwnProperty.call(table, boxOf(k).split(":")[0]);
-  const open = good.map((c) => ({ c, g: group(c.p, served) })), shut = good.map((c) => ({ c, g: group(c.shut, (k) => served(k) && now - c.shut[k] <= MAX_AGE_MS) })), own = Object.assign({}, ...good.map((c) => c.own || {}));
+  const open = good.map((c) => ({ c, g: group(c.p, served) })), shut = good.map((c) => ({ c, g: group(c.shut, (k) => served(k) && now - c.shut[k] <= MAX_AGE_MS) }));
+  /* SportyBet catalogue check (owner 1 Jan 2027): whether SportyBet offers a market/line is catalogue
+     knowledge, kept for a far game up to the snapshot's 8-hour keep window. It must not die with the
+     90-minute line-freshness window, or a tomorrow game SportyBet plainly offers reads "Not offered". */
+  const catalogue = (copies || []).filter((c) => c && c.book === "sportybet" && c.own && now - c.at >= -60e3 && now - c.at <= 8 * 3600e3 && !(c.home && c.away && crossed(c, first))).sort((a, b) => a.at - b.at);
+  const own = Object.assign({}, ...catalogue.map((c) => c.own || {}));
+  const offeredBoxes = new Set(Object.keys(own).filter(served).map(boxOf));
   const boxes = new Set([...open, ...shut].flatMap((x) => Object.keys(x.g))), markets = [], confirm = { boxes: 0, same: 0, near: 0, other: 0, alone: 0, closed: 0 }, count = {};
   for (const box of [...boxes].sort((a, b) => a.localeCompare(b, "en", { numeric: true }))) {
     const has = open.filter((x) => x.g[box]); confirm.boxes++;
     if (!has.length) { /* closed everywhere: the line of the one that showed it last */
       const c = pickNewest(shut.filter((x) => x.g[box]).map((x) => ({ book: x.c.book, at: Math.max(...x.g[box].map((k) => x.c.shut[k])), keys: x.g[box] }))), main = c.keys[Math.floor((c.keys.length - 1) / 2)]; confirm.closed++;
-      for (const k of c.keys) markets.push(market(c, k, null, k === main, names, own[k], paid, table)); continue;
+      for (const k of c.keys) markets.push(market(c, k, null, k === main, names, own[k], paid, table, offeredBoxes.has(box))); continue;
     }
     const top = pickNewest(has.map((x) => x.c)), mine = has.find((x) => x.c === top).g[box], main = mainKey(top.p, mine), others = has.filter((x) => x.c !== top).map((x) => [x.c.book, lineOf(mainKey(x.c.p, x.g[box]))]);
     count[top.book] = (count[top.book] || 0) + 1; const at = lineOf(main);
     if (!others.length) confirm.alone++; else if (others.some(([, l]) => l === at)) confirm.same++; else if (others.some(([, l]) => Math.abs(l - at) <= 1)) confirm.near++; else confirm.other++;
-    for (const k of mine) { const m = market(top, k, top.p[k], k === main, names, own[k], paid, table); if (k === main && others.length) m.others = Object.fromEntries(others); markets.push(m); }
+    for (const k of mine) { const m = market(top, k, top.p[k], k === main, names, own[k], paid, table, offeredBoxes.has(box)); if (k === main && others.length) m.others = Object.fromEntries(others); markets.push(m); }
   }
   if (!markets.length) return null;
   const lead = Object.keys(count).sort((a, b) => count[b] - count[a] || ORDER.indexOf(a) - ORDER.indexOf(b))[0] || markets[0].book;

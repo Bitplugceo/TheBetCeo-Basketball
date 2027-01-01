@@ -1,3 +1,4 @@
+// LOCKED #94 (superseded by LOCKED #103)
 /* LOCKED #103: rank by chance, max 50, no EV/odds. */
 import fs from "fs"; const M={exports:{}}; new Function("module",fs.readFileSync(new URL("../shared/slip-mix.js",import.meta.url),"utf8"))(M); const S=M.exports;
 let pass=0,fail=0; const ok=(n,c)=>{c?pass++:fail++; if(!c)console.log("FAIL",n)};

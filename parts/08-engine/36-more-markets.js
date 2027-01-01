@@ -54,8 +54,8 @@ if (Number.isFinite(x) && !(chance >= x)) { chance = x; best = w; }
 if (share !== null && !said) need = 0;
 if (!best || !Number.isFinite(chance)) return bbMmNoPlay(p, d.stat ? "There are not enough box scores of these teams yet." : "The engine has no numbers for this part of the game.");
 var sel = MoreMarkets.parse(d.k, best), paid = null, side = sel.team ? sel.team === "A" ? "home" : "away" : sel.dir ? sel.dir.toLowerCase() : "", other = Object.keys(row.prices).filter(function(w) { return w !== best; });
-p.paid = null; p.priceReceipt = null; p.sportyListed = row.sporty === true;
-var off = function(why) { p.blockedPick = best; return bbMmNoPlay(p, why); }; if (row.sporty !== true) return off("Not offered on SportyBet"); if (chance < need) return off("The chance of " + best + " is " + pct(chance) + ", below the " + pct(need) + " a pick needs.");
+p.paid = null; p.priceReceipt = null; p.sportyListed = row.sporty === true; p.sportyMarketListed = row.sportyMarket === true || row.sporty === true;
+var off = function(why) { p.blockedPick = best; return bbMmNoPlay(p, why); }; if (row.sporty !== true) return off(p.sportyMarketListed ? "Line not available on SportyBet for this market" : "Not offered on SportyBet"); if (chance < need) return off("The chance of " + best + " is " + pct(chance) + ", below the " + pct(need) + " a pick needs.");
 if (!said) { var past = d.stat ? st : null, games = past ? { A: past.A, B: past.B, M: past.M } : null; if (games) Object.keys(games).forEach(function(s) { games[s] = (games[s] || []).map(function(v) { var o = {}; o[d.stat] = v; return { stat: o }; }); });
 sure = bbMoreBacked(d.k, sel, games || c.games); p.lastFive = { ok: !sure.why || !engineRule.hard(), status: sure.why ? "FAIL" : "PASS", rule: "MEETINGS_AND_FORM", market: d.k, form: sure.form, h2h: sure.h2h };
 if (sure.why && engineRule.hard()) return off(sure.why === "meetings" ? sure.h2h.status === "GAP" ? "The meetings of the two teams could not be read." : "The meetings do not back " + best + ": " + sure.h2h.hits + " of " + sure.h2h.decided + "." : "The last five games do not back " + best + ": " + sure.form.text + "."); }

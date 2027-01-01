@@ -67,7 +67,7 @@
     var d = def(k), out = []; if (!d || !d.id) return out;
     (Array.isArray(more) ? more : []).forEach(function (m) {
       if (!m || String(m.id) !== d.id || m.suspended === true || m.status != null && String(m.status) !== "0") return; var spec = {}; String(m.specifier || "").split(/[|&]/).forEach(function (x) { var i = x.indexOf("="); if (i > 0) spec[x.slice(0, i)] = x.slice(i + 1); });
-      if (d.q && Number(spec.quarternr) !== d.q) return; var row = { line: NaN, main: m.cbMain === true || Number(m.favourite) === 1, book: String(m.book || ""), at: Number(m.at) || 0, id: d.id, spec: String(m.specifier || ""), prices: {}, out: {} }, L = num(spec.hcp != null ? spec.hcp : spec.total);
+      if (d.q && Number(spec.quarternr) !== d.q) return; var row = { line: NaN, main: m.cbMain === true || Number(m.favourite) === 1, book: String(m.book || ""), at: Number(m.at) || 0, id: d.id, spec: String(m.specifier || ""), sporty: m.sporty === true, sportyMarket: m.sportyMarket === true || m.sporty === true, prices: {}, out: {} }, L = num(spec.hcp != null ? spec.hcp : spec.total);
       (m.outcomes || []).forEach(function (o, i) {
         if (!o || o.isActive === false || String(o.isActive) === "0") return; var price = num(o.paid != null ? o.paid : o.odds), w = ""; if (!(price > 1 && price < 1000)) return;
         if (d.kind === "hcp" && isFinite(L)) { var first = String(o.id) === "1714", a = first !== (swapped === true); w = text(k, { team: a ? "A" : "B", hcp: first ? L : -L }); row.line = swapped === true ? -L || 0 : L; }

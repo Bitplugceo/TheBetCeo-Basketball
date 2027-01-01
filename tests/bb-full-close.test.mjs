@@ -4,7 +4,7 @@ let pass=0;const t=(n,f)=>{try{f();pass++;console.log('ok',n)}catch(e){console.l
 const src=fs.readFileSync(new URL('../parts/08-engine/37-bb-full-close.js',import.meta.url),'utf8');
 const ctx={window:{},console};vm.createContext(ctx);vm.runInContext(src,ctx);const B=ctx.window.BBFullClose;
 t('module',()=>assert.ok(B));
-t('sporty listed only',()=>{assert.equal(B.legState({sporty:true,checkedAt:Date.now()},Date.now()),true);assert.equal(B.legState({sporty:false},Date.now()),false);assert.equal(B.legState({},Date.now()),false);assert.equal(B.legState({sporty:true,checkedAt:Date.now()-91*60000},Date.now()),false)});
+t('sporty listed only',()=>{assert.equal(B.legState({sporty:true,checkedAt:Date.now()},Date.now()),true);assert.equal(B.legState({sporty:false},Date.now()),false);assert.equal(B.legState({},Date.now()),null);assert.equal(B.legState({sportyListed:false},Date.now()),false);assert.equal(B.legState({sporty:true,checkedAt:Date.now()-91*60000},Date.now()),false)});
 t('winner no play interval lower',()=>{const p={marketKey:'winner',pick:'HOME',winProbability:.7};B.apply([p],Date.now());assert.equal(p.pick,'NO PLAY');const q={marketKey:'ft',pick:'OVER',winProbability:.7,sporty:true,checkedAt:Date.now()};B.apply([q],Date.now());assert.ok(q.qLo<.7&&q.qHi>.7&&q.bookable)});
 t('devig calibration ev',()=>{assert.ok(Math.abs(B.devig([2,2])[0]-.5)<1e-9);assert.equal(B.calibrate(.6,null),.6);assert.equal(B.evMargin([]),0)});
 t('parlay joint internal',()=>assert.ok(B.joint([.8,.8])<.64));

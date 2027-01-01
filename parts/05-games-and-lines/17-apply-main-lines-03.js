@@ -19,7 +19,7 @@ if (sp.replace(/total=-?[\d.]+/, "total=*") !== base) return;
 var mt = /total=(-?[\d.]+)/.exec(sp), ln = mt ? Number(mt[1]) : NaN;
 if (!Number.isFinite(ln) || seen[ln]) return;
 seen[ln] = 1;
-out.push({ line: ln, specifier: sp });
+out.push({ line: ln, specifier: sp, sporty: m.sporty === true, sportyMarket: m.sportyMarket === true });
 });
 out.sort(function(a, b) { return a.line - b.line; });
 return out;
@@ -63,7 +63,13 @@ marketId = String(rec.marketId == null ? "" : rec.marketId); specifier = String(
 }
 }
 var from = mk === "handicap" ? e.hcpFrom : mk === "w_ou" ? w.from : rec; /* each line knows its bookmaker and the time it was read */
-p.paid = null; p.priceReceipt = null; p.shadowPrice = null; p.sportyListed = !!(from && from.sporty) || !!(rec && rec.sporty);
+p.paid = null; p.priceReceipt = null; p.shadowPrice = null;
+/* exact line offered on SportyBet: for a ladder line its own flag, not the main line's */
+var _hcpSpec = mk === "handicap" && from ? /hcp=(-?[\d.]+)/.exec(String(from.specifier || "")) : null;
+p.sportyListed = mk === "handicap" ? !!(from && from.sporty && _hcpSpec && Math.abs(Math.abs(Number(_hcpSpec[1])) - Math.abs(ln)) < 1e-6)
+  : mk === "w_ou" ? !!(from && from.sporty)
+  : !!(row && row.sporty) || !!(row === rec && rec && rec.sporty);
+p.sportyMarketListed = p.sportyListed || !!(rec && (rec.sportyMarket || (rec.ladder || []).some(function(x) { return x && x.sporty; }))) || !!(from && from.sporty);
 var push = Number(p.pushProbability) || 0, own = p.bbCentreOn !== true && bbStrictFinite(p.bbEvOldWin) ? Number(p.bbEvOldWin) : bbStrictFinite(p.winProbability) ? Number(p.winProbability) / Math.max(1e-9, 1 - push) : NaN;
 n += bbSportyMarketStop(p, reason);
 });
@@ -73,10 +79,10 @@ return n;
 function bbSportyMarketStop(p, reason) {
 if (!p || /^(NO PLAY|NAN|—|)$/i.test(String(p.pick || p.displayPick || "").trim())) return 0;
 if (p.sportyListed === true && reason === "PRICE_NOT_PUBLISHED") return 0;
-var why = p.sportyListed === true ? "Line not available on SportyBet for this market" : "Not offered on SportyBet";
+var why = p.sportyListed === true || p.sportyMarketListed === true ? "Line not available on SportyBet for this market" : "Not offered on SportyBet";
 p.blockedPick = p.pick; p.pick = "NO PLAY"; p.displayPick = "NO PLAY"; p.bufferedPickText = "NO PLAY"; p.predictionText = "NO PLAY"; p.noPlayReason = why; p.whyPick = why;
 p.isLock = false; p.lockRestricted = true; p.status = "NO PLAY"; p.noPlay = true; p.note = null; p.intelligenceNote = null; p.reconNote = null;
-if (typeof bbSetFinalConfidenceGrade === "function") bbSetFinalConfidenceGrade(p, null);
+/* Model Grade stays: it is the model's grade, not missing (NaN only when truly unrated) */
 return 1;
 }
 function bbPriceStop(p, own) { return bbSportyMarketStop(p, "PRICE_NOT_PUBLISHED"); }

@@ -99,4 +99,7 @@ bbSetFinalConfidenceGrade(p, null);
 });
 }
 const _unifiedSimulationForRun = window.__bbUnifiedMarketSimulation || null;
+/* SportyBet market check first: bbPricePass stamps sportyListed from the line stash
+   (exact line offered on SportyBet) and NO PLAYs that market only; full-close after it. */
+try{if(typeof bbPricePass==="function")bbPricePass(finalPicksForDisplay,league);}catch(e){console.warn("sporty market check:",e);}
 try{if(window.BBFullClose)BBFullClose.apply(finalPicksForDisplay,Date.now());}catch(e){}
