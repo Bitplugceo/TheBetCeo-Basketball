@@ -39,7 +39,7 @@ if (!sel.length) {
 if (sum) sum.textContent = "";
 return;
 }
-/* Owner 2 Jan 2027: Odds show before booking, from Bangbet leg odds, display only. Header: Slip 3 · 3 Legs · Odds 5.29 */
+/* Owner 2 Jan 2027: Odds show before booking, from Bangbet leg odds, display only. Header: Slip · 3 Legs · Odds 5.29 */
 if (ctx.slipOddsKey !== key) {
 ctx.slipOddsKey = key; ctx.slipOdds = null;
 try {
@@ -52,7 +52,7 @@ if (ctx.slipOddsKey === key && Number(odds) > 1) { ctx.slipOdds = Number(odds); 
 } catch (_e) {}
 }
 var slipOddsNow = Number(ctx.slipOdds) > 1 ? Number(ctx.slipOdds) : Number(ctx.bookOdds) > 1 && ctx.bookKey === key ? Number(ctx.bookOdds) : null;
-if (sum) sum.textContent = "Slip " + snapshot.length + " · " + snapshot.length + " Leg" + (snapshot.length === 1 ? "" : "s") + (slipOddsNow ? " · Odds " + slipOddsNow.toFixed(2) : "");
+if (sum) sum.textContent = "Slip · " + snapshot.length + " Leg" + (snapshot.length === 1 ? "" : "s") + (slipOddsNow ? " · Odds " + slipOddsNow.toFixed(2) : "");
 var bk = $("apBook");
 if (bk && ctx.bookBusy && !bk.disabled) { bk.disabled = true; bk.textContent = "Checking the legs…"; } /* made anew while a booking runs */
 if (bk) bk.onclick = function() {
