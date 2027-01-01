@@ -22,6 +22,14 @@ return t.id === tab;
 })[0];
 if (ext2 && ext2.after) ext2.after(body);
 } catch (_ea) {}
+Array.prototype.forEach.call(body.querySelectorAll("[data-release]"), function(btn) {
+btn.onclick = function() {
+btn.disabled = true;
+btn.textContent = "Releasing…";
+releaseScope(btn.getAttribute("data-release"));
+render();
+};
+});
 var cn = $("elCapNow");
 if (cn) cn.onclick = async function() {
 cn.disabled = true;

@@ -8,6 +8,7 @@ scopes: scopes,
 captureNow: captureClosing,
 config: CFG,
 releaseEpoch: releaseEpoch,
+releaseScope: releaseScope,
 registerTab: registerTab,
 setAsyncRefresher: function(fn) {
 asyncRefresher = fn;

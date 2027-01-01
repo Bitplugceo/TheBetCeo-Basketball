@@ -979,10 +979,10 @@ The big files `index.html`, `new-worker.js`, `shared/bb-evidence-engine.js` are 
 | 907 | `parts/12-learner/61-learner-copy-03.js` | 35 | payload, __bbCopyPageBusy, bbDownloadEntireLearningPage | 837, 902, 908 | open |
 | 908 | `parts/12-learner/61-learner-copy.js` | 96 | sleep, fallbackCopy, bbCopyControlText, ta, t, panel, doneLabel, prior and 17 more | 14, 18, 517, 538, 743, 769, 784, 835, 906, 907 | open |
 | 909 | `parts/12-learner/62-learner-mode-at-start.js` | 17 | _frzG13, state | 713, 751, 823, 903 | open |
-| 910 | `parts/12-learner/63-edge-lab-1-ledger-rows-02.js` | 99 | label, wilson, tally, alState, pregameOk, settledOk, normGrade, judged and 14 more | 1, 8, 834, 911, 914, 922, 924, 925, 927, 936 | open |
+| 910 | `parts/12-learner/63-edge-lab-1-ledger-rows-02.js` | 99 | label, wilson, tally, alState, pregameOk, settledOk, normGrade, judged and 14 more | 1, 834, 911, 913, 914, 922, 924, 925, 927, 936 | open |
 | 911 | `parts/12-learner/63-edge-lab-1-ledger-rows-03.js` | 89 | winReset, winPush, triggerFromState, triggerCheck, recoverCheck, res, outRows, relScopes and 12 more | 473, 789, 910, 912, 913, 916, 925, 926 | open |
 | 912 | `parts/12-learner/63-edge-lab-1-ledger-rows.js` | 88 | bbEdgeLabModule, num, lc, esc, pct, fx, sgn, $ and 6 more | 748, 910, 911, 913, 914, 915, 916, 918, 920, 925 | open |
-| 913 | `parts/12-learner/64-edge-lab-2-replay-scope-02.js` | 98 | computeScopes, releaseEpoch, relStore, scopeSig, scopeSigNow, groups, a, out and 14 more | 295, 473, 786, 789, 889, 910, 911, 914, 925, 927 | open |
+| 913 | `parts/12-learner/64-edge-lab-2-replay-scope-02.js` | 113 | computeScopes, releaseEpoch, relStore, releaseScope, scopeSig, scopeSigNow, groups, a and 15 more | 295, 473, 519, 596, 786, 910, 911, 914, 925, 927 | open |
 | 914 | `parts/12-learner/64-edge-lab-2-replay-scope-03.js` | 76 | scopes, pauseFor, scopeCache, asyncRefresher, s, had, map, ls and 2 more | 128, 374, 806, 889, 910, 912, 913, 915, 922, 925 | open |
 | 915 | `parts/12-learner/64-edge-lab-2-replay-scope-04.js` | 46 | applyGate, pk, mk, st, also, why | 479, 540, 912, 914, 922, 925 | open |
 | 916 | `parts/12-learner/64-edge-lab-2-replay-scope.js` | 83 | replayScope, shDecided, st, n, coolMs, postProb, pw, why | 851, 910, 911, 912, 913, 922, 925, 926 | open |
@@ -992,9 +992,9 @@ The big files `index.html`, `new-worker.js`, `shared/bb-evidence-engine.js` are 
 | 920 | `parts/12-learner/65-edge-lab-3-calibration-05.js` | 24 | markets, s, pend, mk, tab, extraTabs | 14, 650, 744, 912, 918, 919, 923, 924 | open |
 | 921 | `parts/12-learner/65-edge-lab-3-calibration.js` | 84 | calibration, pickSide, sideDir, excludedMissingPushProbability, calibrated, push, decisive, play and 12 more | 198, 282, 406, 806, 863, 912, 955, 1054 | open |
 | 922 | `parts/12-learner/66-edge-lab-4-render-pause-02.js` | 92 | renderCal, renderPause, c, t, map, paused, watch, sh and 6 more | 322, 485, 519, 540, 806, 821, 851, 863, 910, 923 | open |
-| 923 | `parts/12-learner/66-edge-lab-4-render-pause-03.js` | 71 | render, ensureOverlay, open, close, body, tabs, html, ext and 5 more | 115, 912, 918, 920, 922, 924, 925 | open |
+| 923 | `parts/12-learner/66-edge-lab-4-render-pause-03.js` | 79 | render, ensureOverlay, open, close, body, tabs, html, ext and 5 more | 115, 912, 913, 918, 920, 922, 924, 925 | open |
 | 924 | `parts/12-learner/66-edge-lab-4-render-pause.js` | 98 | registerTab, buildTabs, table, cls, renderClv, recRow, topGroups, groupBy and 8 more | 84, 679, 889, 910, 912, 918, 919, 920, 923, 925 | open |
-| 925 | `parts/12-learner/67-edge-lab-5.js` | 86 | wire, closing, bbEdgeLab, bbApplyAutoPauseGate | 3, 518, 574, 910, 911, 912, 913, 914, 917, 924 | open |
+| 925 | `parts/12-learner/67-edge-lab-5.js` | 87 | wire, closing, bbEdgeLab, bbApplyAutoPauseGate | 3, 518, 574, 910, 911, 912, 913, 914, 917, 924 | open |
 | 926 | `parts/12-learner/68-edge-lab-two-1-w-02.js` | 85 | start, scopesSource, d, src, scopesJobDefined, fns, bbWorker | 307, 323, 911, 913, 916, 925, 927, 929 | open |
 | 927 | `parts/12-learner/68-edge-lab-two-1-w-03.js` | 98 | onScopes, refreshScopes, pool, active, pending, koOf, sigOf, gradeOf and 8 more | 14, 473, 595, 604, 637, 650, 696, 910, 913, 926 | open |
 | 928 | `parts/12-learner/68-edge-lab-two-1-w-04.js` | 29 | dqOfPick, tier, lvl, why, bbDqChipHtml | 639, 929, 932, 934, 936, 1236 | open |

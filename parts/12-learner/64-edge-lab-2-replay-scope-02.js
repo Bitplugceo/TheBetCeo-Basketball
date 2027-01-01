@@ -68,6 +68,21 @@ o.scopes = raw.scopes;
 } catch (e) {}
 return o;
 }
+function releaseScope(key) {
+/* Owner manual release (Diana, 1 Jan 2027): reopen a paused league/market
+now. Ledger rows settled before this moment stop counting for that scope,
+so it starts fresh; shadow learning continues and auto-pause can
+re-trigger on new evidence after the release. */
+if (!key || typeof key !== "string") return null;
+var o = relStore();
+o.scopes[key] = Date.now();
+o.rev = (Number(o.rev) || 0) + 1;
+try {
+localStorage.setItem(SCOPE_REL_KEY, JSON.stringify(o));
+} catch (e) { return null; }
+try { scopeCache.sig = ""; scopeCache.at = 0; } catch (_c) {}
+return o;
+}
 var sigMemo = null;
 function scopeSig() {
 var s = alState(), batches = s && Array.isArray(s.batches) ? s.batches : [];

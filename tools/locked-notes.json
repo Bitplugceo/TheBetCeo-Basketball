@@ -1156,5 +1156,17 @@
    "1.25 * 2) / 2 + 2"
   ],
   "test": "tests/bb-diana-odds-delete.test.mjs"
+ },
+ {
+  "n": 104,
+  "title": "Owner manual release button for paused league/market (owner, 1 Jan 2027)",
+  "was": "Auto-pause only, no buttons; paused league/market reopened only by shadow recovery or probation.",
+  "now": "Owner 1 Jan 2027: Learning page Release button on every paused scope (whole league, league+market, market all leagues). Release reopens at once, persists, scope starts fresh from release moment, shadow learning continues, auto-pause can re-trigger on new evidence.",
+  "file": "parts/12-learner/64-edge-lab-2-replay-scope-02.js",
+  "has": [
+   "releaseScope",
+   "Owner manual release"
+  ],
+  "test": "tests/bb-manual-release.test.mjs"
  }
 ]

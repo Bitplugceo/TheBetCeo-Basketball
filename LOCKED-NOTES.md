@@ -593,3 +593,9 @@ Before: Odds/price value door, Superbet lines, softened centre, fixed points edg
 Now: Owner 1 Jan 2027 supersedes #102 and price/Superbet parts of earlier notes: delete all odds/price fetching for decisions, value door, price receipt, CLV/closing price, display/settings; keep line numbers only. Superbet deleted entirely; Bangbet lines only, Bangbet booking code max 50, Diana converts to SportyBet. Centre softening reverted to original. Percentage edge thresholds all 251 leagues/markets from league base: FT 3.2%, H1/H2/team 4.8%, h1t 6%, quarters 6%, q1t 8%, handicap % base (no ft*1.25+2 floor), FT floor 4 cap 7.5 nearest 0.5, points shown, preseason/youth x1.25. Before predict, SportyBet catalogue first cached minimal calls; market not on SportyBet = NO PLAY that market only not game; stale/absent catalogue = NO PLAY. Winner never, last-5 unchanged.  
 Where: `parts/03-leagues-and-teams/22-league-bases.js`  
 Behaviour test: `tests/bb-diana-odds-delete.test.mjs`
+
+**#104 Owner manual release button for paused league/market (owner, 1 Jan 2027)**  
+Before: Auto-pause only, no buttons; paused league/market reopened only by shadow recovery or probation.  
+Now: Owner 1 Jan 2027: Learning page Release button on every paused scope (whole league, league+market, market all leagues). Release reopens at once, persists, scope starts fresh from release moment, shadow learning continues, auto-pause can re-trigger on new evidence.  
+Where: `parts/12-learner/64-edge-lab-2-replay-scope-02.js`  
+Behaviour test: `tests/bb-manual-release.test.mjs`

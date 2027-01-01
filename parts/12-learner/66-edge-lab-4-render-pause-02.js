@@ -34,14 +34,14 @@ return s.status === "ACTIVE" && s.stats.dec >= 10 && s.stats.wr != null && s.sta
 return a.stats.wr - b.stats.wr;
 }).slice(0, 12);
 h += '<div class="el-card"><div class="el-k">Automatic pause</div>';
-h += '<p class="el-p">No buttons. When a league and market (or a market across all leagues) is clearly losing, the engine turns its picks into NO PLAY by itself and keeps scoring what they would have done. When that hidden record clearly recovers (the last ' + CFG.resumeMin + " shadow picks clear the bar and a sequential test favours recovery 19 to 1), it reopens by itself. After " + CFG.cooldownDays + " days it gets a fresh trial only if it has too few shadow picks to judge; with enough shadow picks only a recovery reopens it.</p>";
+h += '<p class="el-p">You can release any paused league or market yourself with its Release button below; it reopens at once, starts fresh, shadow learning continues, and auto-pause can pause it again on new evidence. When a league and market (or a market across all leagues) is clearly losing, the engine turns its picks into NO PLAY by itself and keeps scoring what they would have done. When that hidden record clearly recovers (the last ' + CFG.resumeMin + " shadow picks clear the bar and a sequential test favours recovery 19 to 1), it reopens by itself. After " + CFG.cooldownDays + " days it gets a fresh trial only if it has too few shadow picks to judge; with enough shadow picks only a recovery reopens it.</p>";
 h += '<p class="el-p">Pause rules: league + market needs ' + CFG.lm.min + "+ settled picks, market-wide needs " + CFG.gm.min + "+. It pauses if the win rate is statistically below the minimum win rate (" + pct(CFG.minWin, 0) + "), or if only " + Math.round(CFG.lm.recentMax * 100) + "% of the last " + CFG.lm.recent + " won.</p>";
 h += '<div class="el-grid"><div><span>Paused now</span><b class="' + (paused.length ? "el-neg" : "") + '">' + paused.length + "</b></div><div><span>Tracked scopes</span><b>" + list.length + "</b></div></div>";
 h += "</div>";
 if (paused.length) {
-h += '<div class="el-card"><div class="el-k">On hold</div>' + table([ "Scope", "Why", "Since", "Recovery" ], paused.map(function(s) {
+h += '<div class="el-card"><div class="el-k">On hold</div>' + table([ "Scope", "Why", "Since", "Recovery", "Owner" ], paused.map(function(s) {
 var sh = s.shadowStats;
-return "<tr><td>" + esc(s.label) + "</td><td>" + esc(s.reason) + "</td><td>" + new Date(s.pausedAt).toLocaleDateString() + "</td><td>" + sh.dec + "/" + CFG.resumeMin + " tracked" + (sh.dec ? ", " + pct(sh.wr, 0) + " won" : "") + "</td></tr>";
+return "<tr><td>" + esc(s.label) + "</td><td>" + esc(s.reason) + "</td><td>" + new Date(s.pausedAt).toLocaleDateString() + "</td><td>" + sh.dec + "/" + CFG.resumeMin + " tracked" + (sh.dec ? ", " + pct(sh.wr, 0) + " won" : "") + '</td><td><button type="button" class="el-release" data-release="' + esc(s.key) + '">Release</button></td></tr>';
 })) + "</div>";
 } else h += '<div class="el-card"><p class="el-p">Nothing is paused right now.</p></div>';
 try {
@@ -79,8 +79,8 @@ state: state
 }).sort(function(a, b) {
 return (a.s.status === "PAUSED" ? 0 : 1) - (b.s.status === "PAUSED" ? 0 : 1) || b.t.dec - a.t.dec;
 });
-h += '<div class="el-card"><div class="el-k">League trust</div><p class="el-p">Every league is also judged as a whole, all its markets together. With ' + CFG.lg.min + "+ settled picks it pauses when it wins statistically below the minimum win rate or only " + Math.round(CFG.lg.recentMax * 100) + "% of its last " + CFG.lg.recent + ". While paused it keeps being predicted in the background and comes back by itself once " + CFG.resumeMin + ' background picks recover. Consistent = 60%+ of its 10-pick blocks at or above the minimum win rate.</p>' + (lgRows.length ? table([ "League", "State", "Record", "Win% vs needs", "Consistency" ], lgRows.map(function(x) {
-return "<tr><td>" + esc(x.s.label.replace(" (whole league)", "")) + "</td><td>" + x.state + "</td><td>" + x.t.w + "-" + x.t.l + "</td><td>" + pct(x.t.wr, 0) + " vs " + pct(x.be, 0) + "</td><td>" + esc(x.cons) + (x.blocks ? " (" + Math.round((x.share || 0) * 100) + "% of " + x.blocks + " blocks)" : "") + "</td></tr>";
+h += '<div class="el-card"><div class="el-k">League trust</div><p class="el-p">Every league is also judged as a whole, all its markets together. With ' + CFG.lg.min + "+ settled picks it pauses when it wins statistically below the minimum win rate or only " + Math.round(CFG.lg.recentMax * 100) + "% of its last " + CFG.lg.recent + ". While paused it keeps being predicted in the background and comes back by itself once " + CFG.resumeMin + ' background picks recover. Consistent = 60%+ of its 10-pick blocks at or above the minimum win rate.</p>' + (lgRows.length ? table([ "League", "State", "Record", "Win% vs needs", "Consistency", "Owner" ], lgRows.map(function(x) {
+return "<tr><td>" + esc(x.s.label.replace(" (whole league)", "")) + "</td><td>" + x.state + "</td><td>" + x.t.w + "-" + x.t.l + "</td><td>" + pct(x.t.wr, 0) + " vs " + pct(x.be, 0) + "</td><td>" + esc(x.cons) + (x.blocks ? " (" + Math.round((x.share || 0) * 100) + "% of " + x.blocks + " blocks)" : "") + "</td><td>" + (x.s.status === "PAUSED" ? '<button type="button" class="el-release" data-release="' + esc(x.s.key) + '">Release</button>' : "") + "</td></tr>";
 })) : '<p class="el-p">No settled picks yet.</p>') + "</div>";
 } catch (_lgE) {}
 if (watch.length) {
