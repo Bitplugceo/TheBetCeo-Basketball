@@ -8,7 +8,7 @@ el._bbCopyBound = true;
 el.addEventListener("click", function(e) {
 var b = e.target && e.target.closest ? e.target.closest("[data-copy]") : null;
 if (!b) return;
-var code = b.getAttribute("data-copy"), label = "📋 Copy code";
+var code = String(b.getAttribute("data-copy") || ""); /* exact case: Bangbet codes are case-sensitive, never uppercase */, label = "📋 Copy code";
 copyText(code, function(ok) {
 b.textContent = ok ? "✅ Copied" : "Copy not available";
 clearTimeout(b._back); b._back = setTimeout(function () { b.textContent = label; }, 1800);
@@ -66,7 +66,7 @@ return v.game;
 }).map(function(v) {
 return legLine(v.game);
 }), batch, skipped, booked.moved);
-out.innerHTML = '<div class="apMuted" style="padding:4px 0">Booked · ' + accepted.length + " validated leg" + (accepted.length === 1 ? "" : "s") + (skipped.length ? " · " + skipped.length + " skipped" : "") + " · code is in Booked codes below</div>" + bangHtml(await bang) + movedHtmlOf(booked.moved) + skipHtmlOf(skipped);
+renderBook(); out.innerHTML = '<div class="apMuted" style="padding:4px 0">Booked · ' + accepted.length + " validated leg" + (accepted.length === 1 ? "" : "s") + (skipped.length ? " · " + skipped.length + " skipped" : "") + " · code is in Booked codes below</div>" + bangHtml(await bang) + movedHtmlOf(booked.moved) + skipHtmlOf(skipped);
 } catch (e) {
 out.innerHTML = '<div class="apNote" style="color:#d92d2a">Could not book on SportyBet: ' + esc(e && e.message ? e.message : e) + "</div>" + bangHtml(bang && await bang) + skipHtmlOf(skipped);
 } finally {

@@ -14,8 +14,8 @@ async function bangCode(legs, label, batch) {
   try {
     var r = await root.BangBook.make(legs, { sport: 2, name: function (v) { return legName(v.game); } });
     if (!codesLost.bk) bkLoad(); BK.codes = BK.codes.filter(function (c) { return c.code !== r.code; }); bkSave(); /* the same slip has the same code: it stands in the list once */
-    bkAdd(r.code, label, sortByKickoff(r.legs, function (v) { return v.game; }).map(function (v) { return legLine(v.game); }), batch, r.out, r.moved, r.odds);
-    return "Bangbet code " + r.code + " · " + r.legs.length + " legs · odds " + (Number(r.odds)>1?Number(r.odds).toFixed(2):"NaN") + " · holds " + r.legs.length + " of " + legs.length + " game" + (legs.length === 1 ? "" : "s") + (r.checked ? "" : ", not opened again to check") + ": it is in Booked codes below, ready for the converter";
+    ctx.bookOdds = Number(r.odds) > 1 ? Number(r.odds) : null; bkAdd(r.code, label, sortByKickoff(r.legs, function (v) { return v.game; }).map(function (v) { return legLine(v.game); }), batch, r.out, r.moved, r.odds);
+    return "";
   } catch (e) { return "No Bangbet code: " + String(e && e.message || e) + (e && e.out && e.out.length ? " · " + e.out.slice(0, 5).join(" · ") : ""); }
 }
 function bangHtml(t) { return t ? '<div class="apMuted" data-bang="1" style="padding:2px 0">' + esc(t) + "</div>" : ""; }

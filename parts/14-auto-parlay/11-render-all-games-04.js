@@ -39,7 +39,7 @@ if (!sel.length) {
 if (sum) sum.textContent = "";
 return;
 }
-if (sum) sum.textContent = "Slip · " + snapshot.length + " leg" + (snapshot.length === 1 ? "" : "s");
+if (sum) sum.textContent = "Slip" + (Number(ctx.bookOdds) > 1 ? " · Odds " + Number(ctx.bookOdds).toFixed(2) : "") + " · " + snapshot.length + " leg" + (snapshot.length === 1 ? "" : "s");
 var bk = $("apBook");
 if (bk && ctx.bookBusy && !bk.disabled) { bk.disabled = true; bk.textContent = "Checking the legs…"; } /* made anew while a booking runs */
 if (bk) bk.onclick = function() {
