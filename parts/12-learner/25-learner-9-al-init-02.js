@@ -19,6 +19,13 @@ return;
 bbALUnread = 0;
 if (metaVal) bbALMergeMeta(metaVal);
 g_bbAL.batches = (Array.isArray(batchesVal) ? batchesVal : []).filter(b => b && b.id && !bbALGone.has(String(b.id)));
+try {
+if (typeof window.bbRegradeLearnerBatches === "function") {
+const _rg = window.bbRegradeLearnerBatches(g_bbAL.batches);
+const _changed = new Set(_rg.changedBatchIds || []);
+g_bbAL.batches.forEach(b => { if (_changed.has(String(b.id))) bbALSaveBatch(b); });
+}
+} catch (_rgErr) {}
 if (bbALGone.size) try { const gone = Array.from(bbALGone), t = bbALDB.transaction([ "batches" ], "readwrite"), s = t.objectStore("batches"); gone.forEach(id => s.delete(id)); t.oncomplete = () => { gone.forEach(id => bbALGone.delete(id)); bbALGoneSave(); }; } catch (_g) {}
 setTimeout(bbALCompactFlush, 20000);
 bbALInvalidateCaches(true);

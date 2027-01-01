@@ -72,6 +72,9 @@ bbRepairImplausibleSettledPicks(reconciled.activePicks, reconciled.archivedPicks
 repairMisclassifiedNoPlayTrackedPicks(reconciled.activePicks, reconciled.archivedPicks, {
 mutateLive: true
 });
+try {
+if (typeof bbRegradeShadowBlocked === "function" && typeof g_bbShadowRegraded !== "undefined" && !g_bbShadowRegraded) bbRegradeShadowBlocked();
+} catch (_rg) {}
 AppState.tracker.state = {
 vId: raw?.vId || Date.now(),
 sId: raw?.sId || window.__BETCEO_SESSION_ID,

@@ -1,6 +1,12 @@
 /* PART of index.html. Inside installBBAutonomousLearner, piece 5 of 26. */
 function bbALPutBatch(batch) {
 if (!batch || !batch.id) return Promise.resolve(false);
+try {
+if (typeof window.bbRegradeLearnerBatches === "function") {
+const _rg = window.bbRegradeLearnerBatches([ batch ]);
+if (_rg.changed > 0 && typeof bbALVaultQueueBatch === "function") bbALVaultQueueBatch(batch);
+}
+} catch (_rgErr) {}
 bbALSealOriginalPredictionSnapshot(batch, false);
 if (batch.__bbALApproxBytes) { if (!bbALSizeEstimateDirty && bbALApproxBytesById.has(batch.id)) bbALUpdateBatchSizeEstimate(batch); else delete batch.__bbALApproxBytes; } /* it changed, so its size is measured again */
 try {

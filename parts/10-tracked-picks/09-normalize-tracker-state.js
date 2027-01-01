@@ -27,6 +27,9 @@ lists.forEach(list => {
 if (!Array.isArray(list)) return;
 list.forEach(p => {
 if (!p || p.predictionText !== "NO PLAY") return;
+/* A NO PLAY written by the 1 Jan 2027 regrade stands; this repair must not
+   resurrect a pick the new rules stopped. */
+if (p.regradeVersion && p.regradedPlayStatus === "NO PLAY") return;
 const res = String(p.resultStatus || p.engineResultStatus || "").toLowerCase();
 if (res === "win" || res === "loss" || res === "push") return;
 if (p.settledAt) return;

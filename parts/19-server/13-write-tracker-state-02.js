@@ -1,6 +1,7 @@
 /* PART of new-worker.js. */
 function ensureTrackedPickKeys(pick = {}) {
   const next = { ...pick };
+  if (typeof BB_REGRADE_PRICE_FIELDS !== "undefined") BB_REGRADE_PRICE_FIELDS.forEach((k) => { delete next[k]; });
   next.homeTeam = next.homeTeam || "\u2014";
   next.awayTeam = next.awayTeam || "\u2014";
   next.homeTeamKey = next.homeTeamKey || normalizeTeamName(next.homeTeam);

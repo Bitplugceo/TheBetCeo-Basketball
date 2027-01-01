@@ -72,6 +72,11 @@ function tk3Prefer(cur, inc) {
   const cm = byHand(cur), im = byHand(inc);
   if ((cm || im) && cm !== im)
     return im > cm ? inc : cur;
+  /* A copy corrected to the 1 Jan 2027 rules beats an uncorrected copy of
+     the same pick, whatever their stamps say; settlement and hand-made
+     changes above still win first. */
+  const rg = (p) => !!(p && p.regradeVersion && p.regradedPlayStatus);
+  if (rg(cur) !== rg(inc)) return rg(inc) ? inc : cur;
   const ct = tk3Stamp(cur), it = tk3Stamp(inc);
   return it >= ct ? inc : cur;
 }

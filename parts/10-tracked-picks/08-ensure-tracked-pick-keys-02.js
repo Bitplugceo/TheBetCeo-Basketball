@@ -49,6 +49,9 @@ next.modelVersion = normalizeModelVersion(next.modelVersion);
 next.createdAt = next.createdAt || (new Date).toISOString();
 next.signature = next.signature || makeTrackedSignature(next);
 next.pickId = next.pickId || next.signature;
+/* Owner 1 Jan 2027: every saved pick that is loaded, merged or synced is
+   corrected to the new rules here, the one funnel they all pass through. */
+if (typeof bbRegradeSavedPick === "function") bbRegradeSavedPick(next);
 return next;
 }
 function getConfidenceRank(grade = "") {

@@ -66,7 +66,7 @@ var from = mk === "handicap" ? e.hcpFrom : mk === "w_ou" ? w.from : rec; /* each
 p.paid = null; p.priceReceipt = null; p.shadowPrice = null;
 /* exact line offered on SportyBet: for a ladder line its own flag, not the main line's */
 var _hcpSpec = mk === "handicap" && from ? /hcp=(-?[\d.]+)/.exec(String(from.specifier || "")) : null;
-p.sportyListed = mk === "handicap" ? !!(from && from.sporty && _hcpSpec && Math.abs(Math.abs(Number(_hcpSpec[1])) - Math.abs(ln)) < 1e-6)
+p.sportyListed = mk === "handicap" ? !!(from && from.sporty && (!_hcpSpec || Math.abs(Math.abs(Number(_hcpSpec[1])) - Math.abs(ln)) < 1e-6))
   : mk === "w_ou" ? !!(from && from.sporty)
   : !!(row && row.sporty) || !!(row === rec && rec && rec.sporty);
 p.sportyMarketListed = p.sportyListed || !!(rec && (rec.sportyMarket || (rec.ladder || []).some(function(x) { return x && x.sporty; }))) || !!(from && from.sporty);

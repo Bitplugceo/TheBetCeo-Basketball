@@ -17,7 +17,7 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 | 07 | **Injuries and rest days** | [`parts/07-injuries-and-rest`](parts/07-injuries-and-rest) | 9 |
 | 08 | **The engine: the numbers behind a prediction** | [`parts/08-engine`](parts/08-engine) | 80 |
 | 09 | **Predict page: from the numbers to the pick** | [`parts/09-predict`](parts/09-predict) | 63 |
-| 10 | **Tracked Picks page** | [`parts/10-tracked-picks`](parts/10-tracked-picks) | 100 |
+| 10 | **Tracked Picks page** | [`parts/10-tracked-picks`](parts/10-tracked-picks) | 101 |
 | 11 | **Settling picks: win, loss, push** | [`parts/11-settle-picks`](parts/11-settle-picks) | 30 |
 | 12 | **Learner** | [`parts/12-learner`](parts/12-learner) | 226 |
 | 13 | **Brain that works in the background** | [`parts/13-background-brain`](parts/13-background-brain) | 72 |
@@ -672,7 +672,7 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 </details>
 
 <details>
-<summary><b>10. Tracked Picks page</b> (100)</summary>
+<summary><b>10. Tracked Picks page</b> (101)</summary>
 
 - [parts/10-tracked-picks/01-page-tracker-analytics-panel.html](parts/10-tracked-picks/01-page-tracker-analytics-panel.html)
 - [parts/10-tracked-picks/02-get-tracker-state-local-score-02.js](parts/10-tracked-picks/02-get-tracker-state-local-score-02.js)
@@ -698,6 +698,7 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 - [parts/10-tracked-picks/08-ensure-tracked-pick-keys-03.js](parts/10-tracked-picks/08-ensure-tracked-pick-keys-03.js)
 - [parts/10-tracked-picks/08-ensure-tracked-pick-keys-04.js](parts/10-tracked-picks/08-ensure-tracked-pick-keys-04.js)
 - [parts/10-tracked-picks/08-ensure-tracked-pick-keys.js](parts/10-tracked-picks/08-ensure-tracked-pick-keys.js)
+- [parts/10-tracked-picks/08b-regrade-saved-picks.js](parts/10-tracked-picks/08b-regrade-saved-picks.js)
 - [parts/10-tracked-picks/09-normalize-tracker-state-02.js](parts/10-tracked-picks/09-normalize-tracker-state-02.js)
 - [parts/10-tracked-picks/09-normalize-tracker-state-03.js](parts/10-tracked-picks/09-normalize-tracker-state-03.js)
 - [parts/10-tracked-picks/09-normalize-tracker-state-04.js](parts/10-tracked-picks/09-normalize-tracker-state-04.js)

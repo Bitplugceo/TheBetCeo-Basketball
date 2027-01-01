@@ -20,11 +20,17 @@ function tk3EmptyManifest() {
 __name(tk3EmptyManifest, "tk3EmptyManifest");
 /* Design: Working data of a prediction is not kept in the synced tracker. */
 const TK3_DROP = new Set(["windowIdentities", "resolvedConfig"]);
+/* Owner 1 Jan 2027: odds/price are deleted from decisions, so no price field
+   is kept in the synced tracker, whichever copy of a pick arrives. The page
+   regrades play/NO PLAY (it holds the league bases); the worker strips the
+   price fields and, in tk3Prefer, never lets an unregraded copy overwrite a
+   corrected one. */
+const BB_REGRADE_PRICE_FIELDS = new Set(["paidAtPick", "paid", "price", "priceReceipt", "closingReceipt", "closingComparisonReceipt", "shadowPrice", "closingPrice", "closingOppPrice", "closingPriceCapturedAt", "priceClvPct", "clv", "evPerUnit", "noVigProb", "closingNoVigProb", "clvNoVig", "displayPrice", "priceShown"]);
 const TK3_SETTLED_DROP = new Set(["h2hCompetition", "phase1Qualification", "adjustmentDependence", "marketIntegrity"]);
 function tk3Lean(p) {
   const o = {}, settled = tk3IsSettled(p);
   for (const k in p) {
-    if (k === "snapshot" || TK3_DROP.has(k) || settled && TK3_SETTLED_DROP.has(k))
+    if (k === "snapshot" || TK3_DROP.has(k) || BB_REGRADE_PRICE_FIELDS.has(k) || settled && TK3_SETTLED_DROP.has(k))
       continue;
     if (k.charCodeAt(0) === 95 && k !== "_hasSnap")
       continue;
