@@ -5,9 +5,7 @@
      The chance is then taken round the bookmaker's line, moved by the share of the difference that finished games proved for that market and league,
      and never round our own number. How far results spread is learnt for each market and league and grows with the height of the line. Every chance has a
      lower and an upper end: how unsure the number, and the proven share, still are. */
-  /* Owner decision 1 Jan 2027 (option 3): soften the centre so the engine predicts again. The engine's own number is dominant when serving:
-     trust is floored at 0.55 (0.35 while on hold), the bookmaker's line is only a minor pull. The learner still judges the unfloored share honestly. */
-  var CENTRE_VERSION = "BB-CENTRE-V1", CENTRE = Object.freeze({ ratings: 0.8, trustStart: 0.55, trustStartSd: 0.25, trustFloor: 0.55, holdFloor: 0.35, marketSd: 0.08, leagueSd: 0.08, spreadPriorGames: 300, minLeagueGames: 10, height: 0.6, range: 1.2816, worseAfter: 300, sure: 2 });
+    var CENTRE_VERSION = "BB-CENTRE-V1", CENTRE = Object.freeze({ ratings: 0.8, trustStart: 0.55, trustStartSd: 0.25, marketSd: 0.08, leagueSd: 0.08, spreadPriorGames: 300, minLeagueGames: 10, height: 0.6, range: 1.2816, worseAfter: 300, sure: 2 });
   /* rate: the ratings of the game as seen from Team A; own: the numbers of the last five, by market. Gives by market what has to be added to the last-five number. */
   function betterShifts(rate, own) {
     var n = ratedNumbers(soundRate(rate)), out = {}; if (!n || !own) return out;
@@ -36,7 +34,7 @@
      games, so nothing of our number counts and the bookmaker's own chance is said until it is right again. */
   function centreParams(C, H, own) {
     var p = C && C.v === CENTRE_VERSION && C.params && C.params.v === CENTRE_VERSION ? C.params : null; if (!p) return null; var t = p.trust; if (own) { t = H && H.params && H.params.trust; if (!t) return null; }
-    var floor = C.hold ? CENTRE.holdFloor : CENTRE.trustFloor, served = {}; Object.keys(t).forEach(function (k) { served[k] = clamp(Math.max(Number(t[k]) || 0, floor), 0, 1); }); return Object.assign({}, p, { trust: served });
+    if (!C.hold) return Object.assign({}, p, { trust: t }); var held = {}; Object.keys(t).forEach(function (k) { held[k] = 0; }); return Object.assign({}, p, { trust: held });
   }
   function centreHeight(par, league, market, main) { var l = par.level && par.level[market + "|" + league]; return market === "handicap" || !(l > 0) || !(main > 0) ? 1 : clamp(Math.pow(main / l, CENTRE.height), 0.85, 1.15); }
   function centreSd(par, league, market, main) { var s = par.spread && (par.spread[market + "|" + league] || par.spread[market]); return s > 0 ? s * centreHeight(par, league, market, main) : NaN; }

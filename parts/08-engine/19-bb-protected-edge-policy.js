@@ -20,8 +20,7 @@ if (!row || tier !== "play" && tier !== "strong") return NaN;
 const v = Number(tier === "play" ? row[bucket] : row.strong && row.strong[bucket]);
 return Number.isFinite(v) && v > 0 ? v : NaN;
 };
-const own = read(LEAGUE_EDGE_POINT_THRESHOLDS[lk]);
-return Number.isFinite(own) ? own : read(LEAGUE_EDGE_POINT_THRESHOLDS.default);
+const play = bbEdgePointsFor(league, bucket); if (tier === "play") return play; if (tier === "strong") return play * 1.64; return NaN;
 }
 const BB_PROTECTED_EDGE_POLICY = function() {
 const deep = o => {

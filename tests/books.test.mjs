@@ -15,8 +15,8 @@ ok("Bangbet: a closed market, a closed side, a price of 1, no line, a quarter wi
 const so = (marketId, specialBetValue, price, code, name, status = "active") => ({ marketId, specialBetValue, price, code, name, status });
 const s = K.superbetPrices({ data: [{ betradarId: "7", odds: [so(753, "219.5", 1.8, "-", "poniżej 219.5"), so(753, "219.5", 1.95, "+", "powyżej 219.5"), so(233404, "104.5", 1.83, null, "poniżej 104.5"), so(233404, "104.5", 1.87, null, "powyżej 104.5"), so(788, "3-53.5", 1.9, "-", ""), so(788, "3-53.5", 1.85, "+", ""),
   so(768, "-9.5", 1.86, "1", ""), so(768, "-9.5", 1.94, "2", ""), so(748, "112.5", 1.8, "+", "", "blocked"), so(748, "112.5", 1.9, "-", ""), so(200804, "58.5", 1.8, null, "?"), so(200804, "58.5", 1.9, null, "powyżej 58.5"), so(759, null, 1.2, "1", "1")] }] });
-ok("Superbet: over first although it lists under first, also where only the name tells the side", JSON.stringify(s["225|219.5"]) === "[1.95,1.8]" && JSON.stringify(s["90|104.5"]) === "[1.87,1.83]" && JSON.stringify(s["236:3|53.5"]) === "[1.85,1.9]" && JSON.stringify(s["223|-9.5"]) === "[1.86,1.94]", s);
-ok("Superbet: half a line, or a side it can not name, is no price", Object.keys(s).length === 4, Object.keys(s));
+ok("LOCKED #103 Superbet deleted: no prices", Object.keys(s).length === 0, s);
+ok("LOCKED #103 Superbet never asked", !K.BOOKS.superbet);
 ok("broken answers give nothing and never throw", [null, {}, { data: null }, { data: [] }, { data: { marketList: [null, 3, { outcomes: null }] } }].every((x) => !Object.keys(K.bangbetPrices(x)).length && !Object.keys(K.superbetPrices(x)).length));
 
 const store = () => { const m = new Map(); return { m, B: { get: async (k) => (m.has(k) ? { text: async () => m.get(k) } : null), put: async (k, v) => { m.set(k, String(v)); }, delete: async (k) => { for (const x of [].concat(k)) m.delete(x); } } }; };
@@ -38,11 +38,11 @@ const games = [[1, T0 + 5 * H], [2, T0 + 30 * M], [3, T0 + 2 * H], [4, T0 + 1 * 
   const r = await K.booksRead(env, "sr:match:4", T0 + 40 * M); ok("the kept prices come back with bookmaker and time", r.length === 1 && r[0].book === "bangbet" && r[0].at === T0 + 26 * M && r[0].p["225|100.5"][0] === 1.9, r);
   ok("prices older than 90 minutes, of a started game or of an unknown one are never handed out", !(await K.booksRead(env, 1, T0 + 91 * M)).length && (await K.booksRead(env, 1, T0 + 89 * M)).length === 1 && !(await K.booksRead(env, 4, T0 + H + M)).length && !(await K.booksRead(env, 99, T0)).length && !(await K.booksRead(env, "x/../y", T0)).length);
   await K.booksTick(env, web(games.filter((g) => g[0] !== 2)), T0 + 5 * H); ok("a game that is long over is thrown away", !m.has(K.BOOKS_PREFIX + "bangbet/2.json") && m.has(K.BOOKS_PREFIX + "bangbet/5.json"), [...m.keys()]);
-  const h = K.booksHealth(JSON.parse(m.get(K.BOOKS_PREFIX + "meta.json")), T0 + 5 * H).join("\n"); ok("the hourly report counts and shows no price", /bangbet: last answer 0 min ago/.test(h) && !/1\.9/.test(h) && K.booksHealth(null, T0).length === 2, h);
+  const h = K.booksHealth(JSON.parse(m.get(K.BOOKS_PREFIX + "meta.json")), T0 + 5 * H).join("\n"); ok("the hourly report counts and shows no price", /bangbet: last answer 0 min ago/.test(h) && !/1\.9/.test(h) && K.booksHealth(null, T0).length === 1, h);
 }
 {
   const { m, B } = store(), env = { BRAIN_BUCKET: B }, w = web(games.slice(1, 4), { thin: ["3"], onlySuper: [[20, T0 + H]] }); await K.booksTick(env, w, T0); await K.booksTick(env, w, T0 + 5 * M); await K.booksTick(env, w, T0 + 10 * M);
-  ok("Superbet is asked for the game Bangbet shows little of and for the one it does not list, one in each run", w.calls.filter((c) => /events\/\d+$/.test(c[0])).map((c) => c[0].split("/").pop()).join() === "9020,9003" && m.has(K.BOOKS_PREFIX + "superbet/20.json"), w.calls.map((c) => c[0]));
+  ok("LOCKED #103 Superbet never asked even when Bangbet thin", !w.calls.some((c) => /superbet|events\/\d+$/.test(c[0])), w.calls.map((c) => c[0]));
 }
 for (const [name, status, wait] of [["429", 429, 15 * M], ["403", 403, 6 * H]]) {
   const { m, B } = store(), env = { BRAIN_BUCKET: B }, w = web(games, { any: (u) => (u.includes("bangbet") ? { status, text: async () => "no" } : null) }); await K.booksTick(env, w, T0); const c = () => w.calls.filter((x) => x[0].includes("bangbet")).length;

@@ -35,12 +35,12 @@ function bbPricePass(picks, league) {
 var n = 0, now = null, e = null;
 if (!Array.isArray(picks)) return 0;
 now = bbLineStashNow(league); e = now.e;
-if (!e) { picks.forEach(function(p) { bbAttachMissingReceipt(p, now.why); if (p && p.isMore !== true) n += bbPriceStop(p, NaN); }); return n; }
+if (!e) { picks.forEach(function(p) { p.sportyListed=false; if (p && p.isMore !== true) n += bbPriceStop(p, NaN); }); return n; }
 picks.forEach(function(p) {
 if (!p || typeof p !== "object" || p.isMore === true) return; /* those bring their own price (parts/08-engine/36-more-markets.js) */
 var mk = String(p.marketKey || "").toLowerCase(), play = !/^(NO PLAY|NAN|—|)$/i.test(String(p.pick || p.displayPick || "").trim()), text = String(play ? p.pick || p.displayPick : p.blockedPick || "").toUpperCase();
 var ln = Number(p.displayLineUsed != null && p.displayLineUsed !== "" ? p.displayLineUsed : p.line), paid = null, opposite = null, receiptSide = "", outcomeId = null, marketId = null, specifier = null, mainLine = null, reason = "PRICE_NOT_PUBLISHED";
-if (!Number.isFinite(ln) || p.line == null) { bbAttachMissingReceipt(p, "LINE_MISSING"); n += bbPriceStop(p, NaN); return; }
+if (!Number.isFinite(ln) || p.line == null) { p.sportyListed=false; n += bbPriceStop(p, NaN); return; }
 if (mk === "handicap") {
 var a = /\bTEAM A\b/.test(text), b = /\bTEAM B\b/.test(text);
 receiptSide = a && !b ? "home" : b && !a ? "away" : "";
@@ -62,39 +62,24 @@ opposite = PriceRule.of(e.prices, rec.marketId, row.specifier, side === "12" ? "
 marketId = String(rec.marketId == null ? "" : rec.marketId); specifier = String(row.specifier || ""); outcomeId = side; mainLine = row === rec;
 }
 }
-p.paid = paid;
 var from = mk === "handicap" ? e.hcpFrom : mk === "w_ou" ? w.from : rec; /* each line knows its bookmaker and the time it was read */
-p.priceReceipt = bbMakePriceReceipt({ book: from && from.book ? bbReceiptBook(from.book) : bbReceiptBook(e.provider), marketKey: mk, marketId: marketId, specifier: specifier, outcomeId: outcomeId, side: receiptSide, line: ln, price: paid, oppositePrice: opposite, mainLine: mainLine, quoteAt: Number(from && (from.quoteAt || from.book && from.at)) || Number(e.at) || null, sourceRoute: String(e.provider || "line-stash"), eventId: String(e.eventId || ""), reason: reason });
-p.shadowPrice = null; if (paid === null && typeof bbShadowPrice === "function") { try { p.shadowPrice = bbShadowPrice(e, mk, ln, text); } catch (_sp) {} }
+p.paid = null; p.priceReceipt = null; p.shadowPrice = null; p.sportyListed = !!(from && from.sporty) || !!(rec && rec.sporty);
 var push = Number(p.pushProbability) || 0, own = p.bbCentreOn !== true && bbStrictFinite(p.bbEvOldWin) ? Number(p.bbEvOldWin) : bbStrictFinite(p.winProbability) ? Number(p.winProbability) / Math.max(1e-9, 1 - push) : NaN;
-n += bbPriceStop(p, own); bbValueLetter(p, own);
+n += bbSportyMarketStop(p, reason);
 });
 return n;
 }
-/* Design (owner's yes of 31 December 2026 to the plan): with the honest chance the letter says what the pick is worth at its price and how sure that is, no longer how often it should come: A stays worth
-   its price even at the low end of the chance, B is worth 2% or more, C less. In 11,059 past NBA picks the letters of the bare chance said nothing: A brought back 92.6, B 100.0, C 94.7 of 100 */
-function bbValueLetter(p, own) {
-if (!p || p.bbCentreOn !== true || /^(NO PLAY|NAN|—|)$/i.test(String(p.pick || p.displayPick || "").trim())) return ""; var paid = PriceRule.price(p.paid); if (paid === null || !Number.isFinite(own) || typeof bbSetFinalConfidenceGrade !== "function") return "";
-return bbSetFinalConfidenceGrade(p, bbStrictFinite(p.bbChanceLow) && Number(p.bbChanceLow) * paid > 1 ? "A" : own * paid >= 1.02 ? "B" : "C");
-}
-/* Owner decision 1 Jan 2027 (option 3, basketball only): the value door is lowered, not removed. A pick stands when chance x price > 0.92
-   (was > 1, which with the centred chance made everything NO PLAY). No price is still NO PLAY, price is still never shown.
-   The shared price rule in other engines is untouched. */
-const BB_VALUE_FLOOR = 0.92;
-function bbValueStops(own, paid) {
-if (PriceRule.price(paid) === null) return PriceRule.NO_PRICE;
-if (!(typeof own === "number" && own > 0 && own <= 1)) return PriceRule.NO_CHANCE;
-return own * PriceRule.price(paid) > BB_VALUE_FLOOR ? "" : PriceRule.WHY;
-}
-/* 1: it was a pick, and its price stops it */
-function bbPriceStop(p, own) {
+/* Owner 1 Jan 2027: odds/price deleted. Market must be listed on SportyBet (fresh catalogue in stash); not listed/stale/absent = NO PLAY that market only. Bangbet supplies lines, booking code is Bangbet. */
+function bbSportyMarketStop(p, reason) {
 if (!p || /^(NO PLAY|NAN|—|)$/i.test(String(p.pick || p.displayPick || "").trim())) return 0;
-var why = bbValueStops(own, p.paid); if (!why) return 0;
+if (p.sportyListed === true && reason === "PRICE_NOT_PUBLISHED") return 0;
+var why = p.sportyListed === true ? "Line not available on SportyBet for this market" : "Not offered on SportyBet";
 p.blockedPick = p.pick; p.pick = "NO PLAY"; p.displayPick = "NO PLAY"; p.bufferedPickText = "NO PLAY"; p.predictionText = "NO PLAY"; p.noPlayReason = why; p.whyPick = why;
 p.isLock = false; p.lockRestricted = true; p.status = "NO PLAY"; p.noPlay = true; p.note = null; p.intelligenceNote = null; p.reconNote = null;
 if (typeof bbSetFinalConfidenceGrade === "function") bbSetFinalConfidenceGrade(p, null);
 return 1;
 }
+function bbPriceStop(p, own) { return bbSportyMarketStop(p, "PRICE_NOT_PUBLISHED"); }
 /* the words of a winner-and-total pick, "TEAM A & OVER" with TEAM A as the home team; "" when the team or the side is not said */
 function bbWouWords(p) {
 var all = [p && p.sel, p && p.originalPredictionText, p && p.pick].map(function(x) { return /\bTEAM ([AB])\b\s*&\s*(OVER|UNDER)\b/i.exec(String(x == null ? "" : x)); }).filter(Boolean)[0];

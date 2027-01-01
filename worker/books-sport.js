@@ -28,6 +28,4 @@ export const MORE = { 292: "Winner & total (incl. overtime)", 303: "Q - handicap
 export const SPORT_NAME = "Basketball", PART_WORD = "quarter";
 /* a game with this many of the usual markets needs no second bookmaker; the markets only a few leagues have are not counted */
 export const FULL = 8, FEW = ["1193", "1195", "292", "219", "756", "757", "964", "303", "66", "88", "1199", "849", "1174", "1178", "1175", "900961", "900974", "900976", "900977"];
-export const SUPER = { sport: 4, markets: { 753: ["225", ""], 748: ["68", ""], 233404: ["90", ""], 758: ["227", ""], 776: ["228", ""], 200804: ["69", ""], 200797: ["70", ""], 768: ["223", ""], 788: ["236", "first"], 773: ["66", ""], 233405: ["88", ""], 774: ["303", "last"], 231812: ["900961", "name"] },
-  /* the leagues Superbet is asked for although Bangbet shows enough: nobody else has their assists (NBA, by the number of the competition) */
-  always: ["132"] };
+export const SUPER = null; /* Owner 1 Jan 2027: Superbet deleted */

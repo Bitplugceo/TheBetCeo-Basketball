@@ -99,7 +99,7 @@ const pieces = (B) => [...B.m.keys()].filter((k) => k.startsWith(L.LH_PREFIX + "
   const bb = pieces(B).filter((k) => k.startsWith("bb-")), piece = bb.length && JSON.parse(B.m.get(L.LH_PREFIX + "raw/" + bb[0]));
   ok("timer: then nothing until something is due again", J(next.map((x) => x.length)) === J([0, 0, 0, 0]), next);
   ok("timer: what Bangbet answered is in the line history", bb.length === 1 && piece.src === "bb" && J(piece.g[0].m["225"]) === J([[221.5, 5000, 0, 190, 190]]), [bb, piece]);
-  ok("timer: Bangbet and Superbet are asked last, and one that does not answer is left alone after three tries", extra[0][1] === 2 && extra.filter((x) => x[0].includes("bangbet")).length === 2 && extra.filter((x) => x[0].includes("superbet")).length === 3, extra);
+  ok("timer: Bangbet and Superbet are asked last, and one that does not answer is left alone after three tries", extra[0][1] === 2 && extra.filter((x) => x[0].includes("bangbet")).length === 2 && extra.filter((x) => x[0].includes("superbet")).length === 0, extra);
   Date.now = realNow; globalThis.fetch = realFetch; ok("timer: the real fetch is put back", globalThis.fetch === realFetch);
 }
 

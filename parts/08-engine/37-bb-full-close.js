@@ -8,13 +8,13 @@ var Z=1.2816, STALE=90*60000;
 function clamp(x,a,b){return Math.min(b,Math.max(a,x));}
 function legState(p,now){
   if(!p) return null;
-  if(p.sporty===true||p.book==="sportybet"){
+  if(p.sporty===true||p.sportyListed===true||p.book==="sportybet"){
     var at=Number(p.sportyAt||p.checkedAt||p.fetchedAt);
     if(Number.isFinite(at)&&now-at>STALE) return false;
     return true;
   }
   if(p.sporty===false||(p.book&&p.book!=="sportybet")) return false;
-  return null; /* unknown stays unknown, never invented */
+  return false; /* Owner 1 Jan 2027: stale/absent catalogue = NO PLAY that market */
 }
 function interval(p){
   var q=Number(p.winProbability!=null?p.winProbability:p.q);
@@ -33,7 +33,7 @@ function apply(picks,now){
       p.gradeBasis="lower-end"; p.lockStrength=iv.qLo;}
     var st=legState(p,now);
     p.bookable=st===true;
-    p.bookableLabel=st===true?"Bookable on SportyBet":st===false?"Not offered on SportyBet":"SportyBet offer not verified";
+    p.bookableLabel=st===true?"Bookable on SportyBet":"Not offered on SportyBet";
     if(String(p.marketKey||"")==="winner"&&p.pick&&p.pick!=="NO PLAY"){
       p.pick="NO PLAY";p.noPlayReason="Winner market is never played";p.confidence=null;
     } else if(st===false&&p.pick&&p.pick!=="NO PLAY"){

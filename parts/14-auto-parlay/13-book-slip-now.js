@@ -1,10 +1,12 @@
 /* PART of index.html. Inside , piece 12 of 15. */
 /* Design: SportyBet refuses a whole slip for one leg it does not take; that leg is looked for, left out and named, and the others are booked (SlipBook, the same in all engines). */
 async function bookSafe(accepted, skipped, say) {
-  try {
-    var r = await root.SlipBook.run(accepted, { send: async function (part) { postBook.dropped = []; var c = await postBook(part); return { code: c, dropped: postBook.dropped }; }, name: function (v) { return v.label || legName(v.game); }, sure: function (v) { return v.sure === true; }, others: function (v) { return v.others ? v.others() : []; }, say: function (t) { if (say) say.innerHTML = '<div class="apMuted">' + esc(t) + "</div>"; } });
-    r.out.forEach(function (t) { skipped.push(t); }); if (!r.legs.length) throw new Error("SportyBet left out every game; nothing is on a code"); r.moved = root.SlipBook.moved(r.legs, function (v) { return legName(v.game); }); return r;
-  } catch (e) { (e && e.out || []).forEach(function (t) { skipped.push(t); }); throw e; }
+  /* Owner 1 Jan 2027: Bangbet booking code only (max 50), Diana converts to SportyBet. */
+  var legs = accepted.slice(0, 50);
+  var r = await root.BangBook.make(legs, { sport: 2, name: function (v) { return legName(v.game); } });
+  (r.out || []).forEach(function (t) { skipped.push(t); });
+  if (!r.legs.length) throw new Error("Bangbet left out every game; nothing is on a code");
+  return { code: r.code, legs: r.legs, moved: r.moved || [], out: r.out || [] };
 }
 /* Design (owner's order of 31 Dec 2026): the same games get a Bangbet code too, as a backup that the owner turns into a SportyBet code with the converter. It runs beside SportyBet, waits for nothing and
    stops nothing; the code stands in Booked codes as soon as it is there. Returns the words for the text above. */

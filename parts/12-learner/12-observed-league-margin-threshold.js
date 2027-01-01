@@ -14,11 +14,8 @@ return NaN;
 function bbProtectedEdgeFloor(league, bucket) {
 const P = BB_PROTECTED_EDGE_POLICY;
 const lk = typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(league || "default") : String(league || "default").toLowerCase();
-const row = LEAGUE_EDGE_POINT_THRESHOLDS[lk];
-const own = Number(row && row[bucket]);
+const own = bbEdgePointsFor(league, bucket);
 if (Number.isFinite(own) && own > 0) return own;
-const d = Number((LEAGUE_EDGE_POINT_THRESHOLDS.default || {})[bucket]);
-if (Number.isFinite(d) && d > 0) return d;
 const fallback = Number(P.registryFallback[bucket]);
 return Number.isFinite(fallback) && fallback > 0 ? fallback : NaN;
 }
@@ -66,10 +63,4 @@ if (Number.isFinite(result)) _bbObservedLeagueMarginThresholdCache.set(cacheKey,
 if (_bbObservedLeagueMarginThresholdCache.size > 100) _bbObservedLeagueMarginThresholdCache.delete(_bbObservedLeagueMarginThresholdCache.keys().next().value);
 return result;
 }
-function _bbLeagueFtEdge(league) {
-var lk = typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(league || "default") : String(league || "default").toLowerCase().trim();
-var row = LEAGUE_EDGE_POINT_THRESHOLDS[lk] || LEAGUE_EDGE_POINT_THRESHOLDS.default || {};
-var ft = Number(row.ft);
-if (!(Number.isFinite(ft) && ft > 0)) ft = Number((LEAGUE_EDGE_POINT_THRESHOLDS.default || {}).ft);
-return Number.isFinite(ft) && ft > 0 ? ft : 5;
-}
+function _bbLeagueFtEdge(league) { return bbEdgePointsFor(league, "ft"); }

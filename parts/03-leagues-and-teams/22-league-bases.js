@@ -1,9 +1,19 @@
 /* PART of index.html. */
+/* LOCKED NOTE #103: chosen by the owner, see LOCKED-NOTES.md. percentage edge thresholds, all leagues/markets. Points shown. */
+function bbEdgePointsFor(league, bucket) {
+const lk = typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(league || "default") : String(league || "default").toLowerCase();
+const B = Number(LEAGUE_BASES[lk]) > 0 ? Number(LEAGUE_BASES[lk]) : 160;
+const spec = { ft:[1,0.032], h1:[.5,0.048], h2:[.5,0.048], team:[.5,0.048], h1t:[.25,0.06], qx:[.25,0.06], q:[.25,0.06], q1t:[.125,0.08] }[bucket];
+if (!spec) return NaN;
+const mult = /preseason|(^|_)pre($|_)|(^|_)u(1[5-9]|2[0-2])(?!\d)|youth|espoirs|next_generation/.test(lk) ? 1.25 : 1;
+const pts = B * spec[0] * spec[1] * mult;
+return bucket === "ft" ? Math.round(Math.min(7.5, Math.max(4, pts)) * 2) / 2 : pts;
+}
 function bbWinnerThresholdFloor(league) {
 return _bbLeagueFtEdge(league);
 }
 function bbHandicapThresholdFloor(league) {
-return Math.ceil(_bbLeagueFtEdge(league) * 1.25 * 2) / 2 + 2;
+return _bbLeagueFtEdge(league);
 }
 function bbMarginFloorFor(league, marketKey) {
 var mk = String(marketKey || "").toLowerCase();
@@ -19,6 +29,8 @@ return Number.isFinite(observed) && observed > 0 ? Math.max(observed, floor) : f
 function _bbRawLeagueEdgePointThreshold(league, marketKey) {
 const lk = typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(league || "default") : String(league || "default").toLowerCase().trim();
 const mk = String(marketKey || "ft").toLowerCase();
+const _bucket = mk==="team_a"||mk==="team_b"?"team":mk==="h1_team_a"||mk==="h1_team_b"?"h1t":mk==="hq"||mk==="lq"?"qx":/^q[1-4]$/.test(mk)?"q":/^q1_team_[ab]$/.test(mk)?"q1t":["ft","h1","h2"].includes(mk)?mk:null;
+if (_bucket) return bbEdgePointsFor(league,_bucket);
 if (mk === "winner") return bbObservedLeagueMarginThreshold(league);
 if (mk === "hq" || mk === "lq") return bbQxThreshold(league);
 if (/^q[1-4]$/.test(mk) || /^q1_team_[ab]$/.test(mk)) return bbSingleQuarterThreshold(league, mk);
@@ -42,10 +54,7 @@ if ([ "winner", "handicap" ].includes(_mk)) return bbMarginMarketThreshold(leagu
 if (_mk === "hq" || _mk === "lq") return bbQxThreshold(league);
 if (/^q[1-4]$/.test(_mk) || /^q1_team_[ab]$/.test(_mk)) return bbSingleQuarterThreshold(league, _mk);
 if (_mk === "h1_team_a" || _mk === "h1_team_b") {
-const _lk = typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(league) : String(league || "default").toLowerCase();
-const _r = LEAGUE_EDGE_POINT_THRESHOLDS[_lk] || LEAGUE_EDGE_POINT_THRESHOLDS.default;
-const _v = Number(_r && _r.h1t);
-if (Number.isFinite(_v) && _v > 0) return _v;
+return bbEdgePointsFor(league, "h1t");
 }
 const _base = getLeagueEdgePointThreshold_BASE(league, marketKey);
 return _base;

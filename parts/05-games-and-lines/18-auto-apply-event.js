@@ -63,7 +63,7 @@ marketId: String(q.mid == null ? "" : q.mid),
 specifier: String(q.specifier || "")
 };
 var _own = markets.find(function(m) { return m && String(m.id) === String(q.mid) && String(m.specifier || "") === String(q.specifier || ""); });
-if (_own && _own.book) { inv[String(f[1])].book = _own.book; inv[String(f[1])].quoteAt = Number(_own.at) || 0; }
+if (_own) { inv[String(f[1])].sporty = _own.sporty === true; if (_own.book) { inv[String(f[1])].book = _own.book; inv[String(f[1])].quoteAt = Number(_own.at) || 0; } }
 try { inv[String(f[1])].ladder = bbBufferLadderOf(markets, q); } catch (_lad) {}
 });
 const _stashEventId = bbALNormCbEventId(r.eventId || r.event && r.event.eventId || data.eventId);
@@ -84,13 +84,13 @@ teamB: String(engB || ""),
 provider: String(data && data._bbProvider || ""),
 sbEventId: String(data && (data.sbEventId || data.__sb) || ""),
 lines: inv,
-prices: PriceRule.list(markets),
+prices: [],
 more: Array.isArray(data.more) ? data.more : [],
 hcp: bbHcpPrices(markets, data, r.swapped),
 hcpFrom: markets.find(function(m) { return m && String(m.id) === "223" && !!m.book; }) || null,
 swapped: r.swapped === true
 };
-try { bbLoadExtraPrices(_stashEventId, data.homeTeamName, data.awayTeamName); } catch (_xp) {}
+/* odds deleted: no extra prices */
 try {
 const _fsv = document.getElementById("fixtureSelect");
 window.__bbSportyVerifiedEvent = {

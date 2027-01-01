@@ -67,6 +67,7 @@ status: m && m.status,
 desc: m && (m.desc || m.name || m.description) || "",
 book: m && m.book || "",
 at: Number(m && m.at) || 0,
+sporty: m.sporty === true,
 outcomes: bbSportyCompactOutcomes(m)
 };
 });

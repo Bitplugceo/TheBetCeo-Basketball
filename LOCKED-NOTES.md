@@ -534,10 +534,10 @@ Now: Owner's orders of 30 December 2026: "I just don't want a situation whereby 
 Where: `worker/books.js`  
 Behaviour test: `tests/books.test.mjs`
 
-**#94 The slip of Auto Parlay is mixed over leagues and markets, and holds only what is worth its price (owner, 30 and 31 Dec 2026)**  
+**#94 The slip of Auto Parlay is mixed over leagues and markets, and holds only what is worth its price (owner, 30 and 31 Dec 2026) — SUPERSEDED by #103**  
 Before: The slip took the games with the highest chance, whatever league or market they came from. EV was a setting with five choices that began at Off.  
-Now: Owner's order of 30 December 2026: "I wand it to show the Ev settings too" and "If the engine has looked at everything together, it should now give me games that best match and can be in the same 8 game booking game ... So it might take one game from Germany and put another from Spain". The slip takes the strongest picks of all chosen leagues together; each time a league or a market stands on it already, another pick of it counts one point of chance less, and of one game the market that fits the others is taken. Owner's order of 31 December 2026: "For the Ev just make one settings permanent" and "Auto Parlay up to 8 legs only as many as pass EV gate never fill count". The choice is gone; one rule is always on: a pick goes on the slip only when a price is known and its EV (chance times price, less 1) is above 0, best value first. Owner's later order of the same day: "Dont let it cap at 8, let it be unlimited": the slip holds every pick that is worth its price, unless she sets a number herself; it is never filled up with others. One code of SportyBet holds at most 50 games; Split makes several codes. The higher levels of 3, 5 and 10 percent are only measured, not used. No price is guessed and none is shown. Kickoff keeps the order of the starts. The same text in all six engines (shared/slip-mix.js).  
-Where: `index.html`  
+Now: Superseded by #103: no EV/price, rank by chance, max 50 Bangbet code.  
+Where: `parts/14-auto-parlay/05-select-parlay-ex-03.js`  
 Behaviour test: `tests/slip-mix.test.mjs`
 
 **#95 What the learners really did stands on top of the Learning page (owner, 31 Dec 2026)**  
@@ -582,8 +582,14 @@ Now: Owner: only SportyBet-listed games/markets/lines are predicted; Bangbet/Sup
 Where: `parts/08-engine/37-bb-full-close.js`  
 Behaviour test: `tests/bb-full-close.test.mjs`
 
-**#102 Softened centre/value door, option 3 (owner, 1 Jan 2027)**  
+**#102 Softened centre/value door, option 3 — SUPERSEDED by #103 (owner, 1 Jan 2027)**  
 Before: Centre pulled chance to ~50.9% and value door chance x price > 1 made all 12 NCAA games NO PLAY on 1 Jan 2027.  
-Now: Owner chose option 3 on 1 Jan 2027: soften centre/value door so engine predicts again, basketball only. Serving trust floored 0.55 (0.35 on hold), engine chance dominant, book line minor pull; value door lowered to chance x price > 0.92. No price still NO PLAY, price never shown, SportyBet-first, winner NO PLAY, last-5 unchanged. Learner still judges unfloored share. Applies to normal, shadow and Auto Parlay paths. Edge vs bookmaker line is percentage of line (ft 3.5%, halves/team 5%, quarters 6%, required = smaller of points threshold and line x pct), points still shown; default points thresholds were ft 6.5, h1/h2/team 4.5, q 3.  
+Now: Superseded same day by #103: softening reverted, odds deleted. Kept for history only.  
 Where: `parts/13-background-brain/14a-centre.js`  
 Behaviour test: `tests/bb-option3-soften.test.mjs`
+
+**#103 Odds and Superbet deleted, percentage edges, SportyBet market check, Bangbet code (owner, 1 Jan 2027)**  
+Before: Odds/price value door, Superbet lines, softened centre, fixed points edge thresholds, SportyBet booking code.  
+Now: Owner 1 Jan 2027 supersedes #102 and price/Superbet parts of earlier notes: delete all odds/price fetching for decisions, value door, price receipt, CLV/closing price, display/settings; keep line numbers only. Superbet deleted entirely; Bangbet lines only, Bangbet booking code max 50, Diana converts to SportyBet. Centre softening reverted to original. Percentage edge thresholds all 251 leagues/markets from league base: FT 3.2%, H1/H2/team 4.8%, h1t 6%, quarters 6%, q1t 8%, handicap % base (no ft*1.25+2 floor), FT floor 4 cap 7.5 nearest 0.5, points shown, preseason/youth x1.25. Before predict, SportyBet catalogue first cached minimal calls; market not on SportyBet = NO PLAY that market only not game; stale/absent catalogue = NO PLAY. Winner never, last-5 unchanged.  
+Where: `parts/03-leagues-and-teams/22-league-bases.js`  
+Behaviour test: `tests/bb-diana-odds-delete.test.mjs`

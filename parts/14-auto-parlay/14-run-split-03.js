@@ -32,7 +32,7 @@ var bangs = [], told = 0, cards = [], gone = 0 /* refused while a code was booke
 for (var c = 0; c < chunks.length; c++) {
 if (m.btn) m.btn.textContent = "Booking code " + (c + 1) + "/" + chunks.length + "…";
 var ch = chunks[c], times = function (l) { return l.length ? fmtTime(l[0].game) + (l.length > 1 ? " – " + fmtTime(l[l.length - 1].game) : "") : ""; }, range = times(ch);
-bangs.push(bangCode(ch, "Bangbet code " + (c + 1) + " of " + chunks.length + " (backup) · " + range, batchId));
+bangs.push(bangCode(ch, "Bangbet code " + (c + 1) + " of " + chunks.length + "  · " + range, batchId));
 try {
 var booked = await bookSafe(ch, skipped, m.out), code = booked.code; gone += ch.length - booked.legs.length; ch = booked.legs; range = times(ch);
 okCodes++;
