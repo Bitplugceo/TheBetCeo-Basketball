@@ -135,7 +135,7 @@ Behaviour test: `tests/bb-page-games-used.test.mjs`
 
 **#23 A cell without a value shows "NaN"**  
 Before: Beside NO PLAY stood a dash where the grade was missing, and other cells without a value showed a dash too.  
-Now: Owner's order of 28 December 2026: remove all "-" placeholders and put NaN back everywhere a value is missing. A cell without a value shows "NaN". Older records that hold a dash are shown with "NaN" too. This replaces the dash rule of 27 December 2026.  
+Now: Owner orders of 28 December 2026 and 1 Jan 2027: a cell without a value shows "NaN", but the Model Grade cell shows the model grade (A/B/C) on NO PLAY too; NaN there only when the pick is truly unrated.  
 Where: `index.html`  
 Behaviour test: `tests/bb-page-games-used.test.mjs`
 
@@ -599,3 +599,9 @@ Before: Auto-pause only, no buttons; paused league/market reopened only by shado
 Now: Owner 1 Jan 2027: Learning page Release button on every paused scope (whole league, league+market, market all leagues). Release reopens at once, persists, scope starts fresh from release moment, shadow learning continues, auto-pause can re-trigger on new evidence.  
 Where: `parts/12-learner/64-edge-lab-2-replay-scope-02.js`  
 Behaviour test: `tests/bb-manual-release.test.mjs`
+
+**#105 Old saved predictions corrected to the new rules (owner, 1 Jan 2027)**  
+Before: Saved, tracked and shadow predictions stood as first made: price receipts and paid prices kept, Superbet lines, fixed thresholds, softened centre, value-door NO PLAYs.  
+Now: Owner 1 Jan 2027: every old saved/tracked/shadow prediction is re-evaluated under #103 on load and on every tracker/worker/learner sync path: percentage edge thresholds (FT 3.2%, halves/team 4.8%, h1t 6%, quarters 6%, q1t 8%, handicap FT%), SportyBet market-level availability (market not offered = NO PLAY that market only), Superbet and all price fields deleted from saved picks, grade preserved (restored from the kept model grade when a deleted stop nullified it), corrected/regraded mark with date. A settled pick keeps its original win/loss/push, score and settled time exactly; only the corrected play verdict stands beside them. A pending pick that fails becomes NO PLAY and never settles as a play; a pending NO PLAY stopped only by a deleted rule and now clearing the edge plays again; a NO PLAY stopped by a rule that still stands is never resurrected by the edge alone.  
+Where: `parts/10-tracked-picks/08b-regrade-saved-picks.js`  
+Behaviour test: `tests/bb-regrade-saved.test.mjs`
