@@ -581,3 +581,9 @@ Before: Picks could stand on lines SportyBet did not list; chance shown without 
 Now: Owner: only SportyBet-listed games/markets/lines are predicted; Bangbet/Superbet fill only; not-listed/stale NO PLAY; 80% interval shown, grade/LOCK on lower end; price never shown.  
 Where: `parts/08-engine/37-bb-full-close.js`  
 Behaviour test: `tests/bb-full-close.test.mjs`
+
+**#102 Softened centre/value door, option 3 (owner, 1 Jan 2027)**  
+Before: Centre pulled chance to ~50.9% and value door chance x price > 1 made all 12 NCAA games NO PLAY on 1 Jan 2027.  
+Now: Owner chose option 3 on 1 Jan 2027: soften centre/value door so engine predicts again, basketball only. Serving trust floored 0.55 (0.35 on hold), engine chance dominant, book line minor pull; value door lowered to chance x price > 0.92. No price still NO PLAY, price never shown, SportyBet-first, winner NO PLAY, last-5 unchanged. Learner still judges unfloored share. Applies to normal, shadow and Auto Parlay paths. Edge vs bookmaker line is percentage of line (ft 3.5%, halves/team 5%, quarters 6%, required = smaller of points threshold and line x pct), points still shown; default points thresholds were ft 6.5, h1/h2/team 4.5, q 3.  
+Where: `parts/13-background-brain/14a-centre.js`  
+Behaviour test: `tests/bb-option3-soften.test.mjs`

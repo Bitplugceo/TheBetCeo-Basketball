@@ -78,7 +78,13 @@ const scaledEdge = Number(edge);
 ctx.scaledEdge = scaledEdge;
 ctx.otAllowance = 0;
 const thresholdInfo = computeEffectivePointThreshold(league, mk, scaledEdge, ctx);
-const threshold = Number(thresholdInfo && thresholdInfo.effective);
+/* LOCKED #102 (owner, 1 Jan 2027): edge as percentage of the bookmaker's line, points still shown. A fixed points bar is unfair across
+   low/high totals (6.5 pts on a 130 line is far bigger than on 230), so the required edge is the smaller of the points threshold and
+   line x pct (ft 3.5%, halves/team 5%, quarters 6%). High totals keep today's bar; low totals become comparable. */
+const BB_EDGE_PCT = /^(h1|h2|team_a|team_b|h1_team_a|h1_team_b)$/.test(mk) ? 0.05 : /^(hq|lq|q[1-4]|q1_team_[ab])$/.test(mk) ? 0.06 : 0.035;
+const _pointsThreshold = Number(thresholdInfo && thresholdInfo.effective);
+const threshold = Math.min(_pointsThreshold, Number(line) * BB_EDGE_PCT);
+ctx.edgePctOfLine = Math.abs(scaledEdge) / Number(line); ctx.edgePctRequired = BB_EDGE_PCT; ctx.pointsThreshold = _pointsThreshold;
 ctx.baseThreshold = Number(thresholdInfo && thresholdInfo.base);
 ctx.effectiveThreshold = threshold;
 ctx.thresholdDetails = thresholdInfo;

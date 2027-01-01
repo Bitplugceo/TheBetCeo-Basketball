@@ -77,10 +77,19 @@ function bbValueLetter(p, own) {
 if (!p || p.bbCentreOn !== true || /^(NO PLAY|NAN|—|)$/i.test(String(p.pick || p.displayPick || "").trim())) return ""; var paid = PriceRule.price(p.paid); if (paid === null || !Number.isFinite(own) || typeof bbSetFinalConfidenceGrade !== "function") return "";
 return bbSetFinalConfidenceGrade(p, bbStrictFinite(p.bbChanceLow) && Number(p.bbChanceLow) * paid > 1 ? "A" : own * paid >= 1.02 ? "B" : "C");
 }
+/* Owner decision 1 Jan 2027 (option 3, basketball only): the value door is lowered, not removed. A pick stands when chance x price > 0.92
+   (was > 1, which with the centred chance made everything NO PLAY). No price is still NO PLAY, price is still never shown.
+   The shared price rule in other engines is untouched. */
+const BB_VALUE_FLOOR = 0.92;
+function bbValueStops(own, paid) {
+if (PriceRule.price(paid) === null) return PriceRule.NO_PRICE;
+if (!(typeof own === "number" && own > 0 && own <= 1)) return PriceRule.NO_CHANCE;
+return own * PriceRule.price(paid) > BB_VALUE_FLOOR ? "" : PriceRule.WHY;
+}
 /* 1: it was a pick, and its price stops it */
 function bbPriceStop(p, own) {
 if (!p || /^(NO PLAY|NAN|—|)$/i.test(String(p.pick || p.displayPick || "").trim())) return 0;
-var why = PriceRule.stops(own, p.paid); if (!why) return 0;
+var why = bbValueStops(own, p.paid); if (!why) return 0;
 p.blockedPick = p.pick; p.pick = "NO PLAY"; p.displayPick = "NO PLAY"; p.bufferedPickText = "NO PLAY"; p.predictionText = "NO PLAY"; p.noPlayReason = why; p.whyPick = why;
 p.isLock = false; p.lockRestricted = true; p.status = "NO PLAY"; p.noPlay = true; p.note = null; p.intelligenceNote = null; p.reconNote = null;
 if (typeof bbSetFinalConfidenceGrade === "function") bbSetFinalConfidenceGrade(p, null);
