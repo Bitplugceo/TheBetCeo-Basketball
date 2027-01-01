@@ -135,7 +135,7 @@ Behaviour test: `tests/bb-page-games-used.test.mjs`
 
 **#23 A cell without a value shows "NaN"**  
 Before: Beside NO PLAY stood a dash where the grade was missing, and other cells without a value showed a dash too.  
-Now: Owner orders of 28 December 2026 and 1 Jan 2027: a cell without a value shows "NaN", but the Model Grade cell shows the model grade (A/B/C) on NO PLAY too; NaN there only when the pick is truly unrated.  
+Now: Owner's order of 28 December 2026: remove all "-" placeholders and put NaN back everywhere a value is missing. A cell without a value shows "NaN". Older records that hold a dash are shown with "NaN" too. This replaces the dash rule of 27 December 2026.  
 Where: `index.html`  
 Behaviour test: `tests/bb-page-games-used.test.mjs`
 

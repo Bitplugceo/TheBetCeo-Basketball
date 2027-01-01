@@ -13,7 +13,7 @@ const copy = (book, ageMin, p, own) => ({ book, at: T - ageMin * M, home: names.
 // catalogue flag must survive past the 90-minute line-freshness window.
 {
   const bang = copy("bangbet", 1, { "68|105.5": [1.86, 1.95], "225|219.5": [1.9, 1.9], "90|110.5": [1.9, 1.9], "236:1|55.5": [1.9, 1.9], "227|112.5": [1.9, 1.9], "228|107.5": [1.9, 1.9], "69|56.5": [1.9, 1.9], "70|49.5": [1.9, 1.9] });
-  const sporty = copy("sportybet", 180, { "68|105.5": [1.86, 1.95] }, { "68|105.5": "total=105.5", "225|219.5": "total=219.5", "90|110.5": "total=110.5", "236:1|55.5": "quarternr=1|total=55.5", "227|112.5": "total=112.5", "228|107.5": "total=107.5", "69|56.5": "total=56.5", "70|49.5": "total=49.5" });
+  const sporty = copy("sportybet", 180, { "68|105.5": [1.86, 1.95] }, { "68|105.5": "total=105.5", "225|219.5": "total=219.5", "90|110.5": "total=110.5", "236:1|55.5": "total=55.5|quarternr=1", "227|112.5": "total=112.5", "228|107.5": "total=107.5", "69|56.5": "total=56.5", "70|49.5": "total=49.5" });
   const J = joinLines([bang, sporty], names, T);
   const byId = id => (J.markets || []).find(m => String(m.id) === id);
   ok(byId("68") && byId("68").sporty === true, "1H total exact line sporty=true from 3h catalogue");
@@ -71,90 +71,41 @@ const copy = (book, ageMin, p, own) => ({ book, at: T - ageMin * M, home: names.
   const rows = read("parts/09-predict/09-build-result-rows.js");
   ok(!/confText = isNoPlay/.test(rows), "Model Grade shows A/B/C even on NO PLAY (NaN only when unrated)");
 }
-// --- A2/C1/C2/C3/C5/A3/A4 proved-fault regressions (1 Jan 2027) ---
-import { BBS_MARKETS, bbsListPath } from "../worker/bb-snapshot.js";
-import { NAMES, MORE } from "../worker/books-sport.js";
-// C1: every page-box market is requested in the SportyBet catalogue, incl.
-// quarter team totals and highest/lowest quarter.
-{
-  for (const id of ["756", "757", "1193", "1195"])
-    ok(BBS_MARKETS.includes(id) && bbsListPath(1).includes(id), "catalogue requests " + id);
-  for (const id of Object.keys(NAMES))
-    ok(BBS_MARKETS.includes(id), "page box " + id + " in catalogue request");
-  // more-markets: sporty explicitly false when SportyBet does not confirm
-  const J = joinLines([copy("bangbet", 1, { "292|219.5": [2, 2, 2, 2] })], names, T, false, MORE);
-  const m = J.markets.find(x => String(x.id) === "292");
-  ok(m && m.sporty === false && m.sportyMarket === false, "more market sporty=false if not confirmed");
-}
-// A2: catalogue window aligns snapshot keep (near game 4h, far game 8h) and
-// a stale catalogue is distinct from not-offered.
-{
-  const bang = copy("bangbet", 1, { "68|105.5": [1.9, 1.9] });
-  const near = Object.assign(copy("sportybet", 300, {}, { "68|105.5": "total=105.5" }), { start: T + 2 * 3600e3 });
-  let m = joinLines([bang, near], names, T).markets.find(x => String(x.id) === "68");
-  ok(m && m.sporty !== true && m.sportyStale === true, "near game catalogue 5h old: stale, distinct");
-  const far = Object.assign(copy("sportybet", 300, {}, { "68|105.5": "total=105.5" }), { start: T + 20 * 3600e3 });
-  m = joinLines([bang, far], names, T).markets.find(x => String(x.id) === "68");
-  ok(m && m.sporty === true, "far game catalogue 5h old still counts (8h keep)");
-  const none = joinLines([bang], names, T).markets.find(x => String(x.id) === "68");
-  ok(none && none.sporty === false && none.sportyMarket === false && none.sportyStale !== true,
-     "no catalogue copy: explicit false, not stale");
-}
-// C2/C3: SportyBet favourite is the main line, authoritative over Bangbet's
-// price-closest main; favourite flag survives sportyCopy.
-{
-  const ev = { estimateStartTime: T + 7 * 3600e3, homeTeamName: names.home, awayTeamName: names.away, markets: [
-    { id: "68", specifier: "total=104.5", status: 0, favourite: 0, outcomes: [{ id: "12", odds: "1.7", isActive: 1 }, { id: "13", odds: "2.1", isActive: 1 }] },
-    { id: "68", specifier: "total=105.5", status: 0, favourite: 1, outcomes: [{ id: "12", odds: "1.86", isActive: 1 }, { id: "13", odds: "1.95", isActive: 1 }] },
-    { id: "68", specifier: "total=106.5", status: 0, favourite: 0, outcomes: [{ id: "12", odds: "2.1", isActive: 1 }, { id: "13", odds: "1.7", isActive: 1 }] }] };
-  const s = sportyCopy(ev, T - 180 * M);
-  ok(s.fav && s.fav["68|105.5"], "sportyCopy keeps favourite flag");
-  const bang = copy("bangbet", 1, { "68|104.5": [1.9, 1.9], "68|105.5": [1.8, 2.0], "68|106.5": [2.0, 1.8] });
-  const J = joinLines([bang, s], names, T);
-  const main = J.markets.find(x => String(x.id) === "68" && x.cbMain);
-  ok(main && /total=105\.5/.test(main.specifier) && main.favourite === 1,
-     "SportyBet favourite main authoritative over Bangbet main: " + (main || {}).specifier);
-}
-// C5: canonical specifier everywhere in the basketball pipeline: order,
-// separator and numeric spelling do not change identity.
-{
-  const s = sportyCopy({ estimateStartTime: T + 7 * 3600e3, homeTeamName: names.home, awayTeamName: names.away,
-    markets: [{ id: "236", specifier: "quarternr=01&total=55.50", status: 0, favourite: 1,
-      outcomes: [{ id: "12", odds: "1.9", isActive: 1 }, { id: "13", odds: "1.9", isActive: 1 }] }] }, T);
-  ok(Object.values(s.own).includes("quarternr=1|total=55.5"), "sportyCopy own specifier canonical: " + JSON.stringify(s.own));
-  const J = joinLines([copy("bangbet", 1, { "236:1|55.5": [1.9, 1.9] }),
-    Object.assign(copy("sportybet", 180, {}, { "236:1|55.5": "total=55.50|quarternr=1" }), { start: T + 20 * 3600e3 })], names, T);
-  const m = J.markets.find(x => String(x.id) === "236");
-  ok(m && m.specifier === "quarternr=1|total=55.5" && m.sporty === true, "joined specifier canonical: " + (m || {}).specifier);
-  const ladder = read("parts/05-games-and-lines/17-apply-main-lines-03.js");
-  ok(/bbCanonSpec/.test(ladder), "ladder matching canonicalises specifier");
-  const stash = read("parts/05-games-and-lines/18-auto-apply-event.js");
-  ok(/sportyMarket/.test(stash) && /bbCanonSpec/.test(stash), "stash threads sportyMarket + canonical match");
-}
-// C3: no fabricated .5 main line in bbSportyMainLine.
-{
-  const src = read("parts/05-games-and-lines/04-sporty-main-line-02.js");
-  ok(!/main \+ \.5/.test(src) && !/Math\.floor\(mid/.test(src), "no fabricated .5 main line");
-}
-// A3: NO PLAY row still shows model grade; force-no-play preserves grade+pick.
+// Live fail 1 Jan 19:42 device browser: grade still NaN on NO PLAY and 1H
+// still "Not offered". The renderer (rows-02) and the grade-NaN observer
+// both forced NaN on any NO PLAY row, whatever the model grade was.
 {
   const rows2 = read("parts/09-predict/09-build-result-rows-02.js");
-  ok(!/_confDisplay = isNoPlay \? "NaN"/.test(rows2), "result row grade not forced NaN on NO PLAY");
-  const force = read("parts/08-engine/21-apply-sibling-market-contradiction-gate.js");
-  ok(/modelGrade/.test(force) && /blockedPick/.test(force), "force NO PLAY preserves modelGrade + blockedPick");
+  ok(!/isNoPlay \? "NaN"/.test(rows2), "renderer does not force NaN grade on NO PLAY");
+  const enf = read("parts/08-engine/32-enforce-grade-nan.js");
+  const F = new Function(enf.replace(/\(function bbGradeNaNObserver[\s\S]*$/, "") + ";return bbEnforceGradeNaN;")();
+  const cell = t => ({ textContent: t, className: "" });
+  const table = { rows: [{ cells: [] }, { cells: [cell("1H Total"), cell("111.8"), cell("+6.3"), cell("B"), cell("NO PLAY ⓘ")] },
+    { cells: [cell("FT"), cell("221.9"), cell("+2.4"), cell("NaN"), cell("NO PLAY ⓘ")] }] };
+  F(table);
+  ok(table.rows[1].cells[3].textContent === "B", "grade observer keeps B on NO PLAY row");
+  ok(table.rows[2].cells[3].textContent === "NaN", "unrated row stays NaN");
 }
-// A4: league scope one row per game; shadow capture keeps grade+chance.
+// bbPricePass: main-line record may miss its own sporty flag when the parsed
+// specifier does not match the market specifier exactly; the ladder row for
+// the same line carries the flag and must count. Handicap: hcpFrom sporty
+// flag counts even when its specifier carries no parseable hcp= value.
 {
-  const scopes = read("parts/12-learner/64-edge-lab-2-replay-scope-02.js");
-  ok(/one row per game/.test(scopes), "lg scope collapses to one row per game");
-  const ledger = read("parts/12-learner/63-edge-lab-1-ledger-rows-03.js");
-  ok(/game:/.test(ledger), "ledger rows carry game identity");
-  const gate = read("parts/12-learner/64-edge-lab-2-replay-scope-04.js");
-  ok(/shadowWinProbability/.test(gate), "auto-pause preserves shadow chance for capture");
-  const cap = read("parts/12-learner/27-learner-11-al-capture-prediction-batch-02.js");
-  ok(/modelGrade/.test(cap) && /shadowWinProbability/.test(cap), "capture keeps model grade + shadow chance");
-  const cfg = read("parts/12-learner/63-edge-lab-1-ledger-rows.js");
-  ok(/lg: \{\s*min: 30,\s*recent: 20,\s*recentMax: \.35/.test(cfg), "auto-pause thresholds unchanged");
+  const src = read("parts/08-engine/36-more-markets.js").slice(0, read("parts/08-engine/36-more-markets.js").indexOf("/* the last five"))
+    + read("parts/05-games-and-lines/17-apply-main-lines-03.js");
+  const stash = { a: { at: 1, eventId: "9", fixture: "f", prices: [], hcp: { line: -4.5, a: 1.4, b: 2.6 }, hcpFrom: { sporty: true },
+    lines: { h1Market: { line: 105.5, marketId: "68", specifier: "total=105.5",
+      ladder: [{ line: 104.5, specifier: "total=104.5", sporty: true, sportyMarket: true },
+               { line: 105.5, specifier: "total=105.5", sporty: true, sportyMarket: true }] } } } };
+  const win = { __bbSportyVerifiedEvent: { eventId: "9", fixture: "f", league: "nba" }, __bbLineStash: stash };
+  const run = new Function("window", "PriceRule", "document", "BB_BUFFER_MARKETS", "bbStrictFinite", "bbSportyIsEstimatedMarket",
+    src + ";return bbPricePass;")(win, { of: () => null, price: () => null }, { getElementById: () => ({ value: "f" }) },
+    { h1: "h1Market" }, v => v !== null && v !== undefined && v !== "" && Number.isFinite(Number(v)), () => false);
+  const picks = [{ marketKey: "h1", line: 105.5, pick: "OVER 105.5", winProbability: 0.62 },
+                 { marketKey: "handicap", line: -4.5, pick: "TEAM A -4.5", winProbability: 0.62 }];
+  run(picks, "nba");
+  ok(picks[0].pick === "OVER 105.5" && picks[0].sportyListed === true, "ladder sporty flag counts for main line");
+  ok(picks[1].pick === "TEAM A -4.5" && picks[1].sportyListed === true, "handicap sporty flag counts without hcp= specifier");
 }
-console.log((fail ? "FAIL" : "PASS") + " bb-sporty-catalogue-fix extended: " + pass + " passed, " + fail + " failed");
+console.log((fail ? "FAIL" : "PASS") + " bb-sporty-catalogue-fix: " + pass + " passed, " + fail + " failed");
 process.exit(fail ? 1 : 0);

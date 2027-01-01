@@ -6,7 +6,7 @@ const cells = table.rows[i].cells;
 if (!cells || cells.length < 5) continue;
 const grade = String(cells[3].textContent || "").replace(/\s+/g, "").toUpperCase();
 const prediction = String(cells[4].textContent || "").toUpperCase();
-const passed = !/NO\s*PLAY/.test(prediction) && prediction.replace(/\s+/g, "") !== "" && prediction.replace(/\s+/g, "") !== "NAN" && (grade === "A" || grade === "B" || grade === "C");
+const passed = grade === "A" || grade === "B" || grade === "C"; /* Model Grade is the model's grade: it stands on NO PLAY rows too, NaN only when unrated */
 if (passed) continue;
 if (grade !== "NAN" || cells[3].className !== "conf-none") {
 cells[3].textContent = "NaN";

@@ -43,7 +43,7 @@ h += '<div class="el-card"><div class="el-k">On hold</div>' + table([ "Scope", "
 var sh = s.shadowStats;
 return "<tr><td>" + esc(s.label) + "</td><td>" + esc(s.reason) + "</td><td>" + new Date(s.pausedAt).toLocaleDateString() + "</td><td>" + sh.dec + "/" + CFG.resumeMin + " tracked" + (sh.dec ? ", " + pct(sh.wr, 0) + " won" : "") + '</td><td><button type="button" class="el-release" data-release="' + esc(s.key) + '">Release</button></td></tr>';
 })) + "</div>";
-} else h += '<div class="el-card"><p class="el-p">Nothing is paused right now.</p></div>';
+} else h += '<div class="el-card"><div class="el-k">On hold</div><p class="el-p">Nothing is paused right now on this device. When a league or market is paused, it stands here with its Release button.</p></div>';
 try {
 var lgRows = list.filter(function(s) {
 return s.type === "lg";
