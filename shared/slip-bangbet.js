@@ -69,7 +69,7 @@
       if (Number(open.result) === 1 && has) { var in_ = {}; has.forEach(function (x) { if (x) in_[keyOf(x)] = 1; }); checked = true; legs = legs.filter(function (x) { if (in_[keyOf(x.item)]) return true; leave(x.v, "it is not in Bangbet's code"); return false; }); }
     } catch (_c) {}
     if (!legs.length) throw none("Bangbet's code came back empty");
-    var booked = legs.map(function (x) { return x.v; }); return { code: code, legs: booked, out: out, moved: Slip ? Slip.moved(booked, o.name) : [], checked: checked };
+    var booked = legs.map(function (x) { return x.v; }); return { code: code, legs: booked, odds: legs.reduce(function(a,x){return a*(Number(x.item.odds)>1?Number(x.item.odds):1);},1), out: out, moved: Slip ? Slip.moved(booked, o.name) : [], checked: checked }; /* odds shown on booking card only, never a decision */
   }
   return { make: make, lines: lines, find: find, LIMIT: LIMIT, link: function (code) { return "https://www.bangbet.com/bookcode/" + encodeURIComponent(code); } };
 });

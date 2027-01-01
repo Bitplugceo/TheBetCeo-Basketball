@@ -5,7 +5,7 @@ function bkSave() { try { if (root.localStorage) root.localStorage.setItem(BK_KE
 function bkKeep(list) { var b = list.length ? list[list.length - 1].batch : null, n = b ? list.filter(function (c) { return c.batch === b; }).length : 0; return list.slice(-Math.max(BK_MAX, n)); }
 /* fifty names at most are kept with a code; the rest are counted, so nothing goes unsaid */
 function bkCut(a) { return !Array.isArray(a) ? [] : a.length > 51 ? a.slice(0, 50).concat("+" + (a.length - 50) + " more") : a; }
-function bkAdd(code, label, legs, batch, out, moved) {
+function bkAdd(code, label, legs, batch, out, moved, odds) {
   if (!codesLost.bk) bkLoad(); /* another tab may have booked since: its codes stay */
 BK.codes.push({
 code: String(code),
@@ -14,7 +14,8 @@ batch: batch || "b" + Date.now() + "_" + ++bkBatchSeq,
 label: String(label || "Bangbet booking code"),
 legs: bkCut(legs),
 out: bkCut(out),
-moved: bkCut(moved)
+moved: bkCut(moved),
+odds: Number(odds) > 1 ? Number(odds) : null
 });
 BK.codes = bkKeep(BK.codes);
 bkSave();
