@@ -7,6 +7,7 @@ function bkKeep(list) { var b = list.length ? list[list.length - 1].batch : null
 function bkCut(a) { return !Array.isArray(a) ? [] : a.length > 51 ? a.slice(0, 50).concat("+" + (a.length - 50) + " more") : a; }
 function bkAdd(code, label, legs, batch, out, moved, odds) {
   if (!codesLost.bk) bkLoad(); /* another tab may have booked since: its codes stay */
+BK.codes = BK.codes.filter(function (c) { return c.code !== String(code); }); /* owner: a booking code shows once, never twice */
 BK.codes.push({
 code: String(code),
 ts: Date.now(),
