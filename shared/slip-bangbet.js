@@ -71,6 +71,25 @@
     if (!legs.length) throw none("Bangbet's code came back empty");
     var booked = legs.map(function (x) { return x.v; }); return { code: code, legs: booked, odds: legs.reduce(function(a,x){return a*(Number(x.item.odds)>1?Number(x.item.odds):1);},1), out: out, moved: Slip ? Slip.moved(booked, o.name) : [], checked: checked }; /* odds shown on booking card only, never a decision */
   }
-  return { make: make, lines: lines, find: find, LIMIT: LIMIT, link: function (code) { return "https://www.bangbet.com/bookcode/" + encodeURIComponent(code); } };
+  /* display only, before booking: product of Bangbet's leg odds of now; null if any leg has no odds. Never a decision. */
+  async function quote(list, o) {
+    o = Object.assign({ fetch: function (u, x) { return root.fetch(u, x); } }, o);
+    if (!list || !list.length || list.length > LIMIT) return null;
+    var ids = list.map(function (v) { return id(v.book && v.book.eventId); }).filter(function (v, i, all) { return v && all.indexOf(v) === i; });
+    if (ids.length !== list.length && list.some(function (v) { return !id(v.book && v.book.eventId); })) return null;
+    var read = {};
+    await pool(ids, SAME, async function (n) {
+      try { var js = await ask(o, "match/odds", { sportId: "sr:sport:" + o.sport, matchId: "sr:match:" + n, producer: 3 }), d = js.data; read[n] = d && id(d.betradarId || d.id) === n ? lines(js) : null; }
+      catch (_e) { read[n] = null; }
+    });
+    var total = 1;
+    for (var i = 0; i < list.length; i++) {
+      var rows = read[id(list[i].book && list[i].book.eventId)], hit = rows && find(rows, list[i].book);
+      if (!hit || hit.why || !(Number(hit.odds) > 1)) return null;
+      total *= Number(hit.odds);
+    }
+    return total > 1 ? total : null;
+  }
+  return { make: make, quote: quote, lines: lines, find: find, LIMIT: LIMIT, link: function (code) { return "https://www.bangbet.com/bookcode/" + encodeURIComponent(code); } };
 });
 /* === SLIP-BANGBET END === */
