@@ -57,18 +57,19 @@ if (!f || !q) return;
 if (q.estimated === true || bbSportyIsEstimatedMarket(q)) return;
 const ln = Number(q.line);
 if (!Number.isFinite(ln) || !(ln > 0)) return;
+var _canonQ = typeof bbCanonMarketId === "function" ? bbCanonMarketId(q.mid, q.specifier) : { id: String(q.mid == null ? "" : q.mid), spec: bbCanonSpec(q.specifier) };
 inv[String(f[1])] = {
 line: ln,
-marketId: String(q.mid == null ? "" : q.mid),
-specifier: bbCanonSpec(q.specifier),
+marketId: _canonQ.id,
+specifier: _canonQ.spec,
 sporty: false,
 sportyMarket: false,
 sportyStale: false
 };
-var _own = markets.find(function(m) { return m && String(m.id) === String(q.mid) && bbCanonSpec(m.specifier) === bbCanonSpec(q.specifier); });
-var _box = bbCanonSpec(q.specifier).replace(/total=-?[\d.]+/, "total=*");
-inv[String(f[1])].sportyMarket = markets.some(function(m) { return m && String(m.id) === String(q.mid) && m.sportyMarket === true && bbCanonSpec(m.specifier).replace(/total=-?[\d.]+/, "total=*") === _box; });
-inv[String(f[1])].sportyStale = !inv[String(f[1])].sportyMarket && markets.some(function(m) { return m && String(m.id) === String(q.mid) && m.sportyStale === true; });
+var _own = markets.find(function(m) { return m && bbCanonMarketId(m.id, m.specifier).id === _canonQ.id && bbCanonMarketId(m.id, m.specifier).spec === _canonQ.spec; });
+var _box = _canonQ.spec.replace(/total=-?[\d.]+/, "total=*");
+inv[String(f[1])].sportyMarket = markets.some(function(m) { return m && bbCanonMarketId(m.id, m.specifier).id === _canonQ.id && m.sportyMarket === true && bbCanonMarketId(m.id, m.specifier).spec.replace(/total=-?[\d.]+/, "total=*") === _box; });
+inv[String(f[1])].sportyStale = !inv[String(f[1])].sportyMarket && markets.some(function(m) { return m && bbCanonMarketId(m.id, m.specifier).id === _canonQ.id && m.sportyStale === true; });
 if (_own) { inv[String(f[1])].sporty = _own.sporty === true; if (_own.book) { inv[String(f[1])].book = _own.book; inv[String(f[1])].quoteAt = Number(_own.at) || 0; } }
 try { inv[String(f[1])].ladder = bbBufferLadderOf(markets, q); } catch (_lad) {}
 });

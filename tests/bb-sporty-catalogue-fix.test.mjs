@@ -192,5 +192,22 @@ import { NAMES, MORE } from "../worker/books-sport.js";
   ok(picks[0].pick === "OVER 105.5" && picks[0].sportyListed === true, "ladder sporty flag counts for main line");
   ok(picks[1].pick === "TEAM A -4.5" && picks[1].sportyListed === true, "handicap sporty flag counts without hcp= specifier");
 }
-console.log((fail ? "FAIL" : "PASS") + " bb-sporty-catalogue-fix extended: " + pass + " passed, " + fail + " failed");
-process.exit(fail ? 1 : 0);
+// 1 Jan late: synthetic/alt parsed ids must match canonical catalogue ids.
+{
+  const src = read("parts/05-games-and-lines/17-apply-main-lines-03.js");
+  const fn = new Function("bbCanonSpec", src + "; return { bbCanonMarketId, bbBufferLadderOf };")(
+    s => String(s || "").split(/[|&]/).filter(Boolean).sort().join("|"));
+  ok(fn.bbCanonMarketId("__q236_1", "total=52.5").id === "236", "q1 synthetic -> 236");
+  ok(fn.bbCanonMarketId("__q236_2", "total=52.5").spec.includes("quarternr=2"), "q2 spec quarternr");
+  ok(fn.bbCanonMarketId("60018", "total=105.5").id === "68", "alt 60018 -> 68 1H");
+  ok(fn.bbCanonMarketId("60020", "total=49.5").id === "70", "alt 60020 -> 70 team B 1H");
+  const lad = fn.bbBufferLadderOf([{ id: "236", specifier: "quarternr=1|total=52.5", sporty: true, sportyMarket: true }], { mid: "__q236_1", specifier: "total=52.5", line: 52.5 });
+  ok(lad.length === 1 && lad[0].sporty === true, "q1 ladder sporty flag via canonical id");
+  ok(/mainLineOnly === false/.test(src) && /Not the main line/.test(src), "main-line only gate present");
+  const gsrc = read("parts/08-engine/18-apply-grade-gate.js");
+  ok(/p\.modelGrade = "C"; return "C"/.test(gsrc), "grade floor C for projected NO PLAY row");
+  const css = read("parts/18-look/03-engine-3-tracked-picks-table-dark-mode.css");
+  ok(css.includes("td:not(.conf-a):not(.conf-b):not(.conf-c)"), "grade cell background not erased on NO PLAY rows");
+}
+console.log(`bb-sporty-catalogue-fix late: ${pass} passed, ${fail} failed`);
+if (fail) process.exit(1);

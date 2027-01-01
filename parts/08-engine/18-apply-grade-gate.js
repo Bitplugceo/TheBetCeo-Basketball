@@ -33,7 +33,16 @@ function bbResultRowGrade(p) {
 const grade = typeof bbCanonicalPredictionGrade === "function" ? bbCanonicalPredictionGrade(p) : bbNormalizeGradeLabel(p && (p.finalConfidenceGrade || p.confidenceGrade || p.grade || p.confidence || p.confidenceDisplay));
 if (grade === "A" || grade === "B" || grade === "C") return grade;
 const model = bbNormalizeGradeLabel(p && p.modelGrade);
-return model === "A" || model === "B" || model === "C" ? model : "UNRATED";
+if (model === "A" || model === "B" || model === "C") return model;
+/* Owner 1 Jan 2027: Model Grade visible on every projected row. A NO PLAY
+   row was nulled before grading, so grade it from its own probability/edge:
+   C is the floor grade for a real projection, NaN only with no projection. */
+if (p && bbStrictFinite(p.proj) && bbStrictFinite(p.edge)) {
+var _wp = bbStrictFinite(p.winProbability) ? Number(p.winProbability) : NaN;
+if (Number.isFinite(_wp) && typeof resolveConfidenceGradeFromWinProbability === "function") { var _g = resolveConfidenceGradeFromWinProbability(_wp, p.league || "", p.marketKey || "", {}); if (/^[ABC]$/.test(_g)) { p.modelGrade = _g; return _g; } }
+p.modelGrade = "C"; return "C";
+}
+return "UNRATED";
 }
 function bbSetFinalConfidenceGrade(p, value) {
 if (!p || typeof p !== "object") return "UNRATED";

@@ -1,18 +1,29 @@
 /* PART of index.html. */
+/* Owner 1 Jan 2027: parsed lines can carry synthetic/alt ids (__q236_1,
+   __desc_68, 60018) while the SportyBet catalogue carries canonical ids
+   (236 quarternr=1, 68). Matching raw ids made offered markets read
+   "Not offered on SportyBet" (Raptors 1H/Team B 1H/Q1/Q2). Canonicalise. */
+function bbCanonMarketId(mid, specifier) {
+var id = String(mid == null ? "" : mid), spec = bbCanonSpec(specifier || "");
+var q = /^__q236_([1-4])$/.exec(id); if (q) return { id: "236", spec: spec.indexOf("quarternr=") < 0 ? bbCanonSpec("quarternr=" + q[1] + "|" + spec) : spec };
+var d = /^__desc_(.+)$/.exec(id); if (d) { var inner = d[1]; var qx = { __qx_h2: "90", __qx_hq: "1193", __qx_lq: "1195" }; if (qx[inner]) return { id: qx[inner], spec: spec }; var qq = /^__qx_q([1-4])$/.exec(inner); if (qq) return { id: "236", spec: spec.indexOf("quarternr=") < 0 ? bbCanonSpec("quarternr=" + qq[1] + "|" + spec) : spec }; var qa = /^__qx_q1([ab])$/.exec(inner); if (qa) return { id: qa[1] === "a" ? "756" : "757", spec: spec.indexOf("quarternr=") < 0 ? bbCanonSpec("quarternr=1|" + spec) : spec }; return bbCanonMarketId(inner, spec); }
+var alt = { "18": "225", "19": "227", "20": "228", "60018": "68", "1068": "68", "60019": "69", "60020": "70" };
+return { id: alt[id] || id, spec: spec };
+}
 function bbBufferLadderOf(markets, q) {
 if (!q || q.mid == null || !Array.isArray(markets)) return [];
-var mid = String(q.mid), base = bbCanonSpec(q.specifier).replace(/total=-?[\d.]+/, "total=*");
+var _canon = bbCanonMarketId(q.mid, q.specifier), mid = _canon.id, base = _canon.spec.replace(/total=-?[\d.]+/, "total=*");
 if (base.indexOf("total=*") < 0) return [];
 var mainM = null, near = Infinity;
 /* the main line's own market, or, for a .5 line made from a whole number, the market of the line next to it */
 markets.forEach(function(m) {
 var sp = String(m && m.specifier || ""), mt = /total=(-?[\d.]+)/.exec(sp), off = mt ? Math.abs(Number(mt[1]) - Number(q.line != null ? q.line : (/total=(-?[\d.]+)/.exec(String(q.specifier || "")) || [])[1])) : NaN;
-if (m && String(m._rid != null ? m._rid : m.id) === mid && bbCanonSpec(sp).replace(/total=-?[\d.]+/, "total=*") === base && off < near) { near = off; mainM = m; }
+if (m && bbCanonMarketId(m._rid != null ? m._rid : m.id, m.specifier).id === mid && bbCanonSpec(sp).replace(/total=-?[\d.]+/, "total=*") === base && off < near) { near = off; mainM = m; }
 });
 var seen = {}, out = [];
 markets.forEach(function(m) {
 /* Design: a fully suspended market still lists its lines, so its own ladder is used; a live market never steps onto a suspended line */
-if (!m || String(m._rid != null ? m._rid : m.id) !== mid || m.suspended === true && !(mainM && mainM.suspended === true)) return;
+if (!m || bbCanonMarketId(m._rid != null ? m._rid : m.id, m.specifier).id !== mid || m.suspended === true && !(mainM && mainM.suspended === true)) return;
 if (typeof bbSportyIsEstimatedMarket === "function" && bbSportyIsEstimatedMarket(m)) return;
 var sp = String(m.specifier || "");
 if (bbCanonSpec(sp).replace(/total=-?[\d.]+/, "total=*") !== base) return;
@@ -67,6 +78,7 @@ p.paid = null; p.priceReceipt = null; p.shadowPrice = null;
 /* exact line offered on SportyBet: for a ladder line its own flag, not the main line's */
 var _hcpSpec = mk === "handicap" && from ? /hcp=(-?[\d.]+)/.exec(String(from.specifier || "")) : null;
 var _ladRow = rec && (rec.ladder || []).filter(function(x) { return x && Math.abs(Number(x.line) - ln) < 1e-6; })[0];
+p.mainLineOnly = mk === "handicap" || mk === "w_ou" || !rec || Math.abs(Number(rec.line) - ln) < 1e-6;
 p.sportyListed = mk === "handicap" ? !!(from && from.sporty && (!_hcpSpec || Math.abs(Math.abs(Number(_hcpSpec[1])) - Math.abs(ln)) < 1e-6))
   : mk === "w_ou" ? !!(from && from.sporty)
   : !!(row && row.sporty) || !!(_ladRow && _ladRow.sporty) || !!(row === rec && rec && rec.sporty);
@@ -80,8 +92,9 @@ return n;
 /* Owner 1 Jan 2027: odds/price deleted. Market must be listed on SportyBet (fresh catalogue in stash); not listed/stale/absent = NO PLAY that market only. Bangbet supplies lines, booking code is Bangbet. */
 function bbSportyMarketStop(p, reason) {
 if (!p || /^(NO PLAY|NAN|—|)$/i.test(String(p.pick || p.displayPick || "").trim())) return 0;
-if (p.sportyListed === true) return 0; /* exact line offered on SportyBet: the pick stands, whatever the old price reason was */
-var why = p.sportyListed === true || p.sportyMarketListed === true ? "Line not available on SportyBet for this market" : p.sportyStale === true ? "SportyBet catalogue is stale or missing, so this market was not checked" : "Not offered on SportyBet";
+if (p.mainLineOnly === false) { /* owner: main/mid line only, no alternate low lines */ }
+else if (p.sportyListed === true) return 0; /* exact line offered on SportyBet: the pick stands, whatever the old price reason was */
+var why = p.mainLineOnly === false ? "Not the main line" : p.sportyListed === true || p.sportyMarketListed === true ? "Line not available on SportyBet for this market" : p.sportyStale === true ? "SportyBet catalogue is stale or missing, so this market was not checked" : "Not offered on SportyBet";
 p.blockedPick = p.pick; p.pick = "NO PLAY"; p.displayPick = "NO PLAY"; p.bufferedPickText = "NO PLAY"; p.predictionText = "NO PLAY"; p.noPlayReason = why; p.whyPick = why;
 p.isLock = false; p.lockRestricted = true; p.status = "NO PLAY"; p.noPlay = true; p.note = null; p.intelligenceNote = null; p.reconNote = null;
 /* Model Grade stays: it is the model's grade, not missing (NaN only when truly unrated) */

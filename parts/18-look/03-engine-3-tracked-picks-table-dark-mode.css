@@ -1,5 +1,5 @@
 /* PART of index.html. */
-tr:has(td.pred-noplay) td {
+tr:has(td.pred-noplay) td:not(.conf-a):not(.conf-b):not(.conf-c) {
 background: transparent !important;
 }
 td.pred-noplay {
