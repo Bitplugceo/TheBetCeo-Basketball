@@ -62,7 +62,10 @@ reason: why
 };
 }
 let ap = bbAutoApplyEvent(r, league, engA, engB);
-if (ap.skipped.indexOf("STALE_OR_EXPIRED_QUOTE") >= 0 && !stale()) {
+/* Owner 2 Jan 2027 catalogue stale refresh: a stale SportyBet catalogue
+   forces one fresh event read and re-apply, instead of NO PLAY stale. */
+const _catStale = (r.data.markets || []).some(m => m && m.sportyStale === true && m.sportyMarket !== true);
+if ((ap.skipped.indexOf("STALE_OR_EXPIRED_QUOTE") >= 0 || _catStale) && !stale()) {
 try {
 const _evIdS = String(r.eventId || r.event && r.event.eventId || "");
 if (_evIdS) {

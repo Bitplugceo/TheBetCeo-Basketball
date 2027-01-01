@@ -1,3 +1,4 @@
+// LOCKED #106 LOCKED #107 Diana 2 Jan 2027: NO PLAY shows NaN for Model Grade.
 // Diana 1 Jan 2027 screenshot: Raptors v Clippers 1H total 105.5 offered on
 // SportyBet, engine said "Not offered on SportyBet", Model Grade NaN.
 import fs from "node:fs";
@@ -69,7 +70,7 @@ const copy = (book, ageMin, p, own) => ({ book, at: T - ageMin * M, home: names.
   const more = read("shared/more-markets.js");
   ok(/sporty: m\.sporty === true/.test(more), "more-markets rows carry sporty flag");
   const rows = read("parts/09-predict/09-build-result-rows.js");
-  ok(!/confText = isNoPlay/.test(rows), "Model Grade shows A/B/C even on NO PLAY (NaN only when unrated)");
+  ok(/confText = isNoPlay \? "NaN"/.test(rows), "Model Grade is NaN on NO PLAY (owner 2 Jan 2027, LOCKED #106)");
 }
 // --- A2/C1/C2/C3/C5/A3/A4 proved-fault regressions (1 Jan 2027) ---
 import { BBS_MARKETS, bbsListPath } from "../worker/bb-snapshot.js";
@@ -168,7 +169,7 @@ import { NAMES, MORE } from "../worker/books-sport.js";
   const table = { rows: [{ cells: [] }, { cells: [cell("1H Total"), cell("111.8"), cell("+6.3"), cell("B"), cell("NO PLAY ⓘ")] },
     { cells: [cell("FT"), cell("221.9"), cell("+2.4"), cell("NaN"), cell("NO PLAY ⓘ")] }] };
   F(table);
-  ok(table.rows[1].cells[3].textContent === "B", "grade observer keeps B on NO PLAY row");
+  ok(table.rows[1].cells[3].textContent === "NaN", "grade observer forces NaN on NO PLAY row (LOCKED #106)");
   ok(table.rows[2].cells[3].textContent === "NaN", "unrated row stays NaN");
 }
 // bbPricePass: main-line record may miss its own sporty flag when the parsed
@@ -205,7 +206,17 @@ import { NAMES, MORE } from "../worker/books-sport.js";
   ok(lad.length === 1 && lad[0].sporty === true, "q1 ladder sporty flag via canonical id");
   ok(/mainLineOnly === false/.test(src) && /Not the main line/.test(src), "main-line only gate present");
   const gsrc = read("parts/08-engine/18-apply-grade-gate.js");
-  ok(/p\.modelGrade = "C"; return "C"/.test(gsrc), "grade floor C for projected NO PLAY row");
+  ok(!/p\.modelGrade = "C"; return "C"/.test(gsrc), "no grade floor C for projected NO PLAY row (owner 2 Jan 2027)");
+  ok(/NO PLAY[\s\S]{0,120}UNRATED/.test(gsrc), "NO PLAY row grade is UNRATED so the cell shows NaN (owner 2 Jan 2027)");
+  const rsrc = read("parts/09-predict/09-build-result-rows.js");
+  ok(/isNoPlay \? "NaN"/.test(rsrc), "result rows show NaN grade beside NO PLAY, never A/B/C");
+  const esrc = read("parts/08-engine/32-enforce-grade-nan.js");
+  ok(/NO PLAY/.test(esrc) && /cells\[3\]\.textContent = "NaN"/.test(esrc), "grade enforcer forces NaN on NO PLAY rows");
+  const tsrc = read("parts/10-tracked-picks/19-render-tracked-picks-02.js");
+  ok(/bbIsNoPlayTracked/.test(tsrc) && /visiblePicks[\s\S]{0,300}!bbIsNoPlayTracked/.test(tsrc), "NO PLAY games do not show in tracked picks table at all (owner 2 Jan 2027)");
+  const fsrc = read("parts/05-games-and-lines/13-sporty-fetch-event-03.js");
+  ok(/sportyMarket: m\.sportyMarket === true/.test(fsrc) && /sportyStale: m\.sportyStale === true/.test(fsrc), "event fetch keeps catalogue sportyMarket/sportyStale flags (stale refresh fix)");
+  ok(/favourite: m\.favourite/.test(fsrc) && /cbMain: m\.cbMain === true/.test(fsrc), "event fetch keeps main-line favourite flags");
   const css = read("parts/18-look/03-engine-3-tracked-picks-table-dark-mode.css");
   ok(css.includes("td:not(.conf-a):not(.conf-b):not(.conf-c)"), "grade cell background not erased on NO PLAY rows");
 }

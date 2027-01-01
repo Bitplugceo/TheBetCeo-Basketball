@@ -40,9 +40,11 @@ if (!k || !_phPendKeys.has(k)) return;
 const cur = _phLive.get(k);
 if (!cur || !_phPending(cur) && _phPending(p)) _phLive.set(k, p);
 });
-/* Design (owner's order of 23 Dec 2026): a pick that turned to NO PLAY leaves the table at once. It stays saved until its game starts, so it is back when its line is playable again. */
-const _phPendingRows = [ ..._phLive.values() ].filter(p => bbTrackerPickOnPage(p) && p.nowOff !== true && getAllowedMarketsForLeague(p && p.league).has(p && p.marketKey));
-const visiblePicks = [ ..._phPendingRows, ...Array.from(uniquePicksMap.values()).filter(p => !_phPending(p)).filter(isTrackedPickVisibleOnPage).filter(p => getAllowedMarketsForLeague(p && p.league).has(p && p.marketKey)) ];
+/* Owner 2 Jan 2027: NO PLAY games must not show in the tracked picks table
+   at all — pending or settled/regraded. They stay saved for the learner. */
+const bbIsNoPlayTracked = p => !!p && (p.nowOff === true || p.noPlay === true || p.regradedPlayStatus === "NO PLAY" || [ p.pick, p.predictionText, p.displayPick, p.bufferedPickText ].some(v => String(v || "").trim().toUpperCase() === "NO PLAY"));
+const _phPendingRows = [ ..._phLive.values() ].filter(p => bbTrackerPickOnPage(p) && !bbIsNoPlayTracked(p) && getAllowedMarketsForLeague(p && p.league).has(p && p.marketKey));
+const visiblePicks = [ ..._phPendingRows, ...Array.from(uniquePicksMap.values()).filter(p => !_phPending(p)).filter(p => !bbIsNoPlayTracked(p)).filter(isTrackedPickVisibleOnPage).filter(p => getAllowedMarketsForLeague(p && p.league).has(p && p.marketKey)) ];
 window.__trackerRenderLimit = Math.max(window.__trackerRenderLimit || 50, _phPendingRows.length + 10);
 const _bbAutoFilter = window.__bbAutoFilter === "mine" || window.__bbAutoFilter === "auto" ? window.__bbAutoFilter : "all";
 const _bbFilteredPicks = _bbAutoFilter === "all" ? visiblePicks : visiblePicks.filter(p => _bbAutoFilter === "auto" ? p && p.autoPick === true : !(p && p.autoPick === true));

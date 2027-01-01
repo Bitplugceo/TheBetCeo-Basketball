@@ -3,7 +3,7 @@ function forcePickNoPlayWithNote(pickRow, noteText) {
 if (!pickRow) return pickRow;
 if (pickRow.pick && pickRow.pick !== "NO PLAY" && !pickRow.blockedPick) pickRow.blockedPick = pickRow.pick;
 var _g = String(pickRow.modelGrade || pickRow.finalConfidenceGrade || pickRow.confidenceGrade || pickRow.grade || pickRow.confidence || "").trim().toUpperCase();
-if (/^[ABC]$/.test(_g)) pickRow.modelGrade = _g; /* model grade survives NO PLAY; NaN only when truly unrated */
+if (/^[ABC]$/.test(_g)) pickRow.modelGrade = _g; /* internal model grade kept for learner; display beside NO PLAY is NaN (owner 2 Jan 2027) */
 pickRow.pick = "NO PLAY";
 pickRow.displayPick = "NO PLAY";
 pickRow.bufferedPickText = "NO PLAY";

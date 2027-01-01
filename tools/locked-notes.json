@@ -91,12 +91,12 @@
  },
  {
   "n": 9,
-  "title": "Home-screen name is TheBetCeo \ud83c\udfc0",
+  "title": "Home-screen name is TheBetCeo 🏀",
   "was": "Add to Home Screen showed a different name (engine title/short name), so the owner had to rename it by hand on her phone.",
-  "now": "Owner order 26 Dec 2026: manifest name and short_name, apple-mobile-web-app-title and page title are all exactly \"TheBetCeo \ud83c\udfc0\", with the shared TheBetCeo engine icon, so Add to Home Screen shows that name and icon by itself. Existing home-screen icons keep their old name until removed and re-added.",
+  "now": "Owner order 26 Dec 2026: manifest name and short_name, apple-mobile-web-app-title and page title are all exactly \"TheBetCeo 🏀\", with the shared TheBetCeo engine icon, so Add to Home Screen shows that name and icon by itself. Existing home-screen icons keep their old name until removed and re-added.",
   "file": "index.html",
   "has": [
-   "content=\"TheBetCeo \ud83c\udfc0\""
+   "content=\"TheBetCeo 🏀\""
   ]
  },
  {
@@ -260,7 +260,7 @@
  {
   "n": 24,
   "title": "NaN where a value is missing is a locked design choice",
-  "was": "Missing values were shown with dash placeholders (\"\u2014\", \"\u2013\", \"--:--\" and \"-\" in report text), and an audit could report the word \"NaN\" as an issue.",
+  "was": "Missing values were shown with dash placeholders (\"—\", \"–\", \"--:--\" and \"-\" in report text), and an audit could report the word \"NaN\" as an issue.",
   "now": "Owner's order of 28 December 2026: remove all \"-\" placeholders, NaN back everywhere a missing value shows. This is a locked design choice in all engines: an audit must not report \"NaN\" where a value is missing, and must not reopen this choice. Only the owner can change it. Checks that read older records still accept both a dash and \"NaN\" as no value; separators, ranges, select labels and stored keys are unchanged.",
   "file": "shared/table-view.js",
   "has": [
@@ -899,7 +899,7 @@
   "now": "Owner's order of 30 December 2026: nine round keys as big as on the iPhone's own screen, a dot for each of the six digits, and the words of the lock above them. The key with the tick is the Unlock button, and the PIN is written nowhere. The same text in all six engines (shared/look.js and shared/look.css).",
   "file": "index.html",
   "has": [
-   "if (x === \"\u2713\") { var u = c.querySelector(\".engine-lock-btn, #engineLockBtn\"); if (u) u.click(); return; }",
+   "if (x === \"✓\") { var u = c.querySelector(\".engine-lock-btn, #engineLockBtn\"); if (u) u.click(); return; }",
    "--k:min(20.5vw,10.2vh,120px)"
   ],
   "test": "tests/look-page.test.mjs"
@@ -933,7 +933,7 @@
   "now": "Owner's order of 30 December 2026: with the old page its old name is back, on the button and in every message that names it. Football has no such button.",
   "file": "index.html",
   "has": [
-   "\u25b6 Predict</button>"
+   "▶ Predict</button>"
   ],
   "test": "tests/look-page.test.mjs"
  },
@@ -1034,7 +1034,7 @@
  },
  {
   "n": 94,
-  "title": "The slip of Auto Parlay is mixed over leagues and markets, and holds only what is worth its price (owner, 30 and 31 Dec 2026) \u2014 SUPERSEDED by #103",
+  "title": "The slip of Auto Parlay is mixed over leagues and markets, and holds only what is worth its price (owner, 30 and 31 Dec 2026) — SUPERSEDED by #103",
   "was": "The slip took the games with the highest chance, whatever league or market they came from. EV was a setting with five choices that began at Off.",
   "now": "Superseded by #103: no EV/price, rank by chance, max 50 Bangbet code.",
   "file": "parts/14-auto-parlay/05-select-parlay-ex-03.js",
@@ -1129,7 +1129,7 @@
  },
  {
   "n": 102,
-  "title": "Softened centre/value door, option 3 \u2014 SUPERSEDED by #103 (owner, 1 Jan 2027)",
+  "title": "Softened centre/value door, option 3 — SUPERSEDED by #103 (owner, 1 Jan 2027)",
   "was": "Centre pulled chance to ~50.9% and value door chance x price > 1 made all 12 NCAA games NO PLAY on 1 Jan 2027.",
   "now": "Superseded same day by #103: softening reverted, odds deleted. Kept for history only.",
   "file": "parts/13-background-brain/14a-centre.js",
@@ -1180,5 +1180,27 @@
    "never settles as"
   ],
   "test": "tests/bb-regrade-saved.test.mjs"
+ },
+ {
+  "n": 106,
+  "title": "NO PLAY shows NaN for Model Grade (owner, 2 Jan 2027)",
+  "was": "Model Grade (A/B/C) stood beside NO PLAY too, with a floor grade C invented for projected NO PLAY rows (1 Jan 2027).",
+  "now": "Owner 2 Jan 2027 supersedes the grade part of #23: if a game is NO PLAY its Model Grade cell shows \"NaN\", not a grade. No floor grade is invented. The internal model grade stays on the pick for the learner; only the displayed grade beside NO PLAY is NaN. A played pick still shows its A/B/C grade.",
+  "file": "parts/08-engine/18-apply-grade-gate.js",
+  "has": [
+   "NO PLAY game shows NaN for Model Grade"
+  ],
+  "test": "tests/bb-sporty-catalogue-fix.test.mjs"
+ },
+ {
+  "n": 107,
+  "title": "NO PLAY games never show in Tracked Picks; stale catalogue refreshes (owner, 2 Jan 2027)",
+  "was": "NO PLAY picks still stood in the tracked picks table, and a stale SportyBet catalogue could NO PLAY a market without a fresh read.",
+  "now": "Owner 2 Jan 2027: NO PLAY games must not show in the tracked picks table at all, pending or settled/regraded; they stay saved for the learner only. A stale SportyBet catalogue forces one fresh event read and re-apply before any stale NO PLAY stands; catalogue flags (sportyMarket/sportyStale/favourite) survive the event fetch.",
+  "file": "parts/10-tracked-picks/19-render-tracked-picks-02.js",
+  "has": [
+   "NO PLAY games must not show in the tracked picks table"
+  ],
+  "test": "tests/bb-sporty-catalogue-fix.test.mjs"
  }
 ]

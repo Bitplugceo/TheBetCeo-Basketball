@@ -68,6 +68,10 @@ desc: m && (m.desc || m.name || m.description) || "",
 book: m && m.book || "",
 at: Number(m && m.at) || 0,
 sporty: m.sporty === true,
+sportyMarket: m.sportyMarket === true,
+sportyStale: m.sportyStale === true,
+favourite: m.favourite,
+cbMain: m.cbMain === true,
 outcomes: bbSportyCompactOutcomes(m)
 };
 });

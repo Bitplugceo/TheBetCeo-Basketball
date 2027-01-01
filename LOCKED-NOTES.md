@@ -605,3 +605,15 @@ Before: Saved, tracked and shadow predictions stood as first made: price receipt
 Now: Owner 1 Jan 2027: every old saved/tracked/shadow prediction is re-evaluated under #103 on load and on every tracker/worker/learner sync path: percentage edge thresholds (FT 3.2%, halves/team 4.8%, h1t 6%, quarters 6%, q1t 8%, handicap FT%), SportyBet market-level availability (market not offered = NO PLAY that market only), Superbet and all price fields deleted from saved picks, grade preserved (restored from the kept model grade when a deleted stop nullified it), corrected/regraded mark with date. A settled pick keeps its original win/loss/push, score and settled time exactly; only the corrected play verdict stands beside them. A pending pick that fails becomes NO PLAY and never settles as a play; a pending NO PLAY stopped only by a deleted rule and now clearing the edge plays again; a NO PLAY stopped by a rule that still stands is never resurrected by the edge alone.  
 Where: `parts/10-tracked-picks/08b-regrade-saved-picks.js`  
 Behaviour test: `tests/bb-regrade-saved.test.mjs`
+
+**#106 NO PLAY shows NaN for Model Grade (owner, 2 Jan 2027)**  
+Before: Model Grade (A/B/C) stood beside NO PLAY too, with a floor grade C invented for projected NO PLAY rows (1 Jan 2027).  
+Now: Owner 2 Jan 2027 supersedes the grade part of #23: if a game is NO PLAY its Model Grade cell shows "NaN", not a grade. No floor grade is invented. The internal model grade stays on the pick for the learner; only the displayed grade beside NO PLAY is NaN. A played pick still shows its A/B/C grade.  
+Where: `parts/08-engine/18-apply-grade-gate.js`  
+Behaviour test: `tests/bb-sporty-catalogue-fix.test.mjs`
+
+**#107 NO PLAY games never show in Tracked Picks; stale catalogue refreshes (owner, 2 Jan 2027)**  
+Before: NO PLAY picks still stood in the tracked picks table, and a stale SportyBet catalogue could NO PLAY a market without a fresh read.  
+Now: Owner 2 Jan 2027: NO PLAY games must not show in the tracked picks table at all, pending or settled/regraded; they stay saved for the learner only. A stale SportyBet catalogue forces one fresh event read and re-apply before any stale NO PLAY stands; catalogue flags (sportyMarket/sportyStale/favourite) survive the event fetch.  
+Where: `parts/10-tracked-picks/19-render-tracked-picks-02.js`  
+Behaviour test: `tests/bb-sporty-catalogue-fix.test.mjs`

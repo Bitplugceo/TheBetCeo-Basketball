@@ -64,7 +64,7 @@ const _pickLineForDisplay = bbResolveMarketLineForDisplay(p, finalLines);
 const _bbRowAIsAway = !!(fixtureMeta && fixtureMeta.homeAwayReversedWarning), _bbRowAName = _bbRowAIsAway ? fixtureMeta.awayTeam : fixtureMeta?.homeTeam, _bbRowBName = _bbRowAIsAway ? fixtureMeta.homeTeam : fixtureMeta?.awayTeam;
 const displayPickText = formatTotalsPickWithLine(formatMarginPickForDisplay(rawDisplayPickText, p.marketKey, _bbRowAName && (_bbRowAName !== "—" && _bbRowAName !== "NaN") ? _bbRowAName : "Team A", _bbRowBName && (_bbRowBName !== "—" && _bbRowBName !== "NaN") ? _bbRowBName : "Team B", _pickLineForDisplay), p.marketKey, _pickLineForDisplay);
 const _normalizedGrade = typeof bbResultRowGrade === "function" ? bbResultRowGrade(p) : typeof bbNormalizeGradeLabel === "function" ? bbNormalizeGradeLabel(p.finalConfidenceGrade || p.confidenceGrade || p.grade || p.confidence || p.confidenceDisplay || "") : String(p.finalConfidenceGrade || p.confidenceGrade || p.grade || p.confidence || p.confidenceDisplay || "").toUpperCase();
-const confText = ![ "A", "B", "C" ].includes(_normalizedGrade) ? "NaN" : _normalizedGrade; /* model grade shows on NO PLAY too; NaN only when truly unrated (locked #23/#24) */
+const confText = isNoPlay ? "NaN" : ![ "A", "B", "C" ].includes(_normalizedGrade) ? "NaN" : _normalizedGrade; /* owner 2 Jan 2027: NO PLAY shows NaN for Model Grade, never A/B/C */
 const shownLine = _pickLineForDisplay;
 const shownEdge = p.edge;
 const _isMarginMarket = p.marketKey === "handicap" || MoreMarkets.has(p.marketKey) && MoreMarkets.def(p.marketKey).kind === "hcp";
