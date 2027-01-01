@@ -1,21 +1,9 @@
 /* PART of index.html. Inside bbEdgeLabModule, piece 3 of 5. */
-var receiptBook = p.priceReceipt && p.priceReceipt.status === "PRICED" ? String(p.priceReceipt.book || "") : "";
-if (receiptBook && receiptBook !== "unknown" && receiptBook !== closeBook) { /* a bookmaker nobody knows is not the same one */
-if (closeReceipt) { closeReceipt.status = "BOOK_MISMATCH"; closeReceipt.reason = closeBook === "unknown" ? "CLOSING_BOOK_UNKNOWN" : "CLOSING_BOOK_DIFFERS_FROM_RECEIPT_BOOK"; }
-p.closingComparisonReceipt = closeReceipt;
-return;
-}
 p.closingLine = closeLine;
 p.clv = typeof computeClv === "function" ? computeClv(side, lp, closeLine) : null;
 p.closingAt = stamp;
 p.closingMinsToTip = minsToTip;
 p.closingSource = "auto";
-p.closingReceipt = closeReceipt;
-p.closingBook = closeBook;
-p.closingPrice = closeReceipt && closeReceipt.status === "PRICED" ? closeReceipt.price : null;
-p.closingOppPrice = closeReceipt ? closeReceipt.oppositePrice : null;
-p.closingPriceCapturedAt = stamp;
-p.priceClvPct = p.priceReceipt && closeReceipt && p.priceReceipt.book === closeReceipt.book && bbSameBetPrice(p.priceReceipt, closeReceipt) && Number(p.priceReceipt.price) > 1 && Number(closeReceipt.price) > 1 ? (Number(p.priceReceipt.price) / Number(closeReceipt.price) - 1) * 100 : null;
 captured++;
 });
 await new Promise(function(res) {

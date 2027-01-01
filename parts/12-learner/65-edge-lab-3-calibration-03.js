@@ -46,7 +46,7 @@ ev = await loadEvent(first, g.ko);
 } catch (e) {
 ev = null;
 }
-if (!ev) { g.picks.forEach(function(p) { if (!p.closingReceipt) p.closingReceipt = { v: 1, status: "PRICE_MISSING", reason: "EVENT_REFUSED_OR_MISSING", book: "unknown", marketKey: lc(p.marketKey), capturedAt: Date.now(), sourceRoute: "closing-capture" }; }); continue; }
+if (!ev) continue;
 var parsed = parseLines(ev.data, first.league), stamp = Date.now();
 g.picks.forEach(function(p) {
 var mk2 = lc(p.marketKey), lp = num(bbPublishedLine(p));
@@ -77,7 +77,4 @@ closePrice = side === "OVER" ? r.over : r.under;
 closeOpp = side === "OVER" ? r.under : r.over;
 closeMarketId = r.mid || null; closeSpecifier = r.specifier || null; closeOutcomeId = r.oids ? r.oids[side.toLowerCase()] : (side === "OVER" ? "12" : "13"); closeMain = true;
 }
-var closeBook = typeof bbReceiptBook === "function" ? bbReceiptBook(ev.data && ev.data._bbProvider) : "unknown";
-var closeReceipt = typeof bbMakePriceReceipt === "function" ? bbMakePriceReceipt({ book: closeBook, marketKey: mk2, marketId: closeMarketId, specifier: closeSpecifier, outcomeId: closeOutcomeId, side: String(side || "").toLowerCase(), line: closeLine, price: closePrice, oppositePrice: closeOpp, mainLine: closeMain, quoteAt: Number(ev.data && ev.data._bbFetchedAt) || stamp, sourceRoute: String(ev.data && ev.data._bbProvider || "closing-capture"), eventId: String(p.eventId || ""), reason: "CLOSING_PRICE_NOT_PUBLISHED" }) : null;
 var minsToTip = Math.max(0, Math.round((g.ko - stamp) / 6e4));
-if (closeReceipt) closeReceipt.validity = minsToTip <= CLV_FRESH_MIN ? "FRESH" : minsToTip <= CLV_WINDOW_MIN ? "WINDOW" : "STALE";

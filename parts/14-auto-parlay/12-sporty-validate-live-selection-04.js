@@ -69,5 +69,5 @@ var kickoffStatus = kickoffGate(v.game);
 if (!kickoffStatus.ok) skipped.push(legName(v.game) + " (" + kickoffStatus.reason + ")"); else accepted.push(v);
 }
 });
-return root.SlipBook.paying(accepted, function(v) { return PriceRule.of(v.prices, v.book.marketId, v.book.specifier, v.book.outcomeId); }, function (v, why) { skipped.push(legName(v.game) + " (" + why + ")"); });
+return accepted; /* price never gates booking (owner 2 Jan 2027) */
 }

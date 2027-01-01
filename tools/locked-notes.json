@@ -91,12 +91,12 @@
  },
  {
   "n": 9,
-  "title": "Home-screen name is TheBetCeo 🏀",
+  "title": "Home-screen name is TheBetCeo \ud83c\udfc0",
   "was": "Add to Home Screen showed a different name (engine title/short name), so the owner had to rename it by hand on her phone.",
-  "now": "Owner order 26 Dec 2026: manifest name and short_name, apple-mobile-web-app-title and page title are all exactly \"TheBetCeo 🏀\", with the shared TheBetCeo engine icon, so Add to Home Screen shows that name and icon by itself. Existing home-screen icons keep their old name until removed and re-added.",
+  "now": "Owner order 26 Dec 2026: manifest name and short_name, apple-mobile-web-app-title and page title are all exactly \"TheBetCeo \ud83c\udfc0\", with the shared TheBetCeo engine icon, so Add to Home Screen shows that name and icon by itself. Existing home-screen icons keep their old name until removed and re-added.",
   "file": "index.html",
   "has": [
-   "content=\"TheBetCeo 🏀\""
+   "content=\"TheBetCeo \ud83c\udfc0\""
   ]
  },
  {
@@ -260,7 +260,7 @@
  {
   "n": 24,
   "title": "NaN where a value is missing is a locked design choice",
-  "was": "Missing values were shown with dash placeholders (\"—\", \"–\", \"--:--\" and \"-\" in report text), and an audit could report the word \"NaN\" as an issue.",
+  "was": "Missing values were shown with dash placeholders (\"\u2014\", \"\u2013\", \"--:--\" and \"-\" in report text), and an audit could report the word \"NaN\" as an issue.",
   "now": "Owner's order of 28 December 2026: remove all \"-\" placeholders, NaN back everywhere a missing value shows. This is a locked design choice in all engines: an audit must not report \"NaN\" where a value is missing, and must not reopen this choice. Only the owner can change it. Checks that read older records still accept both a dash and \"NaN\" as no value; separators, ranges, select labels and stored keys are unchanged.",
   "file": "shared/table-view.js",
   "has": [
@@ -899,7 +899,7 @@
   "now": "Owner's order of 30 December 2026: nine round keys as big as on the iPhone's own screen, a dot for each of the six digits, and the words of the lock above them. The key with the tick is the Unlock button, and the PIN is written nowhere. The same text in all six engines (shared/look.js and shared/look.css).",
   "file": "index.html",
   "has": [
-   "if (x === \"✓\") { var u = c.querySelector(\".engine-lock-btn, #engineLockBtn\"); if (u) u.click(); return; }",
+   "if (x === \"\u2713\") { var u = c.querySelector(\".engine-lock-btn, #engineLockBtn\"); if (u) u.click(); return; }",
    "--k:min(20.5vw,10.2vh,120px)"
   ],
   "test": "tests/look-page.test.mjs"
@@ -933,7 +933,7 @@
   "now": "Owner's order of 30 December 2026: with the old page its old name is back, on the button and in every message that names it. Football has no such button.",
   "file": "index.html",
   "has": [
-   "▶ Predict</button>"
+   "\u25b6 Predict</button>"
   ],
   "test": "tests/look-page.test.mjs"
  },
@@ -1010,15 +1010,17 @@
  },
  {
   "n": 92,
-  "title": "Price receipt, same-book closing capture and shadow measurement (owner, 30 Dec 2026)",
+  "title": "Price receipt deleted (owner, 2 Jan 2027, supersedes 30 Dec 2026)",
   "was": "Only the picked side's price was kept as paidAtPick, with no book, market, opposite price, quote time or missing reason; settled picks dropped price and closing evidence; closing capture kept a line with no book or prices, so true price CLV could not be counted.",
-  "now": "Owner's orders of 30 December 2026: \"Let's do that then\", \"Anything I told you Always commit to main directly\", and shadow measurement \"Do it\". Every pick keeps a price receipt: book, market, scope, side, line, both prices, main-line flag, quote time, capture time, snapshot age and source route, or PRICE_MISSING with the reason. The receipt is engine-only and no price is shown (locked #32). Since the owner's order of 31 December 2026 a pick without a price is NO PLAY. Closing capture records the same book's closing line and both prices; a different book is kept only as a labelled comparison, never as same-book CLV. Receipt and closing evidence stay on settled picks. Priced rate, league split, snapshot age, late evidence and SportyBet refusal counts are measured and reported as counts only. SportyBet cadence, volume and the 400-a-day cap are unchanged; no probing and no per-game polling.",
-  "file": "parts/05-games-and-lines/17-apply-main-lines.js",
+  "now": "Owner 2 Jan 2027: remove price receipt/recipe entirely, no use. No priced-receipt count/UI, no receipt maker, no receipt/closing-receipt/shadow-price storage writing, odds/price never gates Bangbet booking. Settlement and closing line kept. Main page league list shows only leagues with matches on selected day.",
+  "file": "parts/10-tracked-picks/20-tracker-look-02.js",
   "has": [
-   "function bbMakePriceReceipt(x)",
-   "status: price !== null ? \"PRICED\" : \"PRICE_MISSING\""
+   "bbRenderTrackerSummaryHeader"
   ],
-  "test": "tests/price-receipt.test.mjs"
+  "test": "tests/bb-no-price-receipt.test.mjs",
+  "gone": [
+   "priced receipts"
+  ]
  },
  {
   "n": 93,
@@ -1034,7 +1036,7 @@
  },
  {
   "n": 94,
-  "title": "The slip of Auto Parlay is mixed over leagues and markets, and holds only what is worth its price (owner, 30 and 31 Dec 2026) — SUPERSEDED by #103",
+  "title": "The slip of Auto Parlay is mixed over leagues and markets, and holds only what is worth its price (owner, 30 and 31 Dec 2026) \u2014 SUPERSEDED by #103",
   "was": "The slip took the games with the highest chance, whatever league or market they came from. EV was a setting with five choices that began at Off.",
   "now": "Superseded by #103: no EV/price, rank by chance, max 50 Bangbet code.",
   "file": "parts/14-auto-parlay/05-select-parlay-ex-03.js",
@@ -1129,7 +1131,7 @@
  },
  {
   "n": 102,
-  "title": "Softened centre/value door, option 3 — SUPERSEDED by #103 (owner, 1 Jan 2027)",
+  "title": "Softened centre/value door, option 3 \u2014 SUPERSEDED by #103 (owner, 1 Jan 2027)",
   "was": "Centre pulled chance to ~50.9% and value door chance x price > 1 made all 12 NCAA games NO PLAY on 1 Jan 2027.",
   "now": "Superseded same day by #103: softening reverted, odds deleted. Kept for history only.",
   "file": "parts/13-background-brain/14a-centre.js",

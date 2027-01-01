@@ -31,7 +31,7 @@ document.body.appendChild(modal);
 var list = modal.querySelector("#bbLeagueList"), az = modal.querySelector("#bbLeagueAZ"), search = modal.querySelector("#bbLeagueSearch");
 function opts() {
 return Array.prototype.filter.call(sel.options, function(o) {
-return o.value;
+return o.value && !o.hidden;
 });
 }
 function letterOf(t) {

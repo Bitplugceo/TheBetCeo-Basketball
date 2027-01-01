@@ -19,9 +19,9 @@ const k = bbTrackerStatusCategory(p);
 if (k === "no_play_settled") buckets.noPlay++; else if (buckets[k] != null) buckets[k]++;
 if (k === "pending") open.push(p);
 });
-kept.sum = { rec: bbTrackerRecord(pool), buckets: buckets, open: open, total: pool.length, priceReceipts: typeof bbPriceReceiptSummary === "function" ? bbPriceReceiptSummary(pool) : null };
+kept.sum = { rec: bbTrackerRecord(pool), buckets: buckets, open: open, total: pool.length };
 }
-const { rec, buckets, open, total, priceReceipts } = kept.sum;
+const { rec, buckets, open, total } = kept.sum;
 const live = open.filter(p => p?.eventId && typeof g_liveGameStatus !== "undefined" && g_liveGameStatus && g_liveGameStatus.has(p.eventId)).length;
 const _bbNowPw = Date.now();
 const pendingOnPage = open.filter(p => bbTrackerPickOnPage(p, _bbNowPw)).length;
@@ -34,7 +34,6 @@ pending: buckets.pending,
 pendingOnPage: pendingOnPage,
 awaitingResult: Math.max(0, buckets.pending - pendingOnPage),
 live: live,
-priceReceipts: priceReceipts || null
 };
 }
 TableView.asking(() => { bbRenderTrackerSummaryHeader(); if (window.__rvRepaint) window.__rvRepaint(); });
@@ -48,7 +47,7 @@ summaryEl.innerHTML = '<span id="trackerSummaryCounts"></span>';
 el = document.getElementById("trackerSummaryCounts");
 }
 const s = bbTrackerSummarySnapshot();
-el.textContent = TableView.counts({ live: s.live, pending: s.pendingOnPage, wins: s.wins, losses: s.losses, pushes: s.pushes, voids: s.voids, waiting: s.awaitingResult }) + (s.priceReceipts && s.priceReceipts.total ? ` • priced receipts ${s.priceReceipts.priced}/${s.priceReceipts.total}` : "") + (s.invalid || s.unknown ? ` • ${s.invalid + s.unknown} data/status issues` : "");
+el.textContent = TableView.counts({ live: s.live, pending: s.pendingOnPage, wins: s.wins, losses: s.losses, pushes: s.pushes, voids: s.voids, waiting: s.awaitingResult }) + (s.invalid || s.unknown ? ` • ${s.invalid + s.unknown} data/status issues` : "");
 return s;
 } catch (_eHdr) {
 return null;

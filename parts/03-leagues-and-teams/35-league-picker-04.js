@@ -1,32 +1,42 @@
 /* PART of index.html. */
 (function bbDayLeaguesInstall() {
-  /* Design: The main page always shows the full league list; the day filter belongs to Auto Parlay's own picker. */
+  /* Owner 2 Jan 2027: main page league list shows only leagues with matches on the selected day, like the other engines. */
   if (typeof document === "undefined") return;
   function select() { return document.getElementById("leagueSelect"); }
-  function showAll(s) {
-    if (!s || !s.options) return 0;
-    var n = 0;
-    Array.prototype.forEach.call(s.options, function (o) {
-      if (!o || !o.value) return;
-      o.hidden = false; o.disabled = false;
-      if (o.dataset && o.dataset.bbDayHidden === "1") delete o.dataset.bbDayHidden;
-      n++;
-    });
-    Array.prototype.forEach.call(s.querySelectorAll("optgroup"), function (g) { g.hidden = false; });
-    try { if (window.bbLeaguePicker && typeof window.bbLeaguePicker.refresh === "function") window.bbLeaguePicker.refresh(); } catch (_e) {}
-    return n;
-  }
   var last = null;
-  function apply() {
-    var s = select();
-    if (!s) return null;
-    var n = showAll(s);
-    last = { mode: "full-registry", shown: n, leagues: n, day: window.__bbFixtureDay === 1 ? 1 : 0, at: Date.now() };
+  async function apply() {
+    var s = select(); if (!s) return null;
+    var day = window.__bbFixtureDay === 1 ? 1 : 0;
+    try {
+      var list = await bbSportyGetList(bbWorkerBase(), BB_SP_LOOKUP_PAGES, false);
+      var target = getLocalDateKey(day), have = {}, memo = {};
+      (list && list.events || []).forEach(function (e) {
+        var ts = Number(e && e.estimateStartTime) || 0;
+        if (!(ts > Date.now()) || getLocalDateKeyFromISO(new Date(ts).toISOString()) !== target) return;
+        var tk = [e.__tid||"", e.__tn||e.tournamentName||"", e.__tcat||e.categoryName||""].join("|");
+        if (!(tk in memo)) memo[tk] = String(window.BBAutoParlay.leagueForTournament({ id: e.__tid, name: String(e.__tn || e.tournamentName || e.competitionName || ""), category: { name: String(e.__tcat || e.categoryName || e.country || "") }, sport: { name: "Basketball" } }) || "");
+        if (memo[tk]) have[memo[tk]] = 1;
+      });
+      var shown = 0;
+      Array.prototype.forEach.call(s.options, function (o) {
+        if (!o || !o.value) return;
+        o.hidden = !have[o.value]; o.disabled = o.hidden;
+        if (!o.hidden) shown++;
+      });
+      Array.prototype.forEach.call(s.querySelectorAll("optgroup"), function (g) {
+        g.hidden = !Array.prototype.some.call(g.querySelectorAll("option"), function (o) { return !o.hidden; });
+      });
+      if (s.value && have[s.value] !== 1) s.value = "";
+      last = { mode: "day-leagues", shown: shown, leagues: shown, day: day, at: Date.now() };
+    } catch (_e) {
+      Array.prototype.forEach.call(s.options, function (o) { o.hidden = false; o.disabled = false; });
+      last = { mode: "full-registry-fallback", shown: s.options.length, leagues: s.options.length, day: day, at: Date.now() };
+    }
+    try { if (window.bbLeaguePicker && window.bbLeaguePicker.refresh) window.bbLeaguePicker.refresh(); } catch (_e2) {}
     return last;
   }
   window.bbDayLeagues = { apply: apply, state: function () { return last; } };
-  function init() { apply(); }
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", apply); else apply();
 })();
 (function bbViewportFill() {
 if (typeof document === "undefined") return;

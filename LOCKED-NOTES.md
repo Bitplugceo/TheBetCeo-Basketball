@@ -522,11 +522,11 @@ Now: Owner's order of 30 December 2026: "Every already predicted games should fe
 Where: `.github/workflows/shadow-slate.yml`  
 Behaviour test: `tests/every-ten.test.mjs`
 
-**#92 Price receipt, same-book closing capture and shadow measurement (owner, 30 Dec 2026)**  
+**#92 Price receipt deleted (owner, 2 Jan 2027, supersedes 30 Dec 2026)**  
 Before: Only the picked side's price was kept as paidAtPick, with no book, market, opposite price, quote time or missing reason; settled picks dropped price and closing evidence; closing capture kept a line with no book or prices, so true price CLV could not be counted.  
-Now: Owner's orders of 30 December 2026: "Let's do that then", "Anything I told you Always commit to main directly", and shadow measurement "Do it". Every pick keeps a price receipt: book, market, scope, side, line, both prices, main-line flag, quote time, capture time, snapshot age and source route, or PRICE_MISSING with the reason. The receipt is engine-only and no price is shown (locked #32). Since the owner's order of 31 December 2026 a pick without a price is NO PLAY. Closing capture records the same book's closing line and both prices; a different book is kept only as a labelled comparison, never as same-book CLV. Receipt and closing evidence stay on settled picks. Priced rate, league split, snapshot age, late evidence and SportyBet refusal counts are measured and reported as counts only. SportyBet cadence, volume and the 400-a-day cap are unchanged; no probing and no per-game polling.  
-Where: `parts/05-games-and-lines/17-apply-main-lines.js`  
-Behaviour test: `tests/price-receipt.test.mjs`
+Now: Owner 2 Jan 2027: remove price receipt/recipe entirely, no use. No priced-receipt count/UI, no receipt maker, no receipt/closing-receipt/shadow-price storage writing. Settlement and closing line kept. Supersedes #92 original and price parts of earlier notes; #103 already deleted odds decisions.  
+Where: `parts/10-tracked-picks/20-tracker-look-02.js`  
+Behaviour test: `tests/bb-no-price-receipt.test.mjs`
 
 **#93 SportyBet's reads go to the games that start soon, and two more bookmakers are read (owner, 30 Dec 2026)**  
 Before: SportyBet refused half of the reads and the ones that came were shared over three pages, so a game about to start waited behind tomorrow's games. A closed line had no price anywhere else.  
@@ -605,15 +605,3 @@ Before: Saved, tracked and shadow predictions stood as first made: price receipt
 Now: Owner 1 Jan 2027: every old saved/tracked/shadow prediction is re-evaluated under #103 on load and on every tracker/worker/learner sync path: percentage edge thresholds (FT 3.2%, halves/team 4.8%, h1t 6%, quarters 6%, q1t 8%, handicap FT%), SportyBet market-level availability (market not offered = NO PLAY that market only), Superbet and all price fields deleted from saved picks, grade preserved (restored from the kept model grade when a deleted stop nullified it), corrected/regraded mark with date. A settled pick keeps its original win/loss/push, score and settled time exactly; only the corrected play verdict stands beside them. A pending pick that fails becomes NO PLAY and never settles as a play; a pending NO PLAY stopped only by a deleted rule and now clearing the edge plays again; a NO PLAY stopped by a rule that still stands is never resurrected by the edge alone.  
 Where: `parts/10-tracked-picks/08b-regrade-saved-picks.js`  
 Behaviour test: `tests/bb-regrade-saved.test.mjs`
-
-**#106 NO PLAY shows NaN for Model Grade (owner, 2 Jan 2027)**  
-Before: Model Grade (A/B/C) stood beside NO PLAY too, with a floor grade C invented for projected NO PLAY rows (1 Jan 2027).  
-Now: Owner 2 Jan 2027 supersedes the grade part of #23: if a game is NO PLAY its Model Grade cell shows "NaN", not a grade. No floor grade is invented. The internal model grade stays on the pick for the learner; only the displayed grade beside NO PLAY is NaN. A played pick still shows its A/B/C grade.  
-Where: `parts/08-engine/18-apply-grade-gate.js`  
-Behaviour test: `tests/bb-sporty-catalogue-fix.test.mjs`
-
-**#107 NO PLAY games never show in Tracked Picks; stale catalogue refreshes (owner, 2 Jan 2027)**  
-Before: NO PLAY picks still stood in the tracked picks table, and a stale SportyBet catalogue could NO PLAY a market without a fresh read.  
-Now: Owner 2 Jan 2027: NO PLAY games must not show in the tracked picks table at all, pending or settled/regraded; they stay saved for the learner only. A stale SportyBet catalogue forces one fresh event read and re-apply before any stale NO PLAY stands; catalogue flags (sportyMarket/sportyStale/favourite) survive the event fetch.  
-Where: `parts/10-tracked-picks/19-render-tracked-picks-02.js`  
-Behaviour test: `tests/bb-sporty-catalogue-fix.test.mjs`

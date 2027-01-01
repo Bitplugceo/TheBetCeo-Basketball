@@ -73,17 +73,9 @@
     if (!(p > 0 && p < 1)) return NaN; if (Math.abs(after - before) < 1e-9 || after > before) return p; if (!(before > 0 && after > 0 && p > 0.5)) return NaN;
     var lo = 0, hi = 8; for (var i = 0; i < 60; i++) { var m = (lo + hi) / 2; if (normal(m) < p) lo = m; else hi = m; } return normal(lo * after / before);
   }
-  /* the last look before a code is made (owner, 31 Dec 2026: no price is no pick, and only what pays): the chance of the pick times the price of now has to be more than 1. "": it stands */
-  var NO_PRICE = "no bookmaker shows a price for it now", TOO_LITTLE = "the price has dropped, it does not pay any more", NO_CHANCE = "our chance on the line of now is not known";
-  function worth(b, price) { var c = b && typeof b.evp === "number" ? b.evp : NaN, o = Number(price); return !(o > 1 && o < 1000) ? NO_PRICE : !(c > 0 && c <= 1) ? NO_CHANCE : c * o - 1 > 1e-9 ? "" : TOO_LITTLE; }
-  /* legs: [{ game, book, others }], price(leg): what the bookmaker pays for it now. A leg that does not pay goes to another line of the same market that does, or is left out and named */
-  function paying(legs, price, leave) {
-    var pays = function (v) { try { return worth(v.game.best, price(v)); } catch (_e) { return NO_PRICE; } };
-    return (legs || []).map(function (v) {
-      var more = typeof v.others === "function" ? v.others : null, others = function () { return more ? (more() || []).filter(function (x) { return !pays(x); }) : []; }, why = pays(v); if (!why) return Object.assign({}, v, { others: others });
-      var to = v.game.best.movedFrom ? others()[0] : null; if (to) return Object.assign({}, to, { others: others }); leave(v, why); return null;
-    }).filter(Boolean);
-  }
+  /* Owner 2 Jan 2027: odds/price never decide booking. Main line + SportyBet market availability only; a leg that passed the live market check books regardless of price movement. */
+  function worth() { return ""; }
+  function paying(legs) { return (legs || []).slice(); }
   /* the game with its pick on that line; null when the engine's own number stands on the other side of it, or when the
      meetings or the last five games do not back it with 60% on that line, because then it is no pick any more. A handicap may be written from the other
      team's side (providerLine): the pick's line then moves the other way. */
