@@ -8,7 +8,7 @@ el._bbCopyBound = true;
 el.addEventListener("click", function(e) {
 var b = e.target && e.target.closest ? e.target.closest("[data-copy]") : null;
 if (!b) return;
-var code = String(b.getAttribute("data-copy") || ""); /* exact case: Bangbet codes are case-sensitive, never uppercase */, label = "📋 Copy code";
+var code = String(b.getAttribute("data-copy") || "") /* exact case: Bangbet codes are case-sensitive, never uppercase */, label = "📋 Copy code";
 copyText(code, function(ok) {
 b.textContent = ok ? "✅ Copied" : "Copy not available";
 clearTimeout(b._back); b._back = setTimeout(function () { b.textContent = label; }, 1800);
