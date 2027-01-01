@@ -1,6 +1,9 @@
 /* PART of index.html. */
 function forcePickNoPlayWithNote(pickRow, noteText) {
 if (!pickRow) return pickRow;
+if (pickRow.pick && pickRow.pick !== "NO PLAY" && !pickRow.blockedPick) pickRow.blockedPick = pickRow.pick;
+var _g = String(pickRow.modelGrade || pickRow.finalConfidenceGrade || pickRow.confidenceGrade || pickRow.grade || pickRow.confidence || "").trim().toUpperCase();
+if (/^[ABC]$/.test(_g)) pickRow.modelGrade = _g; /* model grade survives NO PLAY; NaN only when truly unrated */
 pickRow.pick = "NO PLAY";
 pickRow.displayPick = "NO PLAY";
 pickRow.bufferedPickText = "NO PLAY";

@@ -2,6 +2,7 @@
 var res = judged(m, mk);
 if (!res) continue;
 map.set(key, {
+game: String(b.eventKey || b.eventId || key),
 league: lc(b.league) || "unknown",
 market: mk,
 grade: normGrade(m.confidence),

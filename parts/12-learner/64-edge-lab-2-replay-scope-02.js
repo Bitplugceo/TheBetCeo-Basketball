@@ -27,6 +27,22 @@ groups.get(b).rows.push(r);
 });
 var out = new Map;
 groups.forEach(function(g, key) {
+if (g.type === "lg") {
+/* one row per game: markets of one game are one piece of evidence, not ten.
+   A game counts WIN when more of its settled rows won than lost, LOSS the
+   other way, PUSH when level. Thresholds unchanged. */
+var byGame = new Map;
+g.rows.forEach(function(r) {
+var k = String(r.game || (r.league + "|" + r.t + "|" + r.settled)), a = byGame.get(k);
+if (!a) { a = { league: r.league, market: "", game: k, w: 0, l: 0, settled: r.settled, t: r.t, cap: r.cap, pSum: 0, pN: 0 }; byGame.set(k, a); }
+if (r.result === "WIN") a.w++; else if (r.result === "LOSS") a.l++;
+a.settled = Math.max(a.settled, r.settled); a.cap = Math.max(a.cap, r.cap);
+if (r.p != null) { a.pSum += r.p; a.pN++; }
+});
+g.rows = Array.from(byGame.values()).map(function(a) {
+return { league: a.league, market: "", game: a.game, result: a.w > a.l ? "WIN" : a.l > a.w ? "LOSS" : "PUSH", settled: a.settled, t: a.t, cap: a.cap, p: a.pN ? a.pSum / a.pN : null };
+});
+}
 g.rows.sort(function(x, y) {
 return x.settled - y.settled || x.t - y.t || x.cap - y.cap;
 });

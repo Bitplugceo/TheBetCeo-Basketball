@@ -4,16 +4,16 @@
    evidence/closing, parlay joint internal, free adapters. Placeholders labelled. */
 (function(){
 "use strict";
-var Z=1.2816, STALE=90*60000;
+var Z=1.2816, STALE=8*3600000; /* catalogue keep window, not line freshness */
 function clamp(x,a,b){return Math.min(b,Math.max(a,x));}
 function legState(p,now){
   if(!p) return null;
-  if(p.sporty===true||p.sportyListed===true||p.book==="sportybet"){
+  if(p.sporty===false||p.sportyListed===false) return false; /* kill only explicit not-listed */
+  if(p.sporty===true||p.sportyListed===true){
     var at=Number(p.sportyAt||p.checkedAt||p.fetchedAt);
-    if(Number.isFinite(at)&&now-at>STALE) return false;
+    if(Number.isFinite(at)&&now-at>STALE){ p.sportyStale=true; return false; }
     return true;
   }
-  if(p.sporty===false||p.sportyListed===false||(p.book&&p.book!=="sportybet")) return false;
   return null; /* not stamped yet: bbPricePass stamps sportyListed from the stash and is the gate;
                   killing unknown here made every pick "Not offered on SportyBet" (1 Jan 2027) */
 }
@@ -34,11 +34,11 @@ function apply(picks,now){
       p.gradeBasis="lower-end"; p.lockStrength=iv.qLo;}
     var st=legState(p,now);
     p.bookable=st===true;
-    p.bookableLabel=st===true?"Bookable on SportyBet":st===false?"Not offered on SportyBet":"SportyBet offer not verified";
+    p.bookableLabel=st===true?"Bookable on SportyBet":st===false?(p.sportyStale?"SportyBet catalogue stale":"Not offered on SportyBet"):"SportyBet offer not verified";
     if(String(p.marketKey||"")==="winner"&&p.pick&&p.pick!=="NO PLAY"){
       p.blockedPick=p.pick;p.pick="NO PLAY";p.noPlayReason="Winner market is never played";
     } else if(st===false&&p.pick&&p.pick!=="NO PLAY"){
-      p.blockedPick=p.pick;p.pick="NO PLAY";p.noPlayReason=p.sportyMarketListed?"Line not available on SportyBet for this market":"Not offered on SportyBet";
+      p.blockedPick=p.pick;p.pick="NO PLAY";p.noPlayReason=p.sportyMarketListed?"Line not available on SportyBet for this market":p.sportyStale?"SportyBet catalogue is stale or missing, so this market was not checked":"Not offered on SportyBet";
     }
     /* price never shown: strip display fields, keep engine-only price */
     delete p.priceShown; delete p.displayPrice;

@@ -1,4 +1,7 @@
 /* PART of index.html. */
+/* canonical specifier everywhere: part order, separator and numeric spelling
+   (quarternr=01, total=55.50) never change a line's identity */
+function bbCanonSpec(spec) { return String(spec == null ? "" : spec).split(/[|&]/).map(function(x) { var i = x.indexOf("="); if (i < 0) return x.trim().toLowerCase(); var k = x.slice(0, i).trim().toLowerCase(), v = x.slice(i + 1).trim(), n = Number(v); return k + "=" + (v !== "" && Number.isFinite(n) ? String(n + 0 || 0) : v); }).filter(Boolean).sort(function(a, b) { var rank = function(x) { return x.indexOf("quarternr=") === 0 ? 0 : x.indexOf("total=") === 0 ? 1 : x.indexOf("hcp=") === 0 ? 2 : 3; }; return rank(a) - rank(b) || (a < b ? -1 : a > b ? 1 : 0); }).join("|"); }
 /* LOCKED INPUT bbSportySidePrices: owner order, do not change. */
 function bbSportySidePrices(m, home, away) {
 var out = {
@@ -47,6 +50,7 @@ return /\(est\)\s*$/i.test(String(m.desc || m.name || m.description || ""));
 /* END LOCKED INPUT */
 /* LOCKED INPUT bbSportyMainLine: owner order, do not change. */
 function bbSportyMainLine(list, ladder) {
+var canonSpec = function(spec) { return String(spec == null ? "" : spec).split(/[|&]/).map(function(x) { var i = x.indexOf("="); if (i < 0) return x.trim().toLowerCase(); var k = x.slice(0, i).trim().toLowerCase(), v = x.slice(i + 1).trim(), n = Number(v); return k + "=" + (v !== "" && Number.isFinite(n) ? String(n + 0 || 0) : v); }).filter(Boolean).sort(function(a, b) { var rank = function(x) { return x.indexOf("quarternr=") === 0 ? 0 : x.indexOf("total=") === 0 ? 1 : x.indexOf("hcp=") === 0 ? 2 : 3; }; return rank(a) - rank(b) || (a < b ? -1 : a > b ? 1 : 0); }).join("|"); };
 var lines = Array.from(new Set(list.map(function(x) { return x.line; }))).filter(Number.isFinite).sort(function(a, b) { return a - b; });
 if (!lines.length) return null;
 /* Design: the main line is where OVER and UNDER are closest to 50/50. SportyBet marks it itself; elsewhere it is found from the two prices, the way SportyBet finds its own. The middle between the
@@ -62,19 +66,21 @@ if (p.gap !== q.gap && Math.abs(p.gap - q.gap) > 1e-9) return p.gap - q.gap;
 return Number(q.main) - Number(p.main) || Math.abs(p.line - mid) - Math.abs(q.line - mid) || p.line - q.line;
 })[0] || null;
 };
-var top = best(rows.filter(function(r) { return r.own; })) || best(rows.filter(function(r) { return r.two; })) || best(rows.filter(function(r) { return r.main; })), main;
+var favRows = rows.filter(function(r) { return r.own; });
+var top = (favRows.length === 1 ? favRows[0] : best(favRows)) || best(rows.filter(function(r) { return r.two; })) || best(rows.filter(function(r) { return r.main; })), main;
 if (top) {
 main = top.line;
-/* a whole number can end level: the .5 line beside it that is closest to 50/50, else the one above */
-if (whole(main)) { var side = best(rows.filter(function(r) { return Math.abs(Math.abs(r.line - main) - .5) < 1e-9 && (r.two || !top.two); })); main = side ? side.line : main + .5; }
-} else main = whole(mid * 2) && !whole(mid) ? mid : Math.floor(mid + 1e-9) + .5;
+/* a whole number can end level: step to a listed .5 line beside it only when the
+   bookmaker lists one; never fabricate a .5 line nobody offers (owner, 1 Jan 2027) */
+if (whole(main) && favRows.length !== 1) { var side = best(rows.filter(function(r) { return Math.abs(Math.abs(r.line - main) - .5) < 1e-9 && (r.two || !top.two); })); if (side) main = side.line; }
+} else main = lines.slice().sort(function(a, b) { return Math.abs(a - mid) - Math.abs(b - mid) || b - a; })[0]; /* a listed line only */
 var at = rows.filter(function(r) { return Math.abs(r.line - main) < 1e-9; });
 var hit = best(at), pick = hit && hit.x;
 var base = pick || list.reduce(function(b, x) { return !b || Math.abs(x.line - main) < Math.abs(b.line - main) ? x : b; }, null);
 var pr = pick ? bbSportyOutcomePrices(pick.m) : { over: null, under: null };
 return {
 line: main,
-specifier: pick ? pick.specifier : base.specifier.replace(/total=-?[\d.]+/, "total=" + main),
+specifier: canonSpec(pick ? pick.specifier : base.specifier),
 over: pick && pick.m.suspended !== true ? pr.over : null,
 under: pick && pick.m.suspended !== true ? pr.under : null,
 mid: String(base.m._rid != null ? base.m._rid : base.m.id),

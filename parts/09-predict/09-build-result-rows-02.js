@@ -17,8 +17,8 @@ tdEdge.textContent = bbStrictFinite(shownEdge) && (_isMarginMarket || bbStrictFi
 row.appendChild(tdEdge);
 const tdConf = document.createElement("td");
 /* LOCKED NOTE #23: chosen by the owner, see LOCKED-NOTES.md. */
-const _confDisplay = isNoPlay ? "NaN" : TableView.shown(confText);
-tdConf.className = isNoPlay || (_confDisplay === "—" || _confDisplay === "NaN") ? "conf-none" : getConfidenceClass(confText);
+const _confDisplay = TableView.shown(confText); /* model grade shows on NO PLAY too; NaN only when truly unrated */
+tdConf.className = (_confDisplay === "—" || _confDisplay === "NaN") ? "conf-none" : getConfidenceClass(confText);
 tdConf.textContent = _confDisplay;
 tdConf.removeAttribute("title");
 row.appendChild(tdConf);

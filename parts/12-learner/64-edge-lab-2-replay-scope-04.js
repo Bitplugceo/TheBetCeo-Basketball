@@ -16,6 +16,9 @@ return false;
 }
 p.blockedPick = p.pick;
 p.bbALOriginalPick = p.pick;
+if (typeof p.winProbability === "number" && isFinite(p.winProbability)) p.shadowWinProbability = p.winProbability;
+var _mg = String(p.modelGrade || p.finalConfidenceGrade || p.confidence || "").trim().toUpperCase();
+if (/^[ABC]$/.test(_mg)) p.modelGrade = _mg;
 p.autoPaused = true;
 p.autoPauseScope = st.scope;
 p.autoPauseReason = st.reason;

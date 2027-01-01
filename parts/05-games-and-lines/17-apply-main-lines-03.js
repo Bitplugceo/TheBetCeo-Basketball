@@ -1,13 +1,13 @@
 /* PART of index.html. */
 function bbBufferLadderOf(markets, q) {
 if (!q || q.mid == null || !Array.isArray(markets)) return [];
-var mid = String(q.mid), base = String(q.specifier || "").replace(/total=-?[\d.]+/, "total=*");
+var mid = String(q.mid), base = bbCanonSpec(q.specifier).replace(/total=-?[\d.]+/, "total=*");
 if (base.indexOf("total=*") < 0) return [];
 var mainM = null, near = Infinity;
 /* the main line's own market, or, for a .5 line made from a whole number, the market of the line next to it */
 markets.forEach(function(m) {
 var sp = String(m && m.specifier || ""), mt = /total=(-?[\d.]+)/.exec(sp), off = mt ? Math.abs(Number(mt[1]) - Number(q.line != null ? q.line : (/total=(-?[\d.]+)/.exec(String(q.specifier || "")) || [])[1])) : NaN;
-if (m && String(m._rid != null ? m._rid : m.id) === mid && sp.replace(/total=-?[\d.]+/, "total=*") === base && off < near) { near = off; mainM = m; }
+if (m && String(m._rid != null ? m._rid : m.id) === mid && bbCanonSpec(sp).replace(/total=-?[\d.]+/, "total=*") === base && off < near) { near = off; mainM = m; }
 });
 var seen = {}, out = [];
 markets.forEach(function(m) {
@@ -15,11 +15,11 @@ markets.forEach(function(m) {
 if (!m || String(m._rid != null ? m._rid : m.id) !== mid || m.suspended === true && !(mainM && mainM.suspended === true)) return;
 if (typeof bbSportyIsEstimatedMarket === "function" && bbSportyIsEstimatedMarket(m)) return;
 var sp = String(m.specifier || "");
-if (sp.replace(/total=-?[\d.]+/, "total=*") !== base) return;
+if (bbCanonSpec(sp).replace(/total=-?[\d.]+/, "total=*") !== base) return;
 var mt = /total=(-?[\d.]+)/.exec(sp), ln = mt ? Number(mt[1]) : NaN;
 if (!Number.isFinite(ln) || seen[ln]) return;
 seen[ln] = 1;
-out.push({ line: ln, specifier: sp, sporty: m.sporty === true, sportyMarket: m.sportyMarket === true });
+out.push({ line: ln, specifier: bbCanonSpec(sp), sporty: m.sporty === true, sportyMarket: m.sportyMarket === true, sportyStale: m.sportyStale === true });
 });
 out.sort(function(a, b) { return a.line - b.line; });
 return out;
@@ -35,7 +35,7 @@ function bbPricePass(picks, league) {
 var n = 0, now = null, e = null;
 if (!Array.isArray(picks)) return 0;
 now = bbLineStashNow(league); e = now.e;
-if (!e) { picks.forEach(function(p) { p.sportyListed=false; if (p && p.isMore !== true) n += bbPriceStop(p, NaN); }); return n; }
+if (!e) { picks.forEach(function(p) { p.sportyListed=false; p.sportyStale=true; if (p && p.isMore !== true) n += bbPriceStop(p, NaN); }); return n; }
 picks.forEach(function(p) {
 if (!p || typeof p !== "object" || p.isMore === true) return; /* those bring their own price (parts/08-engine/36-more-markets.js) */
 var mk = String(p.marketKey || "").toLowerCase(), play = !/^(NO PLAY|NAN|—|)$/i.test(String(p.pick || p.displayPick || "").trim()), text = String(play ? p.pick || p.displayPick : p.blockedPick || "").toUpperCase();
@@ -70,6 +70,7 @@ p.sportyListed = mk === "handicap" ? !!(from && from.sporty && (!_hcpSpec || Mat
   : mk === "w_ou" ? !!(from && from.sporty)
   : !!(row && row.sporty) || !!(row === rec && rec && rec.sporty);
 p.sportyMarketListed = p.sportyListed || !!(rec && (rec.sportyMarket || (rec.ladder || []).some(function(x) { return x && x.sporty; }))) || !!(from && from.sporty);
+p.sportyStale = !p.sportyMarketListed && !!((rec && rec.sportyStale) || (row && row.sportyStale) || (from && from.sportyStale));
 var push = Number(p.pushProbability) || 0, own = p.bbCentreOn !== true && bbStrictFinite(p.bbEvOldWin) ? Number(p.bbEvOldWin) : bbStrictFinite(p.winProbability) ? Number(p.winProbability) / Math.max(1e-9, 1 - push) : NaN;
 n += bbSportyMarketStop(p, reason);
 });
@@ -79,7 +80,7 @@ return n;
 function bbSportyMarketStop(p, reason) {
 if (!p || /^(NO PLAY|NAN|—|)$/i.test(String(p.pick || p.displayPick || "").trim())) return 0;
 if (p.sportyListed === true && reason === "PRICE_NOT_PUBLISHED") return 0;
-var why = p.sportyListed === true || p.sportyMarketListed === true ? "Line not available on SportyBet for this market" : "Not offered on SportyBet";
+var why = p.sportyListed === true || p.sportyMarketListed === true ? "Line not available on SportyBet for this market" : p.sportyStale === true ? "SportyBet catalogue is stale or missing, so this market was not checked" : "Not offered on SportyBet";
 p.blockedPick = p.pick; p.pick = "NO PLAY"; p.displayPick = "NO PLAY"; p.bufferedPickText = "NO PLAY"; p.predictionText = "NO PLAY"; p.noPlayReason = why; p.whyPick = why;
 p.isLock = false; p.lockRestricted = true; p.status = "NO PLAY"; p.noPlay = true; p.note = null; p.intelligenceNote = null; p.reconNote = null;
 /* Model Grade stays: it is the model's grade, not missing (NaN only when truly unrated) */

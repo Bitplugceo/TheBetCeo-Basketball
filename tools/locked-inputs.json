@@ -10,7 +10,7 @@
   "bbSportyOutcomeSide": "15fdb2b285ae4cc85ca6",
   "bbSportySidePrices": "43ddd2eb5542112430c3",
   "bbSportyIsEstimatedMarket": "1fd707dc4db75344f492",
-  "bbSportyMainLine": "989505a2e77d7efe908d",
+  "bbSportyMainLine": "eb3d7def72ba4790850b",
   "bbSportyPickLine": "246ae263ff49206c895b",
   "bbSportyFieldAllowedForLeague": "18f041cc9d7fa19ea5d2",
   "bbSportyResetFieldPlaceholders": "63147e20f6e9ee192fb9",
@@ -152,7 +152,7 @@
   "bbAutoResolveSportyEvent": "18fe4e19c1bb9fdc02ba",
   "bbAutoHandicapFallback": "b58cd4b5bfc70fc44193",
   "bbAutoFieldShown": "eea6e69ac809707a0f70",
-  "bbAutoApplyEvent": "402cb1478c01dbc0a1af",
+  "bbAutoApplyEvent": "a0db0d9f265256ef4935",
   "bbAutoParseDiag": "19d6eab64e9e2ae6b8bb",
   "bbAutoFetchLines": "5d9a23da9611de4a3fa5",
   "onFixtureSelect": "9a1759ab4fab99dbd549",
@@ -197,6 +197,6 @@
   "getAllowedProxyConfig": "c1b9844bdf9c970aaf7f"
  },
  "worker/bb-snapshot.js": {
-  "whole file": "8c361bfdd7ab925c3905"
+  "whole file": "e02d0f416e20e6cf7e33"
  }
 }

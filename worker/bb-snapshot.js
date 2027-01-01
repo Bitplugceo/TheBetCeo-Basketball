@@ -3,7 +3,7 @@
    tests/locked-inputs.test.mjs fails, and the worker is not deployed, when it is changed. */
 
 export const BBS_SPORT = "sr:sport:2";
-export const BBS_MARKETS = ["219", "223", "225", "68", "90", "227", "228", "69", "70", "236"];
+export const BBS_MARKETS = ["219", "223", "225", "68", "90", "227", "228", "69", "70", "236", "756", "757", "1193", "1195"]; /* every page-box market, incl. quarter team totals and highest/lowest quarter: not asking SportyBet for them made them read "Not offered" (1 Jan 2027) */
 /* Design (owner's orders of 30 and 31 Dec 2026: "All those markets are on sportybet"): the markets without a box of their own, under the numbers of SportyBet's own menu. They are asked for in the same question as the
    others, so no read is added. An answer to the longer question that is no list, or that lacks the usual markets, sets it off for a day and the short question is asked again. At most three lines of each are kept. */
 export const BBS_MORE = ["292", "303", "66", "88", "849", "964", "1199", "1174", "1178", "1175", "900961", "900974", "900976", "900977"], BBS_MORE_LINES = 3, BBS_MORE_OFF_MS = 24 * 3600e3;
@@ -45,7 +45,7 @@ export function bbsMarket(m) {
   const live = outs.filter((o) => o.isActive === 1 && Number(o.odds) > 1).length;
   return {
     id, name: String(m.name || m.desc || ""), desc: String(m.desc || m.name || ""), title: m.title != null ? String(m.title) : undefined,
-    group: m.group != null ? String(m.group) : undefined, specifier: String(m.specifier || ""), status: Number.isFinite(said) ? said : 1,
+    group: m.group != null ? String(m.group) : undefined, specifier: String(m.specifier || "").split(/[|&]/).map((x) => { const i = x.indexOf("="); if (i < 0) return x.trim().toLowerCase(); const k = x.slice(0, i).trim().toLowerCase(), v = x.slice(i + 1).trim(), n = Number(v); return k + "=" + (v !== "" && Number.isFinite(n) ? String(n + 0 || 0) : v); }).filter(Boolean).sort((a, b) => { const rank = (x) => x.startsWith("quarternr=") ? 0 : x.startsWith("total=") ? 1 : x.startsWith("hcp=") ? 2 : 3; return rank(a) - rank(b) || a.localeCompare(b); }).join("|") /* canonical specifier */, status: Number.isFinite(said) ? said : 1,
     favourite: Number(m.favourite) === 1 ? 1 : 0, cbMain: Number(m.favourite) === 1, suspended: !(open && live >= 2), outcomes: outs, provider: "sportybet",
   };
 }

@@ -13,7 +13,7 @@ for (let i = 10; many.length < 100; i++) many.push(ev(i, T0 + (200 + i) * M, 1, 
 const page1 = body(many, 101);
 const page2 = body([ev(4, T0 + 300 * M, 1, "Spain")], 101);
 
-ok("list path: basketball, the engine's markets, one 100-row page", S.bbsListPath(2) === "pcUpcomingEvents?sportId=sr%3Asport%3A2&marketId=219,223,225,68,90,227,228,69,70,236&pageSize=100&pageNum=2");
+ok("list path: basketball, the engine's markets, one 100-row page", S.bbsListPath(2) === "pcUpcomingEvents?sportId=sr%3Asport%3A2&marketId=219,223,225,68,90,227,228,69,70,236,756,757,1193,1195&pageSize=100&pageNum=2");
 const m0 = S.bbsMarket(page1.data.tournaments[0].events[0].markets[0]);
 ok("market: favourite -> cbMain, open with two prices -> not suspended", m0.cbMain === true && m0.suspended === false && m0.outcomes[0].odds === "1.87");
 { const m1 = page1.data.tournaments[0].events[0].markets[0]; ok("market: one side off, at 1.00, or without a price is suspended", [0, "1.00", undefined].every((v) => S.bbsMarket(Object.assign({}, m1, { outcomes: [m1.outcomes[0], Object.assign({}, m1.outcomes[1], v === 0 ? { isActive: 0 } : { odds: v })] })).suspended === true)); ok("market: no favourite is no main line", S.bbsMarket(Object.assign({}, m1, { favourite: 0 })).cbMain === false); }

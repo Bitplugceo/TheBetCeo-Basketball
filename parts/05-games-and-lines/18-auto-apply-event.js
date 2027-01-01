@@ -60,9 +60,15 @@ if (!Number.isFinite(ln) || !(ln > 0)) return;
 inv[String(f[1])] = {
 line: ln,
 marketId: String(q.mid == null ? "" : q.mid),
-specifier: String(q.specifier || "")
+specifier: bbCanonSpec(q.specifier),
+sporty: false,
+sportyMarket: false,
+sportyStale: false
 };
-var _own = markets.find(function(m) { return m && String(m.id) === String(q.mid) && String(m.specifier || "") === String(q.specifier || ""); });
+var _own = markets.find(function(m) { return m && String(m.id) === String(q.mid) && bbCanonSpec(m.specifier) === bbCanonSpec(q.specifier); });
+var _box = bbCanonSpec(q.specifier).replace(/total=-?[\d.]+/, "total=*");
+inv[String(f[1])].sportyMarket = markets.some(function(m) { return m && String(m.id) === String(q.mid) && m.sportyMarket === true && bbCanonSpec(m.specifier).replace(/total=-?[\d.]+/, "total=*") === _box; });
+inv[String(f[1])].sportyStale = !inv[String(f[1])].sportyMarket && markets.some(function(m) { return m && String(m.id) === String(q.mid) && m.sportyStale === true; });
 if (_own) { inv[String(f[1])].sporty = _own.sporty === true; if (_own.book) { inv[String(f[1])].book = _own.book; inv[String(f[1])].quoteAt = Number(_own.at) || 0; } }
 try { inv[String(f[1])].ladder = bbBufferLadderOf(markets, q); } catch (_lad) {}
 });
@@ -87,7 +93,7 @@ lines: inv,
 prices: [],
 more: Array.isArray(data.more) ? data.more : [],
 hcp: bbHcpPrices(markets, data, r.swapped),
-hcpFrom: markets.find(function(m) { return m && String(m.id) === "223" && !!m.book; }) || null,
+hcpFrom: markets.find(function(m) { return m && String(m.id) === "223" && !!m.book && (m.cbMain === true || Number(m.favourite) === 1); }) || markets.find(function(m) { return m && String(m.id) === "223" && !!m.book; }) || null,
 swapped: r.swapped === true
 };
 /* odds deleted: no extra prices */
