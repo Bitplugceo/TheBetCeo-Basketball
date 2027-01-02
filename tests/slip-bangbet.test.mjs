@@ -26,7 +26,4 @@ r = await go(three, { lose: "11" }); ok("a game that is not in the opened code i
 r = await go(three, { refuse: ["11", "12", "13"] }); ok("all refused: no code, all named, no endless asking", !r.code && r.out.length === 3 && r.f.log.filter((x) => x === "share").length === 1, r);
 r = await go(three, { odd: true }); ok("a refusal without names stops at once with Bangbet's words", /busy now/.test(r.error) && r.f.log.filter((x) => x === "share").length === 1, r);
 r = await go(Array.from({ length: 51 }, () => three[0])); ok("more than fifty games are not sent", /at most 50/.test(r.error) && !r.f.log.length, r);
-/* owner 2 Jan 2027: odds before booking, display only: product of Bangbet leg odds, no share call */
-{ const f = world(); const q = await B.quote(three, { sport: 2, fetch: f }); ok("quote before booking is the product of leg odds, nothing booked", Math.abs(q - 1.9 * 1.88 * 1.5) < 1e-9 && f.log.every((x) => x === "match/odds"), { q, log: f.log }); }
-{ const f = world({ mute: "13" }); const q = await B.quote(three, { sport: 2, fetch: f }); ok("quote is null, never invented, when a leg has no odds", q === null, q); }
 console.log(`bangbet code: ${pass} passed, ${fail} failed`); if (fail) process.exit(1);

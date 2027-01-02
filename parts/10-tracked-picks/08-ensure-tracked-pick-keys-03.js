@@ -1,4 +1,40 @@
 /* PART of index.html. */
+/* Restored 2 Jan 2027 with getTrackerImpactKeyFromPickLike below: these three
+   helpers were gone while their callers stayed (tracker analytics, impact label). */
+function labelFromKeyMap(key, map, fallback) {
+const k = String(key == null ? "" : key).trim().toLowerCase();
+return map && Object.prototype.hasOwnProperty.call(map, k) ? map[k] : fallback;
+}
+function getEdgeBucketSortRank(key) {
+return labelFromKeyMap(key, { extreme: 0, strong: 1, medium: 2, small: 3, micro: 4, unknown: 5 }, 9);
+}
+function getTrackedPickEdgeBucketLabel(key = "") {
+return labelFromKeyMap(key || "unknown", {
+micro: "Micro edge (<3%)",
+small: "Small edge (3-5%)",
+medium: "Medium edge (5-7.5%)",
+strong: "Strong edge (7.5-10%)",
+extreme: "Extreme edge (10%+)",
+unknown: "Edge unknown"
+}, "Edge unknown");
+}
+/* The tracker's note on a pick, as one group key for the impact card. The soft
+   influence carries its reasons; a would-block outranks weak/strong, and a pick
+   whose lock was restricted stands in its own group. Anything else: no note.
+   (Restored 2 Jan 2027: the definition was gone while its callers stayed, so
+   every tracked pick without a saved key threw a ReferenceError live.) */
+function getTrackerImpactKeyFromPickLike(pick = {}) {
+const p = pick && typeof pick === "object" ? pick : {};
+const saved = String(p.trackerImpactKey || p.diagnostics?.trackerImpactKey || "").trim().toLowerCase();
+if ([ "would_block", "weak", "strong", "restricted", "none" ].includes(saved)) return saved;
+const soft = p.trackerSoftInfluence || p.diagnostics?.trackerSoftInfluence || null;
+const reasons = (Array.isArray(soft?.reasons) ? soft.reasons : soft?.reasons ? [ soft.reasons ] : []).map(r => String(r || "").toLowerCase());
+if (reasons.some(r => r.includes("no-play block") || r.includes("would_block") || r.includes("would block"))) return "would_block";
+if (reasons.some(r => r.includes("weak market"))) return "weak";
+if (reasons.some(r => r.includes("strong market"))) return "strong";
+if (p.lockRestricted || soft?.lockRestricted) return "restricted";
+return "none";
+}
 function getTrackerImpactLabel(key = "") {
 return labelFromKeyMap(key || "none", {
 would_block: "Would have been blocked",
@@ -43,6 +79,20 @@ favorable: favorable
 }
 function buildSettledPickRecord(items = []) {
 return bbTrackerRecord(items);
+}
+/* Restored 2 Jan 2027, same deleted chunk as above: the edge of a tracked pick
+   in points. A saved edge stands as it is; else the edge share of the line
+   (edgePct, in percent unless its unit says fraction), from the pick or its
+   godsEyeMemory. No edge known: null, never invented. */
+function getTrackedPickEdgeAbsPoints(pick = {}) {
+const p = pick && typeof pick === "object" ? pick : {};
+if (bbStrictFinite(p.edge)) return Math.abs(Number(p.edge));
+const mem = p.godsEyeMemory && typeof p.godsEyeMemory === "object" ? p.godsEyeMemory : {};
+const pct = bbStrictFinite(p.edgePct) ? Number(p.edgePct) : bbStrictFinite(mem.edgePct) ? Number(mem.edgePct) : NaN;
+const unit = String(p.edgePctUnit || mem.edgePctUnit || "percent").toLowerCase();
+const line = bbStrictFinite(p.lineAtPick) ? Number(p.lineAtPick) : bbStrictFinite(p.line) ? Number(p.line) : NaN;
+if (!bbStrictFinite(pct) || !bbStrictFinite(line) || !line) return null;
+return Math.abs(unit === "fraction" ? pct * line : pct / 100 * line);
 }
 function getBestPickShadowSortScore(pick = {}) {
 const lockScore = pick?.isLock ? 1e3 : 0;

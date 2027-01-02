@@ -21,7 +21,7 @@ if (!out) return;
 if (ctx.bookBusy) { out.innerHTML = '<div class="apNote">A booking is still running. Wait for its code.</div>'; return; }
 if (ctx.multiBusy) { out.innerHTML = '<div class="apNote">A booking is still running. Wait for its code.</div>'; return; }
 ctx.bookBusy = true;
-try { return await bookSlipNow(sel, btn, out, expectedKey); } finally { ctx.bookBusy = false; var nowBk = $("apBook"); if (nowBk && nowBk !== btn) { nowBk.disabled = false; nowBk.textContent = "🎫 Book on Bangbet"; } }
+try { return await bookSlipNow(sel, btn, out, expectedKey); } finally { ctx.bookBusy = false; var nowBk = $("apBook"); if (nowBk && nowBk !== btn) { nowBk.disabled = false; nowBk.textContent = "🎫 Book on SportyBet"; } }
 }
 async function bookSlipNow(sel, btn, out, expectedKey) {
 if (!out) return;
@@ -32,6 +32,7 @@ out.innerHTML = '<div class="apNote">The displayed slip changed before validatio
 return;
 }
 bindCopyBox(out);
+var t0 = Date.now();
 var old = btn ? btn.textContent : "";
 if (btn) {
 btn.disabled = true;
@@ -61,12 +62,13 @@ return;
 btn && (btn.textContent = "Booking " + accepted.length + " valid leg" + (accepted.length === 1 ? "" : "s") + "…");
 batch = "b" + Date.now() + "_" + ++bkBatchSeq; bang = bangCode(accepted, "Bangbet code", batch);
 var booked = await bookSafe(accepted, skipped, out), code = booked.code; accepted = booked.legs;
-bkAdd(code, "Bangbet booking code", sortByKickoff(accepted, function(v) {
+bkAdd(code, "SportyBet booking code", sortByKickoff(accepted, function(v) {
 return v.game;
 }).map(function(v) {
 return legLine(v.game);
 }), batch, skipped, booked.moved);
-renderBook(); out.innerHTML = '<div class="apMuted" style="padding:4px 0">Booked · ' + accepted.length + " validated leg" + (accepted.length === 1 ? "" : "s") + (skipped.length ? " · " + skipped.length + " skipped" : "") + " · code is in Booked codes below</div>" + bangHtml(await bang) + movedHtmlOf(booked.moved) + skipHtmlOf(skipped);
+renderBook(); out.innerHTML = '<div class="apMuted" style="padding:4px 0">Booked on SportyBet in ' + ((Date.now() - t0) / 1000).toFixed(1) + "s · " + accepted.length + " validated leg" + (accepted.length === 1 ? "" : "s") + (skipped.length ? " · " + skipped.length + " skipped" : "") + " · code is in Booked codes below</div>" + movedHtmlOf(booked.moved) + skipHtmlOf(skipped);
+bang.then(function(t) { if (t && out.isConnected && sameSlip(snapshotKey, slipSnapshotKey(makeSlipSnapshot(ctx.tableSel || [])))) out.innerHTML += bangHtml(t); }); /* backup never holds the SportyBet code up */
 } catch (e) {
 out.innerHTML = '<div class="apNote" style="color:#d92d2a">Could not book on SportyBet: ' + esc(e && e.message ? e.message : e) + "</div>" + bangHtml(bang && await bang) + skipHtmlOf(skipped);
 } finally {

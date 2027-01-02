@@ -1204,5 +1204,17 @@
    "NO PLAY games must not show in the tracked picks table"
   ],
   "test": "tests/bb-sporty-catalogue-fix.test.mjs"
+ },
+ {
+  "n": 108,
+  "title": "Book on SportyBet direct; slip header shows legs and odds (owner, 2 Jan 2027)",
+  "was": "Bangbet booking code only (max 50), Diana converted it to SportyBet herself (#103); slip header showed no odds before booking.",
+  "now": "Owner 2 Jan 2027 supersedes the Bangbet-only booking part of #103: the button is Book on SportyBet and books direct with the catalogue IDs already on each leg (eventId/marketId/specifier/outcomeId) in one POST through the worker to SportyBet's share endpoint, max 50, no conversion and no per-leg odds read in the booking path. A leg SportyBet refuses is isolated, moved to the line of now where it holds, or left out and named; the rest still book. The Bangbet code stays beside it as a backup (#100) and never holds the SportyBet code up. Slip header reads Slip \u00b7 N Legs \u00b7 Odds X.XX, odds being the product of the legs' current Bangbet odds, display only, never a decision; no odds are invented when a leg has none. The booked text shows the seconds the booking took.",
+  "file": "parts/14-auto-parlay/13-book-slip-now.js",
+  "has": [
+   "Book on SportyBet direct",
+   "catalogue IDs"
+  ],
+  "test": "tests/bb-page-bangbet.test.mjs"
  }
 ]

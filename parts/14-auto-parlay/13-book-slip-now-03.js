@@ -12,7 +12,7 @@ BK.codes.push({
 code: String(code),
 ts: Date.now(),
 batch: batch || "b" + Date.now() + "_" + ++bkBatchSeq,
-label: String(label || "Bangbet booking code"),
+label: String(label || "SportyBet booking code"),
 legs: bkCut(legs),
 out: bkCut(out),
 moved: bkCut(moved),

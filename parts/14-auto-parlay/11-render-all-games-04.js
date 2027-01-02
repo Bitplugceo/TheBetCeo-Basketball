@@ -19,11 +19,11 @@ return g && g.status === "play" && (g.best || Array.isArray(g.alts) && g.alts.le
 } catch (_e) {
 anyPlay = false;
 }
-var layout = "restored-two-view-v2|" + (sel.length ? "slip" : "none") + "|" + (anyPlay ? "t" : "-");
+var layout = "sportybet-direct-v3|" + (sel.length ? "slip" : "none") + "|" + (anyPlay ? "t" : "-");
 if (bar.dataset.h !== layout) {
 bar.dataset.h = layout;
 var toggle = anyPlay ? '<button type="button" class="apTool" id="apAllToggle" title="All predictions and backups" aria-label="All predictions and backups" aria-pressed="false"><span>☰</span><small>C</small></button>' : "";
-bar.innerHTML = sel.length ? '<button type="button" class="apTool pri" id="apBook">🎫 Book on Bangbet</button>' + toggle + '<button type="button" class="apTool" id="apCopySlip">📋 Copy slip</button>' : toggle;
+bar.innerHTML = sel.length ? '<button type="button" class="apTool pri" id="apBook">🎫 Book on SportyBet</button>' + toggle + '<button type="button" class="apTool" id="apCopySlip">📋 Copy slip</button>' : toggle;
 }
 var tg = $("apAllToggle");
 if (tg) {
@@ -44,8 +44,8 @@ if (ctx.slipOddsKey !== key) {
 ctx.slipOddsKey = key; ctx.slipOdds = null;
 try {
 var quoteLegs = snapshot.map(function(g) { return { game: g, book: g.best && g.best.book }; });
-if (root.BangBook && BangBook.quote && quoteLegs.every(function(v) { return v.book && v.book.eventId && v.book.marketId && v.book.outcomeId; })) {
-BangBook.quote(quoteLegs, { sport: 2 }).then(function(odds) {
+if (typeof slipQuoteOdds === "function" && quoteLegs.every(function(v) { return v.book && v.book.eventId && v.book.marketId && v.book.outcomeId; })) {
+slipQuoteOdds(quoteLegs).then(function(odds) {
 if (ctx.slipOddsKey === key && Number(odds) > 1) { ctx.slipOdds = Number(odds); renderBook(); }
 }).catch(function() {});
 }

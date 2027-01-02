@@ -15257,18 +15257,14 @@ if (g) return g;
 return "UNRATED";
 }
 function bbResultRowGrade(p) {
+/* Owner 2 Jan 2027: a NO PLAY game shows NaN for Model Grade, not a grade.
+   The internal model grade stays on the pick for the learner; only the
+   result-row display grade is UNRATED (shown as NaN) beside NO PLAY. */
+if (!p || !p.pick || p.pick === "NO PLAY" || p.pick === "NaN") return "UNRATED";
 const grade = typeof bbCanonicalPredictionGrade === "function" ? bbCanonicalPredictionGrade(p) : bbNormalizeGradeLabel(p && (p.finalConfidenceGrade || p.confidenceGrade || p.grade || p.confidence || p.confidenceDisplay));
 if (grade === "A" || grade === "B" || grade === "C") return grade;
 const model = bbNormalizeGradeLabel(p && p.modelGrade);
 if (model === "A" || model === "B" || model === "C") return model;
-/* Owner 1 Jan 2027: Model Grade visible on every projected row. A NO PLAY
-   row was nulled before grading, so grade it from its own probability/edge:
-   C is the floor grade for a real projection, NaN only with no projection. */
-if (p && bbStrictFinite(p.proj) && bbStrictFinite(p.edge)) {
-var _wp = bbStrictFinite(p.winProbability) ? Number(p.winProbability) : NaN;
-if (Number.isFinite(_wp) && typeof resolveConfidenceGradeFromWinProbability === "function") { var _g = resolveConfidenceGradeFromWinProbability(_wp, p.league || "", p.marketKey || "", {}); if (/^[ABC]$/.test(_g)) { p.modelGrade = _g; return _g; } }
-p.modelGrade = "C"; return "C";
-}
 return "UNRATED";
 }
 function bbSetFinalConfidenceGrade(p, value) {
@@ -29197,7 +29193,7 @@ function forcePickNoPlayWithNote(pickRow, noteText) {
 if (!pickRow) return pickRow;
 if (pickRow.pick && pickRow.pick !== "NO PLAY" && !pickRow.blockedPick) pickRow.blockedPick = pickRow.pick;
 var _g = String(pickRow.modelGrade || pickRow.finalConfidenceGrade || pickRow.confidenceGrade || pickRow.grade || pickRow.confidence || "").trim().toUpperCase();
-if (/^[ABC]$/.test(_g)) pickRow.modelGrade = _g; /* model grade survives NO PLAY; NaN only when truly unrated */
+if (/^[ABC]$/.test(_g)) pickRow.modelGrade = _g; /* internal model grade kept for learner; display beside NO PLAY is NaN (owner 2 Jan 2027) */
 pickRow.pick = "NO PLAY";
 pickRow.displayPick = "NO PLAY";
 pickRow.bufferedPickText = "NO PLAY";
@@ -30950,6 +30946,42 @@ next.pickId = next.pickId || next.signature;
 if (typeof bbRegradeSavedPick === "function") bbRegradeSavedPick(next);
 return next;
 }
+/* Restored 2 Jan 2027 with getTrackerImpactKeyFromPickLike below: these three
+   helpers were gone while their callers stayed (tracker analytics, impact label). */
+function labelFromKeyMap(key, map, fallback) {
+const k = String(key == null ? "" : key).trim().toLowerCase();
+return map && Object.prototype.hasOwnProperty.call(map, k) ? map[k] : fallback;
+}
+function getEdgeBucketSortRank(key) {
+return labelFromKeyMap(key, { extreme: 0, strong: 1, medium: 2, small: 3, micro: 4, unknown: 5 }, 9);
+}
+function getTrackedPickEdgeBucketLabel(key = "") {
+return labelFromKeyMap(key || "unknown", {
+micro: "Micro edge (<3%)",
+small: "Small edge (3-5%)",
+medium: "Medium edge (5-7.5%)",
+strong: "Strong edge (7.5-10%)",
+extreme: "Extreme edge (10%+)",
+unknown: "Edge unknown"
+}, "Edge unknown");
+}
+/* The tracker's note on a pick, as one group key for the impact card. The soft
+   influence carries its reasons; a would-block outranks weak/strong, and a pick
+   whose lock was restricted stands in its own group. Anything else: no note.
+   (Restored 2 Jan 2027: the definition was gone while its callers stayed, so
+   every tracked pick without a saved key threw a ReferenceError live.) */
+function getTrackerImpactKeyFromPickLike(pick = {}) {
+const p = pick && typeof pick === "object" ? pick : {};
+const saved = String(p.trackerImpactKey || p.diagnostics?.trackerImpactKey || "").trim().toLowerCase();
+if ([ "would_block", "weak", "strong", "restricted", "none" ].includes(saved)) return saved;
+const soft = p.trackerSoftInfluence || p.diagnostics?.trackerSoftInfluence || null;
+const reasons = (Array.isArray(soft?.reasons) ? soft.reasons : soft?.reasons ? [ soft.reasons ] : []).map(r => String(r || "").toLowerCase());
+if (reasons.some(r => r.includes("no-play block") || r.includes("would_block") || r.includes("would block"))) return "would_block";
+if (reasons.some(r => r.includes("weak market"))) return "weak";
+if (reasons.some(r => r.includes("strong market"))) return "strong";
+if (p.lockRestricted || soft?.lockRestricted) return "restricted";
+return "none";
+}
 function getTrackerImpactLabel(key = "") {
 return labelFromKeyMap(key || "none", {
 would_block: "Would have been blocked",
@@ -30994,6 +31026,20 @@ favorable: favorable
 }
 function buildSettledPickRecord(items = []) {
 return bbTrackerRecord(items);
+}
+/* Restored 2 Jan 2027, same deleted chunk as above: the edge of a tracked pick
+   in points. A saved edge stands as it is; else the edge share of the line
+   (edgePct, in percent unless its unit says fraction), from the pick or its
+   godsEyeMemory. No edge known: null, never invented. */
+function getTrackedPickEdgeAbsPoints(pick = {}) {
+const p = pick && typeof pick === "object" ? pick : {};
+if (bbStrictFinite(p.edge)) return Math.abs(Number(p.edge));
+const mem = p.godsEyeMemory && typeof p.godsEyeMemory === "object" ? p.godsEyeMemory : {};
+const pct = bbStrictFinite(p.edgePct) ? Number(p.edgePct) : bbStrictFinite(mem.edgePct) ? Number(mem.edgePct) : NaN;
+const unit = String(p.edgePctUnit || mem.edgePctUnit || "percent").toLowerCase();
+const line = bbStrictFinite(p.lineAtPick) ? Number(p.lineAtPick) : bbStrictFinite(p.line) ? Number(p.line) : NaN;
+if (!bbStrictFinite(pct) || !bbStrictFinite(line) || !line) return null;
+return Math.abs(unit === "fraction" ? pct * line : pct / 100 * line);
 }
 function getBestPickShadowSortScore(pick = {}) {
 const lockScore = pick?.isLock ? 1e3 : 0;
@@ -33985,9 +34031,11 @@ if (!k || !_phPendKeys.has(k)) return;
 const cur = _phLive.get(k);
 if (!cur || !_phPending(cur) && _phPending(p)) _phLive.set(k, p);
 });
-/* Design (owner's order of 23 Dec 2026): a pick that turned to NO PLAY leaves the table at once. It stays saved until its game starts, so it is back when its line is playable again. */
-const _phPendingRows = [ ..._phLive.values() ].filter(p => bbTrackerPickOnPage(p) && p.nowOff !== true && getAllowedMarketsForLeague(p && p.league).has(p && p.marketKey));
-const visiblePicks = [ ..._phPendingRows, ...Array.from(uniquePicksMap.values()).filter(p => !_phPending(p)).filter(isTrackedPickVisibleOnPage).filter(p => getAllowedMarketsForLeague(p && p.league).has(p && p.marketKey)) ];
+/* Owner 2 Jan 2027: NO PLAY games must not show in the tracked picks table
+   at all — pending or settled/regraded. They stay saved for the learner. */
+const bbIsNoPlayTracked = p => !!p && (p.nowOff === true || p.noPlay === true || p.regradedPlayStatus === "NO PLAY" || [ p.pick, p.predictionText, p.displayPick, p.bufferedPickText ].some(v => String(v || "").trim().toUpperCase() === "NO PLAY"));
+const _phPendingRows = [ ..._phLive.values() ].filter(p => bbTrackerPickOnPage(p) && !bbIsNoPlayTracked(p) && getAllowedMarketsForLeague(p && p.league).has(p && p.marketKey));
+const visiblePicks = [ ..._phPendingRows, ...Array.from(uniquePicksMap.values()).filter(p => !_phPending(p)).filter(p => !bbIsNoPlayTracked(p)).filter(isTrackedPickVisibleOnPage).filter(p => getAllowedMarketsForLeague(p && p.league).has(p && p.marketKey)) ];
 window.__trackerRenderLimit = Math.max(window.__trackerRenderLimit || 50, _phPendingRows.length + 10);
 const _bbAutoFilter = window.__bbAutoFilter === "mine" || window.__bbAutoFilter === "auto" ? window.__bbAutoFilter : "all";
 const _bbFilteredPicks = _bbAutoFilter === "all" ? visiblePicks : visiblePicks.filter(p => _bbAutoFilter === "auto" ? p && p.autoPick === true : !(p && p.autoPick === true));
@@ -41474,6 +41522,10 @@ desc: m && (m.desc || m.name || m.description) || "",
 book: m && m.book || "",
 at: Number(m && m.at) || 0,
 sporty: m.sporty === true,
+sportyMarket: m.sportyMarket === true,
+sportyStale: m.sportyStale === true,
+favourite: m.favourite,
+cbMain: m.cbMain === true,
 outcomes: bbSportyCompactOutcomes(m)
 };
 });
@@ -53132,7 +53184,10 @@ reason: why
 };
 }
 let ap = bbAutoApplyEvent(r, league, engA, engB);
-if (ap.skipped.indexOf("STALE_OR_EXPIRED_QUOTE") >= 0 && !stale()) {
+/* Owner 2 Jan 2027 catalogue stale refresh: a stale SportyBet catalogue
+   forces one fresh event read and re-apply, instead of NO PLAY stale. */
+const _catStale = (r.data.markets || []).some(m => m && m.sportyStale === true && m.sportyMarket !== true);
+if ((ap.skipped.indexOf("STALE_OR_EXPIRED_QUOTE") >= 0 || _catStale) && !stale()) {
 try {
 const _evIdS = String(r.eventId || r.event && r.event.eventId || "");
 if (_evIdS) {
@@ -57370,7 +57425,7 @@ const _pickLineForDisplay = bbResolveMarketLineForDisplay(p, finalLines);
 const _bbRowAIsAway = !!(fixtureMeta && fixtureMeta.homeAwayReversedWarning), _bbRowAName = _bbRowAIsAway ? fixtureMeta.awayTeam : fixtureMeta?.homeTeam, _bbRowBName = _bbRowAIsAway ? fixtureMeta.homeTeam : fixtureMeta?.awayTeam;
 const displayPickText = formatTotalsPickWithLine(formatMarginPickForDisplay(rawDisplayPickText, p.marketKey, _bbRowAName && (_bbRowAName !== "—" && _bbRowAName !== "NaN") ? _bbRowAName : "Team A", _bbRowBName && (_bbRowBName !== "—" && _bbRowBName !== "NaN") ? _bbRowBName : "Team B", _pickLineForDisplay), p.marketKey, _pickLineForDisplay);
 const _normalizedGrade = typeof bbResultRowGrade === "function" ? bbResultRowGrade(p) : typeof bbNormalizeGradeLabel === "function" ? bbNormalizeGradeLabel(p.finalConfidenceGrade || p.confidenceGrade || p.grade || p.confidence || p.confidenceDisplay || "") : String(p.finalConfidenceGrade || p.confidenceGrade || p.grade || p.confidence || p.confidenceDisplay || "").toUpperCase();
-const confText = ![ "A", "B", "C" ].includes(_normalizedGrade) ? "NaN" : _normalizedGrade; /* model grade shows on NO PLAY too; NaN only when truly unrated (locked #23/#24) */
+const confText = isNoPlay ? "NaN" : ![ "A", "B", "C" ].includes(_normalizedGrade) ? "NaN" : _normalizedGrade; /* owner 2 Jan 2027: NO PLAY shows NaN for Model Grade, never A/B/C */
 const shownLine = _pickLineForDisplay;
 const shownEdge = p.edge;
 const _isMarginMarket = p.marketKey === "handicap" || MoreMarkets.has(p.marketKey) && MoreMarkets.def(p.marketKey).kind === "hcp";
@@ -57412,7 +57467,7 @@ tdEdge.textContent = bbStrictFinite(shownEdge) && (_isMarginMarket || bbStrictFi
 row.appendChild(tdEdge);
 const tdConf = document.createElement("td");
 /* LOCKED NOTE #23: chosen by the owner, see LOCKED-NOTES.md. */
-const _confDisplay = TableView.shown(confText); /* Model Grade shows on NO PLAY too; NaN only when truly unrated */
+const _confDisplay = TableView.shown(confText); /* owner 2 Jan 2027: NO PLAY grade cell is NaN (confText already NaN) */
 tdConf.className = (_confDisplay === "—" || _confDisplay === "NaN") ? "conf-none" : getConfidenceClass(confText);
 tdConf.textContent = _confDisplay;
 tdConf.removeAttribute("title");
@@ -57503,8 +57558,8 @@ const cells = table.rows[i].cells;
 if (!cells || cells.length < 5) continue;
 const grade = String(cells[3].textContent || "").replace(/\s+/g, "").toUpperCase();
 const prediction = String(cells[4].textContent || "").toUpperCase();
-const passed = grade === "A" || grade === "B" || grade === "C"; /* Model Grade is the model's grade: it stands on NO PLAY rows too, NaN only when unrated */
-if (passed) continue;
+const passed = grade === "A" || grade === "B" || grade === "C";
+if (passed && !prediction.includes("NO PLAY")) continue; /* owner 2 Jan 2027: NO PLAY shows NaN for Model Grade */
 if (grade !== "NAN" || cells[3].className !== "conf-none") {
 cells[3].textContent = "NaN";
 cells[3].className = "conf-none";
@@ -62241,7 +62296,7 @@ display:none;cursor:pointer;
 <button type="button" data-r="TIME">Kickoff</button>
 </div>
 </div>
-    <div class="apMuted" id="apEvText" style="line-height:1.45">Picks ranked by chance. Only markets offered on SportyBet. Bangbet booking code, at most 50 games; convert to SportyBet yourself.</div>
+    <div class="apMuted" id="apEvText" style="line-height:1.45">Picks ranked by chance. Only markets offered on SportyBet. Book on SportyBet direct, at most 50 games; a Bangbet backup code is made beside it.</div>
 </div>
 <div id="apBody">
 <div id="apAllWrap"></div>
@@ -65321,11 +65376,11 @@ return g && g.status === "play" && (g.best || Array.isArray(g.alts) && g.alts.le
 } catch (_e) {
 anyPlay = false;
 }
-var layout = "restored-two-view-v2|" + (sel.length ? "slip" : "none") + "|" + (anyPlay ? "t" : "-");
+var layout = "sportybet-direct-v3|" + (sel.length ? "slip" : "none") + "|" + (anyPlay ? "t" : "-");
 if (bar.dataset.h !== layout) {
 bar.dataset.h = layout;
 var toggle = anyPlay ? '<button type="button" class="apTool" id="apAllToggle" title="All predictions and backups" aria-label="All predictions and backups" aria-pressed="false"><span>☰</span><small>C</small></button>' : "";
-bar.innerHTML = sel.length ? '<button type="button" class="apTool pri" id="apBook">🎫 Book on Bangbet</button>' + toggle + '<button type="button" class="apTool" id="apCopySlip">📋 Copy slip</button>' : toggle;
+bar.innerHTML = sel.length ? '<button type="button" class="apTool pri" id="apBook">🎫 Book on SportyBet</button>' + toggle + '<button type="button" class="apTool" id="apCopySlip">📋 Copy slip</button>' : toggle;
 }
 var tg = $("apAllToggle");
 if (tg) {
@@ -65341,7 +65396,20 @@ if (!sel.length) {
 if (sum) sum.textContent = "";
 return;
 }
-if (sum) sum.textContent = "Slip" + (Number(ctx.bookOdds) > 1 ? " · Odds " + Number(ctx.bookOdds).toFixed(2) : "") + " · " + snapshot.length + " leg" + (snapshot.length === 1 ? "" : "s");
+/* Owner 2 Jan 2027: Odds show before booking, from Bangbet leg odds, display only. Header: Slip · 3 Legs · Odds 5.29 */
+if (ctx.slipOddsKey !== key) {
+ctx.slipOddsKey = key; ctx.slipOdds = null;
+try {
+var quoteLegs = snapshot.map(function(g) { return { game: g, book: g.best && g.best.book }; });
+if (typeof slipQuoteOdds === "function" && quoteLegs.every(function(v) { return v.book && v.book.eventId && v.book.marketId && v.book.outcomeId; })) {
+slipQuoteOdds(quoteLegs).then(function(odds) {
+if (ctx.slipOddsKey === key && Number(odds) > 1) { ctx.slipOdds = Number(odds); renderBook(); }
+}).catch(function() {});
+}
+} catch (_e) {}
+}
+var slipOddsNow = Number(ctx.slipOdds) > 1 ? Number(ctx.slipOdds) : Number(ctx.bookOdds) > 1 && ctx.bookKey === key ? Number(ctx.bookOdds) : null;
+if (sum) sum.textContent = "Slip · " + snapshot.length + " Leg" + (snapshot.length === 1 ? "" : "s") + (slipOddsNow ? " · Odds " + slipOddsNow.toFixed(2) : "");
 var bk = $("apBook");
 if (bk && ctx.bookBusy && !bk.disabled) { bk.disabled = true; bk.textContent = "Checking the legs…"; } /* made anew while a booking runs */
 if (bk) bk.onclick = function() {
@@ -65673,12 +65741,23 @@ return accepted; /* price never gates booking (owner 2 Jan 2027) */
 }
 /* Design: SportyBet refuses a whole slip for one leg it does not take; that leg is looked for, left out and named, and the others are booked (SlipBook, the same in all engines). */
 async function bookSafe(accepted, skipped, say) {
-  /* Owner 1 Jan 2027: Bangbet booking code only (max 50), Diana converts to SportyBet. */
-  var legs = accepted.slice(0, 50);
-  var r = await root.BangBook.make(legs, { sport: 2, name: function (v) { return legName(v.game); } });
+  /* Owner 2 Jan 2027: Book on SportyBet direct. The catalogue IDs already on each leg
+     (eventId/marketId/specifier/outcomeId from SportyBet's own list) go in one POST to
+     the worker's /sporty/book, which sends them to SportyBet's share endpoint as they
+     stand: no Bangbet conversion, no per-leg odds read in the booking path. A leg
+     SportyBet refuses is found by SlipBook (halving, then the line of now) and named;
+     every other leg still books. Bangbet stays a parallel backup (bangCode). */
+  var t0 = Date.now();
+  var r = await root.SlipBook.run(accepted, {
+    send: async function (part) { var code = await postBook(part); return { code: code, dropped: postBook.dropped || [] }; },
+    name: function (v) { return legName(v.game); },
+    sure: function (v) { return !!(v && v.sure); },
+    others: function (v) { try { return v && v.others ? v.others() : []; } catch (_e) { return []; } },
+    say: function (t) { if (say) say.innerHTML = '<div class="apMuted">' + esc(t) + "</div>"; }
+  });
   (r.out || []).forEach(function (t) { skipped.push(t); });
-  if (!r.legs.length) throw new Error("Bangbet left out every game; nothing is on a code");
-  return { code: r.code, legs: r.legs, moved: r.moved || [], out: r.out || [] };
+  if (!r.legs.length) throw new Error("SportyBet left out every game; nothing is on a code");
+  return { code: r.code, legs: r.legs, moved: root.SlipBook.moved(r.legs, function (v) { return legName(v.game); }), out: r.out || [], tries: r.tries, ms: Date.now() - t0 };
 }
 /* Design (owner's order of 31 Dec 2026): the same games get a Bangbet code too, as a backup that the owner turns into a SportyBet code with the converter. It runs beside SportyBet, waits for nothing and
    stops nothing; the code stands in Booked codes as soon as it is there. Returns the words for the text above. */
@@ -65687,10 +65766,39 @@ async function bangCode(legs, label, batch) {
     var r = await root.BangBook.make(legs, { sport: 2, name: function (v) { return legName(v.game); } });
     if (!codesLost.bk) bkLoad(); BK.codes = BK.codes.filter(function (c) { return c.code !== r.code; }); bkSave(); /* the same slip has the same code: it stands in the list once */
     ctx.bookOdds = Number(r.odds) > 1 ? Number(r.odds) : null; bkAdd(r.code, label, sortByKickoff(r.legs, function (v) { return v.game; }).map(function (v) { return legLine(v.game); }), batch, r.out, r.moved, r.odds);
-    return "";
+    try { renderBook(); } catch (_r) {} /* header odds can land after the SportyBet code */
+    return "Bangbet code " + r.code + " holds " + r.legs.length + " of " + legs.length + " games";
   } catch (e) { return "No Bangbet code: " + String(e && e.message || e) + (e && e.out && e.out.length ? " · " + e.out.slice(0, 5).join(" · ") : ""); }
 }
 function bangHtml(t) { return t ? '<div class="apMuted" data-bang="1" style="padding:2px 0">' + esc(t) + "</div>" : ""; }
+/* Header odds before booking (owner 2 Jan 2027), basketball only so it stands here,
+   not in shared/slip-bangbet.js: product of the legs' Bangbet odds of now, read six
+   games at a time. Display only, never a decision; null when any leg has no odds,
+   so no odds are ever invented. Nothing is booked by this. */
+async function slipQuoteOdds(list) {
+  if (!list || !list.length || list.length > 50 || !root.BangBook) return null;
+  var idOf = function (v) { return (/(\d{1,12})$/.exec(String(v == null ? "" : v)) || [])[1] || ""; };
+  var ids = list.map(function (v) { return idOf(v.book && v.book.eventId); });
+  if (ids.some(function (v) { return !v; })) return null;
+  var uniq = ids.filter(function (v, i) { return ids.indexOf(v) === i; }), read = {}, next = 0;
+  await Promise.all(Array.from({ length: Math.min(6, uniq.length) }, async function () {
+    while (next < uniq.length) {
+      var n = uniq[next++];
+      try {
+        var r = await root.fetch("https://bet-api.bangbet.com/api/bet/match/odds", { method: "POST", credentials: "omit", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ sportId: "sr:sport:2", matchId: "sr:match:" + n, producer: 3 }) });
+        var js = await r.json().catch(function () { return null; }), d = js && js.data;
+        read[n] = d && idOf(d.betradarId || d.id) === n ? root.BangBook.lines(js) : null;
+      } catch (_e) { read[n] = null; }
+    }
+  }));
+  var total = 1;
+  for (var i = 0; i < list.length; i++) {
+    var rows = read[ids[i]], hit = rows && root.BangBook.find(rows, list[i].book);
+    if (!hit || hit.why || !(Number(hit.odds) > 1)) return null;
+    total *= Number(hit.odds);
+  }
+  return total > 1 ? total : null;
+}
 async function postBook(accepted) {
 if (!Array.isArray(accepted) || !accepted.length) throw new Error("no validated selections to book");
 var finalChecks = accepted.map(function(v) {
@@ -65794,7 +65902,7 @@ if (!out) return;
 if (ctx.bookBusy) { out.innerHTML = '<div class="apNote">A booking is still running. Wait for its code.</div>'; return; }
 if (ctx.multiBusy) { out.innerHTML = '<div class="apNote">A booking is still running. Wait for its code.</div>'; return; }
 ctx.bookBusy = true;
-try { return await bookSlipNow(sel, btn, out, expectedKey); } finally { ctx.bookBusy = false; var nowBk = $("apBook"); if (nowBk && nowBk !== btn) { nowBk.disabled = false; nowBk.textContent = "🎫 Book on Bangbet"; } }
+try { return await bookSlipNow(sel, btn, out, expectedKey); } finally { ctx.bookBusy = false; var nowBk = $("apBook"); if (nowBk && nowBk !== btn) { nowBk.disabled = false; nowBk.textContent = "🎫 Book on SportyBet"; } }
 }
 async function bookSlipNow(sel, btn, out, expectedKey) {
 if (!out) return;
@@ -65805,6 +65913,7 @@ out.innerHTML = '<div class="apNote">The displayed slip changed before validatio
 return;
 }
 bindCopyBox(out);
+var t0 = Date.now();
 var old = btn ? btn.textContent : "";
 if (btn) {
 btn.disabled = true;
@@ -65834,12 +65943,13 @@ return;
 btn && (btn.textContent = "Booking " + accepted.length + " valid leg" + (accepted.length === 1 ? "" : "s") + "…");
 batch = "b" + Date.now() + "_" + ++bkBatchSeq; bang = bangCode(accepted, "Bangbet code", batch);
 var booked = await bookSafe(accepted, skipped, out), code = booked.code; accepted = booked.legs;
-bkAdd(code, "Bangbet booking code", sortByKickoff(accepted, function(v) {
+bkAdd(code, "SportyBet booking code", sortByKickoff(accepted, function(v) {
 return v.game;
 }).map(function(v) {
 return legLine(v.game);
 }), batch, skipped, booked.moved);
-renderBook(); out.innerHTML = '<div class="apMuted" style="padding:4px 0">Booked · ' + accepted.length + " validated leg" + (accepted.length === 1 ? "" : "s") + (skipped.length ? " · " + skipped.length + " skipped" : "") + " · code is in Booked codes below</div>" + bangHtml(await bang) + movedHtmlOf(booked.moved) + skipHtmlOf(skipped);
+renderBook(); out.innerHTML = '<div class="apMuted" style="padding:4px 0">Booked on SportyBet in ' + ((Date.now() - t0) / 1000).toFixed(1) + "s · " + accepted.length + " validated leg" + (accepted.length === 1 ? "" : "s") + (skipped.length ? " · " + skipped.length + " skipped" : "") + " · code is in Booked codes below</div>" + movedHtmlOf(booked.moved) + skipHtmlOf(skipped);
+bang.then(function(t) { if (t && out.isConnected && sameSlip(snapshotKey, slipSnapshotKey(makeSlipSnapshot(ctx.tableSel || [])))) out.innerHTML += bangHtml(t); }); /* backup never holds the SportyBet code up */
 } catch (e) {
 out.innerHTML = '<div class="apNote" style="color:#d92d2a">Could not book on SportyBet: ' + esc(e && e.message ? e.message : e) + "</div>" + bangHtml(bang && await bang) + skipHtmlOf(skipped);
 } finally {
@@ -65883,7 +65993,7 @@ BK.codes.push({
 code: String(code),
 ts: Date.now(),
 batch: batch || "b" + Date.now() + "_" + ++bkBatchSeq,
-label: String(label || "Bangbet booking code"),
+label: String(label || "SportyBet booking code"),
 legs: bkCut(legs),
 out: bkCut(out),
 moved: bkCut(moved),
