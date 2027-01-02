@@ -1,0 +1,34 @@
+/* LOCKED #111. A bookmaker's whole-number line is played on its half line (the owner's rule #5; on 2 January 2027: "SportyBet will always give .5 not just 155"). From the bookmaker's list through the server's own joining, the
+   filling of the boxes, the listing check, the half point of the side and the check again. Synthetic data, no network. Run: node tests/bb-page-whole-line.test.mjs */
+import { createRequire } from "module"; import path from "path"; import { fileURLToPath } from "url"; const { chromium } = createRequire(import.meta.url)("playwright"); const { joinLines } = await import("../worker/book-lines.js"), { MORE } = await import("../worker/books-sport.js");
+let pass = 0, fail = 0; const ok = (n, got, want) => { const a = JSON.stringify(got), b = JSON.stringify(want); if (a === b) pass++; else { fail++; console.log("  FAIL " + n + "\n    got      " + a + "\n    expected " + b); } };
+const now = Date.now(), home = "Alpha Town", away = "Beta City", at = (book, p, own) => ({ book, at: now - 6e4, home, away, p, shut: {}, own });
+const game = (keys, listed = true) => { const p = {}, own = {}; keys.forEach((k) => { const [id, l] = k.split("|"), q = id.split(":")[1]; p[k] = id === "292" ? [3, 3.2, 3.4, 3.1] : [1.9, 1.9]; own[k] = (q ? "quarternr=" + q + "|" : "") + (id === "223" ? "hcp=" : "total=") + l; }); const copies = [at("bangbet", p, {}), at("sportybet", p, listed ? own : {})], extra = joinLines(copies, { home, away }, now, false, MORE); return Object.assign({}, joinLines(copies, { home, away }, now), { more: extra ? extra.markets : [], homeTeamName: home, awayTeamName: away, eventId: "sr:match:77", _bbFetchedAt: now, _quoteAgeMs: 0, _bbProvider: "three-books" }); };
+const browser = await chromium.launch(), page = await browser.newPage(), errors = []; page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
+await page.route("**/*", (r) => r.request().url().startsWith("file:") ? r.continue() : r.abort()); await page.goto("file://" + path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "index.html")); await page.waitForFunction(() => typeof bbAutoApplyEvent === "function" && typeof bbPricePass === "function" && typeof getFixtureSideRole === "function");
+const run = (data, picks, x = {}) => page.evaluate(({ data, picks, x }) => {
+  window.__bbLineStash = {}; window.__bbTypedWhole = {}; window.__bbHcpNote = null; delete window.__bbUnifiedMarketSimulation; window.getFixtureSideRole = (s) => (s === "A" ? "home" : "away");
+  const fs = document.getElementById("fixtureSelect"); fs.innerHTML = '<option value="ev1">x</option>'; fs.value = "ev1";
+  ["ftMarket", "hcpMarket", "q1Market", "teamAMarket", "hqMarket"].forEach((i) => { let n = document.getElementById(i); n.value = ""; for (; n && n.nodeType === 1; n = n.parentElement) { n.style.display = ""; n.hidden = false; } });
+  bbAutoApplyEvent({ data, eventId: "sr:match:77", swapped: x.swapped === true }, "nba", x.swapped ? data.awayTeamName : data.homeTeamName, x.swapped ? data.homeTeamName : data.awayTeamName);
+  Object.entries(x.typed || {}).forEach(([id, v]) => { const e = document.getElementById(id); e.value = v; e.dispatchEvent(new Event("change", { bubbles: true })); }); if (x.forget) window.__bbTypedWhole = {};
+  const box = (id) => Number(document.getElementById(id).value), ID = { ft: "ftMarket", q1: "q1Market", team_a: "teamAMarket", hq: "hqMarket", handicap: "hcpMarket", w_ou: "ftMarket" };
+  const list = picks.map(([mk, side, line]) => { const L = line === undefined ? box(ID[mk]) : line, up = /OVER|A$/.test(side), over = /OVER/.test(side), hcp = mk === "handicap", own = side === "TEAM B" ? -L : L, e = hcp ? (side === "TEAM A" ? 14 : -14) : over ? 14 : -14;
+    return { marketKey: mk, name: mk, league: "nba", line: L, displayLineUsed: L, edge: e, rawEdge: e, proj: L + e, side: hcp ? (up ? "home" : "away") : over ? "over" : "under", pick: hcp ? side + " " + (own > 0 ? "+" : "") + own : mk === "w_ou" ? side : side + " " + L, fullModel: true, winProbability: .66, pushProbability: 0, lossProbability: .34, confidence: "B" }; });
+  list.forEach((p) => { p.displayPick = p.pick; }); bbPricePass(list, "nba"); const first = list.map((p) => p.pick); bbApplyMainLines(list, "nba"); bbPricePass(list, "nba");
+  return { box: picks.map(([mk]) => document.getElementById(ID[mk]).value), first: first, last: list.map((p) => p.pick), why: list.map((p) => p.noPlayReason || "") };
+}, { data, picks, x });
+const W = game(["225|155", "223|-6", "236:1|40", "227|80", "292|155"]), H = game(["225|155.5", "223|-5.5"]);
+let r = await run(W, [["ft", "OVER"], ["ft", "UNDER"]]);
+ok("total 155: the box says 155.5", r.box, ["155.5", "155.5"]); ok("and both sides stand on their own half line", r.last, ["OVER 154.5", "UNDER 155.5"]); ok("without a reason to stop", r.why, ["", ""]);
+r = await run(W, [["q1", "OVER"], ["q1", "UNDER"], ["team_a", "OVER"], ["team_a", "UNDER"]]); ok("first quarter 40 and team total 80 the same", r.last, ["OVER 39.5", "UNDER 40.5", "OVER 79.5", "UNDER 80.5"]);
+r = await run(W, [["handicap", "TEAM A"], ["handicap", "TEAM B"]]); ok("handicap -6", r.last, ["TEAM A -5.5", "TEAM B +6.5"]);
+r = await run(W, [["handicap", "TEAM A"], ["handicap", "TEAM B"]], { swapped: true }); ok("handicap -6 with the teams the other way round", [r.box[0], r.last], ["+5.5", ["TEAM A +6.5", "TEAM B -5.5"]]);
+r = await run(W, [["w_ou", "TEAM A & OVER"], ["w_ou", "TEAM B & UNDER"]]); ok("Winner & Total on 155 stands", r.last, ["TEAM A & OVER", "TEAM B & UNDER"]);
+r = await run(W, [["ft", "OVER"], ["ft", "UNDER"]], { typed: { ftMarket: "155" } }); ok("155 typed by hand", r.last, ["OVER 154.5", "UNDER 155.5"]);
+r = await run(W, [["ft", "OVER"]], { forget: true }); ok("also when the note of the box is gone", r.last, ["OVER 154.5"]);
+r = await run(W, [["ft", "UNDER", 154.5], ["ft", "OVER", 156.5], ["ft", "UNDER", 150.5], ["handicap", "TEAM A", -6.5]]); ok("a half line of the wrong side and every other line are still refused", r.last, ["NO PLAY", "NO PLAY", "NO PLAY", "NO PLAY"]);
+r = await run(game(["225|155", "223|-6", "292|155"], false), [["ft", "OVER"], ["ft", "UNDER"], ["handicap", "TEAM A"], ["w_ou", "TEAM A & OVER"]]); ok("what SportyBet does not list is still refused", r.last, ["NO PLAY", "NO PLAY", "NO PLAY", "NO PLAY"]);
+r = await run(H, [["ft", "OVER"], ["ft", "UNDER"], ["handicap", "TEAM A"], ["handicap", "TEAM B"]]); ok("a .5 line stays what it is", r.last, ["OVER 155.5", "UNDER 155.5", "TEAM A -5.5", "TEAM B +5.5"]);
+r = await run(game(["225|155", "225|155.5"]), [["ft", "OVER"], ["ft", "UNDER"]]); ok("155 marked as the main line, 155.5 listed beside it: the same", r.last, ["OVER 154.5", "UNDER 155.5"]);
+ok("no page errors", errors, []); await browser.close(); console.log((fail ? "FAIL" : "PASS") + " whole line: " + pass + " passed, " + fail + " failed"); process.exit(fail ? 1 : 0);

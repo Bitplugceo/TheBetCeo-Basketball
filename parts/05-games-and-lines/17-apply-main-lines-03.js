@@ -60,9 +60,9 @@ else if (!e.hcp) reason = "HANDICAP_NOT_IN_STASH";
 else if (Math.abs(Math.abs(ln) - Math.abs(e.hcp.line)) >= 1e-6) reason = "LINE_NOT_IN_LADDER";
 else { paid = a ? e.hcp.a : e.hcp.b; opposite = a ? e.hcp.b : e.hcp.a; marketId = "223"; specifier = "hcp=" + e.hcp.line; mainLine = true; }
 } else if (mk === "w_ou") { /* the winner with the total: one price for both together (292), only at exactly this total */
-var w = bbWouPrice(e, ln, text); receiptSide = w.side; reason = w.reason; paid = w.price; marketId = w.marketId; specifier = w.specifier; outcomeId = w.outcomeId; mainLine = w.price === null ? null : true;
+var w = bbWouNear(e, ln, text); receiptSide = w.side; reason = w.reason; paid = w.price; marketId = w.marketId; specifier = w.specifier; outcomeId = w.outcomeId; mainLine = w.price === null ? null : true;
 } else {
-var rec = e.lines[BB_BUFFER_MARKETS[mk]], row = rec && (Math.abs(Number(rec.line) - ln) < 1e-6 ? rec : (rec.ladder || []).filter(function(x) { return Math.abs(Number(x.line) - ln) < 1e-6; })[0]), side = /\bOVER\b/.test(text) ? "12" : /\bUNDER\b/.test(text) ? "13" : "";
+var rec = e.lines[BB_BUFFER_MARKETS[mk]], ownHalf = !!rec && bbHalfOfWhole(rec.line, ln, /\bOVER\b/.test(text)), row = rec && (ownHalf || Math.abs(Number(rec.line) - ln) < 1e-6 ? rec : (rec.ladder || []).filter(function(x) { return Math.abs(Number(x.line) - ln) < 1e-6; })[0]), side = /\bOVER\b/.test(text) ? "12" : /\bUNDER\b/.test(text) ? "13" : "";
 receiptSide = side === "12" ? "over" : side === "13" ? "under" : "";
 if (!rec) reason = "MARKET_NOT_IN_STASH";
 else if (!row) reason = "LINE_NOT_IN_LADDER";
@@ -78,8 +78,8 @@ p.paid = null; p.priceReceipt = null; p.shadowPrice = null;
 /* exact line offered on SportyBet: for a ladder line its own flag, not the main line's */
 var _hcpSpec = mk === "handicap" && from ? /hcp=(-?[\d.]+)/.exec(String(from.specifier || "")) : null;
 var _ladRow = rec && (rec.ladder || []).filter(function(x) { return x && Math.abs(Number(x.line) - ln) < 1e-6; })[0];
-p.mainLineOnly = mk === "handicap" || mk === "w_ou" || !rec || Math.abs(Number(rec.line) - ln) < 1e-6;
-p.sportyListed = mk === "handicap" ? !!(from && from.sporty && (!_hcpSpec || Math.abs(Math.abs(Number(_hcpSpec[1])) - Math.abs(ln)) < 1e-6))
+p.mainLineOnly = mk === "handicap" || mk === "w_ou" || !rec || ownHalf || Math.abs(Number(rec.line) - ln) < 1e-6;
+p.sportyListed = mk === "handicap" ? !!(from && from.sporty && (!_hcpSpec || bbHalfOfWhole(e.swapped === true ? 0 - Number(_hcpSpec[1]) : Number(_hcpSpec[1]), ln, b || e.swapped === true) || Math.abs(Math.abs(Number(_hcpSpec[1])) - Math.abs(ln)) < 1e-6))
   : mk === "w_ou" ? !!(from && from.sporty)
   : !!(row && row.sporty) || !!(_ladRow && _ladRow.sporty) || !!(row === rec && rec && rec.sporty);
 p.sportyMarketListed = p.sportyListed || !!(rec && (rec.sportyMarket || (rec.ladder || []).some(function(x) { return x && (x.sporty || x.sportyMarket); }))) || !!(from && (from.sporty || from.sportyMarket));
@@ -88,6 +88,20 @@ var push = Number(p.pushProbability) || 0, own = p.bbCentreOn !== true && bbStri
 n += bbSportyMarketStop(p, reason);
 });
 return n;
+}
+/* the owner's rule #5, and his word of 2 January 2027 that SportyBet always gives the .5 line beside a whole number: 155 is played as OVER 154.5 or UNDER 155.5, handicap -6 as Team A -5.5 or Team B +6.5.
+   Before the side has its own line every pick stands on the .5 line above (155.5, -5.5). low: this side takes the .5 line below; a handicap of a bookmaker that names the teams the
+   other way round stands there first. All lines seen from Team A */
+function bbHalfOfWhole(whole, line, low) {
+if (whole == null || whole === "" || !Number.isInteger(Number(whole))) return false;
+var by = Number(line) - Number(whole);
+return Math.abs(by - .5) < 1e-6 || low === true && Math.abs(by + .5) < 1e-6;
+}
+/* Winner & Total at the whole number a .5 line was made from */
+function bbWouNear(e, ln, text) {
+var w = bbWouPrice(e, ln, text), low = /\bOVER\b/.test(text);
+if (w.from) return w;
+return [ ln - .5, ln + .5 ].filter(function(n) { return bbHalfOfWhole(n, ln, low); }).map(function(n) { return bbWouPrice(e, n, text); }).filter(function(x) { return !!x.from; })[0] || w;
 }
 /* Owner 1 Jan 2027: odds/price deleted. Market must be listed on SportyBet (fresh catalogue in stash); not listed/stale/absent = NO PLAY that market only. Bangbet supplies lines, booking code is Bangbet. */
 function bbSportyMarketStop(p, reason) {

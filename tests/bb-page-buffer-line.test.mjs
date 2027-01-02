@@ -80,7 +80,7 @@ const T = await page.evaluate(async () => {
 });
 ok("a whole-number handicap gives the half point to the side that is picked", JSON.stringify(R.hcp) === JSON.stringify([["TEAM B +4.5", -4.5, -13.5, true], ["TEAM A -3.5", -3.5, 10.5, null], ["TEAM A -3.5", -3.5, 11.5, true], ["TEAM B +4.5", -4.5, -13.5, null], ["TEAM B +3.5", -3.5, -12.5, null], ["TEAM B +3.5", -3.5, -12.5, null]]), JSON.stringify(R.hcp));
 ok("typed by hand the same; another game's number never counts", R.hcpHand.join() === "TEAM B +4.5,-4.5" && R.hcpOther === "TEAM B +3.5", JSON.stringify([R.hcpHand, R.hcpOther]));
-ok("Cloudbet's only line 225 is used as 225.5", JSON.stringify(R.wMain) === '["225.5|total=225.5","225.5|total=225.5"]', JSON.stringify(R.wMain));
+ok("the only line 225 is read as it is listed; the box makes 225.5 of it (bb-page-whole-line)", JSON.stringify(R.wMain) === '["225|total=225","225|total=225"]', JSON.stringify(R.wMain));
 ok("a .5 line made from a whole number keeps its market's own list", JSON.stringify(R.wLadder) === "[224,225,226]", JSON.stringify(R.wLadder));
 ok("handicap -4 is used as -3.5, a .5 handicap stays", JSON.stringify(R.wHcp) === "[-3.5,-3.5]", JSON.stringify(R.wHcp));
 ok("a whole number typed by hand turns into its .5 line; everything else stays", JSON.stringify(R.wTyped) === JSON.stringify(["225.5", "225.5", "225.5", "111.5", "56.5", "-3.5", "+4.5", "+0.5", "-3.5", "", "220-230", "0"]), JSON.stringify(R.wTyped));

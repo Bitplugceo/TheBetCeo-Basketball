@@ -23,7 +23,7 @@ const R = await page.evaluate((games) => {
 }, games);
 ok("the owner's example: 85.5, not 87.5, although the list reaches from 82.5 to 92.5", R.owner === 85.5 && R.turned === 85.5, R);
 ok("SportyBet's own main line comes first", R.own === 86.5, R.own);
-ok("a whole number is never played: the closest .5 line beside it, else the one above", R.whole === 225.5 && R.mirror === 224.5, [R.whole, R.mirror]); ok("only whole numbers listed", R.wholeOnly === 225.5, R.wholeOnly);
+ok("a whole number is never played: the closest .5 line beside it, else the one above", R.whole === 225.5 && R.mirror === 224.5, [R.whole, R.mirror]); ok("only whole numbers listed: the listed line; the box makes the half line of it (bb-page-whole-line)", R.wholeOnly === 225, R.wholeOnly);
 ok("without prices: the line the bookmaker marks, then the middle", R.marked === 85.5 && R.bare === 85.5 && R.none === null, R);
 ok("real lists: always the pair closest to 50/50 (" + R.n + " lists)", R.n >= 4 && R.off === 0, R); ok("the worker marks the same line", R.flag === 0, R.flag);
 await browser.close(); console.log("main line: " + pass + " passed, " + fail + " failed"); if (fail) process.exit(1);

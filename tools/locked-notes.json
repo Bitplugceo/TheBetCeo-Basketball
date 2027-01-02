@@ -1238,5 +1238,16 @@
    "LOCKED #110 hysteresis"
   ],
   "test": "tests/bb-notifications.test.mjs"
+ },
+ {
+  "n": 111,
+  "title": "A whole-number line is played on its half line: SportyBet always gives the .5 line (owner, 2 Jan 2027)",
+  "was": "The box showed 155.5 while the check of the SportyBet list still compared with 155, so every pick of a whole-number line became NO PLAY (\"Not the main line\").",
+  "now": "Owner 2 Jan 2027: \"SportyBet will always give .5 not just 155\". A whole-number main line that SportyBet lists counts as listed on its half lines too, by rule #5: OVER 154.5 or UNDER 155.5 for 155, Team A -5.5 or Team B +6.5 for handicap -6, Winner & Total the same. Every other line, and a line SportyBet does not list, is still NO PLAY.",
+  "file": "index.html",
+  "has": [
+   "function bbHalfOfWhole(whole, line, low) {"
+  ],
+  "test": "tests/bb-page-whole-line.test.mjs"
  }
 ]

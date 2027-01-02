@@ -41,6 +41,7 @@ if (p.fullModel === false || p.projectionOnly === true || p.note || !/^TEAM [AB]
 var line = Number(p.line), edge = Number(p.edge), typed = (window.__bbTypedWhole || {}).ftMarket, found = bbBufferStashRecord(league, "ft"), to = null;
 if (!Number.isFinite(line) || !Number.isFinite(edge)) return false;
 if (typed && typed.fixture === bbHcpFixture() && Math.abs(typed.used - line) < 1e-6) to = typed.whole - .5;
+else if (found && found.rec && bbHalfOfWhole(found.rec.line, line)) to = Number(found.rec.line) - .5;
 else if (found && found.rec && Math.abs(Number(found.rec.line) - line) <= 1e-6) to = bbWholeLineOver(found.rec, line);
 if (to === null) return false;
 var t = Object.assign({}, p, { line: to, edge: edge + 1, displayLineUsed: to, decisionLine: to, trackerLine: to }), sim = bbBufferSimTrial(t, p.pick);
@@ -70,6 +71,7 @@ var line = Number(p.displayLineUsed != null ? p.displayLineUsed : p.line), edge 
 if (!Number.isFinite(line) || !Number.isFinite(edge) || Math.abs(line - Number(p.line)) > 1e-6) return;
 var typed = (window.__bbTypedWhole || {})[BB_BUFFER_MARKETS[mk]], found = bbBufferStashRecord(league, mk), to = null;
 if (typed && typed.fixture === bbHcpFixture() && Math.abs(typed.used - line) < 1e-6) to = typed.whole - .5;
+else if (found && found.rec && bbHalfOfWhole(found.rec.line, line)) to = Number(found.rec.line) - .5;
 else if (found && found.rec && Math.abs(Number(found.rec.line) - line) <= 1e-6) to = bbWholeLineOver(found.rec, line);
 var txt = "OVER " + to;
 if (to === null) return;

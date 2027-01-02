@@ -635,3 +635,9 @@ Before: Paused scopes reopened after 28 days on probation/trial with no recovery
 Now: Owner 2 Jan 2027: a paused league/market that gets its one 28-day trial reopen is not notified as reopened and cannot lock back instantly; it is judged only after 20 new decided picks (hysteresis). Pause/reopen tells are one batched summary with a stable tag and persisted 6h dedupe cooldown; settled tells use one stable summary tag. Every notification title leads \ud83c\udfc0 Basketball. Worker cron runs settlement pushWatch first, before slow menu/snapshot/books, so settled push arrives with the app closed.  
 Where: `parts/12-learner/64-edge-lab-2-replay-scope.js`  
 Behaviour test: `tests/bb-notifications.test.mjs`
+
+**#111 A whole-number line is played on its half line: SportyBet always gives the .5 line (owner, 2 Jan 2027)**  
+Before: The box showed 155.5 while the check of the SportyBet list still compared with 155, so every pick of a whole-number line became NO PLAY ("Not the main line").  
+Now: Owner 2 Jan 2027: "SportyBet will always give .5 not just 155". A whole-number main line that SportyBet lists counts as listed on its half lines too, by rule #5: OVER 154.5 or UNDER 155.5 for 155, Team A -5.5 or Team B +6.5 for handicap -6, Winner & Total the same. Every other line, and a line SportyBet does not list, is still NO PLAY.  
+Where: `index.html`  
+Behaviour test: `tests/bb-page-whole-line.test.mjs`

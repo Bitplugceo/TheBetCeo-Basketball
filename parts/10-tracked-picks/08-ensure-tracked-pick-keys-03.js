@@ -5,6 +5,10 @@ function labelFromKeyMap(key, map, fallback) {
 const k = String(key == null ? "" : key).trim().toLowerCase();
 return map && Object.prototype.hasOwnProperty.call(map, k) ? map[k] : fallback;
 }
+/* the letter as a number, for the order of picks and the choice between two that are level (restored 2 Jan 2027: gone with the other helpers) */
+function getConfidenceRank(grade = "") {
+return labelFromKeyMap(bbNormalizeGradeLabel(grade), { a: 4, b: 3, c: 2 }, 0);
+}
 function getEdgeBucketSortRank(key) {
 return labelFromKeyMap(key, { extreme: 0, strong: 1, medium: 2, small: 3, micro: 4, unknown: 5 }, 9);
 }
