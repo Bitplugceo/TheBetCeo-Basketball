@@ -24,7 +24,7 @@ const R = await page.evaluate(async () => {
   /* a clear recovery: 30 shadow picks, 24 wins */
   const strong = losing.concat(seq("WWWLWWWWLWWWWWLWWWWLWWWWLWWWLW", t0 + 8 * DAY));
   out.strong = P.replayScope(strong, P.CFG.lm, t0 + 20 * DAY);
-  /* 28-day cooldown: with 25 losing-ish shadow picks it stays paused; with 5 shadow picks it gets a fresh trial */
+  /* 28-day cooldown: many shadow picks stays paused; few gets one quiet trial that cannot lock back instantly (LOCKED #110) */
   const many = losing.concat(seq("LWLLWLLWLLLWLLWLLWLLWLLWL", t0 + 8 * DAY, 1));
   out.coolMany = P.replayScope(many, P.CFG.lm, t0 + 60 * DAY);
   const few = losing.concat(seq("LWLWL", t0 + 8 * DAY));
@@ -55,7 +55,7 @@ ok("old rule would have reopened on 12 of 20 shadow picks", R.thinOldRule === tr
 ok("12 of 20 shadow picks no longer reopen it (B8)", R.thin.status === "PAUSED" && R.thin.reopens === 0, JSON.stringify({ s: R.thin.status, r: R.thin.reopens, n: R.thin.note }));
 ok("a clear recovery (24 of 30) reopens it", R.strong.status === "ACTIVE" && R.strong.reopens === 1 && R.strong.note === "recovered", JSON.stringify({ s: R.strong.status, n: R.strong.note }));
 ok("after 28 days with enough losing shadow picks it stays paused", R.coolMany.status === "PAUSED" && /still paused/.test(R.coolMany.note), JSON.stringify({ s: R.coolMany.status, n: R.coolMany.note }));
-ok("after 28 days with too few shadow picks it gets a fresh trial", R.coolFew.status === "ACTIVE" && /probation/.test(R.coolFew.note), JSON.stringify({ s: R.coolFew.status, n: R.coolFew.note }));
+ok("after 28 days with too few shadow picks it gets a quiet fresh trial (LOCKED #110)", R.coolFew.status === "ACTIVE" && /probation/.test(R.coolFew.note), JSON.stringify({ s: R.coolFew.status, n: R.coolFew.note }));
 ok("the web-worker copy of the pause rules answers exactly like the page", R.workerSame === true);
 ok("the page runs evidence engine v2", /^bb-evidence-v2\./.test(String(R.engine)), R.engine);
 const canaryShare = (R.liveArms["CANARY:6"] || 0) / 2000;

@@ -1,6 +1,8 @@
 /* PART of new-worker.js. */
 var worker_v3_default = {
   async scheduled(controller, env, ctx) {
+    /* settlement push first: slow menu/snapshot/books must never starve offline notifications */
+    try { const _pw = await pushWatchTick(env, BB_PUSH_CFG); if (_pw && _pw.read) console.log("push watch", JSON.stringify(_pw)); } catch (_pwE) {}
     try { await sbGateCall(env, { op: "ensurealarm" }); } catch (_e) {}
     let page = null;
     try {
@@ -8,7 +10,6 @@ var worker_v3_default = {
       const r = menu ? null : await bbSnapshotCron(env, function (p) { page = p; });
       if (r && r.job) { try { const m = (await bbReadJson(env.BRAIN_BUCKET, BBS.BBS_PREFIX + "meta.json")) || {}; m.lastCron = Object.assign({ at: Date.now() }, r); await env.BRAIN_BUCKET.put(BBS.BBS_PREFIX + "meta.json", JSON.stringify(m)); } catch (_m) {} }
     } catch (_s) {}
-    try { const _pw = await pushWatchTick(env, BB_PUSH_CFG); if (_pw && _pw.read) console.log("push watch", JSON.stringify(_pw)); } catch (_pwE) {}
     /* Design: Lines and final scores are recorded last, so nothing else ever waits for it. */
     try {
       const _lh = await lhTick(env, { page: page, scores: bbDayScores }, Date.now());

@@ -629,3 +629,9 @@ Before: One tap on Book on SportyBet made the SportyBet code and a Bangbet backu
 Now: Owner 2 Jan 2027 supersedes the backup part of #100/#108: a single tap on Book on SportyBet books SportyBet only and shows only SportyBet's own code; double-tapping the same button books Bangbet only instead. No Bangbet backup is made automatically, including Split and Random. A booking code still shows once, never duplicated.  
 Where: `parts/14-auto-parlay/13-book-slip-now-02.js`  
 Behaviour test: `tests/bb-page-bangbet.test.mjs`
+
+**#110 Notifications: quiet trial, no instant re-lock, one batch, basketball identity, offline push first (owner, 2 Jan 2027)**  
+Before: Paused scopes reopened after 28 days on probation/trial with no recovery, then re-paused; pause/reopen and settled tells were page-side, one per scope/pick with unique tags, flooding all at once when the app opened; titles carried no sport identity.  
+Now: Owner 2 Jan 2027: a paused league/market that gets its one 28-day trial reopen is not notified as reopened and cannot lock back instantly; it is judged only after 20 new decided picks (hysteresis). Pause/reopen tells are one batched summary with a stable tag and persisted 6h dedupe cooldown; settled tells use one stable summary tag. Every notification title leads \ud83c\udfc0 Basketball. Worker cron runs settlement pushWatch first, before slow menu/snapshot/books, so settled push arrives with the app closed.  
+Where: `parts/12-learner/64-edge-lab-2-replay-scope.js`  
+Behaviour test: `tests/bb-notifications.test.mjs`

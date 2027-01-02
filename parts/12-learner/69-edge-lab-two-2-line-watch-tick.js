@@ -42,6 +42,7 @@ return typeof Notification === "undefined" ? "unsupported" : Notification.permis
 }
 async function notify(kind, title, body, tag) {
 try {
+if (String(title).indexOf("🏀") < 0) title = "🏀 Basketball · " + title;
 if (kind === "settled" && window.__appPushOn) return false;
 var s = loadS();
 if (kind !== "test" && !(s.notify && s.notify[kind])) return false;
@@ -66,7 +67,7 @@ return false;
 var statusSeen = null, owed = {};
 /* a message that could not be shown (not allowed yet) is tried again for an hour */
 function tell(k, title, body) { owed[k] = { at: Date.now(), title: title, body: body }; pay(k); }
-function pay(k) { var o = owed[k]; if (!o || o.busy) return; if (Date.now() - o.at > 36e5 || window.__appPushOn) { delete owed[k]; return; } o.busy = true; notify("settled", o.title, o.body, "settled-" + k).then(function (ok) { o.busy = false; if (ok && owed[k] === o) delete owed[k]; }); }
+function pay(k) { var o = owed[k]; if (!o || o.busy) return; if (Date.now() - o.at > 36e5 || window.__appPushOn) { delete owed[k]; return; } o.busy = true; notify("settled", o.title, o.body, "bb-settled-summary").then(function (ok) { o.busy = false; if (ok && owed[k] === o) delete owed[k]; }); }
 function settledWatch() {
 try {
 Object.keys(owed).forEach(pay);

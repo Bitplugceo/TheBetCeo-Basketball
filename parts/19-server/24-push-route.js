@@ -61,4 +61,4 @@ async function pushRoute(request, url, env, cfg) {
   }
   return out({ ok: false, error: "not_found" }, 404);
 }
-const BB_PUSH_CFG = { engine: "bb", name: "Basketball", subject: "https://bitplugceo.github.io/TheBetCeo-Basketball/", watch: true, endAfterMs: 2.25 * 3600e3 };
+const BB_PUSH_CFG = { engine: "bb", name: "🏀 Basketball", subject: "https://bitplugceo.github.io/TheBetCeo-Basketball/", watch: true, endAfterMs: 2.25 * 3600e3 };

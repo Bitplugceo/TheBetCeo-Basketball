@@ -11,12 +11,20 @@ prev = JSON.parse(localStorage.getItem(key) || "null");
 prev = null;
 }
 if (prev && typeof prev === "object") {
-Object.keys(now).forEach(function(k) {
-if (!prev[k]) notify("pause", "⏸ Auto-paused", now[k] + " is on hold until it recovers.", "pause-" + k);
-});
-Object.keys(prev).forEach(function(k) {
-if (!now[k]) notify("pause", "▶ Market reopened", prev[k] + (map.get(k) && map.get(k).note === "recovered" ? " recovered and is back in play." : " is back in play on trial. It has not shown a recovery yet."), "resume-" + k);
-});
+var paused = [], reopened = [];
+Object.keys(now).forEach(function(k) { if (!prev[k]) paused.push(now[k]); });
+Object.keys(prev).forEach(function(k) { if (!now[k] && map.get(k) && map.get(k).note === "recovered") reopened.push(prev[k]); });
+if (paused.length || reopened.length) {
+var lines = [];
+if (paused.length) lines.push("⏸ " + paused.length + " paused: " + paused.slice(0, 3).join(", ") + (paused.length > 3 ? " and " + (paused.length - 3) + " more" : ""));
+if (reopened.length) lines.push("▶ " + reopened.length + " reopened after recovery: " + reopened.slice(0, 3).join(", ") + (reopened.length > 3 ? " and " + (reopened.length - 3) + " more" : ""));
+var body = lines.join("\n"), told = null;
+try { told = JSON.parse(localStorage.getItem("BB_EL_PAUSED_TOLD") || "null"); } catch (e) { told = null; }
+if (!told || told.body !== body || Date.now() - told.at > 6 * 36e5) {
+notify("pause", "🏀 Basketball · Markets update", body, "bb-pause-summary");
+try { localStorage.setItem("BB_EL_PAUSED_TOLD", JSON.stringify({ body: body, at: Date.now() })); } catch (e) {}
+}
+}
 }
 localStorage.setItem(key, JSON.stringify(now));
 } catch (e) {}

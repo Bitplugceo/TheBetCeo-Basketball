@@ -43,7 +43,7 @@ if (pw / postProb.length >= CFG.minWin) st.probationUsed = false;
 postProb = null;
 }
 }
-var why = triggerFromState(st, cfg);
+var why = postProb ? null : triggerFromState(st, cfg); /* LOCKED #110 hysteresis: a trial reopen cannot lock back instantly; it is judged only after resumeMin new decided picks */
 if (why) {
 st.status = "PAUSED";
 st.pausedAt = r.settled;
@@ -75,6 +75,7 @@ winReset(st);
 st.sh = [];
 st.note = "probation after " + CFG.cooldownDays + " days";
 st.probationUsed = true;
+postProb = [];
 } else if (shDecided(st.sh) < CFG.resumeMin) st.note = "still paused after " + CFG.cooldownDays + " days: its one probation was already used and lost again; it reopens only when " + CFG.resumeMin + " shadow picks show a recovery (" + shDecided(st.sh) + " so far)";
 else st.note = "still paused after " + CFG.cooldownDays + " days: its " + shDecided(st.sh) + " shadow picks have not shown a recovery";
 }
