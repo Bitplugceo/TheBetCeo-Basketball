@@ -65,7 +65,7 @@ if (Object.prototype.hasOwnProperty.call(LEAGUE_SEASON_START_MONTH, l)) {
 const startMonth = LEAGUE_SEASON_START_MONTH[l];
 return month >= startMonth ? year + 1 : year;
 }
-if (l === "wnba" || l === "wnba_pre") return month < 4 ? year - 1 : year;
+if (l === "wnba") return month < 4 ? year - 1 : year;
 const singleYearLeagues = BB_SINGLE_YEAR_LEAGUES;
 if (singleYearLeagues.includes(l)) return year;
 return month < 8 ? year - 1 : year;

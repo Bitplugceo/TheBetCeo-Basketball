@@ -5,7 +5,7 @@ import { createRequire } from "module"; export const T = createRequire(import.me
    it learns which team, game and competition of the lists is which one at the source, always with the engine's one rule (shared/bb-teams.js). */
 export const HOUR = 36e5, DAY = 864e5, KEEP_GAMES_MS = 10 * DAY, RESULT_AFTER_MS = 2 * HOUR, POSTPONED_VOID_MS = 48 * HOUR;
 /* the leagues the app reads at ESPN, with ESPN's own league names; the leagues with a source of their own; every other league is read at Sportradar */
-export const ESPN_SLUGS = { nba: "nba", usa_nba_preseason: "nba", wnba: "wnba", wnba_pre: "wnba", ncaa: "mens-college-basketball", ncaaw: "womens-college-basketball", nba_gl: "nba-development", nba_summer: "nba-summer-las-vegas" };
+export const ESPN_SLUGS = { nba: "nba", usa_nba_preseason: "nba", wnba: "wnba", ncaa: "mens-college-basketball", ncaaw: "womens-college-basketball", nba_gl: "nba-development", nba_summer: "nba-summer-las-vegas" };
 export const OWN_SOURCE = { euroleague: 1, eurocup: 1, korea_kbl: 1 };
 export const sourceOf = (league) => (ESPN_SLUGS[league] ? "espn" : OWN_SOURCE[league] ? "own" : "sportradar");
 export const dayOf = (ms) => new Date(ms).toISOString().slice(0, 10);

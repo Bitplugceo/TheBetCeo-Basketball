@@ -2950,7 +2950,7 @@ var d = bbToDate12(v);
 if (!d) return "time not known";
 return d.getDate() + " " + BB_MON_SHORT[d.getMonth()] + " " + d.getFullYear() + " at " + bbFmt12Time(d);
 }</script> 
- <script>const BB_WNBA_FAMILY = new Set([ "wnba", "wnba_pre", "usa_wnba_commissioners_cup" ]);
+ <script>const BB_WNBA_FAMILY = new Set([ "wnba", "usa_wnba_commissioners_cup" ]);
 function bbStrictFinite(v) {
 if (typeof v === "number") return Number.isFinite(v);
 if (typeof v !== "string") return false;
@@ -5736,7 +5736,7 @@ var leagueLabel = leagueOption ? String(leagueOption.textContent || "") : "";
 var selectedCompetitionText = (league + " " + leagueLabel).toLowerCase();
 var isNCAACompetition = /\bncaa\b|usa_ncaa|college_basketball/.test(selectedCompetitionText);
 var selectedWomensNCAA = /\b(women|women's|womens|ladies|female|girls|ncaaw|wbb)\b/.test(selectedCompetitionText);
-var _selAllowsWomen = typeof bbWomensLeagueAllowed === "function" ? bbWomensLeagueAllowed(league) : /(^|[^a-z])(wnba|wnba_pre|ncaaw)([^a-z]|$)/.test(league);
+var _selAllowsWomen = typeof bbWomensLeagueAllowed === "function" ? bbWomensLeagueAllowed(league) : /(^|[^a-z])(wnba|ncaaw)([^a-z]|$)/.test(league);
 function wrongLeagueGender(e) {
 var competitionText = [ e && e.__tn, e && e.__tcat, e && e.tournamentName, e && e.competitionName, e && e.leagueName, e && e.categoryName, e && e.sportName ].filter(Boolean).join(" ").toLowerCase();
 var womenLabelled = /\b(women|women's|womens|ladies|female|girls|ncaaw|wbb)\b/.test(competitionText) || typeof bbIsWomensCompetitionLabel === "function" && bbIsWomensCompetitionLabel(competitionText);
@@ -12346,7 +12346,6 @@ PREDICTIONS
 <option value="usa_the_basketball_classic">USA - The Basketball Classic</option>
 <option value="wnba">USA - WNBA</option>
 <option value="usa_wnba_commissioners_cup">USA - WNBA Commissioner’s Cup</option>
-<option value="wnba_pre">USA - WNBA Preseason</option>
 
 </optgroup>
 <optgroup label="── V ──────────────────">
@@ -13789,13 +13788,13 @@ if (Array.isArray(value) && value.length > 0) return value;
 }
 return [];
 }
-const WOMEN_LEAGUE_IRREGULAR_KEYS = new Set([ "wnba", "wnba_pre", "ncaaw" ]);
+const WOMEN_LEAGUE_IRREGULAR_KEYS = new Set([ "wnba", "ncaaw" ]);
 function isWomenLeagueKey(leagueKey) {
 const k = typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(leagueKey || "") : String(leagueKey || "").toLowerCase().trim();
 if (!k) return false;
 return k.endsWith("_w") || WOMEN_LEAGUE_IRREGULAR_KEYS.has(k);
 }
-const BB_WOMEN_KEEP_LEAGUES = new Set([ "wnba", "wnba_pre", "ncaaw", "usa_wnba_commissioners_cup", "usa_ncaa_division_i_national_championship_women" ]);
+const BB_WOMEN_KEEP_LEAGUES = new Set([ "wnba", "ncaaw", "usa_wnba_commissioners_cup", "usa_ncaa_division_i_national_championship_women" ]);
 function bbIsExcludedWomenLeague(leagueKey, label) {
 const k = typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(leagueKey || "") : String(leagueKey || "").toLowerCase().trim();
 if (!k || BB_WOMEN_KEEP_LEAGUES.has(k)) return false;
@@ -14048,7 +14047,6 @@ nba_summer: { ids: [ "10415" ] },
 ncaa: { ids: [ "33651", "13434" ] },
 ncaaw: { ids: [ "33655", "16718" ] },
 wnba: { ids: [ "486" ] },
-wnba_pre: { ids: [ "9509" ] },
 venezuela_sl: { ids: [ "16764" ] },
 vietnam_vba: { ids: [ "20590" ] },
 fiba_wc: { ids: [ "441" ] },
@@ -21880,26 +21878,6 @@ q: 3.5,
 q1t: 2.5
 }
 },
-wnba_pre: {
-ft: 6.5,
-h1: 4.5,
-h2: 4.5,
-team: 4.5,
-h1t: 3.5,
-qx: 3,
-q: 3,
-q1t: 2.5,
-strong: {
-ft: 10,
-h1: 7,
-h2: 7.5,
-team: 7,
-h1t: 5,
-qx: 7.5,
-q: 5,
-q1t: 3.5
-}
-},
 default: {
 ft: 6.5,
 h1: 4.5,
@@ -22271,7 +22249,6 @@ ncaa: 149.5,
 nba_gl: 228,
 ncaaw: 130.5,
 wnba: 174,
-wnba_pre: 158,
 nba_summer: 181,
 cebl: 182.5,
 pba: 194.5,
@@ -22523,7 +22500,6 @@ ncaa: 40,
 nba_gl: 48,
 ncaaw: 40,
 wnba: 40,
-wnba_pre: 40,
 nba_summer: 40,
 cebl: 40,
 pba: 48,
@@ -22650,7 +22626,6 @@ nba: 12 * BB_TOTAL_SD_FACTOR,
 ncaa: 15 * BB_TOTAL_SD_FACTOR,
 ncaaw: 15 * BB_TOTAL_SD_FACTOR,
 wnba: 13 * BB_TOTAL_SD_FACTOR,
-wnba_pre: 14 * BB_TOTAL_SD_FACTOR,
 nba_gl: 13 * BB_TOTAL_SD_FACTOR,
 nba_summer: 15 * BB_TOTAL_SD_FACTOR,
 euroleague: 10 * BB_TOTAL_SD_FACTOR,
@@ -22669,7 +22644,6 @@ default: 12 * BB_TOTAL_SD_FACTOR
 const ESPN_LEAGUE_SLUGS = {
 nba: "nba",
 wnba: "wnba",
-wnba_pre: "wnba",
 usa_nba_preseason: "nba",
 ncaa: "mens-college-basketball",
 ncaaw: "womens-college-basketball",
@@ -22795,7 +22769,7 @@ return bbResolveHistoryProvider(league).provider === "kbl";
 function isAutoFetchLeague(league) {
 return bbResolveHistoryProvider(league).provider !== "none";
 }
-const US_ESPN_LEAGUES = [ "nba", "usa_nba_preseason", "wnba", "wnba_pre", "ncaa", "ncaaw", "nba_gl", "nba_summer" ];
+const US_ESPN_LEAGUES = [ "nba", "usa_nba_preseason", "wnba", "ncaa", "ncaaw", "nba_gl", "nba_summer" ];
 function isUsEspnLeague(league) {
 return US_ESPN_LEAGUES.indexOf(typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(league || "") : String(league || "").toLowerCase().trim()) >= 0;
 }
@@ -23095,10 +23069,6 @@ WNBA: {
 sanityMin: 130,
 sanityMax: 200
 },
-WNBA_PRE: {
-sanityMin: 125,
-sanityMax: 200
-},
 NBA_GL: {
 sanityMin: 155,
 sanityMax: 245
@@ -23235,12 +23205,6 @@ usa_nba_preseason: {
 recentSeasons: 2,
 scheduleTypes: [ "1", "2", "3" ],
 h2hScheduleTypes: [ "1", "2", "3" ],
-regulationPeriods: 4
-},
-wnba_pre: {
-recentSeasons: 2,
-scheduleTypes: [ "1" ],
-h2hScheduleTypes: [ "1" ],
 regulationPeriods: 4
 },
 ncaa: {
@@ -24601,11 +24565,6 @@ basis: "VERIFIED",
 source: "wnba"
 },
 usa_wnba_commissioners_cup: {
-periods: 4,
-basis: "VERIFIED",
-source: "wnba"
-},
-wnba_pre: {
 periods: 4,
 basis: "VERIFIED",
 source: "wnba"
@@ -33650,7 +33609,7 @@ const leagueRaw = String(pick && pick.league || "").trim();
 if (!leagueRaw) return false;
 const key = typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(leagueRaw) : leagueRaw.toLowerCase().trim();
 if (typeof bbWomensLeagueAllowed === "function" && bbWomensLeagueAllowed(key)) return false;
-if ([ "wnba", "wnba_pre", "usa_wnba_commissioners_cup", "ncaaw", "usa_ncaa_division_i_national_championship_women" ].includes(key)) return false;
+if ([ "wnba", "usa_wnba_commissioners_cup", "ncaaw", "usa_ncaa_division_i_national_championship_women" ].includes(key)) return false;
 if (typeof bbIsWomensCompetitionLabel === "function" && bbIsWomensCompetitionLabel(leagueRaw)) return true;
 return false;
 }
@@ -40715,7 +40674,7 @@ if (Object.prototype.hasOwnProperty.call(LEAGUE_SEASON_START_MONTH, l)) {
 const startMonth = LEAGUE_SEASON_START_MONTH[l];
 return month >= startMonth ? year + 1 : year;
 }
-if (l === "wnba" || l === "wnba_pre") return month < 4 ? year - 1 : year;
+if (l === "wnba") return month < 4 ? year - 1 : year;
 const singleYearLeagues = BB_SINGLE_YEAR_LEAGUES;
 if (singleYearLeagues.includes(l)) return year;
 return month < 8 ? year - 1 : year;
@@ -41182,7 +41141,6 @@ return /(women|woman|women's|womens|girls|ladies|female|femenil|femenino|femenin
 }
 var BB_WOMEN_ALLOWED_KEYS = {
 wnba: 1,
-wnba_pre: 1,
 ncaaw: 1,
 usa_wnba_commissioners_cup: 1,
 usa_ncaa_division_i_national_championship_women: 1
@@ -42590,7 +42548,7 @@ validateFetchSection();
 }
 function lookupTeamId(name, leagueHint) {
 const n = normalizeTeamName(name);
-const map = leagueHint === "nba" ? NBA_TEAM_MAP : leagueHint === "wnba" || leagueHint === "wnba_pre" ? WNBA_TEAM_MAP : normalizeLeagueKey(leagueHint) === "ncaa" ? NCAA_TEAM_MAP : null;
+const map = leagueHint === "nba" ? NBA_TEAM_MAP : leagueHint === "wnba" ? WNBA_TEAM_MAP : normalizeLeagueKey(leagueHint) === "ncaa" ? NCAA_TEAM_MAP : null;
 return map && Object.prototype.hasOwnProperty.call(map, n) ? map[n] : null;
 }
 async function onTeamInput(side) {
@@ -50299,10 +50257,6 @@ vietnam_vba: {
 ut: [ 34618 ],
 sids: [ 141366 ]
 },
-wnba_pre: {
-ut: [ 14458 ],
-sids: [ 40259 ]
-},
 brazil_nbb: {
 ut: [ 1562 ],
 sids: [ 145584, 135277 ]
@@ -51816,7 +51770,6 @@ sel.innerHTML = '<option value="">' + bbFixtureFailMsg(e) + "</option>";
 var BB_FIXTURE_NON_NORMAL_RE = /pre[\s\-_]?season|friendl(?:y|ies)|exhibition|summer[\s\-_]?league|all[\s\-_]?stars?|rising[\s\-_]?stars|celebrity|skills? challenge|three[\s\-_]?point (?:contest|shootout)|slam[\s\-_]?dunk|training|practice|scrimmage|warm[\s\-_]?up|test (?:game|match)|charity|testimonial|virtual|simulated|\bsrl\b|\be[\s\-_]?basketball|\be[\s\-_]?sports?|\b3\s?x\s?3\b|\b4\s?x\s?4\b/i;
 var BB_FIXTURE_NON_NORMAL_LEAGUES = {
 usa_nba_preseason: 1,
-wnba_pre: 1,
 china_cba_preseason: 1,
 aba_pre: 1,
 nba_summer: 1
@@ -52026,7 +51979,7 @@ ev.__bbLeagueSeasonType = _lgST;
 merged.push(ev);
 });
 });
-const _isMainLeague = typeof isUsEspnLeague === "function" ? isUsEspnLeague(league) : [ "nba", "wnba", "wnba_pre", "ncaa", "ncaaw", "nba_gl", "nba_summer" ].includes(league);
+const _isMainLeague = typeof isUsEspnLeague === "function" ? isUsEspnLeague(league) : [ "nba", "wnba", "ncaa", "ncaaw", "nba_gl", "nba_summer" ].includes(league);
 if (!merged.length && !_isMainLeague) {
 try {
 const _fbData = await proxyFetch(bbEspnScoreboardUrl(base, "", league)).catch(() => null);
@@ -52053,7 +52006,7 @@ if (getLocalDateKeyFromISO(ev.date) !== targetLocalKey) return false;
 const _normalizedSeasonLeague = normalizeLeagueKey(league);
 const _st = Number(ev?.season?.type ?? ev?.__bbLeagueSeasonType);
 if (Number.isFinite(_st)) {
-if ((_normalizedSeasonLeague === "usa_nba_preseason" || _normalizedSeasonLeague === "wnba_pre") && _st !== 1) return false;
+if (_normalizedSeasonLeague === "usa_nba_preseason" && _st !== 1) return false;
 if ((_normalizedSeasonLeague === "nba" || _normalizedSeasonLeague === "wnba") && _st === 1) return false;
 }
 }
@@ -55843,8 +55796,8 @@ if (Object.prototype.hasOwnProperty.call(LEAGUE_SEASON_START_MONTH, l)) {
 const startMonth = LEAGUE_SEASON_START_MONTH[l];
 return month >= startMonth ? year + 1 : year;
 }
-if ([ "wnba", "wnba_pre" ].includes(l) && month < 4) return year - 1;
-if ([ "wnba", "wnba_pre" ].includes(l)) return year;
+if (l === "wnba" && month < 4) return year - 1;
+if (l === "wnba") return year;
 const singleYearLeagues = BB_SINGLE_YEAR_LEAGUES;
 if (singleYearLeagues.includes(l)) return year;
 return month < 8 ? year - 1 : year;
@@ -61087,7 +61040,7 @@ t.value = "";
 const dash = document.getElementById("syndicateDashboard");
 if (dash) dash.remove();
 const league = typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(leagueVal) : String(leagueVal).toLowerCase().trim();
-const TRUE_BIG5 = new Set([ "nba", "wnba", "wnba_pre", "ncaa", "ncaaw", "nba_gl", "nba_summer" ]);
+const TRUE_BIG5 = new Set([ "nba", "wnba", "ncaa", "ncaaw", "nba_gl", "nba_summer" ]);
 const _isBig5 = TRUE_BIG5.has(league);
 setFieldValues(FIELD_GROUPS.periodInputs);
 const teamMarketSection = document.getElementById("teamMarketSection");
@@ -63155,7 +63108,6 @@ greece_elite_league: 1,
 england_slb: 1,
 nba_summer: 0,
 usa_nba_preseason: 0,
-wnba_pre: 0,
 aba_pre: 0,
 china_cba_preseason: 0
 };
@@ -84611,9 +84563,8 @@ function moneyHtml() {
 /* the quiet tests of tools/signals-job.mjs: counts only, they change no pick */
 function shadowHtml() {
   var f = window.bbTeamRatings && window.bbTeamRatings.state && window.bbTeamRatings.state.file, s = f && f.shadow, own = f && Array.isArray(f.quiet) ? f.quiet : []; if (!s && !own.length) return "";
-  var n = function (v) { return typeof v === "number" && isFinite(v) ? v.toLocaleString() : "NaN"; }, line = function (a, b) { return '<div style="margin-top:4px"><b>' + esc(a) + "</b>: " + esc(b) + "</div>"; }, said = own.map(function (x) { return line(x[0], x[1]); }).join(""); if (!s) return '<details data-evk="quiet" style="margin-top:6px"><summary style="cursor:pointer;font-size:12px"><b>Quiet tests (they change no pick)</b></summary><div style="font-size:11px;margin-top:3px">' + said + "</div></details>"; var E = s.early || {}, C = s.college;
+  var n = function (v) { return typeof v === "number" && isFinite(v) ? v.toLocaleString() : "NaN"; }, line = function (a, b) { return '<div style="margin-top:4px"><b>' + esc(a) + "</b>: " + esc(b) + "</div>"; }, said = own.map(function (x) { return line(x[0], x[1]); }).join(""); if (!s) return '<details data-evk="quiet" style="margin-top:6px"><summary style="cursor:pointer;font-size:12px"><b>Quiet tests (they change no pick)</b></summary><div style="font-size:11px;margin-top:3px">' + said + "</div></details>"; var C = s.college;
   return '<details data-evk="quiet" style="margin-top:6px"><summary style="cursor:pointer;font-size:12px"><b>Quiet tests (they change no pick)</b></summary><div style="font-size:11px;margin-top:3px">' + said +
-    line("First lines against our ratings", n(E.claims) + " cases with value so far. NBA full-game total: " + ((E.main || []).filter(function (m) { return m[2]; }).map(function (m) { return m[0] + " at " + m[1] + " " + n(m[3]) + " of " + n(s.need) + " with a last price (" + n(m[2]) + " with value), against the last price " + (typeof m[4] === "number" ? (m[4] > 0 ? "+" : "") + (100 * m[4]).toFixed(1) + "%" : "NaN"); }).join("; ") || "0 of " + n(s.need)) + ". " + ((E.proven || []).length ? "Proven, waiting for your word: " + E.proven.length + "." : "Nothing proven yet.")) +
     (C ? line("College games, big school against small", n(C.n) + " found. The winning margin falls " + n(C.spread) + " points wide of the line there, " + n(C.rest) + " in other college games. The favourite beat the line in " + n(C.covers) + "% of them.") : "") +
     (s.leagues || []).map(function (l) { return line(l[0] + ", " + n(l[1]) + " games", ""  ) + (l[2] || []).map(function (q) { return "<div>" + esc(q[0]) + ": <b>" + esc(q[1]) + "</b></div>"; }).join(""); }).join("") + "</div></details>";
 }

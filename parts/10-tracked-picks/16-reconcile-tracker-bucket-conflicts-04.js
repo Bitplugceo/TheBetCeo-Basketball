@@ -75,7 +75,7 @@ const leagueRaw = String(pick && pick.league || "").trim();
 if (!leagueRaw) return false;
 const key = typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(leagueRaw) : leagueRaw.toLowerCase().trim();
 if (typeof bbWomensLeagueAllowed === "function" && bbWomensLeagueAllowed(key)) return false;
-if ([ "wnba", "wnba_pre", "usa_wnba_commissioners_cup", "ncaaw", "usa_ncaa_division_i_national_championship_women" ].includes(key)) return false;
+if ([ "wnba", "usa_wnba_commissioners_cup", "ncaaw", "usa_ncaa_division_i_national_championship_women" ].includes(key)) return false;
 if (typeof bbIsWomensCompetitionLabel === "function" && bbIsWomensCompetitionLabel(leagueRaw)) return true;
 return false;
 }

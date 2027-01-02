@@ -2,7 +2,6 @@
 var BB_FIXTURE_NON_NORMAL_RE = /pre[\s\-_]?season|friendl(?:y|ies)|exhibition|summer[\s\-_]?league|all[\s\-_]?stars?|rising[\s\-_]?stars|celebrity|skills? challenge|three[\s\-_]?point (?:contest|shootout)|slam[\s\-_]?dunk|training|practice|scrimmage|warm[\s\-_]?up|test (?:game|match)|charity|testimonial|virtual|simulated|\bsrl\b|\be[\s\-_]?basketball|\be[\s\-_]?sports?|\b3\s?x\s?3\b|\b4\s?x\s?4\b/i;
 var BB_FIXTURE_NON_NORMAL_LEAGUES = {
 usa_nba_preseason: 1,
-wnba_pre: 1,
 china_cba_preseason: 1,
 aba_pre: 1,
 nba_summer: 1

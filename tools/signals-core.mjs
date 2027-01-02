@@ -2,7 +2,7 @@
    already say? The list of questions below was fixed before the first look, and nothing may be added after one. Every number of a game is made only from games that had ended before it. A question passes
    when it holds on the games before July 2025 and since, after allowing for the number of questions asked, and when the checks that must find nothing find nothing. Even then it changes no pick: that is
    the owner's word. Basketball only: the box scores and the ratings of basketball stand behind it. */
-import { F, game, trip, CITIES } from "./facts-core.mjs"; import { phi } from "./early-core.mjs";
+import { F, game, trip, CITIES } from "./facts-core.mjs"; import { phi } from "./first-line.mjs";
 /* sign: the direction the question expects; on: what it is measured on */
 export const ASK = [
   { k: "adv_total", part: 10, sign: 1, on: "total", say: "Pace and points per 100 possessions tell more about the total than our rating" }, { k: "adv_margin", part: 10, sign: 1, on: "margin", say: "Points per 100 possessions tell more about the winner's margin than our rating" },

@@ -18,7 +18,7 @@ validateFetchSection();
 }
 function lookupTeamId(name, leagueHint) {
 const n = normalizeTeamName(name);
-const map = leagueHint === "nba" ? NBA_TEAM_MAP : leagueHint === "wnba" || leagueHint === "wnba_pre" ? WNBA_TEAM_MAP : normalizeLeagueKey(leagueHint) === "ncaa" ? NCAA_TEAM_MAP : null;
+const map = leagueHint === "nba" ? NBA_TEAM_MAP : leagueHint === "wnba" ? WNBA_TEAM_MAP : normalizeLeagueKey(leagueHint) === "ncaa" ? NCAA_TEAM_MAP : null;
 return map && Object.prototype.hasOwnProperty.call(map, n) ? map[n] : null;
 }
 async function onTeamInput(side) {

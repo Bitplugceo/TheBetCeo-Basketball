@@ -94,8 +94,3 @@ periods: 4,
 basis: "VERIFIED",
 source: "wnba"
 },
-wnba_pre: {
-periods: 4,
-basis: "VERIFIED",
-source: "wnba"
-},

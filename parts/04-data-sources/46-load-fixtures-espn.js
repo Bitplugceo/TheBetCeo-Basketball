@@ -64,7 +64,7 @@ ev.__bbLeagueSeasonType = _lgST;
 merged.push(ev);
 });
 });
-const _isMainLeague = typeof isUsEspnLeague === "function" ? isUsEspnLeague(league) : [ "nba", "wnba", "wnba_pre", "ncaa", "ncaaw", "nba_gl", "nba_summer" ].includes(league);
+const _isMainLeague = typeof isUsEspnLeague === "function" ? isUsEspnLeague(league) : [ "nba", "wnba", "ncaa", "ncaaw", "nba_gl", "nba_summer" ].includes(league);
 if (!merged.length && !_isMainLeague) {
 try {
 const _fbData = await proxyFetch(bbEspnScoreboardUrl(base, "", league)).catch(() => null);
@@ -91,7 +91,7 @@ if (getLocalDateKeyFromISO(ev.date) !== targetLocalKey) return false;
 const _normalizedSeasonLeague = normalizeLeagueKey(league);
 const _st = Number(ev?.season?.type ?? ev?.__bbLeagueSeasonType);
 if (Number.isFinite(_st)) {
-if ((_normalizedSeasonLeague === "usa_nba_preseason" || _normalizedSeasonLeague === "wnba_pre") && _st !== 1) return false;
+if (_normalizedSeasonLeague === "usa_nba_preseason" && _st !== 1) return false;
 if ((_normalizedSeasonLeague === "nba" || _normalizedSeasonLeague === "wnba") && _st === 1) return false;
 }
 }

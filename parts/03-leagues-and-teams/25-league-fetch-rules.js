@@ -23,10 +23,6 @@ WNBA: {
 sanityMin: 130,
 sanityMax: 200
 },
-WNBA_PRE: {
-sanityMin: 125,
-sanityMax: 200
-},
 NBA_GL: {
 sanityMin: 155,
 sanityMax: 245

@@ -66,7 +66,7 @@ t.value = "";
 const dash = document.getElementById("syndicateDashboard");
 if (dash) dash.remove();
 const league = typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(leagueVal) : String(leagueVal).toLowerCase().trim();
-const TRUE_BIG5 = new Set([ "nba", "wnba", "wnba_pre", "ncaa", "ncaaw", "nba_gl", "nba_summer" ]);
+const TRUE_BIG5 = new Set([ "nba", "wnba", "ncaa", "ncaaw", "nba_gl", "nba_summer" ]);
 const _isBig5 = TRUE_BIG5.has(league);
 setFieldValues(FIELD_GROUPS.periodInputs);
 const teamMarketSection = document.getElementById("teamMarketSection");

@@ -2,7 +2,6 @@
 const ESPN_LEAGUE_SLUGS = {
 nba: "nba",
 wnba: "wnba",
-wnba_pre: "wnba",
 usa_nba_preseason: "nba",
 ncaa: "mens-college-basketball",
 ncaaw: "womens-college-basketball",

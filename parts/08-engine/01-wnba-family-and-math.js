@@ -1,5 +1,5 @@
 /* PART of index.html. */
-const BB_WNBA_FAMILY = new Set([ "wnba", "wnba_pre", "usa_wnba_commissioners_cup" ]);
+const BB_WNBA_FAMILY = new Set([ "wnba", "usa_wnba_commissioners_cup" ]);
 function bbStrictFinite(v) {
 if (typeof v === "number") return Number.isFinite(v);
 if (typeof v !== "string") return false;

@@ -91,12 +91,12 @@
  },
  {
   "n": 9,
-  "title": "Home-screen name is TheBetCeo \ud83c\udfc0",
+  "title": "Home-screen name is TheBetCeo 🏀",
   "was": "Add to Home Screen showed a different name (engine title/short name), so the owner had to rename it by hand on her phone.",
-  "now": "Owner order 26 Dec 2026: manifest name and short_name, apple-mobile-web-app-title and page title are all exactly \"TheBetCeo \ud83c\udfc0\", with the shared TheBetCeo engine icon, so Add to Home Screen shows that name and icon by itself. Existing home-screen icons keep their old name until removed and re-added.",
+  "now": "Owner order 26 Dec 2026: manifest name and short_name, apple-mobile-web-app-title and page title are all exactly \"TheBetCeo 🏀\", with the shared TheBetCeo engine icon, so Add to Home Screen shows that name and icon by itself. Existing home-screen icons keep their old name until removed and re-added.",
   "file": "index.html",
   "has": [
-   "content=\"TheBetCeo \ud83c\udfc0\""
+   "content=\"TheBetCeo 🏀\""
   ]
  },
  {
@@ -260,7 +260,7 @@
  {
   "n": 24,
   "title": "NaN where a value is missing is a locked design choice",
-  "was": "Missing values were shown with dash placeholders (\"\u2014\", \"\u2013\", \"--:--\" and \"-\" in report text), and an audit could report the word \"NaN\" as an issue.",
+  "was": "Missing values were shown with dash placeholders (\"—\", \"–\", \"--:--\" and \"-\" in report text), and an audit could report the word \"NaN\" as an issue.",
   "now": "Owner's order of 28 December 2026: remove all \"-\" placeholders, NaN back everywhere a missing value shows. This is a locked design choice in all engines: an audit must not report \"NaN\" where a value is missing, and must not reopen this choice. Only the owner can change it. Checks that read older records still accept both a dash and \"NaN\" as no value; separators, ranges, select labels and stored keys are unchanged.",
   "file": "shared/table-view.js",
   "has": [
@@ -899,7 +899,7 @@
   "now": "Owner's order of 30 December 2026: nine round keys as big as on the iPhone's own screen, a dot for each of the six digits, and the words of the lock above them. The key with the tick is the Unlock button, and the PIN is written nowhere. The same text in all six engines (shared/look.js and shared/look.css).",
   "file": "index.html",
   "has": [
-   "if (x === \"\u2713\") { var u = c.querySelector(\".engine-lock-btn, #engineLockBtn\"); if (u) u.click(); return; }",
+   "if (x === \"✓\") { var u = c.querySelector(\".engine-lock-btn, #engineLockBtn\"); if (u) u.click(); return; }",
    "--k:min(20.5vw,10.2vh,120px)"
   ],
   "test": "tests/look-page.test.mjs"
@@ -933,7 +933,7 @@
   "now": "Owner's order of 30 December 2026: with the old page its old name is back, on the button and in every message that names it. Football has no such button.",
   "file": "index.html",
   "has": [
-   "\u25b6 Predict</button>"
+   "▶ Predict</button>"
   ],
   "test": "tests/look-page.test.mjs"
  },
@@ -1036,7 +1036,7 @@
  },
  {
   "n": 94,
-  "title": "The slip of Auto Parlay is mixed over leagues and markets, and holds only what is worth its price (owner, 30 and 31 Dec 2026) \u2014 SUPERSEDED by #103",
+  "title": "The slip of Auto Parlay is mixed over leagues and markets, and holds only what is worth its price (owner, 30 and 31 Dec 2026) — SUPERSEDED by #103",
   "was": "The slip took the games with the highest chance, whatever league or market they came from. EV was a setting with five choices that began at Off.",
   "now": "Superseded by #103: no EV/price, rank by chance, max 50 Bangbet code.",
   "file": "parts/14-auto-parlay/05-select-parlay-ex-03.js",
@@ -1062,9 +1062,9 @@
  },
  {
   "n": 96,
-  "title": "Early lines, college mismatches, pace and efficiency, referees and travel are tested in the shadow only (owner, 31 Dec 2026)",
+  "title": "College mismatches, pace and efficiency, referees and travel are tested in the shadow only (owner, 31 Dec 2026; early lines removed by #110)",
   "was": "None of these was measured; whether they would help was a matter of belief.",
-  "now": "Owner's order of 31 December 2026 (\"NCAA mismatch shadow first; advanced stats NBA/WNBA first; referees/travel measure only; early totals and ratings in shadow\"): tools/signals-job.mjs measures them once a day out of what is stored already and ESPN's box scores, and asks no bookmaker anything. A first line is written down before the game and never changed; it counts only with both real prices. Each league, market, side and bookmaker is a cell of its own and needs 1,146 claims (a claim: value of 2% or more at the real price; until 31 December 5% was asked and none came), 1% or more against the last price in both halves of the time, before it may be shown to the owner, who alone switches it on. The college detector writes a receipt and changes nothing. The questions about pace, referees, travel and arenas were fixed before the first look; checks that must find nothing stand beside them. No number, grade, pick, slip or learner reads any of it; the Learning page shows the counts.",
+  "now": "Owner's order of 31 December 2026 (\"NCAA mismatch shadow first; advanced stats NBA/WNBA first; referees/travel measure only\"): tools/signals-job.mjs measures them once a day out of what is stored already and ESPN's box scores, and asks no bookmaker anything. The college detector writes a receipt and changes nothing. The questions about pace, referees, travel and arenas were fixed before the first look; checks that must find nothing stand beside them. No number, grade, pick, slip or learner reads any of it; the Learning page shows the counts. The part about early lines was judged at real prices and is removed by #110.",
   "file": "tools/signals-job.mjs",
   "has": [
    "bb-shadow/v1/",
@@ -1131,7 +1131,7 @@
  },
  {
   "n": 102,
-  "title": "Softened centre/value door, option 3 \u2014 SUPERSEDED by #103 (owner, 1 Jan 2027)",
+  "title": "Softened centre/value door, option 3 — SUPERSEDED by #103 (owner, 1 Jan 2027)",
   "was": "Centre pulled chance to ~50.9% and value door chance x price > 1 made all 12 NCAA games NO PLAY on 1 Jan 2027.",
   "now": "Superseded same day by #103: softening reverted, odds deleted. Kept for history only.",
   "file": "parts/13-background-brain/14a-centre.js",
@@ -1209,12 +1209,37 @@
   "n": 108,
   "title": "Book on SportyBet direct; slip header shows legs and odds (owner, 2 Jan 2027)",
   "was": "Bangbet booking code only (max 50), Diana converted it to SportyBet herself (#103); slip header showed no odds before booking.",
-  "now": "Owner 2 Jan 2027 supersedes the Bangbet-only booking part of #103: the button is Book on SportyBet and books direct with the catalogue IDs already on each leg (eventId/marketId/specifier/outcomeId) in one POST through the worker to SportyBet's share endpoint, max 50, no conversion and no per-leg odds read in the booking path. A leg SportyBet refuses is isolated, moved to the line of now where it holds, or left out and named; the rest still book. The Bangbet code stays beside it as a backup (#100) and never holds the SportyBet code up. Slip header reads Slip \u00b7 N Legs \u00b7 Odds X.XX, odds being the product of the legs' current Bangbet odds, display only, never a decision; no odds are invented when a leg has none. The booked text shows the seconds the booking took.",
+  "now": "Owner 2 Jan 2027 supersedes the Bangbet-only booking part of #103: the button is Book on SportyBet and books direct with the catalogue IDs already on each leg (eventId/marketId/specifier/outcomeId) in one POST through the worker to SportyBet's share endpoint, max 50, no conversion and no per-leg odds read in the booking path. A leg SportyBet refuses is isolated, moved to the line of now where it holds, or left out and named; the rest still book. The Bangbet code stays beside it as a backup (#100) and never holds the SportyBet code up. Slip header reads Slip · N Legs · Odds X.XX, odds being the product of the legs' current Bangbet odds, display only, never a decision; no odds are invented when a leg has none. The booked text shows the seconds the booking took.",
   "file": "parts/14-auto-parlay/13-book-slip-now.js",
   "has": [
    "Book on SportyBet direct",
    "catalogue IDs"
   ],
   "test": "tests/bb-page-bangbet.test.mjs"
+ },
+ {
+  "n": 109,
+  "title": "WNBA preseason is deleted for good (owner, 2 Jan 2027)",
+  "was": "WNBA preseason stood in the league list; it counted only its own few games, so it nearly always ended in NO PLAY.",
+  "now": "Owner's order of 2 January 2027: \"Delete wnba preseason permanently\". The league is in no list, no table and no reader of the page, the server or the jobs. A SportyBet competition with that name is not taken for the WNBA. WNBA, the Commissioner's Cup and the other preseason leagues stay.",
+  "file": "parts/09-predict/01-page-league-section-04.html",
+  "has": [
+   "USA - WNBA Commissioner"
+  ],
+  "gone": [
+   "WNBA Preseason"
+  ],
+  "test": "tests/bb-page-wnba-preseason.test.mjs"
+ },
+ {
+  "n": 110,
+  "title": "The daily tests against real prices are removed (owner, 2 Jan 2027)",
+  "was": "Every day a backtest still judged all rules, and the first lines of the day, at the bookmakers' real prices, although prices were removed from all decisions (#103).",
+  "now": "Owner's order of 2 January 2027: \"Remove it since I've removed price\". The backtest of the rules at real prices and the early-lines part of the shadow tests are deleted, with their counts on the Learning page. The college receipts and the questions of #96 stay; they read line numbers, never a price.",
+  "file": "tools/first-line.mjs",
+  "has": [
+   "no price is read"
+  ],
+  "test": "tests/shadow-tests.test.mjs"
  }
 ]

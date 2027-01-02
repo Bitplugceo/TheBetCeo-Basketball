@@ -47,7 +47,6 @@ return /(women|woman|women's|womens|girls|ladies|female|femenil|femenino|femenin
 }
 var BB_WOMEN_ALLOWED_KEYS = {
 wnba: 1,
-wnba_pre: 1,
 ncaaw: 1,
 usa_wnba_commissioners_cup: 1,
 usa_ncaa_division_i_national_championship_women: 1

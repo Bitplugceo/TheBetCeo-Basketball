@@ -8,7 +8,7 @@ return bbResolveHistoryProvider(league).provider === "kbl";
 function isAutoFetchLeague(league) {
 return bbResolveHistoryProvider(league).provider !== "none";
 }
-const US_ESPN_LEAGUES = [ "nba", "usa_nba_preseason", "wnba", "wnba_pre", "ncaa", "ncaaw", "nba_gl", "nba_summer" ];
+const US_ESPN_LEAGUES = [ "nba", "usa_nba_preseason", "wnba", "ncaa", "ncaaw", "nba_gl", "nba_summer" ];
 function isUsEspnLeague(league) {
 return US_ESPN_LEAGUES.indexOf(typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(league || "") : String(league || "").toLowerCase().trim()) >= 0;
 }

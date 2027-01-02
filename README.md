@@ -30,7 +30,7 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 | 20 | **Files that all six engines share** | [`shared`](shared) | 23 |
 | 21 | **Server: its other files** | [`worker`](worker) | 12 |
 | 22 | **App: service worker and small pages** | [`american-football`](american-football), [`baseball`](baseball), [`football`](football), [`functions`](functions), [`functions/american-football`](functions/american-football), [`functions/baseball`](functions/baseball), [`functions/football`](functions/football), [`functions/ice-hockey`](functions/ice-hockey), [`functions/tennis`](functions/tennis), [`ice-hockey`](ice-hockey), [`tennis`](tennis) | 12 |
-| 23 | **Jobs and tools that run on GitHub** | [`tools`](tools) | 89 |
+| 23 | **Jobs and tools that run on GitHub** | [`tools`](tools) | 87 |
 | 24 | **Timers on GitHub** | [`.github/workflows`](.github/workflows) | 14 |
 
 ### Every file
@@ -1447,7 +1447,7 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 </details>
 
 <details>
-<summary><b>23. Jobs and tools that run on GitHub</b> (89)</summary>
+<summary><b>23. Jobs and tools that run on GitHub</b> (87)</summary>
 
 - [tools/audit.mjs](tools/audit.mjs)
 - [tools/autopause-sim.js](tools/autopause-sim.js)
@@ -1465,12 +1465,12 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 - [tools/cf-usage.py](tools/cf-usage.py)
 - [tools/clock.mjs](tools/clock.mjs)
 - [tools/door-core.mjs](tools/door-core.mjs)
-- [tools/early-core.mjs](tools/early-core.mjs)
 - [tools/ev-lab.mjs](tools/ev-lab.mjs)
 - [tools/every-ten.mjs](tools/every-ten.mjs)
 - [tools/evidence-job.js](tools/evidence-job.js)
 - [tools/example-job.mjs](tools/example-job.mjs)
 - [tools/facts-core.mjs](tools/facts-core.mjs)
+- [tools/first-line.mjs](tools/first-line.mjs)
 - [tools/games-core-01.mjs](tools/games-core-01.mjs)
 - [tools/games-core-02.mjs](tools/games-core-02.mjs)
 - [tools/games-core.mjs](tools/games-core.mjs)
@@ -1514,8 +1514,6 @@ Every subject stands alone in its own folder. Tap a folder to open it, or tap a 
 - [tools/record-job.mjs](tools/record-job.mjs)
 - [tools/record-pack.js](tools/record-pack.js)
 - [tools/ref-job.mjs](tools/ref-job.mjs)
-- [tools/rules-core.mjs](tools/rules-core.mjs)
-- [tools/rules-job.mjs](tools/rules-job.mjs)
 - [tools/run-end.js](tools/run-end.js)
 - [tools/season-store.mjs](tools/season-store.mjs)
 - [tools/settings-core-01.mjs](tools/settings-core-01.mjs)

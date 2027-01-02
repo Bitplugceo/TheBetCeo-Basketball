@@ -9,7 +9,7 @@ const checks = {
   "a number kept between two others": (P) => { const c = fn(P, "clampNumber"); return same([c(99, 0, 10), c(-4, 0, 10), c(5, 0, 10), c(5, 10, 0)], [10, 0, 5, 5]) && Number.isNaN(c("5", 0, 10)); },
   "the spread of a series": (P) => Math.abs(fn(P, "stdDev", { cleanSeries: (a) => a.map((value) => ({ value })) })([2, 4, 4, 4, 5, 5, 7, 9]) - 2.13809) < 1e-4,
   "the share of the meetings rule": (P) => num(P, /const BB_H2H_SUPPORT_SHARE = ([\d.]+);/) === 0.6,
-  "the points a pick needs, league by league": (P) => { const t = table(P, "LEAGUE_EDGE_POINT_THRESHOLDS"); return t.aba.ft === 4.5 && crypto.createHash("sha256").update(JSON.stringify(t)).digest("hex").slice(0, 16) === "438b4b09109658d6"; },
+  "the points a pick needs, league by league": (P) => { const t = table(P, "LEAGUE_EDGE_POINT_THRESHOLDS"); return t.aba.ft === 4.5 && crypto.createHash("sha256").update(JSON.stringify(t)).digest("hex").slice(0, 16) === "c7a13e1af8640d0c"; },
   "the normal score of a league": (P) => { const b = table(P, "LEAGUE_BASES"), f = fn(P, "getLeagueScoreBase", { LEAGUE_BASES: b, bbStrictFinite: finite, bbHistoricalCutoffActive: () => true, getLearnedLeagueStats: () => null }); return f("nba") === 230 && f("no such league") === b.unknown; },
   "the gain on the closing line": (P) => { const c = fn(P, "computeClv", { bbStrictFinite: finite }); return same([c("over", 220.5, 224.5), c("under", 220.5, 224.5)], [4, -4]); },
   "how many picks are kept": (P, W) => same([num(W, /\nvar TRACKED_PICKS_LIMIT = (\S+?);/), num(W, /\nvar TRACKER_ARCHIVED_LIMIT = (\S+?);/), num(P, /\nconst TRACKER_ARCHIVED_LIMIT = (\S+?);/)], [500, 2000, 3000]),

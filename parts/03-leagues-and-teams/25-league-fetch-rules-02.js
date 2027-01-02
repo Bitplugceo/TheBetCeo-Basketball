@@ -75,12 +75,6 @@ scheduleTypes: [ "1", "2", "3" ],
 h2hScheduleTypes: [ "1", "2", "3" ],
 regulationPeriods: 4
 },
-wnba_pre: {
-recentSeasons: 2,
-scheduleTypes: [ "1" ],
-h2hScheduleTypes: [ "1" ],
-regulationPeriods: 4
-},
 ncaa: {
 recentSeasons: 3,
 scheduleTypes: [ "2", "3" ],

@@ -39,7 +39,7 @@ var leagueLabel = leagueOption ? String(leagueOption.textContent || "") : "";
 var selectedCompetitionText = (league + " " + leagueLabel).toLowerCase();
 var isNCAACompetition = /\bncaa\b|usa_ncaa|college_basketball/.test(selectedCompetitionText);
 var selectedWomensNCAA = /\b(women|women's|womens|ladies|female|girls|ncaaw|wbb)\b/.test(selectedCompetitionText);
-var _selAllowsWomen = typeof bbWomensLeagueAllowed === "function" ? bbWomensLeagueAllowed(league) : /(^|[^a-z])(wnba|wnba_pre|ncaaw)([^a-z]|$)/.test(league);
+var _selAllowsWomen = typeof bbWomensLeagueAllowed === "function" ? bbWomensLeagueAllowed(league) : /(^|[^a-z])(wnba|ncaaw)([^a-z]|$)/.test(league);
 function wrongLeagueGender(e) {
 var competitionText = [ e && e.__tn, e && e.__tcat, e && e.tournamentName, e && e.competitionName, e && e.leagueName, e && e.categoryName, e && e.sportName ].filter(Boolean).join(" ").toLowerCase();
 var womenLabelled = /\b(women|women's|womens|ladies|female|girls|ncaaw|wbb)\b/.test(competitionText) || typeof bbIsWomensCompetitionLabel === "function" && bbIsWomensCompetitionLabel(competitionText);

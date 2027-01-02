@@ -16,7 +16,7 @@ on:
       - "tools/signals-job.mjs"
       - "tools/signals-core.mjs"
       - "tools/facts-core.mjs"
-      - "tools/early-core.mjs"
+      - "tools/first-line.mjs"
       - "tools/mismatch-core.mjs"
   workflow_dispatch:
     inputs:
@@ -25,7 +25,7 @@ on:
         required: false
         default: "replay"
         type: choice
-        options: ["replay", "daily", "fill", "both", "check", "specials", "ratings", "own", "bench", "settings", "lines", "example", "picks", "meetings", "window", "overtime", "home", "pool", "players", "signals", "rules"]
+        options: ["replay", "daily", "fill", "both", "check", "specials", "ratings", "own", "bench", "settings", "lines", "example", "picks", "meetings", "window", "overtime", "home", "pool", "players", "signals"]
       mode:
         description: "dry (stores nothing) or write"
         required: false
@@ -73,7 +73,6 @@ jobs:
           if [ "$WHAT" = "overtime" ]; then node --max-old-space-size=6000 tools/overtime-job.mjs; exit $?; fi
           if [ "$WHAT" = "home" ]; then node --max-old-space-size=6000 tools/home-job.mjs; exit $?; fi
           if [ "$WHAT" = "pool" ]; then node --max-old-space-size=6000 tools/pool-job.mjs; exit $?; fi
-          if [ "$WHAT" = "rules" ]; then node --max-old-space-size=9000 tools/rules-job.mjs "--max=$MAX"; exit $?; fi
           if [ "$WHAT" = "example" ]; then node tools/example-job.mjs; exit $?; fi
           if [ "$WHAT" = "lines" ]; then if [ "$MODE" = "write" ]; then node tools/past-lines-job.mjs --write; else node tools/past-lines-job.mjs; fi; exit $?; fi
           if [ "$WHAT" = "players" ]; then if [ "$MODE" = "write" ]; then node tools/players-job.mjs --write --max=6000; else node tools/players-job.mjs --max=6000; fi; exit $?; fi
@@ -83,5 +82,5 @@ jobs:
           if [ "$WHAT" != "ratings" ] && [ "$WHAT" != "signals" ]; then node tools/backtest-job.mjs "$@" $W || bad=1; fi
           case "$WHAT" in signals) node --max-old-space-size=6000 tools/signals-job.mjs $W "--max=$MAX" || bad=1;; daily) node --max-old-space-size=6000 tools/signals-job.mjs $W || bad=1;; esac
           case "$WHAT" in signals|ratings|replay|daily) node tools/ratings-job.mjs $W || bad=1;; esac
-          if [ "$WHAT" = "daily" ]; then node tools/players-job.mjs $W --max=400 || bad=1; node tools/specials-job.mjs $W || bad=1; node --max-old-space-size=9000 tools/rules-job.mjs || bad=1; fi # every rule against the real prices, every day: the percent rule proves itself there or not
+          if [ "$WHAT" = "daily" ]; then node tools/players-job.mjs $W --max=400 || bad=1; node tools/specials-job.mjs $W || bad=1; fi
           exit $bad

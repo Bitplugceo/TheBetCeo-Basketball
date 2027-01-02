@@ -1,8 +1,4 @@
 /* PART of index.html. Inside SR_LEAGUES, piece 3 of 3. */
-wnba_pre: {
-ut: [ 14458 ],
-sids: [ 40259 ]
-},
 brazil_nbb: {
 ut: [ 1562 ],
 sids: [ 145584, 135277 ]

@@ -1,11 +1,11 @@
 /* PART of index.html. */
-const WOMEN_LEAGUE_IRREGULAR_KEYS = new Set([ "wnba", "wnba_pre", "ncaaw" ]);
+const WOMEN_LEAGUE_IRREGULAR_KEYS = new Set([ "wnba", "ncaaw" ]);
 function isWomenLeagueKey(leagueKey) {
 const k = typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(leagueKey || "") : String(leagueKey || "").toLowerCase().trim();
 if (!k) return false;
 return k.endsWith("_w") || WOMEN_LEAGUE_IRREGULAR_KEYS.has(k);
 }
-const BB_WOMEN_KEEP_LEAGUES = new Set([ "wnba", "wnba_pre", "ncaaw", "usa_wnba_commissioners_cup", "usa_ncaa_division_i_national_championship_women" ]);
+const BB_WOMEN_KEEP_LEAGUES = new Set([ "wnba", "ncaaw", "usa_wnba_commissioners_cup", "usa_ncaa_division_i_national_championship_women" ]);
 function bbIsExcludedWomenLeague(leagueKey, label) {
 const k = typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(leagueKey || "") : String(leagueKey || "").toLowerCase().trim();
 if (!k || BB_WOMEN_KEEP_LEAGUES.has(k)) return false;

@@ -61,7 +61,6 @@ greece_elite_league: 1,
 england_slb: 1,
 nba_summer: 0,
 usa_nba_preseason: 0,
-wnba_pre: 0,
 aba_pre: 0,
 china_cba_preseason: 0
 };
