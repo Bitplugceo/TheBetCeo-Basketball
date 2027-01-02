@@ -6,7 +6,7 @@ async function bookSafe(accepted, skipped, say) {
      the worker's /sporty/book, which sends them to SportyBet's share endpoint as they
      stand: no Bangbet conversion, no per-leg odds read in the booking path. A leg
      SportyBet refuses is found by SlipBook (halving, then the line of now) and named;
-     every other leg still books. Bangbet stays a parallel backup (bangCode). */
+     every other leg still books. Bangbet is made only on a double tap of the same button (owner 2 Jan 2027). */
   var t0 = Date.now();
   var r = await root.SlipBook.run(accepted, {
     send: async function (part) { var code = await postBook(part); return { code: code, dropped: postBook.dropped || [] }; },
@@ -19,8 +19,7 @@ async function bookSafe(accepted, skipped, say) {
   if (!r.legs.length) throw new Error("SportyBet left out every game; nothing is on a code");
   return { code: r.code, legs: r.legs, moved: root.SlipBook.moved(r.legs, function (v) { return legName(v.game); }), out: r.out || [], tries: r.tries, ms: Date.now() - t0 };
 }
-/* Design (owner's order of 31 Dec 2026): the same games get a Bangbet code too, as a backup that the owner turns into a SportyBet code with the converter. It runs beside SportyBet, waits for nothing and
-   stops nothing; the code stands in Booked codes as soon as it is there. Returns the words for the text above. */
+/* Owner 2 Jan 2027: Bangbet code only when Diana double-taps Book on SportyBet; a single tap shows SportyBet's own code alone, no Bangbet backup beside it. */
 async function bangCode(legs, label, batch) {
   try {
     var r = await root.BangBook.make(legs, { sport: 2, name: function (v) { return legName(v.game); } });

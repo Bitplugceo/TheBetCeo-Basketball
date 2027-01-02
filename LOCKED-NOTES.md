@@ -546,9 +546,9 @@ Now: Owner's order of 31 December 2026 ("fix / implement everything 100%", Part 
 Where: `index.html`  
 Behaviour test: `tests/learner-honest.test.mjs`
 
-**#96 College mismatches, pace and efficiency, referees and travel are tested in the shadow only (owner, 31 Dec 2026; early lines removed by #110)**  
+**#96 Early lines, college mismatches, pace and efficiency, referees and travel are tested in the shadow only (owner, 31 Dec 2026)**  
 Before: None of these was measured; whether they would help was a matter of belief.  
-Now: Owner's order of 31 December 2026 ("NCAA mismatch shadow first; advanced stats NBA/WNBA first; referees/travel measure only"): tools/signals-job.mjs measures them once a day out of what is stored already and ESPN's box scores, and asks no bookmaker anything. The college detector writes a receipt and changes nothing. The questions about pace, referees, travel and arenas were fixed before the first look; checks that must find nothing stand beside them. No number, grade, pick, slip or learner reads any of it; the Learning page shows the counts. The part about early lines was judged at real prices and is removed by #110.  
+Now: Owner's order of 31 December 2026 ("NCAA mismatch shadow first; advanced stats NBA/WNBA first; referees/travel measure only; early totals and ratings in shadow"): tools/signals-job.mjs measures them once a day out of what is stored already and ESPN's box scores, and asks no bookmaker anything. A first line is written down before the game and never changed; it counts only with both real prices. Each league, market, side and bookmaker is a cell of its own and needs 1,146 claims (a claim: value of 2% or more at the real price; until 31 December 5% was asked and none came), 1% or more against the last price in both halves of the time, before it may be shown to the owner, who alone switches it on. The college detector writes a receipt and changes nothing. The questions about pace, referees, travel and arenas were fixed before the first look; checks that must find nothing stand beside them. No number, grade, pick, slip or learner reads any of it; the Learning page shows the counts.  
 Where: `tools/signals-job.mjs`  
 Behaviour test: `tests/shadow-tests.test.mjs`
 
@@ -624,14 +624,8 @@ Now: Owner 2 Jan 2027 supersedes the Bangbet-only booking part of #103: the butt
 Where: `parts/14-auto-parlay/13-book-slip-now.js`  
 Behaviour test: `tests/bb-page-bangbet.test.mjs`
 
-**#109 WNBA preseason is deleted for good (owner, 2 Jan 2027)**  
-Before: WNBA preseason stood in the league list; it counted only its own few games, so it nearly always ended in NO PLAY.  
-Now: Owner's order of 2 January 2027: "Delete wnba preseason permanently". The league is in no list, no table and no reader of the page, the server or the jobs. A SportyBet competition with that name is not taken for the WNBA. WNBA, the Commissioner's Cup and the other preseason leagues stay.  
-Where: `parts/09-predict/01-page-league-section-04.html`  
-Behaviour test: `tests/bb-page-wnba-preseason.test.mjs`
-
-**#110 The daily tests against real prices are removed (owner, 2 Jan 2027)**  
-Before: Every day a backtest still judged all rules, and the first lines of the day, at the bookmakers' real prices, although prices were removed from all decisions (#103).  
-Now: Owner's order of 2 January 2027: "Remove it since I've removed price". The backtest of the rules at real prices and the early-lines part of the shadow tests are deleted, with their counts on the Learning page. The college receipts and the questions of #96 stay; they read line numbers, never a price.  
-Where: `tools/first-line.mjs`  
-Behaviour test: `tests/shadow-tests.test.mjs`
+**#109 Single tap SportyBet only, double tap Bangbet (owner, 2 Jan 2027)**  
+Before: One tap on Book on SportyBet made the SportyBet code and a Bangbet backup code beside it (#100/#108), so both codes showed together.  
+Now: Owner 2 Jan 2027 supersedes the backup part of #100/#108: a single tap on Book on SportyBet books SportyBet only and shows only SportyBet's own code; double-tapping the same button books Bangbet only instead. No Bangbet backup is made automatically, including Split and Random. A booking code still shows once, never duplicated.  
+Where: `parts/14-auto-parlay/13-book-slip-now-02.js`  
+Behaviour test: `tests/bb-page-bangbet.test.mjs`

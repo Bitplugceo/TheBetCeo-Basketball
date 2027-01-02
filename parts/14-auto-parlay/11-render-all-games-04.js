@@ -19,7 +19,7 @@ return g && g.status === "play" && (g.best || Array.isArray(g.alts) && g.alts.le
 } catch (_e) {
 anyPlay = false;
 }
-var layout = "sportybet-direct-v3|" + (sel.length ? "slip" : "none") + "|" + (anyPlay ? "t" : "-");
+var layout = "sportybet-single-double-bangbet-v4|" + (sel.length ? "slip" : "none") + "|" + (anyPlay ? "t" : "-");
 if (bar.dataset.h !== layout) {
 bar.dataset.h = layout;
 var toggle = anyPlay ? '<button type="button" class="apTool" id="apAllToggle" title="All predictions and backups" aria-label="All predictions and backups" aria-pressed="false"><span>☰</span><small>C</small></button>' : "";
@@ -56,7 +56,17 @@ if (sum) sum.textContent = "Slip · " + snapshot.length + " Leg" + (snapshot.len
 var bk = $("apBook");
 if (bk && ctx.bookBusy && !bk.disabled) { bk.disabled = true; bk.textContent = "Checking the legs…"; } /* made anew while a booking runs */
 if (bk) bk.onclick = function() {
-bookSlip(snapshot, bk, $("apBookOut"), key);
+/* Owner 2 Jan 2027: single tap = SportyBet only; double tap same button = Bangbet only. */
+if (ctx.bookTapTimer && ctx.bookTapKey === key) {
+clearTimeout(ctx.bookTapTimer); ctx.bookTapTimer = null; ctx.bookTapKey = "";
+bookSlip(snapshot, bk, $("apBookOut"), key, "bangbet");
+return;
+}
+ctx.bookTapKey = key;
+ctx.bookTapTimer = setTimeout(function() {
+ctx.bookTapTimer = null; ctx.bookTapKey = "";
+bookSlip(snapshot, $("apBook") || bk, $("apBookOut"), key, "sportybet");
+}, 350);
 };
 var cp = $("apCopySlip");
 if (cp) cp.onclick = function() {

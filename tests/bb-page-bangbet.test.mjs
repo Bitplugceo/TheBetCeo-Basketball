@@ -1,4 +1,4 @@
-/* LOCKED #108: Book on SportyBet direct, Bangbet backup beside it. Auto Parlay makes a Bangbet code beside the SportyBet code (owner, 31 Dec 2026), and a leg SportyBet refuses goes to a line of SportyBet's own list first. A real page, synthetic data, no real network. */
+/* LOCKED #108 LOCKED #109: single tap SportyBet only, double tap Bangbet only. A leg SportyBet refuses goes to a line of SportyBet's own list first. A real page, synthetic data, no real network. */
 import { createRequire } from "module"; import path from "path"; import { fileURLToPath } from "url"; const { chromium } = createRequire(import.meta.url)("playwright");
 let pass = 0, fail = 0; const ok = (n, c, x) => { if (c) pass++; else { fail++; console.log("  FAIL " + n + " — " + JSON.stringify(x).slice(0, 1500)); } };
 const browser = await chromium.launch(), page = await browser.newPage(), start = Date.now() + 5 * 36e5, errors = []; page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
@@ -17,22 +17,25 @@ await page.route("**/*", async (r) => {
   return r.abort();
 });
 await page.goto("file://" + path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "index.html")); await page.waitForFunction(() => window.BBAutoParlay && window.BangBook && document.readyState === "complete"); await page.waitForTimeout(1500);
-const book = () => page.evaluate(async (start) => {
+const book = (mode) => page.evaluate(async ({start, mode}) => {
   const T = window.BBAutoParlay._t, G = (id) => ({ key: "sr:match:" + id, value: "sr:match:" + id, home: "Home " + id, away: "Away " + id, eventDate: new Date(start).toISOString(), league: "acb", best: { marketKey: "ft", side: "OVER", pick: "OVER 160.5", line: 160.5, win: 0.6, evp: 0.7, projection: 175, grade: "B", pushProbability: 0, push: 0, book: { eventId: "sr:match:" + id, marketId: "225", specifier: "total=160.5", outcomeId: "12" } } });
-  const games = ["9001", "9002", "9003"].map(G), out = document.createElement("div"), btn = document.createElement("button"); document.body.appendChild(out); T.ctx.tableSel = games; const t0 = performance.now(); await T.bookSlip(games, btn, out); const ms = performance.now() - t0;
-  for (let i = 0; i < 50 && !/Bangbet code/.test(out.textContent); i++) await new Promise((r) => setTimeout(r, 100)); /* backup lands beside, never holding the SportyBet code up */
+  const games = ["9001", "9002", "9003"].map(G), out = document.createElement("div"), btn = document.createElement("button"); document.body.appendChild(out); T.ctx.tableSel = games; const t0 = performance.now(); await T.bookSlip(games, btn, out, undefined, mode); const ms = performance.now() - t0;
+
   return { text: out.textContent, ms, codes: (JSON.parse(localStorage.getItem("BB_AP_BOOKINGS_V1") || "{}").codes || []) };
-}, start);
-let R = await book();
-ok("SportyBet pauses: the Bangbet code is made all the same, with every game", R.codes.length === 1 && R.codes[0].code === "Mxyz12" && R.codes[0].legs.length === 3 && /Bangbet/.test(R.codes[0].label), R);
-ok("the text says that SportyBet did not book and where the other code is", /Could not book on SportyBet/.test(R.text) && /Bangbet code Mxyz12 holds 3 of 3 games/.test(R.text), R.text);
+}, {start, mode});
+let R = await book("sportybet");
+ok("single tap SportyBet only: SportyBet pauses, no Bangbet code is made", R.codes.length === 0 && seen.share.length === 0, [R, seen.share]);
+ok("the text says that SportyBet did not book, with no Bangbet code beside it", /Could not book on SportyBet/.test(R.text) && !/Bangbet code/.test(R.text), R.text);
+R = await book("bangbet");
+ok("double tap Bangbet only: Bangbet code made, no SportyBet booking call", R.codes.length === 1 && R.codes[0].code === "Mxyz12" && R.codes[0].legs.length === 3 && /Bangbet/.test(R.codes[0].label) && seen.book.length === 1, [R, seen.book.length]);
+ok("the text says booked on Bangbet", /Booked on Bangbet/.test(R.text) && /Bangbet code Mxyz12 holds 3 of 3 games/.test(R.text), R.text);
 ok("Bangbet gets its own spelling, its own price and the pick's side", seen.share.length === 1 && seen.share[0].length === 3 && seen.share[0].every((x) => x.specifiers === "total=160.5&" && x.odds === 1.91 && x.outcomeId === "12" && x.sportId === "sr:sport:2"), seen.share);
 ok("our server is told which lines stand in SportyBet's own list", seen.book[0].map((x) => x.own).join() === "true,true,false", seen.book[0]);
-mode = "open"; seen.book.length = 0; R = await book();
+mode = "open"; seen.book.length = 0; R = await book("sportybet");
 const last = seen.book.at(-1);
 ok("SportyBet refuses one line: that game goes to the line of SportyBet's own list, and all three are on the code", R.codes.some((c) => c.code === "SPORTY1" && c.legs.length === 3 && /158\.5/.test(c.moved.join())) && last.some((x) => x.eventId === "sr:match:9003" && x.specifier === "total=158.5"), [R, seen.book.map((s) => s.map((x) => x.eventId.slice(9) + x.specifier))]);
 ok("few questions were needed", seen.book.length <= 5, seen.book.length);
-ok("both codes stand together, the same Bangbet code only once", R.codes.length === 2 && R.codes[0].batch === R.codes[1].batch && R.codes.filter((c) => c.code === "Mxyz12").length === 1, R.codes);
+ok("SportyBet code added once, earlier Bangbet code still only once, no new Bangbet backup", R.codes.length === 2 && R.codes.filter((c) => c.code === "Mxyz12").length === 1 && R.codes.filter((c) => c.code === "SPORTY1").length === 1 && seen.share.length === 1, [R.codes, seen.share.length]);
 ok("SportyBet code is direct and labelled, with its seconds", R.codes.some((c) => c.code === "SPORTY1" && /SportyBet/.test(c.label)) && /Booked on SportyBet in [\d.]+s/.test(R.text) && R.ms < 5000, [R.text, R.ms]);
 ok("no error in the page", !errors.length, errors);
 await browser.close(); console.log(`bangbet in the page: ${pass} passed, ${fail} failed`); if (fail) process.exit(1);
